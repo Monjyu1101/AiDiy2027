@@ -5,6 +5,9 @@ from time import monotonic, sleep
 from piecar_monitor import STANDBY
 
 SIDE = 240
+PREVIEW_SIZE = (96, 60)
+PREVIEW_AGE = .65
+JPEG_LIMIT = 262144
 RST, DC = 17, 25  # BCM。SPI0 は MOSI=10、SCLK=11、CE0=8。BL には触れない。
 SPI_HZ = 16_000_000
 COLORS = tuple(n.to_bytes(2, "big") for n in
@@ -25,6 +28,8 @@ LATIN = {
     "c": (0, 0, 15, 16, 16, 16, 15), "m": (0, 0, 26, 21, 21, 21, 21),
     "L": (16, 16, 16, 16, 16, 16, 31), "I": (14, 4, 4, 4, 4, 4, 14),
     "N": (17, 25, 25, 21, 19, 19, 17), "E": (31, 16, 16, 30, 16, 16, 31),
+    "B": (30, 17, 17, 30, 17, 17, 30), "T": (31, 4, 4, 4, 4, 4, 4),
+    "F": (31, 16, 16, 30, 16, 16, 16),
     "W": (17, 17, 17, 21, 21, 21, 10), "M": (17, 27, 21, 21, 17, 17, 17),
 }
 KANJI = {
@@ -57,12 +62,17 @@ def validate(draw):
     if not isinstance(draw, list) or not 1 <= len(draw) <= 32:
         raise ValueError("invalid LCD frame")
     area = letters = 0
+    has_preview = False
     for item in draw:
         if not isinstance(item, list) or len(item) != 6:
             raise ValueError("invalid LCD item")
         kind, x, y, a, b, c = item
-        if kind == "r":
+        if kind in ("r", "v"):
             w, h, color = a, b, c
+            if kind == "v":
+                if has_preview or (w, h) != PREVIEW_SIZE:
+                    raise ValueError("invalid LCD camera viewport")
+                has_preview = True
         elif (kind == "t" and type(a) is int and 1 <= a <= 6 and isinstance(c, str)
               and 1 <= len(c) <= 16 and all(ch in LATIN or ch in KANJI for ch in c)):
             color = b
@@ -79,9 +89,37 @@ def validate(draw):
         raise ValueError("excessive LCD frame")
 
 
-def render(draw):
+def _thumbnail(jpeg):
+    """同一カメラの JPEG を縮小する。画像の不具合は計器表示を巻き込まない。"""
+    if (not isinstance(jpeg, bytes) or not 4 <= len(jpeg) <= JPEG_LIMIT
+            or not jpeg.startswith(b"\xff\xd8") or not jpeg.endswith(b"\xff\xd9")):
+        return None
+    try:
+        from io import BytesIO
+        from PIL import Image
+        with Image.open(BytesIO(jpeg), formats=("JPEG",)) as image:
+            w, h = image.size
+            if not (0 < w <= 640 and 0 < h <= 400 and w * 5 == h * 8):
+                return None
+            image.draft("RGB", PREVIEW_SIZE)
+            scaled = image.convert("RGB").resize(PREVIEW_SIZE, Image.Resampling.BILINEAR)
+            # 液晶の小窓だけ鏡像にし、送信用 JPEG と追跡座標はそのまま使う。
+            rgb = scaled.transpose(Image.Transpose.FLIP_LEFT_RIGHT).tobytes()
+    except Exception:
+        return None
+    # ST7789V は RGB565 の上位バイトから送る。BGR に入れ替えない。
+    pixels = bytearray(PREVIEW_SIZE[0] * PREVIEW_SIZE[1] * 2)
+    for i, (r, g, b) in enumerate(zip(rgb[0::3], rgb[1::3], rgb[2::3])):
+        pixels[i * 2] = (r & 0xf8) | (g >> 5)
+        pixels[i * 2 + 1] = ((g & 0x1c) << 3) | (b >> 3)
+    return pixels
+
+
+def render(draw, preview=None):
     """RGB565、上から下、上位バイト先行。"""
     validate(draw)
+    if preview is not None and len(preview) != PREVIEW_SIZE[0] * PREVIEW_SIZE[1] * 2:
+        raise ValueError("invalid LCD preview")
     frame = bytearray(COLORS[0] * (SIDE * SIDE))
 
     def rect(x, y, w, h, color):
@@ -92,7 +130,12 @@ def render(draw):
             start += SIDE * 2
 
     for kind, x, y, a, b, c in draw:
-        if kind == "r":
+        if kind == "v" and preview is not None:
+            for row in range(b):
+                offset = ((y + row) * SIDE + x) * 2
+                frame[offset:offset + a * 2] = preview[row * a * 2:(row + 1) * a * 2]
+            continue
+        if kind in ("r", "v"):
             rect(x, y, a, b, c)
             continue
         for ch in c:
@@ -161,13 +204,23 @@ class Display:
 
     def __init__(self, output=panel):
         self.changed = Event()
-        self.latest = None
+        self.latest = self.camera_frame = None
         self.closed = False
         self.thread = Thread(target=self._run, args=(output,), daemon=True, name="PieCar-LCD")
         self.thread.start()
 
+    def camera(self, jpeg):
+        # 制御側ではデコードも SPI 転送もせず、最新一枚の参照だけを置き換える。
+        if jpeg is None:
+            self.camera_frame = None
+            self.changed.set()
+        elif not self.closed and self.latest and self.latest[1] is not STANDBY:
+            self.camera_frame = (monotonic(), jpeg)
+
     def submit(self, draw):
         if not self.closed:
+            if not draw or draw is STANDBY:
+                self.camera_frame = None
             if draw is STANDBY and self.latest and self.latest[1] is STANDBY:
                 return
             self.latest = (monotonic(), draw) if draw else None
@@ -175,6 +228,7 @@ class Display:
 
     def close(self):
         self.closed = True
+        self.camera_frame = None
         self.changed.set()
         self.thread.join(.35)  # モーターを止めた後だけ呼ぶ。機器故障でも終了を妨げない。
 
@@ -182,7 +236,7 @@ class Display:
         blank = bytes(SIDE * SIDE * 2)
         try:
             with output() as show:
-                previous = None
+                previous = source = pixels = None
                 while not self.closed:
                     # 固定側の待機画面だけは次の指示まで保持。転送された絵には必ず期限を設ける。
                     self.changed.wait(None if previous is STANDBY else .10)
@@ -190,9 +244,20 @@ class Display:
                     item = self.latest
                     # 切断時や表示プログラムが止まったときは古い走行状態を消す。
                     draw = item[1] if item and (item[1] is STANDBY or monotonic() - item[0] < .50) else None
-                    if not self.closed and draw != previous:
-                        show(render(draw) if draw else blank)
-                    previous = draw
+                    camera = self.camera_frame if draw and any(op[0] == "v" for op in draw) else None
+                    if camera and monotonic() - camera[0] >= PREVIEW_AGE:
+                        camera = None
+                    if not self.closed and (draw != previous or source is not camera):
+                        if source is not camera:
+                            pixels = _thumbnail(camera[1]) if camera else None
+                        frame = render(draw, pixels) if draw else blank
+                        # 縮小中の切断・休止を優先し、以前の画像を待機画面に重ねない。
+                        if self.closed or self.latest is not item or (camera and self.camera_frame is None):
+                            previous = object()  # 次回は静止した同じ計器でも必ず描き直す。
+                            source = pixels = None
+                            continue
+                        show(frame)
+                        previous, source = draw, camera
         except Exception as error:
             print(f"[LCD] 表示を停止しました ({type(error).__name__})", flush=True)
         finally:

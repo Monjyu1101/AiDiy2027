@@ -11,10 +11,13 @@
 <script defer src="../../../tinybit/aidiy_tinybit/remote/デスクトップ/パネル切替ドラッグ.js"></script>
 <script defer src="../../../desktop/title.js"></script>
 <script defer src="../../../desktop/drive-hold.js"></script>
+<script defer src="../../../desktop/reconnect.js"></script>
 <script defer src="../../../desktop/sd-dialog.js"></script>
 <script defer src="../../../desktop/device-picker.js"></script>
 <script defer src="../../../protocol/robo_time.js"></script>
+<link rel="stylesheet" href="../../../desktop/log-panel.css">
 <script defer src="../../../protocol/robo_logs.js"></script>
+<script defer src="../../../desktop/log-panel.js"></script>
 <script defer src="../../assets/piecar-sonar.js"></script>
 <script defer src="wheels.js"></script>
 <script defer src="../../assets/piecar-bluetooth.js"></script>
@@ -48,6 +51,10 @@
     <form id="camera">
       <span id="onboard-label">車載カメラの接続</span>
       <output id="onboard-source">Wi‑Fi Direct</output>
+      <div id="tracking-tools" role="group" aria-label="車載カメラの画像機能">
+        <button type="button" id="track" aria-pressed="false" disabled title="Wi-Fi 接続中に顔の枠と指差し方向を表示します">トラッキング</button>
+        <button type="button" id="pilot" aria-pressed="false" disabled title="車体が動きます。顔へ約60 cmまで接近し、見失うと左右を探索して低速巡回します。左右の指差しで距離計が向きを変え、2 秒で正面に戻ります。上で微速後退、下で微速前進です。後方センサーはありません。停止で解除します">自動操縦</button>
+      </div>
       <label for="pc-device" id="pc-label" hidden>外部カメラ</label>
       <select id="pc-device" hidden><option value="">既定のカメラ</option></select>
     </form>
@@ -70,6 +77,12 @@
           </div>
         </div>
         <img id="photo-image" class="camera-media" alt="PieCarのカメラで撮影した画像" hidden>
+        <div id="tracking-overlay" hidden>
+          <svg viewBox="0 0 640 400" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+            <rect id="tracking-box" rx="5" vector-effect="non-scaling-stroke" hidden/>
+          </svg>
+          <span id="tracking-state"></span>
+        </div>
         <span id="inset-label" hidden>車載</span>
       </div>
       <div id="pc-panel" class="camera-panel" hidden>
@@ -139,9 +152,12 @@
         <select id="module-device"></select>
         <output id="module-version" aria-live="polite"></output>
         <p id="module-stats"></p>
-        <p>この PC で署名し、車両を停止したまま試験して切り替えます。</p>
+        <p id="module-note">送信した機器版は試験後に自動登録し、起動します。</p>
       </div>
-      <button type="button" id="module-send" class="primary" disabled>選択した機器を更新</button>
+      <div class="module-actions">
+        <button type="button" id="module-send" class="primary" disabled>機器を更新</button>
+        <button type="button" id="module-remove" disabled>カタログから除去</button>
+      </div>
       <button type="button" id="module-stop">全体停止</button>
     </section>
     <div class="keys"><span id="drive-hint" role="status">接続後、映像とセンサーを確認してください</span>離すと停止　<kbd>Esc</kbd> <span id="stop-label">全体停止</span><span id="lock-label">　<kbd>Shift + Esc</kbd> 強制停止</span></div>

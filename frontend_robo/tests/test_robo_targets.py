@@ -176,7 +176,7 @@ class TinyBitBuild(unittest.TestCase):
                 cli.touch()
                 source = product / "aidiy_tinybit/firmware"
                 source.mkdir(parents=True)
-                for filename in ("main.ts", "voice.ts", "pxt.json"):
+                for filename in ("main.ts", "voice.ts", "appearance.cpp", "pxt.json"):
                     (source / filename).touch()
                 hex_file = source / "tinybit-plus-ble.hex"
                 hex_file.write_bytes(b"original")
@@ -184,6 +184,7 @@ class TinyBitBuild(unittest.TestCase):
                     if "--test" in args and fail:
                         raise subprocess.CalledProcessError(1, args, output=b"FAILED fixture")
                     if args[-1] == "build":
+                        self.assertTrue((cwd / "appearance.cpp").is_file())
                         (cwd / "built").mkdir()
                         (cwd / "built/binary.hex").write_bytes(b":" + b"0" * 100000 + b"\n:00000001FF\n")
                 with (
@@ -309,21 +310,32 @@ class esp32dsp(unittest.TestCase):
             root = Path(tmp).resolve() / "esp32dsp"
             root.mkdir()
             work = root / ".esp32dsp"
-            bundled = root.parent / "fonts" / "esp32dsp-jp-v1.bin"
+            # 実際に共有する字形表・顔検出データを使い、ビルドの出力先だけを隔離する。
+            manifest, bundled = tools.firmware_font(ROBO / "esp32dsp")
+            firmware = root / tools.PROGRAM / "firmware"
+            assets = firmware / "assets"
+            assets.mkdir(parents=True)
+            for name in ("AiDiy_6464.rgb565", "ui-font-v1.bin", "facefinder.bin"):
+                (assets / name).write_bytes((manifest.parent / "assets" / name).read_bytes())
+            (firmware / "esp32dsp").mkdir()
+            cli = root / "arduino-cli"
+            cli.touch()
             def compile_firmware(command, *, cwd, check):
                 self.assertEqual(command[-1], str(root / "aidiy_esp32dsp/firmware/esp32dsp"))
-                self.assertIn(f'compiler.S.extra_flags="-Wa,-I{bundled.parent.as_posix()}"', command)
+                self.assertIn(f'compiler.S.extra_flags="-Wa,-I{work.as_posix()},-I{assets.as_posix()}"', command)
+                self.assertTrue((work / "esp32dsp-jp-z1.bin").is_file())
                 output = Path(command[command.index("--output-dir") + 1])
                 output.mkdir()
-                (output / "esp32dsp.ino.bin").touch()
+                for ext in (".bin", ".bootloader.bin", ".partitions.bin"):
+                    (output / ("esp32dsp.ino" + ext)).write_bytes(b"fixture")
             with patch.object(tools.electron, "check_closed"), \
-                 patch.object(tools, "firmware_font", return_value=(root / "fonts.json", bundled)) as font, \
+                 patch.object(tools, "firmware_font", return_value=(manifest, bundled)) as font, \
                  patch.object(tools, "setup_usb") as prepare_usb, \
                  patch.object(tools.electron, "setup_reuse") as reuse, \
                  patch.object(tools.electron, "install_runtime") as runtime, \
                  patch.object(tools.launcher, "install") as install, \
                  patch.object(tools.launcher, "remove") as remove, \
-                 patch.object(tools.shutil, "which", return_value="arduino-cli"), \
+                 patch.object(tools.shutil, "which", return_value=str(cli)), \
                  patch.object(tools.subprocess, "run", side_effect=compile_firmware):
                 cache = reuse.return_value[0]
                 reuse.return_value = (cache, "fixture")

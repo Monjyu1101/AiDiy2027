@@ -2,6 +2,31 @@
 const UART = '6e400001-b5a3-f393-e0a9-e50e24dcca9e'
 const 送信用 = new TextEncoder()
 const 再接続時刻 = new Map()
+const 接続所有者 = new WeakMap()
+const ログ仕様 = typeof module === 'undefined' ? RoboLogs : require('../../../protocol/robo_logs.js')
+const ログ項目 = [
+  null, ['車体','起動'], ['BT','接続'], ['車体','接続初期化'], ['BT','切断'],
+  ['走行部','出力開始','DEBUG'], ['走行部','停止','DEBUG'], ['床面センサー','黒線検出','WARNING'],
+  ['前方距離計','接近検出','WARNING'], ['走行部','保持期限切れ','WARNING'], ['走行部','停止要求'],
+  ['音声','再生'], ['車体','出力失敗','ERROR'], ['車体','本体ボタンで停止','WARNING'],
+  ['車体','停止・消灯'], ['BT','通信期限切れ','WARNING'], ['演出','設定反映','DEBUG']
+]
+const ログ番号 = n=>n.toString(16).toUpperCase().padStart(2,'0')
+function ログ復元(番号,本体,時刻) {
+  const code=parseInt(本体.slice(2,4),16)
+  const 定義=ログ項目[code&127], next=parseInt(本体.slice(0,2),16)
+  if (!定義 || (next!==0 && (next!==番号+1 || next>16))) throw Error('ログの番号が不正です。')
+  const 起動秒=parseInt(本体.slice(4),16)/1000
+  const ms=parseInt(時刻.slice(8,11),16)
+  if(ms>999) throw Error('ログの時刻が不正です。')
+  const stamp=時刻==='00000000000000' ? 起動秒 : ログ仕様.local(
+    parseInt(時刻.slice(0,8),16)*1000+ms,parseInt(時刻.slice(11),16)-1024)
+  const [機器名,イベント,レベル='INFO']=定義
+  const row={時刻:stamp,レベル,機器名,イベント,起動秒,通信:'BT'}
+  if(code&128) row.時刻補正=true
+  return {page:番号,entries:[row],next:next||null}
+}
+const 通信エラー = typeof module === 'undefined' ? roboTransientBluetooth : require('../../../desktop/reconnect.js').roboTransientBluetooth
 
 // 点灯・表示・音だけを組み立てる。画像判断からも走行命令や区切りは渡せない。
 function 演出命令(指定) {
@@ -39,12 +64,16 @@ class 車体 {
     this.接続済 = false
     this.予約 = []
     this.受信文字 = ''
+    this.ログ通番 = 0
     this.測定 = null
   }
 
   async 通信準備(device) {
     const gatt = await device.gatt.connect()
-    if (!this.有効) { gatt.disconnect(); return }
+    if (!this.有効) {
+      if (接続所有者.get(device) === this) gatt.disconnect()
+      return
+    }
     const service = await gatt.getPrimaryService(UART)
     if (!this.有効) return
     const 特性 = await service.getCharacteristics()
@@ -54,14 +83,15 @@ class 車体 {
     if (!this.tx || !rx) throw Error('Bluetooth の送受信に対応していません。')
     await rx.startNotifications()
     if (!this.有効) return
-    if (gatt.connected === false) throw Error('Bluetooth の準備中に切断されました。')
+    if (gatt.connected === false) throw new DOMException('Bluetooth の準備中に切断されました。','NetworkError')
     this.rx = rx
     this.通知 = e => this.受信(e.target.value)
     rx.addEventListener('characteristicvaluechanged', this.通知)
   }
 
-  async 接続(device, 進捗 = () => {}) {
+  async 接続(device, 進捗 = () => {}, 復旧 = false) {
     this.device = device
+    接続所有者.set(device,this)
     // Windows は切断直後でも connect() が成功し、サービス取得時に切れることがある。
     const 待機 = (再接続時刻.get(device.id) || 0) - performance.now()
     if (待機 > 0) {
@@ -77,16 +107,52 @@ class 車体 {
       } catch (err) {
         if (!this.有効) return
         // 最初の識別命令より前に切れた場合に限定。走行命令は再送しない。
-        if (n || (device.gatt.connected !== false && err.name !== 'NetworkError')) throw err
+        if (復旧 || n || !(通信エラー(err) || (device.gatt.connected === false && err.name === 'Error' && /GATT disconnected/i.test(err.message)))) throw err
         if (device.gatt.connected) device.gatt.disconnect()
         進捗('接続の準備中に切れたため、同じ機体にもう一度接続します。')
         await new Promise(resolve => setTimeout(resolve, 1800))
       }
     }
     if (!this.有効) return
-    this.切断通知 = () => this.失敗('Bluetooth が切断されました。')
+    this.切断通知 = () => this.失敗('Bluetooth が切断されました。',true)
     device.addEventListener('gattserverdisconnected', this.切断通知, {once:true})
     進捗('リモコン複合版からの応答を待っています。')
+    await this.通信開始(復旧)
+  }
+
+  // micro:bit を再起動せず、複合版の停止・消灯とセッションの初期化を確認する。
+  async 初期化() {
+    if (!this.有効 || !this.接続済 || this.初期化中 || this.ログ取得中) throw Error('接続を確認してください。')
+    this.初期化中 = true
+    this.接続済 = false
+    clearInterval(this.監視)
+    this.音声終了('車体リセットのため転送を中止しました。')
+    this.測定 = null
+    this.顔状態 = 0
+    this.接近通知 = false
+    try {
+      await new Promise((resolve,reject) => {
+        this.中止 = reject
+        this.待ち = setTimeout(() => reject(Error('停止・消灯の応答がありません。')),1800)
+        this.初期応答 = ok => {
+          clearTimeout(this.待ち)
+          this.初期応答 = null
+          if (ok) resolve()
+          else reject(Error('車体が停止・消灯に失敗しました。'))
+        }
+        this.予約 = ['0#','!#']
+        this.書込()
+      })
+      if (this.有効) await this.通信開始(true)
+    } finally {
+      clearTimeout(this.待ち)
+      this.初期応答 = null
+      this.初期化中 = false
+    }
+  }
+
+  async 通信開始(停止維持) {
+    this.ログ対応 = false
     await new Promise((resolve,reject) => {
       const 識別 = ['HG','TB9','VO1']
       this.確認 = msg => {
@@ -103,7 +169,8 @@ class 車体 {
       }
       this.中止 = reject
       this.待ち = setTimeout(() => reject(Error('複合版の応答がありません。本体に「リモコン複合版」を書き込んでください。')), 4500)
-      this.送る('?#')
+      this.予約 = ['?#']
+      this.書込()
     })
     if (!this.有効) return
     // 先頭の LED を右側に指定し、機体の応答を受けるまで操作を受け付けない。
@@ -111,10 +178,23 @@ class 車体 {
       this.方向確認 = resolve
       this.中止 = reject
       this.待ち = setTimeout(() => reject(Error('ウィンカーの設定に応答がありません。')), 2500)
-      this.予約 = [演出命令({種類:'左右反転',有効:true})]
+      this.予約 = 停止維持 ? ['0#'] : []
+      this.予約.push(演出命令({種類:'左右反転',有効:true}))
       this.書込()
     })
     if (!this.有効) return
+    if (this.ログ対応) {
+      // XK 通知が書込み完了より先に届いても、日時送信が終わるまでは操作を解禁しない。
+      await new Promise((resolve,reject)=>{
+        this.中止=reject
+        this.日時送信済=resolve
+        this.待ち=setTimeout(()=>reject(Error('日時の送信を確認できません。')),2200)
+        this.予約.push(ログ仕様.clock())
+        this.書込()
+      })
+      if (!this.有効) return
+    }
+    this.中止 = null
     this.接続済 = true
     let 前回 = -Infinity
     this.監視 = setInterval(() => {
@@ -123,7 +203,7 @@ class 車体 {
         this.予約 = ['H#']
         this.書込()
       }
-      if (performance.now() - this.最終応答 > 2200) this.失敗('本体から応答がありません。接続し直してください。')
+      if (performance.now() - this.最終応答 > 2200) this.失敗('本体から応答がありません。',true)
     }, 250)
   }
 
@@ -151,8 +231,17 @@ class 車体 {
         }
         continue
       }
+      if (this.初期応答 && (msg === 'OFF' || msg === 'ERR')) {
+        this.初期応答(msg === 'OFF')
+        continue
+      }
       if (this.確認 && /^(?:HG|TB\d+|VO\d+)$/.test(msg)) {
         this.確認(msg)
+        continue
+      }
+      if (msg === 'LG1') { this.ログ対応 = true; continue }
+      if (this.ログ待ち && /^[LDE]/.test(msg) && msg.slice(1,5) === this.ログ待ち.id) {
+        this.ログ待ち.accept(msg)
         continue
       }
       if (msg === 'HX') this.保持終了()
@@ -177,6 +266,51 @@ class 車体 {
     }
   }
 
+  cancelLogs() {
+    if (!this.ログ取得中) return
+    this.ログ取消済=true
+    this.ログ待ち?.fail()
+    this.予約=this.予約.filter(cmd=>!/^L[0-9A-F]{4}#$/.test(cmd))
+  }
+
+  async getLogs() {
+    if (!this.ログ対応) throw ログ仕様.unsupported()
+    if (!this.有効 || !this.接続済 || this.切断中 || this.初期化中 || this.音声 || this.ログ取得中)
+      throw Error('停止と接続を確認してください。')
+    this.ログ取得中=true
+    this.ログ取消済=false
+    this.ログ通番=this.ログ通番%255+1
+    const ticket=ログ番号(this.ログ通番)
+    try {
+      const rows=await ログ仕様.collect(page=>new Promise((resolve,reject)=>{
+        // 前ページの通知受信から次の要求までの間に停止・画面終了が入る場合も中止する。
+        if (this.ログ取消済) return reject(Error('ログ取得中止'))
+        if (!this.有効 || !this.接続済 || this.切断中 || page>16) return reject(Error('BT 切断'))
+        const id=ticket+ログ番号(page)
+        let body=''
+        const finish=()=>{
+          clearTimeout(timer)
+          this.ログ待ち=null
+        }
+        const fail=()=>{finish();reject(Error('ログの応答を確認できません。'))}
+        const timer=setTimeout(fail,1800)
+        this.ログ待ち={id,fail,accept:msg=>{
+          if (!body && /^L[0-9A-F]{16}$/.test(msg)) {body=msg.slice(5);return}
+          if (!body || !/^D[0-9A-F]{18}$/.test(msg)) return fail()
+          finish()
+          try {resolve(ログ復元(page,body,msg.slice(5)))} catch(error){reject(error)}
+        }}
+        this.予約.push('L'+id+'#')
+        this.書込()
+      }))
+      if (this.ログ取消済) throw Error('ログ取得中止')
+      return rows
+    } finally {
+      this.予約=this.予約.filter(cmd=>!/^L[0-9A-F]{4}#$/.test(cmd))
+      this.ログ取得中=false
+    }
+  }
+
   音声終了(理由) {
     const 送信 = this.音声
     if (!送信) return
@@ -191,7 +325,7 @@ class 車体 {
   音声再生(指定, 進捗 = () => {}) {
     return new Promise((resolve,reject) => {
       if (!this.接続済 || !this.有効 || this.切断中) throw Error('機体に接続してください。')
-      if (this.音声 || this.予約.length) throw Error('送信中です。少し待ってください。')
+      if (this.音声 || this.ログ取得中 || this.予約.length) throw Error('送信中です。少し待ってください。')
       const 定型 = Number.isInteger(指定) && 指定 >= 0 && 指定 <= 4
       if (!定型 && (typeof 指定 !== 'string' || !指定.length || 指定.length > 6400 ||
         指定.length % 16 || /[^A-Za-z0-9+/]/.test(指定))) throw Error('音声データの形式が違います。')
@@ -231,7 +365,7 @@ class 車体 {
   }
 
   演出を反映(指定) {
-    if (!this.接続済 || !this.有効 || this.busy || this.音声) return false
+    if (!this.接続済 || !this.有効 || this.busy || this.音声 || this.ログ取得中) return false
     const cmd = 演出命令(指定)
     if (!cmd) return false
     this.予約 = [cmd]
@@ -243,8 +377,11 @@ class 車体 {
     if (!this.有効 || this.切断中 || (!this.接続済 && cmd !== '?#')) return false
     if (typeof cmd !== 'string' || !/^(?:[?0R]|[PG][A-F][123])#$/.test(cmd)) return false
     // 走行は予約しない。送信中に受け付けるのは停止だけ。
-    if ((this.busy || this.音声) && cmd !== '0#') return false
-    if (cmd === '0#') this.音声終了('転送を中止しました。')
+    if ((this.busy || this.音声 || this.ログ取得中) && cmd !== '0#') return false
+    if (cmd === '0#') {
+      this.cancelLogs()
+      this.音声終了('転送を中止しました。')
+    }
     this.予約 = [cmd === '0#' && 正常終了 ? 'N#' : cmd]
     this.書込()
     return true
@@ -267,9 +404,14 @@ class 車体 {
           if (delay > 0) await new Promise(resolve=>setTimeout(resolve,delay))
         }
       }
-    } catch { this.失敗('Bluetooth 送信エラー。車体の停止を確認してください。') }
+    } catch (err) { this.失敗('Bluetooth 送信エラー。車体の停止を確認してください。',通信エラー(err)) }
     finally {
       this.busy = false
+      if (this.日時送信済 && this.有効) {
+        clearTimeout(this.待ち)
+        this.日時送信済()
+        this.日時送信済 = null
+      }
       // OFF の通知が GATT 書き込みの完了より早い場合にも転送完了を待つ。
       if (this.切断中 && this.消灯応答 !== undefined) this.消灯結果?.(this.消灯応答)
     }
@@ -278,6 +420,7 @@ class 車体 {
   async 切断する(追跡継続 = false) {
     if (!this.有効 || this.切断中) return null
     if (!this.接続済) { this.終了(); return null }
+    this.cancelLogs()
     this.音声終了('切断のため中止しました。')
     this.切断中 = true
     this.接続済 = false
@@ -298,14 +441,17 @@ class 車体 {
     }
   }
 
-  失敗(msg) {
+  失敗(msg,再試行=false) {
     if (!this.有効) return
     if (this.切断中) { this.消灯結果?.(false); return }
     this.終了()
-    this.異常(msg)
+    this.異常(msg,再試行 && !this.初期化中)
   }
 
   終了() {
+    if (!this.有効) return
+    this.予約 = []
+    this.cancelLogs()
     this.音声終了('接続が終了しました。')
     this.有効 = this.接続済 = false
     this.測定 = null
@@ -315,7 +461,7 @@ class 車体 {
     if (this.切断通知) this.device.removeEventListener?.('gattserverdisconnected',this.切断通知)
     if (this.rx) this.rx.removeEventListener?.('characteristicvaluechanged',this.通知)
     if (this.device?.id) 再接続時刻.set(this.device.id,performance.now()+3600)
-    if (this.device?.gatt.connected) this.device.gatt.disconnect()
+    if (this.device?.gatt.connected && (接続所有者.get(this.device) ?? this) === this) this.device.gatt.disconnect()
   }
 }
 if (typeof module !== 'undefined') module.exports = { 車体, 演出命令 }

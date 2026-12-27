@@ -68,12 +68,19 @@ class RadioBridge:
         self.token, self.tls = token, tls
         self.paused = session.paused
         self.stopping = Event()
+        self.contacted = Event()
+        self.authenticated = Event()
         self.logs = asyncio.Queue(maxsize=128)
 
     def inactive(self):
         return self.stopping.is_set() or self.paused.is_set()
 
     def log(self, stage):
+        # 診断キューの混雑と無関係に TLS 到達と所有権取得を区別する。
+        if stage == "TLS connected":
+            self.contacted.set()
+        if stage == "control authenticated":
+            self.authenticated.set()
         if not self.logs.full():
             self.logs.put_nowait(stage)
 
@@ -104,10 +111,20 @@ class RadioBridge:
 
     @contextmanager
     def service(self, iface):
+        self.contacted.clear()
+        self.authenticated.clear()
         stop = asyncio.Event()
+
+        def abandon():
+            # ポーリングの直後に届いた接続を切らないようイベントループ上で再確認。
+            if not self.inactive() and not self.contacted.is_set() and not self.authenticated.is_set():
+                self.log("station left before TLS")
+                stop.set()
+
         future = asyncio.run_coroutine_threadsafe(self.listen(iface, stop), self.loop)
         try:
-            yield SimpleNamespace(poll=lambda: 0 if future.done() else None)
+            yield SimpleNamespace(poll=lambda: 0 if future.done() else None,
+                                  abandon=lambda: self.loop.call_soon_threadsafe(abandon))
         finally:
             self.loop.call_soon_threadsafe(stop.set)
             future.result()

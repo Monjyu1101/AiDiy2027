@@ -5,6 +5,27 @@ const chooseDevice=setupRoboPicker(document,api)
 const source=document.createElement('canvas'),mask=source.getContext('2d',{willReadFrequently:true})
 const imageSource=document.createElement('canvas'),photoCtx=imageSource.getContext('2d',{willReadFrequently:true})
 let bitmap=null,imageData=null,filename='',imageRun=0,imageLoading=false,imagePending,draft,device,writer,status,connecting=false,sending,restoring=true
+let deviceLogs,readingLog=false
+const logPanel=setupRoboLogPanel({
+  get:$,
+  canRead:()=>!!writer && !!deviceLogs && !sending && !connecting && !usbBusy && !readingLog,
+  request:async()=>{
+    const session=deviceLogs
+    readingLog=true;labels()
+    const limit='ログの読取りが時間切れになりました。'
+    try {return await withDeadline(session.getLogs(),12000,limit)}
+    catch(error) {
+      if(error.message===limit && deviceLogs===session)disconnect(limit)
+      throw error
+    } finally {
+      if(deviceLogs===session){readingLog=false;labels()}
+    }
+  },
+  cancel:()=>deviceLogs?.cancelLogs(),
+  save:rows=>api.ログ保存(rows),
+  busy:()=>labels(),
+  description:()=>'Bluetooth　起動と直近の履歴'
+})
 let fonts,shownFrame=null,updateRequired=false
 const updateHint='本体の更新が必要です。USBでつないで「プログラム転送」を押してください。'
 const report=text=>{$('detail').textContent=text}
@@ -22,7 +43,8 @@ function labels(){
   $('transfer').disabled=!usbReady||usbBusy||usbChecking||connecting||!!writer||!!sending
   $('usb-refresh').disabled=$('usb-port').disabled=usbBusy||usbChecking
   $('transfer').title=writer?'先にBluetooth接続を切ってください。':'USBでAiDiy版を本体に転送します。'
-  $('send').disabled=!writer||!!sending||!draft||imageLoading
+  $('send').disabled=!writer||!!sending||!draft||imageLoading||readingLog
+  $('log-open').disabled=!writer||!!sending||connecting||usbBusy||readingLog
   $('clear-image').disabled=!bitmap&&!imageLoading
   $('background').disabled=!!bitmap
   $('image-name').textContent=imageLoading?'読込中…':filename||'画像なし'
@@ -200,6 +222,7 @@ async function restore(){
 }
 function disconnect(message='Bluetooth 接続を切りました。'){
   sending?.abort()
+  logPanel.disconnect();deviceLogs?.cancelLogs();deviceLogs=null;readingLog=false
   const current=device;device=null;writer=status=null
   showSent(null)
   current?.gatt?.disconnect()
@@ -214,7 +237,7 @@ $('connect').onclick=async()=>{
     const selected=await chooseDevice(navigator.bluetooth,{filters:[{services:[protocol.SERVICE]}]})
     device=selected
     selected.addEventListener('gattserverdisconnected',()=>{if(device===selected)disconnect('Bluetooth 接続が切れました。')},{once:true})
-    const {w,s}=await withDeadline((async()=>{
+    const {w,s,logs}=await withDeadline((async()=>{
       const server=await selected.gatt.connect()
       if(device!==selected){server.disconnect();throw Error('接続を取り消しました。')}
       const service=await server.getPrimaryService(protocol.SERVICE)
@@ -222,18 +245,19 @@ $('connect').onclick=async()=>{
       const version=await s.readValue()
       if(device!==selected||!server.connected)throw Error('本体との接続が切れました。')
       if(version.byteLength!==4||version.getUint8(0)!==protocol.VERSION){updateRequired=true;throw Error(updateHint)}
-      return {w,s}
+      const logs=await protocol.logSession(service,()=>device===selected && server.connected && !sending)
+      return {w,s,logs}
     })(),45000,'接続の確認が時間切れになりました。')
     while(imageLoading)await imagePending
     if(device!==selected||!selected.gatt.connected)throw Error('本体との接続が切れました。')
-    writer=w;status=s;connecting=false;$('sent-size').textContent='表示確認中'
+    writer=w;status=s;deviceLogs=logs;connecting=false;$('sent-size').textContent='表示確認中'
     await sendDisplay(false)
   }catch(error){disconnect(updateRequired?updateHint:error.name==='NotFoundError'?'機器選択をキャンセルしました。':'接続できません。'+(error.message||'ESP32の起動とペアリングを確認してください。'))}
   finally{api.接続確認終了?.();connecting=false;labels()}
 }
 $('send').onclick=()=>sendDisplay(true)
 async function sendDisplay(remember){
-  if(!writer||sending||imageLoading||!draft)return
+  if(!writer||sending||imageLoading||!draft||readingLog)return
   const sent=draft,transaction=new AbortController()
   const preview=transferPreview(sent)
   sending=transaction;labels();$('progress').hidden=false;$('progress').value=0

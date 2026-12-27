@@ -52,8 +52,27 @@ function Write-WfdStage([string]$stage, [int]$attempt=0, [int]$limit=0, [int]$wa
 }
 function Get-WfdScan([int]$timeout) {
     $selector = $wfd::GetDeviceSelector($selectorType::AssociationEndpoint)
-    $props = [string[]]@('System.Devices.Aep.IsPaired', 'System.Devices.Aep.CanPair')
+    $props = [string[]]@('System.Devices.Aep.IsPaired', 'System.Devices.Aep.CanPair', 'System.Devices.Aep.IsPresent')
     Wait-Wfd ($info::FindAllAsync($selector, $props, $kind::AssociationEndpoint)) $collection $timeout 'WFD_SCAN_TIMEOUT'
+}
+function Test-WfdPresent($target) {
+    # 登録済みの古いキャッシュを除外する。存在情報のないアダプターでは従来どおり照合する。
+    $key = 'System.Devices.Aep.IsPresent'
+    $props = $target.Properties
+    if ($null -eq $props) { return $true }
+    if ($props -is [hashtable]) { return ($props[$key] -ne $false) }
+    $dict = [System.Collections.Generic.IReadOnlyDictionary[string,object]]
+    if (-not $dict.GetMethod('ContainsKey').Invoke($props, @($key))) { return $true }
+    return ($dict.GetMethod('get_Item').Invoke($props, @($key)) -ne $false)
+}
+function Get-WfdPeer($target, [string]$pinned) {
+    if (-not $target.Id) { throw 'WFD_PEER_CHANGED' }
+    $hash = [Security.Cryptography.SHA256]::Create()
+    try { $bytes = $hash.ComputeHash([Text.Encoding]::UTF8.GetBytes($target.Id)) }
+    finally { $hash.Dispose() }
+    $id = [BitConverter]::ToString($bytes).Replace('-', '')
+    if ($pinned -and ($pinned -cne $id -or -not $target.Pairing.IsPaired)) { throw 'WFD_PEER_CHANGED' }
+    return $id
 }
 function Find-WfdTarget([string]$name) {
     # 初回起動・自動再起動をまたいで探索。毎回、同じ名前の機器が一台だけか照合する。
@@ -68,11 +87,23 @@ function Find-WfdTarget([string]$name) {
         Write-WfdStage 'search' $attempt $limit
         try {
             $rows = @(Get-WfdScan ([Math]::Min(18000, $remaining)))
-            return Select-WfdTarget $rows $name
+            $match = Select-WfdTarget $rows $name
+            if (Test-WfdPresent $match) { return $match }
+            $reason = 'WFD_NOT_FOUND'
         } catch {
             if ($_.Exception.Message -cnotin 'WFD_NOT_FOUND','WFD_SCAN_TIMEOUT') { throw }
             $reason = $_.Exception.Message
         }
+    }
+    # 子機の差し替え時は通常の Wi-Fi が稼働しても Direct の仮想ポートがないことがある。
+    # 実際に検索が失敗した後だけ確認し、診断 API が使えなくても本来の結果を残す。
+    if ($reason -ceq 'WFD_NOT_FOUND') {
+        try {
+            $adapters = @(Get-NetAdapter -IncludeHidden -ErrorAction Stop)
+            if ($adapters.Count -and -not ($adapters | Where-Object {
+                $_.InterfaceDescription -like 'Microsoft Wi-Fi Direct Virtual Adapter*' -and $_.Status -ne 'Disabled'
+            })) { $reason = 'WFD_NO_VIRTUAL_ADAPTER' }
+        } catch {}
     }
     throw $reason
 }
@@ -157,6 +188,10 @@ function Confirm-WfdTarget($target, [Type]$resultType, $parameters) {
     }
 }
 function New-WfdLink($target, $parameters) {
+    if ($null -eq $parameters) {
+        # 再検索で同じ登録先を確認済み。Windows に保存された接続条件を使用する。
+        return Wait-Wfd ($wfd::FromIdAsync($target.Id)) $wfd 38000 'WFD_LINK_TIMEOUT'
+    }
     Wait-Wfd ($wfd::FromIdAsync($target.Id, $parameters)) $wfd 38000 'WFD_LINK_TIMEOUT'
 }
 function Open-WfdLink($target, $parameters, [bool]$registered) {
@@ -181,6 +216,7 @@ function Open-WfdLink($target, $parameters, [bool]$registered) {
                 if (-not $target.Id -or $fresh.Id -cne $target.Id -or -not $fresh.Pairing.IsPaired) {
                     throw 'WFD_PEER_CHANGED'
                 }
+                if (-not (Test-WfdPresent $fresh)) { throw 'WFD_NOT_FOUND' }
                 $target = $fresh
                 $parameters = New-WfdClientParameters
                 Write-WfdStage 'link'
@@ -195,14 +231,21 @@ $device = $null
 try {
     $name = [Console]::ReadLine()
     $expected = [Console]::ReadLine()
+    $pinned = [Console]::ReadLine()
+    $useSaved = [Console]::ReadLine() -ceq 'saved'
     $target = Find-WfdTarget $name
-    $pairingResult = [Windows.Devices.Enumeration.DevicePairingResult,Windows.Devices.Enumeration,ContentType=WindowsRuntime]
-    $parameters = New-WfdClientParameters
+    $peer = Get-WfdPeer $target $pinned
     $registered = $target.Pairing.IsPaired
-    if (-not $registered) { Write-WfdStage 'pairing' }
-    Confirm-WfdTarget $target $pairingResult $parameters
+    if ($useSaved -and -not $pinned) { throw 'WFD_PEER_CHANGED' }
+    $parameters = if (-not $useSaved) { New-WfdClientParameters }
+    if (-not $registered) {
+        Write-WfdStage 'pairing'
+        $pairingResult = [Windows.Devices.Enumeration.DevicePairingResult,Windows.Devices.Enumeration,ContentType=WindowsRuntime]
+        Confirm-WfdTarget $target $pairingResult $parameters
+    }
+    [Console]::Out.WriteLine((ConvertTo-Json -Compress -InputObject @{stage='peer'; peer=$peer; registered=$registered}))
     Write-WfdStage 'link'
-    $device = Open-WfdLink $target $parameters $registered
+    $device = Open-WfdLink $target $parameters ($registered -and -not $pinned)
     Write-WfdStage 'ip'
     $deadline = [DateTime]::UtcNow.AddSeconds(18)
     do {
@@ -217,13 +260,7 @@ try {
     [void][Console]::ReadLine()
 } catch {
     $why = $_.Exception.Message
-    if ($why -ceq 'WFD_PEER_CHANGED') {
-        $why = '同じ登録済み車体を確認できず、再試行を中止しました。'
-    } elseif ($why -ceq 'WFD_LINK_TIMEOUT') {
-        $why = 'Wi-Fi Direct が時間切れです。BT で Pi ログを確認できます。'
-    } elseif ($why -ceq 'WFD_LINK_EMPTY') {
-        $why = '車体に参加できません。BT で Pi ログを確認できます。'
-    } elseif ($why -cnotmatch '^(WFD_[A-Za-z0-9_]+|Windows の(ペアリング|機器検索)に失敗しました（0x[0-9A-F]{8}）。)$') {
+    if ($why -cnotmatch '^(WFD_[A-Za-z0-9_]+|Windows の(ペアリング|機器検索)に失敗しました（0x[0-9A-F]{8}）。)$') {
         $why = "Windows の Wi-Fi Direct を確認してください（0x$($_.Exception.GetBaseException().HResult.ToString('X8'))）。"
     }
     [Console]::Error.WriteLine($why)

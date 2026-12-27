@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, call, patch
 
-PATH = Path(__file__).resolve().parents[1] / "raspi" / "start-direct.py"
+PATH = Path(__file__).resolve().parents[1] / "raspi" / "core.py"
 spec = importlib.util.spec_from_file_location("start_direct", PATH)
 start = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(start)
@@ -95,9 +95,9 @@ class Startup(unittest.TestCase):
 
         def command(*args):
             events.append(args[0])
-            if args[0] == "p2p_listen":
+            if args[0] == "p2p_find":
                 self.assertFalse(managed.serving)
-                if events.count("p2p_listen") == 2:
+                if events.count("p2p_find") == 2:
                     raise KeyboardInterrupt
                 managed.group = iface
             elif args[0] == "p2p_group_remove":
@@ -120,14 +120,15 @@ class Startup(unittest.TestCase):
             yield proc
             events.append("stop-" + monitor)
 
+        managed.discover.side_effect = lambda: command("p2p_find") == "OK"
         managed.command.side_effect = command
         args = argparse.Namespace(radio="wlan0", group_interface=None, cert="cert", key="key",
                                   token_file="token", drive=False, no_camera=False)
         with patch.dict("sys.modules", direct_radio=Mock()), patch.object(start, "output", output), \
              patch.object(start, "child", child), patch.object(start, "sleep"), self.assertRaises(KeyboardInterrupt):
             start.supervise(args, managed)
-        self.assertEqual(events, ["p2p_listen", "start-network", "start-service", "stop-service",
-                                  "stop-network", "p2p_group_remove", "p2p_listen"])
+        self.assertEqual(events, ["p2p_find", "start-network", "start-service", "stop-service",
+                                  "stop-network", "p2p_group_remove", "p2p_find"])
 
     def test_release_never_selects_a_different_group_or_reuses_a_stuck_one(self):
         remove = Mock()

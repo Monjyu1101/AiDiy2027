@@ -6,3 +6,5 @@ dbus-next==0.2.3
 # BT の JPEG 処理・通知のループバック試験用。
 Pillow==13.0.0
 cryptography==51.0.1
+# Wi-Fi Direct で PC 上の指差し検出に使用。車載 Pi の依存関係には含めない。
+mediapipe==0.10.33; sys_platform == "win32" and platform_machine == "AMD64"

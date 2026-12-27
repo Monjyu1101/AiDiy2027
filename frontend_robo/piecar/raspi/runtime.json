@@ -1,8 +1,12 @@
 {
   "wifi": [
+    "core.py",
+    "update.py",
+    "direct_radio.py",
     "serve.py",
     "direct_methods.py",
     "direct_modules.py",
+    "direct_pilot.py",
     "direct_dual.py",
     "direct_bluetooth.py"
   ],

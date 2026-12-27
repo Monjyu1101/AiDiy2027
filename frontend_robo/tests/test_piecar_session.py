@@ -109,6 +109,107 @@ class Logs(unittest.TestCase):
         self.assertEqual(len(rows), 128)
         self.assertLessEqual(len(b"".join(history.store.events)), MAX_FILE)
 
+    def test_compact_bt_log_keeps_session_and_actual_channel_over_sensor_churn(self):
+        now = 1.
+        history = History(clock=lambda: now)
+        history.event("車体", "起動")
+        history.event("車体", "ブート確認済み")
+        history.radio = ((1., ("車体", "起動確認終了", "INFO", None)),
+                         (2., ("Wi-Fi", "使用チャンネル", "INFO", 6)),
+                         (3., ("Wi-Fi", "参加後に TLS 未到達", "WARNING", None)),
+                         (4., ("Wi-Fi", "次回の優先チャンネル", "INFO", 36)),
+                         *((float(n), ("Wi-Fi", "巡回探索で接続待機", "INFO", None)) for n in range(5, 14)))
+        now = 15.
+        history.begin("BT", dict(unixMs=1798190100000, offsetMinutes=540))
+        history.event("車体", "部品ロード完了", 通信="BT")
+        for n in range(300):
+            now += .2
+            history.event("前方距離計", "欠測" if n % 2 else "測定復帰", level=logging.WARNING)
+        reader = history.reader(compact=True)
+        rows, page = [], 1
+        while page:
+            part = reader.read(page)
+            self.assertLessEqual(len(json.dumps(part, ensure_ascii=False, separators=(",", ":")).encode()), 480)
+            rows.extend(part["entries"])
+            page = part["next"]
+        self.assertEqual([r["チャンネル"] for r in rows if "チャンネル" in r], [6, 36])
+        self.assertTrue({"接続初期化", "部品ロード完了", "参加後に TLS 未到達"} <= {r["イベント"] for r in rows})
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "PieCar.jsonl"
+            path.write_text("".join(json.dumps(row, ensure_ascii=False)+"\n" for row in rows), encoding="utf-8")
+            trail = self.lookup(path, "12/25 18:15", 60)
+            self.assertEqual(trail[-1]["イベント"], "接続初期化")
+            self.assertEqual(trail[0]["イベント"], "起動")
+
+    def test_bt_reports_ten_real_groups_and_progress_without_mixing_bt_or_next_channel(self):
+        from piecar_history import radio_events
+        now = 1.
+        history = History(clock=lambda: now)
+        history.event("車体", "ブート確認済み")
+        lines = ["1.0 boot motion stopped"]
+        for i, channel in enumerate((1, 36, 6, 6, 11, 11, 1, 1, 5, 40, 48)):
+            stages = ["P2P-GROUP-STARTED", f"GO channel {channel}", "station waiting"]
+            if i == 1:
+                stages += ["station connected", "TLS connected", "control authenticated", "frame acknowledged"]
+            elif i in range(2, 8):
+                stages += ["station connected", "DHCPDISCOVER", "DHCPOFFER", "station left", "no TLS after join"]
+            else:
+                stages += ["P2P-GROUP-FORMATION-FAILURE"]
+            stages += ["next channel 2", "P2P-GROUP-REMOVED", "DHCP error", "p2p scanning"]
+            lines.extend(f"{i * 20 + j + 2}.0 {stage}" for j, stage in enumerate(stages))
+        lines.extend(["222.0 BT control authenticated", "223.0 private value"])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "PIECAR.LOG"
+            path.write_text("\n".join(lines), encoding="utf-8")
+            history.radio = radio_events(path)
+        now = 224.
+        history.begin("BT", dict(unixMs=1798190100000, offsetMinutes=540))
+        reader = history.reader(compact=True)
+        rows, page = [], 1
+        while page:
+            part = reader.read(page)
+            self.assertLessEqual(len(json.dumps(part, ensure_ascii=False, separators=(",", ":")).encode()), 480)
+            rows.extend(part["entries"])
+            page = part["next"]
+        attempts = [r for r in rows if r["イベント"] == "使用チャンネル"]
+        self.assertEqual([r["チャンネル"] for r in attempts], [36, 6, 6, 11, 11, 1, 1, 5, 40, 48])
+        self.assertEqual(attempts[0]["到達点"], "映像確認")
+        self.assertNotIn("終了理由", attempts[0])
+        self.assertEqual(attempts[4]["到達点"], "アドレス提示")
+        self.assertEqual(attempts[4]["終了理由"], "参加後に TLS 未到達")
+        self.assertEqual(attempts[-1]["到達点"], "PC参加待ち")
+        self.assertEqual(attempts[-1]["終了理由"], "グループ作成失敗")
+        self.assertTrue(any(r["イベント"] == "グループ解消後のDHCP異常" for r in rows))
+        self.assertFalse(any(r["イベント"] == "PC参加待ち" and r["レベル"] == "WARNING" for r in rows))
+        self.assertNotIn("private", str(rows))
+
+    def test_fifty_reconnections_do_not_hide_the_radio_log_or_last_update_result(self):
+        now = 1.
+        history = History(clock=lambda: now)
+        history.event("車体", "起動")
+        history.event("車体", "ブート確認済み")
+        history.radio = ((1., ("車体", "起動確認終了", "INFO", None)),
+                         (2., ("Wi-Fi", "使用チャンネル", "INFO", 11)))
+        now = 3.
+        history.event("車体", "制御プログラム受信済み")
+        history.event("車体", "制御プログラム試用期限切れ", level=logging.WARNING)
+        for _ in range(50):
+            now += 1.
+            history.begin("BT")
+            history.event("車体", "部品ロード完了", 通信="BT", 制御="1234abcd")
+            history.event("車体", "切断")
+            history.event("車体", "接続待機")
+            for n in range(10):
+                history.event("前方距離計", "欠測", level=logging.WARNING, 更新番号=n)
+        rows = history._snapshot(compact=True)
+        self.assertTrue({"起動", "ブート確認済み", "制御プログラム受信済み", "制御プログラム試用期限切れ"}
+                        <= {r["イベント"] for r in rows})
+        self.assertEqual([r["起動秒"] for r in rows if r["イベント"] == "接続初期化"], [52., 53.])
+        self.assertEqual([r["チャンネル"] for r in rows if "チャンネル" in r], [11])
+        self.assertEqual([r["制御"] for r in rows if "制御" in r], ["1234abcd"])
+        self.assertLessEqual(len(history.store.events), 128)
+        self.assertLessEqual(sum(map(len, history.store.events)), MAX_FILE)
+
     def test_broken_clock_values_do_not_block_a_fresh_session(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "events.jsonl"
@@ -200,7 +301,8 @@ class Board(unittest.TestCase):
         self.assertEqual(c.receive(b"PA25#"), b"OK#")
         self.assertEqual(c.receive(b"R#"), b"XB#")
         self.assertEqual(c.receive(b"H#"), b"S18.50,01010#")
-        self.assertEqual(c.devices.display(), monitor("S18.50,01010#", "F", 20, "drive-v4"))
+        self.assertEqual(c.devices.display(), monitor("S18.50,01010#", "F", 20, "drive-v4", "BT"))
+        self.assertEqual(c.devices.board.read()["掲示板"]["車体"], {"通信": "BT"})
         drive = c.devices.board.read()["掲示板"]["走行部"]
         self.assertEqual(drive["右輪出力率"], 20)
         self.assertAlmostEqual(drive["左輪推力"], 25/100)
@@ -208,5 +310,5 @@ class Board(unittest.TestCase):
         sample = Reading()
         self.assertEqual(c.receive(b"H#"), b"S--,-----#")
         c.receive(b"0#")
-        self.assertEqual(c.devices.display(), monitor("S--,-----#", "stop", 0, "drive-v4"))
+        self.assertEqual(c.devices.display(), monitor("S--,-----#", "stop", 0, "drive-v4", "BT"))
         self.assertEqual(c.motor.motion, (0,0))

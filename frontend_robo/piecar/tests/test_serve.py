@@ -373,6 +373,60 @@ class TestWire(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(session.owner)
             self.assertEqual(motor.motion, (0, 0))
 
+    async def test_lost_wifi_peer_cannot_hold_the_group_or_block_bt_waiting_for_tls_close(self):
+        # 映像・制御の切断時に相手がもう電波の届かない場所にいる場合を再現する。
+        from direct_dual import RadioBridge, SharedSession
+        motor = MockMotor()
+        session = SharedSession(Control(motor, lambda: Reading(24, "00000")))
+        args = SimpleNamespace(cert=Path(self.tmp.name) / "cert")
+        bridge = RadioBridge(session, args, TOKEN, self.server_tls)
+        listening = asyncio.get_running_loop().create_future()
+        original = asyncio.start_server
+
+        async def redirect(accept, ip, _port, **kwargs):
+            server = await original(accept, ip, 0, **kwargs)
+            listening.set_result(server.sockets[0].getsockname()[1])
+            return server
+
+        async def no_camera(_):
+            await asyncio.Event().wait()
+
+        with patch.object(serve, "bound_address", return_value="127.0.0.1"), \
+             patch.object(serve, "camera", no_camera), patch.object(asyncio, "start_server", redirect):
+            stop = asyncio.Event()
+            group = asyncio.create_task(bridge.listen("p2p-test", stop))
+            clients = []
+            try:
+                port = await asyncio.wait_for(listening, 2)
+                reader, ctrl = await asyncio.open_connection("127.0.0.1", port, ssl=self.client_tls,
+                                                            server_hostname="aidiy-piecar")
+                clients.append(ctrl)
+                ctrl.write(json.dumps(dict(WIRE, token=TOKEN, role="control")).encode() + b"\n")
+                reply = json.loads(await asyncio.wait_for(reader.readline(), 4))
+                self.assertIn("session", reply)
+                self.assertEqual(session.owner, "Wi-Fi")
+                self.assertFalse(session.available.is_set())
+                _, video = await asyncio.open_connection("127.0.0.1", port, ssl=self.client_tls,
+                                                         server_hostname="aidiy-piecar")
+                clients.append(video)
+                video.write(json.dumps(dict(WIRE, token=TOKEN, role="video", device="車載カメラ",
+                                            session=reply["session"])).encode() + b"\n")
+                await video.drain()
+                # 以後は heartbeat も TLS close_notify への返答も届かない。
+                for client in clients:
+                    client.transport.pause_reading()
+                await asyncio.wait_for(asyncio.shield(group), LEASE + 2)
+                self.assertIsNone(session.owner)
+                self.assertTrue(session.available.is_set())
+                self.assertEqual(motor.motion, (0, 0))
+                session.open("pc-b", transport="BT")
+                session.release("BT")
+            finally:
+                for client in clients:
+                    client.transport.abort()
+                stop.set()
+                await asyncio.wait_for(asyncio.gather(group, return_exceptions=True), 4)
+
     async def test_protocol_must_match_exactly_before_any_session_or_upload(self):
         motor = MockMotor()
         state = Session(Control(motor, lambda: Reading(15, "01010")))
@@ -476,6 +530,96 @@ class TestWire(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(events, ["TLS connected", "token rejected", "TLS connected", "TLS connected",
                                       "control authenticated", "TLS connected",
                                       "video authenticated", "first frame sent", "frame acknowledged", "control closed"])
+
+    @unittest.skipUnless(__import__("shutil").which("node"), "requires Node.js")
+    async def test_video_face_metadata_without_module_authority_cannot_start_pilot(self):
+        from io import BytesIO
+        from PIL import Image
+        import piecar_camera
+        source = BytesIO()
+        Image.new("RGB", (640, 400), "#303030").save(source, "JPEG")
+        jpeg = source.getvalue()
+        profile = Path(__file__).resolve().parents[2]
+        model = (profile / "esp32dsp/aidiy_esp32dsp/firmware/assets/facefinder.bin").read_bytes()
+        self.assertEqual(piecar_camera.FaceFinder(model).find(jpeg), piecar_camera.FACE_EMPTY)
+        with self.assertRaises(ValueError):
+            piecar_camera.FaceFinder(model[:-1] + bytes([model[-1] ^ 1]))
+        motor = MockMotor()
+        state = Session(Control(motor, lambda: Reading(115, "00000", 20)))
+        srv = await asyncio.start_server(handler(state, TOKEN), "127.0.0.1", 0,
+                                         ssl=self.server_tls, limit=MAX_LINE)
+        port = srv.sockets[0].getsockname()[1]
+        cert = Path(self.tmp.name) / "cert"
+        js = profile / "piecar/aidiy_piecar/remote/transport.cjs"
+        program = """
+const assert=require("node:assert/strict"), fs=require("node:fs");
+const {openTransport}=require(process.argv[1]);
+(async()=>{
+ const t=await openTransport({remote:"127.0.0.1",local:"127.0.0.1"},
+   {port:Number(process.argv[2]),ca:fs.readFileSync(process.argv[3]),token:"a".repeat(43),focused:()=>true});
+ const wait=ms=>new Promise(r=>setTimeout(r,ms));
+ let frame, displayed, count=0;
+ const timer=setInterval(()=>{
+   const next=t.frame(frame?.id??0);
+   if(next) { frame=next;displayed=t.acknowledge(frame.id);count++; }
+ },20);
+ try {
+   for(let i=0;i<100 && !t.status().telemetry?.映像確認;i++) await wait(20);
+   assert.equal(t.status().faces.enabled,false);
+   assert.equal(await t.pilot(true),false);
+   assert.equal(await t.track(true),true);
+   for(let i=0;i<100 && !t.status().faces.ready;i++) await wait(20);
+   assert.deepEqual(frame?.face?.box,{x:.4,y:.2,w:.2,h:.32});
+   assert.equal(displayed.label,"顔を検出");
+   assert.equal(displayed.ready,true);
+   assert.equal(displayed.automatic,false);
+   assert.equal(t.status().motion,"停止");
+   assert.equal(t.status().pilotAvailable,false);
+   assert.equal(await t.pilot(true),false);
+   await wait(2200);
+   assert.equal(t.status().faces.automatic,false,JSON.stringify(t.status()));
+   assert.equal(await t.track(false),true);
+   assert.equal(t.status().faces.automatic,false);
+   const before=count;
+   await wait(500);
+   assert.ok(count>before);
+   assert.equal(frame.face,null);
+   assert.equal(displayed.enabled,false);
+   assert.equal(displayed.ready,false);
+   assert.equal(t.status().motion,"停止");
+   assert.equal(await t.pilot(true),false);
+ } finally {clearInterval(timer);t.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});
+"""
+        pulses = []
+        async def produce():
+            running = False
+            while True:
+                state.publish(jpeg)
+                state.tick()
+                if motor.motion != (0, 0) and not running:
+                    pulses.append(motor.motion)
+                running = motor.motion != (0, 0)
+                await asyncio.sleep(.035)
+
+        async with srv:
+            with patch.object(piecar_camera.FaceFinder, "find", return_value=(1,4000,2000,2000,3200)):
+                producer = asyncio.create_task(produce())
+                try:
+                    node = await asyncio.create_subprocess_exec("node", "-e", program, js, str(port), cert,
+                                                              stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+                    try:
+                        out, err = await asyncio.wait_for(node.communicate(), 14)
+                        self.assertEqual(node.returncode, 0, (out, err))
+                    finally:
+                        if node.returncode is None:
+                            node.kill()
+                            await node.wait()
+                    self.assertEqual(pulses, [])
+                    self.assertEqual(motor.motion, (0, 0))
+                finally:
+                    producer.cancel()
+                    await asyncio.gather(producer, return_exceptions=True)
 
     @staticmethod
     async def finish(writer):

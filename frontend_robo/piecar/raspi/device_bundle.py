@@ -13,7 +13,7 @@ def program_paths():
     robo = ROOT.parents[1]
     manifest = json.loads((ROOT / "runtime.json").read_text(encoding="utf-8"))
     groups = {
-        ROOT: ("start-direct.py", "direct_radio.py", "direct_program.py", "direct_runtime.py",
+        ROOT: ("start-direct.py", "direct_program.py", "direct_runtime.py",
                "runtime.json", "direct-ip.sh", "pair-p2p.sh", *manifest["wifi"], *manifest["common"]),
         robo / "protocol": manifest["protocol"],
     }

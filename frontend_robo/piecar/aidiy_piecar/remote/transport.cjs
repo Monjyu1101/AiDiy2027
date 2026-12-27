@@ -1,14 +1,15 @@
 const {spawn,execFile} = require("node:child_process");
-const {readFile} = require("node:fs/promises");
 const {isIPv4} = require("node:net");
 const path = require("node:path");
 const tls = require("node:tls");
 const {once} = require("node:events");
 const {setTimeout:delay} = require("node:timers/promises");
-const {format,prepareModule,syncFormat,needsCard} = require("./program.cjs");
+const {format,prepareModule,prepareRemoval,syncFormat,needsCard} = require("./program.cjs");
 const robo = require("../../../protocol/robo_protocol.cjs");
 const {roboLocalTime}=require("../../../protocol/robo_time.js");
 const {controller} = require("./controller.cjs");
+const faces=require("./face-control.cjs");
+const {handWorker}=require("./hands.cjs");
 
 const RETRYABLE = new Set(["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "ETIMEDOUT"]);
 
@@ -39,7 +40,7 @@ async function connectionMessage(error, readHint=currentRadioHint) {
   if (error?.afterHandshake) return error;
   const link=/^WFD_LINK_FAILED_([0-9A-F]{8})$/.exec(error?.code);
   if (link) {
-    const hint=link[1]==="8007001F" ? await readHint() : "";
+    const hint=["8007001F","80070288"].includes(link[1]) ? await readHint() : "";
     return Error("ペアリング済み。Wi-Fi Direct 参加失敗（0x"+link[1]+"）。"+hint+"BT で Pi ログを確認できます。");
   }
   if (error?.code==="WFD_REGISTRATION_FAILED") {
@@ -88,13 +89,14 @@ function endpoint(pairs, expected) {
   if (!Array.isArray(pairs)) throw Error("Windows did not return Wi-Fi Direct endpoints");
   const valid = pairs.filter(p => p?.remote === expected && isIPv4(p.remote) && isIPv4(p.local) &&
     p.local !== p.remote && !/^(127\.|169\.254\.)/.test(p.local) && p.local !== "0.0.0.0");
-  if (valid.length !== 1) throw Error("PieCarのP2Pアドレスを取得できません。Pi側のDirect待機とDHCPを確認してください。");
+  if (valid.length !== 1) throw Object.assign(Error("PieCarのP2Pアドレスを取得できません。Pi側のDirect待機とDHCPを確認してください。"),
+    {code:valid.length ? "WFD_MULTIPLE_ENDPOINTS" : "WFD_NO_IP"});
   return valid[0];
 }
 
 // PowerShell は検索中の段階を1行ずつ、最後に両端のアドレスを配列で返す。
 // 画面には段階と回数だけを渡し、機器の名前やアドレスを転送しない。
-function discoveryMessages(progress) {
+function discoveryMessages(progress,identify=()=>{}) {
   let buffer="";
   return chunk=>{
     buffer+=chunk;
@@ -107,7 +109,10 @@ function discoveryMessages(progress) {
       try { state=JSON.parse(line); }
       catch { throw Error("Wi-Fi Direct の応答を確認できません。"); }
       if (Array.isArray(state)) return state;
-      if (state?.stage==="search" && Number.isInteger(state.attempt) && Number.isInteger(state.limit) &&
+      if (state?.stage==="peer" && typeof state.peer==="string" && /^[0-9A-F]{64}$/.test(state.peer) &&
+          typeof state.registered==="boolean") {
+        identify(state.peer,state.registered);
+      } else if (state?.stage==="search" && Number.isInteger(state.attempt) && Number.isInteger(state.limit) &&
           state.attempt>=1 && state.attempt<=state.limit && state.limit<=99) {
         progress("車体を自動検索中（"+state.attempt+" / "+state.limit+"）");
       } else if (state?.stage==="pairing") progress("車体を検出。Windows のペアリングを確認してください。");
@@ -121,50 +126,65 @@ function discoveryMessages(progress) {
   };
 }
 
-async function windowsLink(name, expected, signal, progress=()=>{}) {
+// Windows PowerShell の進捗 XML や OS の例外に機器情報が混ざっても、既知の診断だけを使う。
+function windowsFailure(stderr) {
+  const lines=stderr.split(/\r?\n/).map(s=>s.trim());
+  const message=lines.find(s=>/^WFD_[A-Za-z0-9_]{1,88}$/.test(s)) || "";
+  const detail=lines.find(s=>/^Windows の(?:(?:ペアリング|機器検索)に失敗しました| Wi-Fi Direct を確認してください)（0x[0-9A-F]{8}）。$/.test(s));
+  if(!message && detail) return Error(detail);
+  if (message === "WFD_PAIRING_HANDLER") {
+    return Error("PCのWi-Fi Directペアリング処理を準備できません。");
+  } else if (message === "WFD_NOT_PAIRABLE") {
+    return Error("車体を検出。Windowsが登録できない状態です。「デバイスの追加」を閉じてください。");
+  } else if (message.startsWith("WFD_PAIRING_RESULT_")) {
+    return registrationError(message);
+  } else if (/^WFD_LINK_FAILED_[0-9A-F]{8}$/.test(message)) {
+    return Object.assign(Error("Wi-Fi Direct 参加失敗"), {code:message});
+  } else if (message === "WFD_LINK_TIMEOUT" || message === "WFD_LINK_EMPTY") {
+    return Object.assign(Error(message==="WFD_LINK_TIMEOUT" ? "Wi-Fi Direct が時間切れです。BT で Pi ログを確認できます。" :
+      "車体に参加できません。BT で Pi ログを確認できます。"),{code:message});
+  } else if (message === "WFD_NOT_FOUND") {
+    return Error("車体が見つかりません。車体の待機表示と PC の Wi-Fi を確認してください。");
+  } else if (message === "WFD_SCAN_TIMEOUT") {
+    return Error("Windowsの機器検索が時間切れです。PCのWi-Fiとアダプターを確認してください。");
+  } else if (message === "WFD_PAIRING_TIMEOUT") {
+    return Error("ペアリングが時間切れです。Windowsの機器追加画面を閉じ、リモコンから再接続してください。");
+  } else if (message === "WFD_PAIRING_BUSY") {
+    return Error("Windowsで機器を登録中です。機器追加画面を閉じて再接続してください。");
+  } else if (message === "WFD_PAIRING_REJECTED") {
+    return Error("ペアリングできません。SDの初回設定に使ったWi-Fiアダプターか確認してください。");
+  } else if (message === "WFD_PAIRING_CANCELED") {
+    return Error("Windowsのペアリングを中止しました。");
+  } else if (message === "WFD_MULTIPLE_MATCHES") {
+    return Error("同名の機器が複数あります。対象の機器名を確認してください。");
+  } else if (message==="WFD_NO_VIRTUAL_ADAPTER") {
+    return Error("PC の Wi-Fi Direct 仮想アダプターが見つかりません。登録した子機を確認するか、BT で接続してください。");
+  } else if (message==="WFD_PEER_CHANGED") {
+    return Error("同じ登録済み車体を確認できず、再試行を中止しました。");
+  }
+  return Error("Windows の Wi-Fi Direct 接続を確認してください。");
+}
+
+async function windowsLink(name, expected, signal, progress=()=>{}, {peer="",saved=false,identify}={}) {
+  if ((peer && !/^[0-9A-F]{64}$/.test(peer)) || (saved && !peer)) throw Error("再接続先を確認できません。");
   if (process.platform !== "win32") throw Error("Windows Wi-Fi Direct is required");
-  const script = await readFile(path.join(__dirname, "connect.ps1"), "utf8");
+  // PS 5.1 の既定の文字コードと Windows のコマンド長制限を避け、固定のスクリプトだけを UTF-8 で読む。
+  const script = "& ([scriptblock]::Create([IO.File]::ReadAllText((Join-Path $PWD 'connect.ps1'),[Text.Encoding]::UTF8)))";
   const exe = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-  const child = spawn(exe, ["-NoLogo","-NoProfile","-NonInteractive","-EncodedCommand",
-    Buffer.from(script, "utf16le").toString("base64")], {windowsHide: true, signal});
+  const child = spawn(exe, ["-NoLogo","-NoProfile","-NonInteractive","-Command",script], {cwd:__dirname, windowsHide: true, signal});
   child.on("error", () => {});
   child.stdin.on("error", () => {});
   child.stderr.setEncoding("utf8");
-  child.stdin.write(name + "\n" + expected + "\n");
+  child.stdin.write([name,expected,peer,saved ? "saved" : "client",""].join("\n"));
   let done = false;
   try {
     const pairs = await new Promise((resolve, reject) => {
       let stderr = "";
-      const parse=discoveryMessages(progress);
+      const parse=discoveryMessages(progress,identify);
       // 探索90秒、初回は登録70秒＋接続38秒、登録済みは接続38秒×2＋待機17秒＋再検索12秒、IP取得18秒。
       const timer = setTimeout(() => finish(Error("Wi-Fi Direct 接続がタイムアウトしました")), 230000);
       const onError = error => finish(error);
-      const onExit = () => {
-        const message = stderr.trim();
-        if (message === "WFD_PAIRING_HANDLER") {
-          finish(Error("PCのWi-Fi Directペアリング処理を準備できません。"));
-        } else if (message === "WFD_NOT_PAIRABLE") {
-          finish(Error("車体を検出。Windowsが登録できない状態です。「デバイスの追加」を閉じてください。"));
-        } else if (message.startsWith("WFD_PAIRING_RESULT_")) {
-          finish(registrationError(message));
-        } else if (/^WFD_LINK_FAILED_[0-9A-F]{8}$/.test(message)) {
-          finish(Object.assign(Error("Wi-Fi Direct 参加失敗"), {code:message}));
-        } else if (message === "WFD_NOT_FOUND") {
-          finish(Error("車体を検出できません。電源とSDの「初回設定済み」を確認してください。"));
-        } else if (message === "WFD_SCAN_TIMEOUT") {
-          finish(Error("Windowsの機器検索が時間切れです。PCのWi-Fiとアダプターを確認してください。"));
-        } else if (message === "WFD_PAIRING_TIMEOUT") {
-          finish(Error("ペアリングが時間切れです。Windowsの機器追加画面を閉じ、リモコンから再接続してください。"));
-        } else if (message === "WFD_PAIRING_BUSY") {
-          finish(Error("Windowsで機器を登録中です。機器追加画面を閉じて再接続してください。"));
-        } else if (message === "WFD_PAIRING_REJECTED") {
-          finish(Error("ペアリングできません。SDの初回設定に使ったWi-Fiアダプターか確認してください。"));
-        } else if (message === "WFD_PAIRING_CANCELED") {
-          finish(Error("Windowsのペアリングを中止しました。"));
-        } else if (message === "WFD_MULTIPLE_MATCHES") {
-          finish(Error("同名の機器が複数あります。対象の機器名を確認してください。"));
-        } else finish(Error(message.slice(0, 250) || "WindowsのWi-Fi Direct接続を確認してください。"));
-      };
+      const onExit = () => finish(windowsFailure(stderr));
       function finish(error, value) {
         clearTimeout(timer);
         child.stdout.off("data", onData);
@@ -194,14 +214,15 @@ function parseFrames(onFrame) {
   return data => {
     bytes = bytes.length ? Buffer.concat([bytes, data]) : data;
     while (bytes.length >= 8) {
-      const id = bytes.readUInt32BE(0), size = bytes.readUInt32BE(4);
+      const id=bytes.readUInt32BE(0), word=bytes.readUInt32BE(4);
+      const hasFace=word>=0x80000000, size=word&0x7fffffff, head=hasFace ? 24 : 8;
       if (!id || id <= last || size < 4 || size > 262144) throw Error("Invalid video frame header");
-      if (bytes.length < 8 + size) return;
-      const frame = bytes.subarray(8, 8 + size);
+      if (bytes.length < head + size) return;
+      const frame = bytes.subarray(head, head + size);
       if (frame.readUInt16BE(0) !== 0xffd8 || frame.readUInt16BE(size-2) !== 0xffd9) throw Error("Invalid JPEG");
       last = id;
-      onFrame(id, frame);
-      bytes = bytes.subarray(8 + size);
+      onFrame(id, frame, hasFace ? faces.readFaces(bytes.subarray(8,head)) : null);
+      bytes = bytes.subarray(head + size);
     }
   };
 }
@@ -222,27 +243,64 @@ function videoMeter(clock=()=>performance.now()) {
   };
 }
 
-// 署名済みドライバーを格納できたときだけ、同じ接続操作の中で一度グループを作り直す。
+// 現在の接続操作中だけ同じ Windows 機器を保持する。再検索時には登録を変更しない。
+// 認証・受領確認済み更新による再起動は、無線の復旧回数と独立して一度だけ扱う。
 async function connectRegistered(job,config,progress,onClose,{link=windowsLink,open=waitForTransport,pause=delay}={}) {
   const signal=job.abort.signal;
-  for(let attempt=0;attempt<2;attempt++) {
+  // 復旧時は画面の 4/8/16 秒の上限を使い、一回の復旧から更に再試行を重ねない。
+  const resuming=!!job.peer;
+  if(job.pendingRelease && (job.pendingRelease.runtime!==config.latest?.runtime ||
+     job.pendingRelease.app!==config.latest?.app)) {
+    throw Error("更新中に PC のプログラムが変わりました。車体の版を確認してください。");
+  }
+  let refreshed=false, saved=false, registered=false;
+  const identify=(peer,paired)=>{
+    if(job.peer && (peer!==job.peer || !paired)) throw Error("登録された同じ車体を確認できません。");
+    job.peer=peer;
+    registered=paired;
+  };
+  for(;;) {
     signal.throwIfAborted();
-    const channel=job.link=await link(config.name,config.address,signal,progress);
-    if(signal.aborted) { channel.close(); signal.throwIfAborted(); }
-    channel.child.once("exit",()=>{
-      if(job.link===channel) onClose("Wi-Fi Direct終了・停止");
-    });
-    if(channel.child.exitCode!==null || channel.child.signalCode!==null)
-      throw Error("WindowsのWi-Fi Direct接続が終了しました。");
-    progress("IP取得済み。車体の応答と認証を確認中…");
+    let channel;
+    const lost=(reason,recoverable)=>{
+      if (channel && job.link===channel && !signal.aborted) onClose(reason,recoverable);
+    };
     try {
-      return await open(channel.pair,{...config,progress,reconnecting:attempt===1},onClose,{signal});
+      channel=job.link=await link(config.name,config.address,signal,progress,{peer:job.peer,saved,identify});
+      if(signal.aborted) { channel.close(); signal.throwIfAborted(); }
+      channel.child.once("exit",()=>lost("Wi-Fi Direct終了・停止",true));
+      if(channel.child.exitCode!==null || channel.child.signalCode!==null)
+        throw Error("WindowsのWi-Fi Direct接続が終了しました。");
+      progress("IP取得済み。車体の応答と認証を確認中…");
+      return await open(channel.pair,{...config,progress,reconnecting:!!job.pendingRelease},lost,{signal});
     } catch(e) {
-      if(!config.latest || e.code!=="PIECAR_RESTART" || attempt) throw e;
+      signal.throwIfAborted();
+      const restart=config.latest && e.code==="PIECAR_RESTART" && !job.pendingRelease;
+      const join=/^WFD_LINK_(?:EMPTY|TIMEOUT|FAILED_(?:8007001F|80070288|80004005|80070490|800704CF|80070079|800705B4|80070102))$/.test(e.code);
+      const ip=e.code==="WFD_NO_IP" || e.code==="EADDRNOTAVAIL" || RETRYABLE.has(e.code);
+      if(!restart) {
+        if(!job.peer || !registered || e.afterHandshake || (!join && !ip)) throw e;
+        if(refreshed || resuming) {
+          // 接続済み車体と照合できた、制御認証より前の一時的な無線障害だけを引き継ぐ。
+          job.retryMessage=join ? "Wi-Fi Direct に参加できません" :
+            e.code==="WFD_NO_IP" ? "車体のIPを取得できません" : "IP取得後に車体の応答がありません";
+          throw e;
+        }
+      }
       job.link=null;
-      channel.close();
-      progress("車体の制御プログラムを更新中。自動で再接続します…");
-      await pause(4500,undefined,{signal});
+      channel?.close();
+      if(restart) {
+        // 受領済みの一式は再送しない。次の無線復旧でも同じ版の照合だけを許す。
+        job.pendingRelease={runtime:config.latest.runtime,app:config.latest.app};
+        progress("車体の制御プログラムを更新中。自動で再接続します…");
+        await pause(4500,undefined,{signal});
+      } else {
+        refreshed=true;
+        saved=join;
+        const seconds=join ? 17 : 6;
+        progress("無線の接続を解放しました。"+seconds+"秒後に同じ車体へ再接続します…");
+        await pause(seconds*1000,undefined,{signal});
+      }
     }
   }
 }
@@ -251,24 +309,27 @@ async function openTransport(pair, config, onClose, signal) {
   const opts = {host:pair.remote, port:config.port, localAddress:pair.local,
     servername:"aidiy-piecar", ca:config.ca, rejectUnauthorized:true, minVersion:"TLSv1.2"};
   let ctrl, vid, controls, active=true, latest=null, session, ready=false;
+  let faceCapable=false, tracker, hands;
   let mode, program="", programHash="", uploading=false, resetting=false;
   const release=config.latest;
   let offered=release ? null : config.program, syncing=false, restarting=false;
-  function close(reason) {
+  function close(reason,recoverable=false) {
     if (!active) return;
     active = false;
+    tracker?.close();
+    hands?.close();
     controls?.dispose();
     ctrl?.destroy(); vid?.destroy();
     latest = null;
     signal?.removeEventListener("abort", close);
     if (ready) {
       const lag=controls?.delayed;
-      onClose?.(lag ? "PCの定期送信が遅延・停止" : typeof reason==="string" ? reason : "切断・停止");
+      onClose?.(lag ? "PCの定期送信が遅延・停止" : typeof reason==="string" ? reason : "切断・停止",recoverable && !resetting);
     }
   }
   function attach(s, label) {
-    s.on("error",()=>close(label+"の通信エラー・停止"));
-    s.on("close",()=>close(label+"の接続終了・停止"));
+    s.on("error",()=>close(label+"の通信エラー・停止",true));
+    s.on("close",()=>close(label+"の接続終了・停止",true));
   }
   signal?.throwIfAborted();
   signal?.addEventListener("abort",close,{once:true});
@@ -287,8 +348,8 @@ async function openTransport(pair, config, onClose, signal) {
     await secure(ctrl,"Wi-Fi Direct TLS 接続失敗");
     afterHandshake = true;
     ctrl.off("timeout",onTimeout);
-    ctrl.setTimeout(20000, ()=>close("制御の応答なし・停止"));
-    ctrl.write(robo.encode({role:"control",token:config.token,protocol:robo.protocol,version:robo.version,localTime:roboLocalTime(),
+    ctrl.setTimeout(20000, ()=>close("制御の応答なし・停止",true));
+    ctrl.write(robo.encode({role:"control",token:config.token,protocol:robo.protocol,version:robo.version,localTime:roboLocalTime(),face:faces.FORMAT,
       ...(release?{sync:syncFormat}:offered?{program:offered.info}:{})}));
     const rpc=robo.client(line=>{
       if(!active || ctrl.writableLength>16384) throw Error("送信待ち");
@@ -341,6 +402,7 @@ async function openTransport(pair, config, onClose, signal) {
           program=msg.program;
           programHash=msg.sha.slice(0,8);
         }
+        faceCapable=msg.face===faces.FORMAT;
         session=msg.session;
         mode=msg.mode;
         ctrl.setTimeout(2000);
@@ -350,39 +412,72 @@ async function openTransport(pair, config, onClose, signal) {
         try { receive(part); } catch(e) { reject(e); close("制御の応答が不正・停止"); }
       });
     });
-    controls=controller(rpc,{program,close});
+    controls=controller(rpc,{program,close,onObservation:()=>tracker?.observe()});
     await controls.start();
     vid = tls.connect(opts);
     attach(vid,"映像");
-    vid.setTimeout(3500,()=>close("映像の応答なし・停止"));
+    vid.setTimeout(3500,()=>close("映像の応答なし・停止",true));
     const meter=videoMeter();
-    const receive = parseFrames((id,frame)=>{ meter.add(frame.length); if(!resetting) latest={id,frame,at:performance.now()}; });
+    const receive = parseFrames((id,frame,meta)=>{
+      meter.add(frame.length);
+      if(resetting) return;
+      const at=performance.now();
+      function publish(point) {
+        if(!active || resetting || (latest && id<=latest.id)) return;
+        const face=tracker?.receive(id,meta && {...meta,point},at);
+        latest={id,frame,at,face};
+      }
+      if(meta && hands) hands.detect(id,frame,publish);
+      else publish(null);
+    });
     vid.on("data",data=>{ try { receive(data); } catch {close("映像データが不正・停止");} });
     await secure(vid,"映像側のTLS接続に失敗しました。");
     if (!active) throw Error("接続を終了しました。");
-    vid.write(robo.encode({role:"video",token:config.token,session,device:"車載カメラ",
+    if(faceCapable) tracker=faces.faceControl({control:controls,
+      focused:config.focused ?? (()=>false),lowPower:config.lowPower,fail:close,
+      prepare:current=>prepareModule(config.ca,"自動操縦",current,config.programDir),
+      remove:current=>prepareRemoval(config.ca,"自動操縦",current,config.programDir),
+      write(data){
+        vid.write(data);
+        hands?.close();
+        hands=null;
+        if(data[4]===1) hands=handWorker();
+      },
+    });
+    vid.write(robo.encode({role:"video",token:config.token,session,device:"車載カメラ",...(faceCapable?{face:faces.FORMAT}:{}),
       protocol:robo.protocol,version:robo.version}));
+    const trackingStatus=()=>tracker ? {...tracker.status(),hands:hands?.state} : null;
     ready=true;
     return {
-      close, command:controls.command, observe:controls.observe,
+      close, observe:controls.observe,
+      track:on=>tracker?.track(on) ?? false,
+      pilot:on=>tracker?.pilot(on) ?? false,
+      command:cmd=>tracker ? tracker.command(cmd) : controls.command(cmd),
       moduleStatus:controls.moduleStatus, getLogs:controls.getLogs,
       updateModule:device=>controls.updateModule(device,current=>prepareModule(config.ca,device,current,config.programDir)),
+      removeModule:(device,expected)=>controls.removeModule(device,expected,
+        current=>prepareRemoval(config.ca,device,current,config.programDir)),
       async initialize(){
         if(resetting) return null;
+        if(tracker && !await tracker.stopTracking()) return null;
         resetting=true;
         latest=null;
         try { return await controls.initialize(); }
         finally { resetting=false; }
       },
       acknowledge:id=>{
-        if (Number.isInteger(id) && id <= (latest?.id ?? 0)) controls.acknowledge(id);
+        if (Number.isInteger(id) && id <= (latest?.id ?? 0)) {
+          tracker?.displayed(id);
+          controls.acknowledge(id);
+          return trackingStatus();
+        }
       },
       frame:after=>latest && performance.now()-latest.at < 750 && latest.id > after ? latest : null,
-      status:()=>({...controls.status(),mode,protocol:robo.protocol,version:robo.version,programHash,runtimeHash:release?.runtime.slice(0,8),video:meter.read()}),
+      status:()=>({...controls.status(),faces:trackingStatus(),mode,protocol:robo.protocol,version:robo.version,programHash,runtimeHash:release?.runtime.slice(0,8),video:meter.read()}),
     };
   } catch(e) {
     close();
-    if (afterHandshake && RETRYABLE.has(e.code)) e.afterHandshake=true;
+    if (afterHandshake) e.afterHandshake=true;
     if (typeof e.code === "string" && /^(?:ERR_TLS_CERT_|CERT_|DEPTH_ZERO_SELF_SIGNED_CERT|SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_(?:VERIFY_LEAF_SIGNATURE|GET_ISSUER_CERT(?:_LOCALLY)?))/.test(e.code)) {
       throw Object.assign(Error("車体の証明書を確認できません。PCと車体の組み合わせを確認してください。", {cause:e}), {code:e.code});
     }
@@ -390,4 +485,4 @@ async function openTransport(pair, config, onClose, signal) {
   }
 }
 
-module.exports={endpoint,connectRegistered,windowsLink,openTransport,waitForTransport,parseFrames,connectionMessage,radioHint,videoMeter,discoveryMessages,registrationError};
+module.exports={windowsFailure,endpoint,connectRegistered,windowsLink,openTransport,waitForTransport,parseFrames,connectionMessage,radioHint,videoMeter,discoveryMessages,registrationError};

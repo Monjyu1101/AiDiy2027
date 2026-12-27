@@ -4,13 +4,14 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const os = require("node:os");
 const {createHash,createPrivateKey,sign,verify,randomUUID}=require("node:crypto");
-const {signedMessage}=require("../../../protocol/robo_modules.cjs");
+const {signedMessage,removalMessage}=require("../../../protocol/robo_modules.cjs");
 const base=path.join(os.homedir(),".aidiy","frontend_robo");
 const queue="piecar-wifi-update-v2.json";
 const initial="piecar-wifi-monitor-v2.json";
 const monitor=path.resolve(__dirname,"../../raspi/piecar_monitor.py");
 const format="piecar-wifi-app-v2";
 const moduleFormat="piecar-wifi-device-v1";
+const pilotFormat="piecar-wifi-pilot-v1";
 const hash=data=>createHash("sha256").update(data).digest("hex");
 const device=ca=>hash(ca.toString("ascii").replace(/\r\n/g,"\n"));
 const message=(id,info)=>Buffer.from([format,id,info.v,info.sha,""].join("\n"),"ascii");
@@ -44,28 +45,46 @@ async function staged(ca,dir=base) {
 }
 
 // 画面からは公開済みの機器名のみ受ける。パス、ソース、署名内容は指定させない。
-async function prepareModule(ca,name,current,dir=base) {
+async function moduleKey(ca,name,current,dir) {
   const names=Object.keys(require("../../raspi/commands.json"));
-  if(!names.includes(name) || !/^\p{ID_Start}\p{ID_Continue}*$/u.test(name) || current.format!==moduleFormat) {
+  const allowed=name==="自動操縦" ? current.format===pilotFormat : names.includes(name) && current.format===moduleFormat;
+  if(!allowed || !/^\p{ID_Start}\p{ID_Continue}*$/u.test(name)) {
     throw Error("未対応の機器です。");
   }
-  const folder=path.join(path.dirname(monitor),"機器");
-  if(!(await fs.lstat(folder)).isDirectory()) throw Error("機器の配置を確認してください。");
-  const input=await file(path.join(folder,name+".py"),Math.min(current.maxBytes,32768));
-  const decode=data=>new TextDecoder("utf-8",{fatal:true}).decode(data).replace(/\r\n/g,"\n");
-  const source=Buffer.from((name==="液晶" ? decode(await file(monitor,32768))+"\n" : "") + decode(input));
-  if(source.length>Math.min(current.maxBytes,32768)) throw Error("機器のプログラムが大きすぎます。");
   const registered=await file(path.join(dir,"piecar-wifi-cert.pem"),16384);
   if(device(registered)!==device(ca)) throw Error("登録した車体が一致しません。");
   const key=createPrivateKey(await file(path.join(dir,"piecar-wifi-signing.pem"),4096));
-  const version=Math.max(Date.now(),current.highestVersion+1);
-  if(key.asymmetricKeyType!=="ed25519" || !Number.isSafeInteger(version)) throw Error("署名鍵か版を確認してください。");
-  const info={format:moduleFormat,baseSha:current.sha,version,size:source.length,sha:hash(source)};
-  const body=signedMessage(device(ca),name,info);
+  if(key.asymmetricKeyType!=="ed25519") throw Error("署名鍵を確認してください。");
+  return key;
+}
+
+function signInfo(key,body,info) {
   const signed=sign(null,body,key);
   if(!verify(null,body,key,signed)) throw Error("署名に失敗しました。");
-  info.signature=signed.toString("base64");
-  return {source,info};
+  return {...info,signature:signed.toString("base64")};
+}
+
+async function prepareRemoval(ca,name,current,dir=base) {
+  const key=await moduleKey(ca,name,current,dir);
+  const {format,version,highestVersion,sha}=current;
+  const info={format,version,highestVersion,sha};
+  return signInfo(key,removalMessage(device(ca),name,info),info);
+}
+
+async function prepareModule(ca,name,current,dir=base) {
+  const key=await moduleKey(ca,name,current,dir);
+  // 操縦方針はアプリ一式に含めない。利用者がオンにした接続だけに送る。
+  const pilot=name==="自動操縦";
+  const folder=path.join(path.dirname(monitor),pilot ? "自動操縦" : "機器");
+  if(!(await fs.lstat(folder)).isDirectory()) throw Error("機器の配置を確認してください。");
+  const input=await file(path.join(folder,pilot ? "顔追従.py" : name+".py"),Math.min(current.maxBytes,32768));
+  const decode=data=>new TextDecoder("utf-8",{fatal:true}).decode(data).replace(/\r\n/g,"\n");
+  const source=Buffer.from((name==="液晶" ? decode(await file(monitor,32768))+"\n" : "") + decode(input));
+  if(source.length>Math.min(current.maxBytes,32768)) throw Error("機器のプログラムが大きすぎます。");
+  const version=Math.max(Date.now(),current.highestVersion+1);
+  if(!Number.isSafeInteger(version)) throw Error("版を確認してください。");
+  const info={format:current.format,baseSha:current.sha,version,size:source.length,sha:hash(source)};
+  return {source,info:signInfo(key,signedMessage(device(ca),name,info),info)};
 }
 
 // SD 初回準備の device_bundle.py と同じ並びで一式を署名する。
@@ -88,7 +107,7 @@ async function application(read,root=path.dirname(monitor),hashes={}) {
 }
 
 const syncFormat="piecar-wifi-sync-v1";
-const bootstrapNames=["start-direct.py","direct_radio.py","direct_program.py","direct_runtime.py",
+const bootstrapNames=["start-direct.py","direct_program.py","direct_runtime.py",
   "runtime.json","direct-ip.sh","pair-p2p.sh"];
 const digestOK=v=>typeof v==="string" && /^[0-9a-f]{64}$/.test(v);
 const packed=values=>Buffer.from(JSON.stringify(values,Object.keys(values).sort()));
@@ -203,4 +222,4 @@ if(require.main===module) main(process.argv[2]).catch(()=>{
   console.error("車体アプリの準備に失敗しました。Direct版の初回設定、更新署名鍵、ソースを確認してください。");
   process.exitCode=1;
 });
-module.exports={stage,staged,format,prepareModule,moduleFormat,latest,syncFormat,needsCard};
+module.exports={stage,staged,format,prepareModule,prepareRemoval,moduleFormat,latest,syncFormat,needsCard};

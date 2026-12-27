@@ -9,10 +9,10 @@ from unittest.mock import patch
 
 from test_program import Fixture, SIGNER, DIRECT
 from direct_methods import create_robot
-from direct_modules import Devices, FORMAT
+from direct_modules import Devices
 from direct_program import Worker, digest
 from piecar_control import Control, Reading, MockMotor
-from robo_modules import CHUNK, TIMEOUT, signed_message
+from robo_modules import CHUNK, TIMEOUT, removal_message, signed_message
 from serve import Session
 
 FRONT = "前方距離計"
@@ -22,7 +22,9 @@ SOURCE = (DIRECT.parent / "piecar/raspi/機器/前方距離計.py").read_bytes()
 CALIBRATED = SOURCE.replace(b"0.01715", b"0.01650")
 
 
-class LiveModules(Fixture, unittest.IsolatedAsyncioTestCase):
+class ModuleConnection:
+    pilot_slot = False
+
     async def asyncSetUp(self):
         self.now = 10.
         self.sample = Reading(17.15, "00110", 17, 1000)
@@ -35,12 +37,13 @@ class LiveModules(Fixture, unittest.IsolatedAsyncioTestCase):
 
     async def connect(self, lcd=None):
         clock = lambda: self.now
-        self.session = Session(Control(self.motor, lambda: self.sample, clock), require_video=False, clock=clock, lcd=lcd)
+        self.session = Session(Control(self.motor, lambda: self.sample, clock), require_video=self.pilot_slot, clock=clock, lcd=lcd)
         ident = self.session.open("test")
-        self.devices = Devices(self.app, self.session)
+        self.devices = Devices(self.app, self.session, pilot=self.pilot_slot)
         self.addAsyncCleanup(self.devices.close)
         await self.devices.start()
-        self.robot = self.session.robot = create_robot(self.session, ident, self.devices, modules=self.devices)
+        self.robot = self.session.robot = create_robot(self.session, ident, self.devices, modules=self.devices,
+                                                       allow_updates=True)
         self.seq = 0
         self.addCleanup(self.session.end)
         self.default = await self.ok("listDevices")
@@ -62,10 +65,18 @@ class LiveModules(Fixture, unittest.IsolatedAsyncioTestCase):
         return (await self.ok("heartbeat"))["sync"]
 
     def sign_module(self, source, device=FRONT, version=1):
-        info = dict(format=FORMAT, baseSha=self.devices.targets[device].sha,
+        info = dict(format=self.devices.targets[device].format, baseSha=self.devices.targets[device].sha,
                     version=version, size=len(source), sha=digest(source))
+        return self.sign(info, signed_message(self.store.device, device, info))
+
+    def sign_removal(self, device=FRONT):
+        target = self.devices.targets[device]
+        info = dict(format=target.format, version=target.version, sha=target.sha, highestVersion=target.highest)
+        return self.sign(info, removal_message(self.store.device, device, info))
+
+    def sign(self, info, message):
         path = self.pc / "message"
-        path.write_bytes(signed_message(self.store.device, device, info))
+        path.write_bytes(message)
         signature = subprocess.run(["openssl", "pkeyutl", "-sign", "-rawin", "-inkey", self.pc / SIGNER,
                                     "-in", path], check=True, capture_output=True).stdout
         return dict(info, signature=base64.b64encode(signature).decode("ascii"))
@@ -88,12 +99,22 @@ class LiveModules(Fixture, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["state"], expected, result)
         return job
 
+    async def remove(self, device=FRONT, info=None, expected="ready"):
+        reply = await self.ok("beginModuleRemoval", device=device, info=info or self.sign_removal(device),
+                              sync=await self.sync())
+        self.assertEqual((reply["state"], reply["received"]), ("testing", 0))
+        await asyncio.wait_for(asyncio.gather(*self.devices.tasks), 5)
+        self.assertEqual((await self.ok("getModuleStatus", device=device))["state"], expected)
+        return dict(device=device, update=reply["update"])
+
     async def commit(self, job):
         return await self.ok("commitModuleUpdate", **job, sync=await self.sync())
 
     async def car(self):
         return await self.ok("executeCommand", device="車体", command="状態を取得", params={})
 
+
+class LiveModules(ModuleConnection, Fixture, unittest.IsolatedAsyncioTestCase):
     async def test_opt_in_and_exact_device(self):
         self.assertFalse(any("module" in item for item in self.default["devices"].values()))
         await self.reject("UNKNOWN_METHOD", "getModuleStatus", device=FRONT)
@@ -139,6 +160,27 @@ class LiveModules(Fixture, unittest.IsolatedAsyncioTestCase):
         await self.commit(await self.stage((DIRECT.parent / "piecar/raspi/機器/車体.py").read_bytes(), device="車体"))
         self.assertAlmostEqual((await self.car())["距離"], 16.5)
 
+    async def test_builtin_and_swapped_lcd_follow_the_authenticated_owner(self):
+        from unittest.mock import Mock
+        from piecar_lcd import render
+        from piecar_monitor import monitor
+        self.session.end()
+        await self.devices.close()
+        await self.connect(lcd=Mock())
+        self.session.mode = "drive-v4"  # 模擬モーターのまま実車用の描画を検証
+        source = DIRECT / "raspi"
+        for swapped in (False, True):
+            if swapped:
+                lcd = (source / "piecar_monitor.py").read_bytes() + b"\n" + (source / "機器/液晶.py").read_bytes()
+                await self.commit(await self.stage(lcd.replace(b"\r\n", b"\n"), device="液晶"))
+            for link in ("Wi-Fi", "BT"):
+                self.session.owner = link
+                data, policy = await self.devices.sample()
+                self.assertEqual(data["掲示板"]["車体"], {"通信": link})
+                expected = monitor("S17.15,00110#", "stop", 0, "drive-v4", link)
+                self.assertEqual(render(policy["lcd"]), render(expected))
+                self.assertEqual((await self.car())["モード"], "実車")
+
     async def test_vehicle_lcd_and_live_display_share_the_calibrated_board(self):
         from unittest.mock import Mock
         from piecar_monitor import monitor
@@ -183,8 +225,10 @@ def 描画(掲示板, モード, monitor):
         self.assertEqual(before["掲示板"][FRONT]["距離"], 17.15)
         await self.ok("stop", device="車体")
         self.assertIsNone(self.devices.board.read())
-        with patch.object(self.session.control, "read", side_effect=AssertionError("GPIO read")):
+        with patch.object(self.session.control, "read", side_effect=AssertionError("GPIO read")), \
+             patch.object(self.devices, "one", side_effect=AssertionError("module running")):
             data, policy = await self.devices.sample()
+            await self.reject("PRECONDITION", "executeCommand", device="液晶", command="表示仕様を取得", params={})
             self.assertIs(policy["lcd"], STANDBY)
             self.assertIsNone(data["掲示板"][FRONT]["距離"])
             self.assertEqual(data["掲示板"][LINE]["ライン"], [None]*5)
@@ -195,6 +239,161 @@ def 描画(掲示板, モード, monitor):
         self.assertNotEqual(policy["lcd"], STANDBY)
         self.assertAlmostEqual(data["掲示板"][FRONT]["距離"], 20.58)
         self.assertEqual(data["掲示板"][LINE]["ライン"], [0]*5)
+
+    async def test_commit_enables_only_the_received_module_while_cancel_and_failure_keep_it_paused(self):
+        await self.ok("listDevices", includeLifecycle=True, includeModules=True)
+        await self.ok("stop", device=FRONT)
+        await self.ok("stop", device=LINE)
+        job = await self.stage(CALIBRATED)
+        self.assertEqual(self.session.suspended, {FRONT, LINE})
+        self.assertIsNone((await self.car())["距離"])
+        await self.ok("cancelModuleUpdate", **job)
+        self.assertEqual(self.session.suspended, {FRONT, LINE})
+        job = await self.stage(CALIBRATED)
+        with patch("direct_modules.os.replace", side_effect=OSError("save")):
+            await self.reject("MODULE_INVALID", "commitModuleUpdate", **job, sync=await self.sync())
+        self.assertEqual(self.session.suspended, {FRONT, LINE})
+        self.assertEqual(self.devices.targets[FRONT].version, 0)
+        job = await self.stage(CALIBRATED)
+        self.assertEqual((await self.commit(job))["state"], "updated")
+        self.assertEqual(self.session.suspended, {LINE})
+        data = await self.car()
+        self.assertAlmostEqual(data["距離"], 16.5)
+        self.assertEqual(data["ライン"], [None] * 5)
+        self.assertEqual(self.motor.motion, (0, 0))
+        logs = self.session.history._snapshot(False)
+        starts = [row["機器名"] for row in logs if row["イベント"] == "稼働開始"]
+        self.assertEqual(starts, [FRONT])
+
+    async def test_stop_bypasses_live_module_and_start_uses_same_verified_version(self):
+        await self.ok("listDevices", includeModules=True, includeLifecycle=True)
+        await self.commit(await self.stage(CALIBRATED))
+        target = self.devices.targets[FRONT]
+        worker = target.worker
+        before = await self.ok("getModuleStatus", device=FRONT)
+        await self.reject("INVALID_REQUEST", "beginModuleUpdate", device=FRONT,
+                          info=self.sign_module(b"", version=2), sync=await self.sync())
+        self.assertEqual(before, await self.ok("getModuleStatus", device=FRONT))
+        await self.ok("stop", device=FRONT)
+        with patch.object(worker, "translate", side_effect=AssertionError("休止中の呼び出し")) as call:
+            frame, _ = await self.devices.sample()
+            self.assertIsNone(frame["掲示板"][FRONT]["距離"])
+            self.assertEqual(frame["掲示板"][LINE]["ライン"], [0, 0, 1, 1, 0])
+            self.assertIsNone((await self.car())["距離"])
+            result = await self.ok("executeCommand", device=FRONT, command="距離を取得", params={})
+            self.assertIsNone(result["距離"])
+            await self.reject("PRECONDITION", "executeCommand", device=FRONT, command="角度を指定",
+                              params={"角度": 15}, sync=await self.sync())
+            call.assert_not_called()
+        await self.ok("start", device=FRONT, sync=await self.sync())
+        self.assertIs(worker, target.worker)
+        self.assertEqual(before, await self.ok("getModuleStatus", device=FRONT))
+        self.assertAlmostEqual((await self.car())["距離"], 16.5)
+        logs = [x["イベント"] for x in self.session.history._snapshot(False) if x["機器名"] == FRONT]
+        self.assertIn("休止", logs)
+        self.assertIn("稼働開始", logs)
+        self.assertNotIn("欠測", logs)
+        self.assertEqual(self.motor.motion, (0, 0))
+
+    async def test_remove_clears_catalog_and_recovery_without_restarting_a_stopped_part(self):
+        await self.ok("listDevices", includeModules=True, includeLifecycle=True)
+        await self.commit(await self.stage(SOURCE))
+        await self.commit(await self.stage(CALIBRATED, 2))
+        await self.ok("stop", device=FRONT)
+        target = self.devices.targets[FRONT]
+        info = self.sign_removal()
+        job = await self.remove(info=info)
+        self.assertEqual(target.version, 2)
+        self.assertIsNotNone(target.previous)
+        result = await self.commit(job)
+        self.assertEqual((result["state"], result["version"], result["highestVersion"], result["sha"]),
+                         ("removed", 0, 2, self.app.sha))
+        self.assertEqual(json.loads(target.path.read_text(encoding="utf-8")),
+                         {"highest": 2, "active": None, "previous": None})
+        self.assertIsNone(target.worker)
+        self.assertIsNone((await self.car())["距離"])
+        self.assertIn("部品除去", [r["イベント"] for r in self.session.history._snapshot(False)])
+        await self.ok("start", device=FRONT, sync=await self.sync())
+        self.assertAlmostEqual((await self.car())["距離"], 17.15)
+        await self.reject("MODULE_CONFLICT", "beginModuleRemoval", device=FRONT, info=info, sync=await self.sync())
+        self.session.end()
+        await self.devices.close()
+        await self.connect()
+        self.assertAlmostEqual((await self.car())["距離"], 17.15)
+        await self.ok("listDevices", includeModules=True)
+        await self.reject("MODULE_CONFLICT", "beginModuleUpdate", device=FRONT,
+                          info=self.sign_module(CALIBRATED, version=2), sync=await self.sync())
+        await self.commit(await self.stage(CALIBRATED, 3))
+        self.assertIsNone(self.devices.targets[FRONT].previous)
+        self.assertAlmostEqual((await self.car())["距離"], 16.5)
+        self.assertEqual(self.motor.motion, (0, 0))
+
+    async def test_removal_requires_exact_release_signature_fresh_sync_and_confirmation(self):
+        await self.commit(await self.stage(CALIBRATED))
+        target = self.devices.targets[FRONT]
+        old, stored = target.worker, target.path.read_bytes()
+        info = self.sign_removal()
+        for wrong in (dict(version=0), dict(sha=""), dict(highestVersion=True), dict(path="any")):
+            await self.reject("INVALID_REQUEST", "beginModuleRemoval", device=FRONT,
+                              info={**info, **wrong}, sync=await self.sync())
+        for wrong in (dict(sha="0" * 64), dict(highestVersion=2)):
+            await self.reject("MODULE_CONFLICT", "beginModuleRemoval", device=FRONT,
+                              info={**info, **wrong}, sync=await self.sync())
+        await self.remove(info=dict(info, signature=target.active["info"]["signature"]), expected="failed")
+        job = await self.remove()
+        await self.reject("INVALID_REQUEST", "writeModuleChunk", **job, offset=0, data="YQ==")
+        await self.reject("BUSY", "beginModuleRemoval", device=FRONT, info=info, sync=await self.sync())
+        await self.reject("STALE_SYNC", "commitModuleUpdate", **job, sync=1)
+        await self.ok("cancelModuleUpdate", **job)
+        job = await self.remove()
+        await self.ok("executeCommand", device="車体", command="全体停止", params={})
+        await self.reject("UNKNOWN_UPDATE", "commitModuleUpdate", **job, sync=await self.sync())
+        job = await self.remove()
+        with patch("direct_modules.os.replace", side_effect=OSError("save")):
+            await self.reject("MODULE_INVALID", "commitModuleUpdate", **job, sync=await self.sync())
+        self.assertIs(target.worker, old)
+        self.assertEqual(target.path.read_bytes(), stored)
+        self.assertAlmostEqual((await self.car())["距離"], 16.5)
+        await self.remove()
+        self.session.end()
+        await self.devices.close()
+        await self.connect()
+        self.assertAlmostEqual((await self.car())["距離"], 16.5)
+        self.assertEqual(self.motor.motion, (0, 0))
+
+    async def test_remove_live_module_preserves_other_entries_and_bt_uses_builtin(self):
+        from direct_dual import SharedSession
+        from test_dual import receiver, connect
+        await self.commit(await self.stage((DIRECT.parent / "piecar/raspi/機器/床面センサー.py").read_bytes(), device=LINE))
+        await self.commit(await self.stage(CALIBRATED))
+        line = self.devices.targets[LINE].worker
+        job = await self.remove()
+        self.assertAlmostEqual((await self.car())["距離"], 16.5)
+        await self.commit(job)
+        self.assertIsNone(self.devices.board.read())
+        self.assertAlmostEqual((await self.car())["距離"], 17.15)
+        self.assertIs(self.devices.targets[LINE].worker, line)
+        self.session.end()
+        await self.devices.close()
+        rx = receiver(SharedSession(self.session.control, clock=self.session.clock), self.cert)
+        self.addAsyncCleanup(rx.close)
+        await connect(rx)
+        rx.input(b"H#", {})
+        await rx.pending
+        self.assertEqual(rx.frames[-1], b"S17.15,00110,+00#")
+        self.assertEqual(rx.modules.targets[FRONT].version, 0)
+        self.assertEqual(rx.modules.targets[LINE].version, 1)
+        self.assertEqual(self.motor.motion, (0, 0))
+
+    async def test_read_only_session_can_use_but_not_remove_catalogued_module(self):
+        await self.commit(await self.stage(CALIBRATED))
+        self.robot = self.session.robot = create_robot(self.session, self.session.id, self.devices, modules=self.devices)
+        response = await self.ok("listDevices", includeModules=True, includeLifecycle=True)
+        self.assertNotIn("module", response["devices"][FRONT])
+        self.assertAlmostEqual((await self.car())["距離"], 16.5)
+        await self.reject("UNKNOWN_METHOD", "beginModuleRemoval", device=FRONT,
+                          sync=await self.sync(), info=self.sign_removal())
+        self.assertEqual(self.devices.targets[FRONT].version, 1)
 
     async def test_chunk_order_and_stop_cancel_timeout_disconnect(self):
         source = CALIBRATED

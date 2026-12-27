@@ -29,7 +29,8 @@ def build(反映=False):
     出力 = 作業 / "built/binary.hex"
     _shared_setup()
     from _build_reuse import BuildReuse
-    inputs = (Path(__file__), *(原本 / name for name in ("main.ts", "voice.ts", "pxt.json")),
+    sources = ("main.ts", "voice.ts", "appearance.cpp", "pxt.json")
+    inputs = (Path(__file__), *(原本 / name for name in sources),
               製品 / "package.json", cli, モジュール / "pxt-microbit/package.json")
     inputs += tuple(Path(path).resolve() for tool in ("node", "npm") if (path := shutil.which(tool)))
     cache = BuildReuse(作業 / ".aidiy-build-hex.json", sources=inputs, outputs=(出力,))
@@ -45,7 +46,7 @@ def build(反映=False):
             if exc.output:
                 error(exc.output.decode("utf-8", errors="replace").rstrip())
             raise ValueError("Tiny:bit の自己テストに失敗したため、配布用 HEX は更新しません。") from exc
-    for name in ("main.ts", "voice.ts", "pxt.json"):
+    for name in sources:
         shutil.copyfile(原本 / name, 作業 / name)
     出力.unlink(missing_ok=True)
     # MakeCode は node:http / node:https を使用する。既存プロキシを PXT 子プロセスだけで有効にする。

@@ -8,6 +8,7 @@
     "audio-samples": "*"
   },
   "files": [
+    "appearance.cpp",
     "voice.ts",
     "main.ts"
   ],

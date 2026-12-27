@@ -36,6 +36,45 @@ test("Windowsの分割・連結された検索進捗と最終アドレスを分�
    assert.throws(()=>discoveryMessages(()=>assert.fail())(line+'\n'),/Wi-Fi Direct/);
  }
 });
+test("参加失敗を解消後、同一の登録先を再検索。途中の中止・認証エラー・別の車体では再試行しない",async()=>{
+ const {connectRegistered}=require("../aidiy_piecar/remote/transport.cjs");
+ const {EventEmitter}=require("node:events");
+ const peer="A".repeat(64), shown=[];
+ discoveryMessages(m=>shown.push(m),(p,paired)=>{assert.equal(p,peer);assert.ok(paired);})(
+   JSON.stringify({stage:"peer",peer,registered:true})+"\n");
+ assert.deepEqual(shown,[]);
+ for(const scenario of ["join","port","ip","peer","auth","cancel","registration","denied","limit"]) {
+   const job={abort:new AbortController()};
+   let closed=0, opens=0, scans=0, waits=0;
+   const opts={
+     async link(_name,_addr,signal,progress,{peer:old,saved,identify}) {
+       scans++;
+       if(scans===2) { assert.equal(old,peer);assert.equal(saved,scenario!=="ip"); }
+       identify(scenario==="peer"&&scans>1?"B".repeat(64):peer,scenario!=="registration");
+       if(scenario==="denied") throw Object.assign(Error("denied"),{code:"WFD_LINK_FAILED_80070005"});
+       if((scans===1 || scenario==="limit") && !["ip","auth"].includes(scenario))
+         throw Object.assign(Error("join"),{code:scenario==="port"?"WFD_LINK_FAILED_80070288":"WFD_LINK_FAILED_8007001F"});
+       const child=Object.assign(new EventEmitter(),{exitCode:null,signalCode:null});
+       return {child,close(){closed++;child.emit("exit");}};
+     },
+     async open(pair,cfg) {
+       opens++;
+       assert.equal(cfg.reconnecting,false);
+       if(opens===1 && ["ip","auth"].includes(scenario))
+         throw Object.assign(Error("timeout"),{code:"ETIMEDOUT",afterHandshake:scenario==="auth"});
+       return "connected";
+     },
+     async pause(ms){waits++;assert.ok(ms>=6000);if(scenario==="cancel") job.abort.abort();}
+   };
+   const result=connectRegistered(job,{},()=>{},assert.fail,opts);
+   if(["join","port","ip"].includes(scenario)) assert.equal(await result,"connected");
+   else await assert.rejects(result);
+   assert.equal(scans,["join","port","ip","peer","limit"].includes(scenario)?2:1,scenario);
+   assert.equal(waits,["auth","registration","denied"].includes(scenario)?0:1,scenario);
+   assert.equal(closed,scenario==="ip"?1:0,scenario);
+ }
+});
+
 test("fragmented and combined TLS chunks keep video frames in order",()=>{
  const frames=[];const parse=parseFrames((id,buf)=>frames.push([id,buf.length]));
  const combined=Buffer.concat([packet(1),packet(2)]);
@@ -48,6 +87,18 @@ test("invalid size or JPEG rejected",()=>{
 });
 
 const {waitForTransport,radioHint,connectionMessage,openTransport,registrationError}=require("../aidiy_piecar/remote/transport.cjs");
+
+test("Windows の進捗 XML が混ざっても参加失敗を判別し、端末名や生の例外を表示しない",()=>{
+ const {windowsFailure}=require("../aidiy_piecar/remote/transport.cjs");
+ const message=code=>windowsFailure("#< CLIXML\r\n"+code+"\r\n<Objs><Obj>private-name</Obj></Objs>\r\n");
+ assert.equal(message("WFD_LINK_FAILED_8007001F").code,"WFD_LINK_FAILED_8007001F");
+ assert.match(message("WFD_NO_VIRTUAL_ADAPTER").message,/仮想アダプター/);
+ assert.match(message("WFD_NOT_FOUND").message,/車体が見つかりません/);
+ assert.match(message("WFD_PEER_CHANGED").message,/同じ登録/);
+ assert.match(message("WFD_PAIRING_CANCELED").message,/中止/);
+ for(const reason of ["WFD_INVALID","error containing private-name","", "WFD_NOT_FOUND"])
+   assert.doesNotMatch(message(reason).message,/XML|private-name|WFD_/);
+});
 
 test("検出後の登録失敗は検索失敗と区別し、原因を断定せずチャンネルを示す",async()=>{
  const failure=status=>registrationError("WFD_PAIRING_RESULT_"+status);

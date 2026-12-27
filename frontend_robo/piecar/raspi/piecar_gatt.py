@@ -39,6 +39,7 @@ IMAGE_META_UUID = "d8591004-ec99-40ec-bd32-6940b3d6dbb6"
 NUS = "6e40000{}-b5a3-f393-e0a9-e50e24dcca9e"
 BLUEZ = "org.bluez"
 DEVICE_NAME = "AiDiy PieCar BT"
+CAR_APPEARANCE = 0x08C1  # Bluetooth SIG, Motorized Vehicle / Car
 
 
 def authorized_path(objects, adapter, peer):
@@ -475,6 +476,10 @@ class Advertisement(ServiceInterface):
         return DEVICE_NAME
 
     @dbus_property(access=PropertyAccess.READ)
+    def Appearance(self) -> "q":
+        return CAR_APPEARANCE
+
+    @dbus_property(access=PropertyAccess.READ)
     def Discoverable(self) -> "b":
         # 従来サイズの広告に収め、接続時は名前で選ぶ。GATT側のNUS UUIDは不変。
         return True
@@ -541,20 +546,24 @@ def lcd_frame(control, mode):
     if control.devices:
         return control.devices.display()
     return monitor(control.read().frame().decode("ascii"), control.direction or "stop",
-                   control.pwm_percent, mode)
+                   control.pwm_percent, mode, "BT")
 
 
-async def display_loop(control, mode):
+async def display_loop(control, mode, live=None):
     # 任意の周辺機器。表示の失敗で Bluetooth や停止監視を終了しない。
     screen = None
     try:
         screen = Display()
+        if live:
+            live.preview = screen.camera
         while not screen.closed:
             screen.submit(lcd_frame(control, mode))
             await asyncio.sleep(.1)
     except Exception as error:
         print(f"[LCD] 表示を停止しました ({type(error).__name__})", flush=True)
     finally:
+        if live:
+            live.preview = None
         if screen:
             await asyncio.to_thread(screen.close)
 
@@ -645,7 +654,7 @@ async def run(args, control, sample, pan=None, *, on_ready=None, diagnostics=Non
         tasks = [asyncio.create_task(f()) for f in (watchdog, observe, stop.wait, bus.wait_for_disconnect)]
         if getattr(args, "lcd", False):
             mode = getattr(args, "mode", "drive-v4" if args.drive else "sensors-v4" if sample else "mock")
-            lcd = asyncio.create_task(display_loop(control, mode))
+            lcd = asyncio.create_task(display_loop(control, mode, live))
         if on_ready is not None:
             # SD版は広告と停止監視の両方が動いてから初回登録を受け付ける。
             registration = asyncio.create_task(on_ready(bus, objects, owner.body[0]))

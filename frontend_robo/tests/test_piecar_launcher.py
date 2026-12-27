@@ -53,6 +53,7 @@ class Launcher(unittest.TestCase):
             with patch.object(Path, "home", return_value=home), patch.object(launcher, "_helper", return_value=helper):
                 with patch.object(subprocess, "run", side_effect=mocked_pip), \
                         patch.object(common, "install_piecar", side_effect=mock_electron), \
+                        patch.object(common, "prepare_piecar_hands", return_value=False), \
                         patch.object(common, "prepare_piecar_photo", return_value=False):
                     common.setup_piecar(root)
                 shared = home / ".local/bin/aidiy_piecar"
@@ -97,6 +98,7 @@ class Launcher(unittest.TestCase):
             helper.ensure_launcher_path = Mock(return_value=True)
             helper.remove_launcher_path = Mock(return_value=True)
             shutil.copytree(ROBO / "desktop", home / "desktop")
+            shutil.copytree(ROBO / "protocol", home / "protocol")
             with patch.object(Path, "home", return_value=home):
                 for program, product, env in (("aidiy_tinybit","tinybit",".tinybit"),
                                               ("aidiy_piecar","piecar",".piecar"),
@@ -105,7 +107,6 @@ class Launcher(unittest.TestCase):
                     shutil.copytree(ROBO / product / program / "remote", root / program / "remote")
                     if program == "aidiy_piecar":
                         shutil.copytree(ROBO / "piecar/assets", home / "piecar/assets")
-                        shutil.copytree(ROBO / "protocol", home / "protocol")
                         shutil.copytree(ROBO / "piecar/raspi", home / "piecar/raspi")
                         shutil.copy(ROBO / "piecar/sd_image.py", home / "piecar")
                     if program == "aidiy_esp32dsp":

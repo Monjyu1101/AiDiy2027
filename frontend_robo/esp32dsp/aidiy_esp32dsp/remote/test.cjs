@@ -234,12 +234,15 @@ test('表示保存・復元 IPC は製品のメイン画面だけに許可',()=>
 
 test('縦表示の手動送信後も、再起動時は内容を復元して横表示でプレビュー・自動送信する',async()=>{
   const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path')
-  const renderer=fs.readFileSync(path.join(__dirname,'remote.js'),'utf8')
+  const renderer=['../../../protocol/robo_logs.js','../../../desktop/log-panel.js','remote.js']
+    .map(name=>fs.readFileSync(path.join(__dirname,name),'utf8')).join('\n')
   const fontData=await require('./fonts.cjs').load()
   const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVQIHWP4DwABBAEAIKgedQAAAABJRU5ErkJggg=='
   const flush=()=>new Promise(resolve=>setImmediate(resolve))
   function boot(saved){
-    const control=(props={})=>({dataset:{},addEventListener(){},...props})
+    const control=(props={})=>Object.assign(new EventTarget(),{dataset:{},children:[],
+      showModal(){this.open=true},close(){this.open=false;this.dispatchEvent(new Event('close'))},
+      append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items},...props})
     const landscape=control({value:'landscape',checked:true}),portrait=control({value:'portrait',checked:false})
     const input=[landscape,portrait], fields=new Map(),canvases=[],bands=[]
     function canvas(){
@@ -260,11 +263,13 @@ test('縦表示の手動送信後も、再起動時は内容を復元して横�
       querySelectorAll:selector=>selector.includes('data-window')?[]:input,
       createElement:()=>{const item=canvas();canvases.push(item);return item}}
     const writes=[],saves=[],gatt={connected:false,async connect(){this.connected=true;return this},
-      disconnect(){this.connected=false},async getPrimaryService(){return {getCharacteristic:async()=>{
+      disconnect(){this.connected=false},async getPrimaryService(){return {getCharacteristic:async uuid=>{
+        if(uuid===p.LOG && options.log)return options.log
         return {readValue:async()=>new DataView(Uint8Array.of(p.VERSION,0,0,0).buffer)}
       }}}}
     const options={wait:null,fail:false}
     const api={本体更新案内(){},終了前(){},内蔵フォント:async()=>fontData,表示復元:async()=>saved,表示保存:async value=>saves.push(value)}
+    api.ログ保存=async rows=>{options.savedLog=rows;return 'saved'}
     vm.runInNewContext(renderer,{document,window:{リモコン:api},navigator:{bluetooth:{}},
       FontFace:class{async load(){return this}},esp32dsp_text:require('./text.js'),
       setupRoboPicker:()=>async(_,request)=>{
@@ -276,7 +281,7 @@ test('縦表示の手動送信後も、再起動時は内容を復元して横�
         if(options.wait)await options.wait
         if(options.fail)throw Error('fixture')
       }}, ImageData:class{constructor(data,w,h){Object.assign(this,{data,w,h})}},
-      setTimeout,clearTimeout,AbortController,Blob,atob,btoa,
+      setTimeout,clearTimeout,AbortController,Blob,atob,btoa,TextEncoder,TextDecoder,
       createImageBitmap:async()=>({width:16,height:16,close(){}})})
     return {field,landscape,portrait,writes,saves,options,bands}
   }
@@ -284,10 +289,28 @@ test('縦表示の手動送信後も、再起動時は内容を復元して横�
   await flush()
   assert.equal(app.field('connect').disabled,false)
   assert.equal(app.landscape.checked,true)
+  assert.equal(app.field('log-open').disabled,true)
+  let logReads=0
+  app.options.log={
+    async writeValueWithResponse(data){assert.ok(data.length===20 || data.length===1 && data[0]===1)},
+    async readValue(){return new TextEncoder().encode(JSON.stringify({page:1,next:null,entries:[
+      {時刻:++logReads,レベル:'INFO',機器名:'本体',イベント:'接続初期化'}]}))}
+  }
   assert.equal(app.field('draft-size').textContent,'横 · 320 × 240')
   await app.field('connect').onclick()
   assert.deepEqual(app.options.search,{filters:[{services:[p.SERVICE]}]})
   assert.deepEqual(app.writes,[6]);assert.deepEqual(app.saves,[])
+  const click=id=>app.field(id).onclick({isTrusted:true})
+  const load=click('log-open')
+  assert.equal(app.field('send').disabled,true)
+  await click('send')
+  await load
+  assert.equal(app.field('log-rows').children.length,1)
+  await click('log-reload');await click('log-save')
+  assert.equal(app.options.savedLog[0].時刻,2)
+  assert.deepEqual(app.writes,[6])
+  await click('log-close')
+  assert.equal(app.field('send').disabled,false)
   assert.match(app.field('sent-size').textContent,/320 × 240/)
   app.field('image').files=[{type:'image/png',name:'色.png',size:100}]
   app.field('image').onchange();await flush()
@@ -364,7 +387,7 @@ test('入力プレビューと本体表示が上段、編集欄は下段、送�
   assert.match(html,/<input[^>]*name="orientation"[^>]*value="landscape"[^>]*checked/)
   assert.doesNotMatch(html,/<input[^>]*name="orientation"[^>]*value="portrait"[^>]*checked/)
   const bar=html.match(/<div class="send-bar">([\s\S]*?)<\/div>/)
-  assert.deepEqual([...bar[1].matchAll(/id="([^"]+)"/g)].map(match=>match[1]),['detail','progress','send'])
+  assert.deepEqual([...bar[1].matchAll(/id="([^"]+)"/g)].map(match=>match[1]),['detail','progress','log-open','send'])
 })
 
 test('PCのメーカー資料は付属カードのURL、横向きの待受はAiDiyのURLとQR。送信文には入れない',()=>{
@@ -387,4 +410,41 @@ test('PCのメーカー資料は付属カードのURL、横向きの待受はAiD
   assert.ok(boot.includes('PROJECT_URL[]="https://github.com/Monjyu1101/AiDiy2027"'))
   assert.ok(boot.includes('PROJECT_QR[29]'))
   assert.ok(!boot.includes(url))
+})
+
+test('ログ特性は時刻を合わせ、応答付きでページを選び、同じ接続から読む',async()=>{
+  const writes=[]
+  let index=0,current=true
+  const c={
+    async writeValueWithResponse(bytes){writes.push(Buffer.from(bytes));if(bytes.length===1)index=bytes[0]},
+    async readValue(){
+      const row={時刻:index,レベル:'INFO',機器名:'表示装置',イベント:'表示完了'}
+      return new TextEncoder().encode(JSON.stringify({page:index,entries:[row],next:index===1?2:null}))
+    }
+  }
+  const service={async getCharacteristic(uuid){assert.equal(uuid,p.LOG);return c}}
+  const session=await p.logSession(service,()=>current)
+  assert.match(writes[0].toString(),/^LT\d{13}[+-]\d{3}#$/)
+  const rows=await session.getLogs()
+  assert.deepEqual(rows.map(v=>v.時刻),[1,2])
+  assert.deepEqual(writes.slice(1).map(b=>[...b]),[[1],[2]])
+  c.readValue=async()=>new Uint8Array(481)
+  await assert.rejects(session.getLogs(),/受信/)
+  c.readValue=async()=>{current=false;return new Uint8Array(0)}
+  await assert.rejects(session.getLogs(),/中止/)
+  await assert.rejects(session.getLogs(),/切断/)
+})
+test('旧表示ファームはログだけ未対応。取得の中止後は残りのページを送らない',async()=>{
+  const previous=await p.logSession({getCharacteristic:async()=>{throw new DOMException('旧版','NotFoundError')}},()=>true)
+  await assert.rejects(previous.getLogs(),{code:'LOG_UNSUPPORTED'})
+  let release,reads=0
+  const c={writeValueWithResponse:async data=>{if(data.length===1)await new Promise(r=>{release=r})},
+    readValue:async()=>{reads++}}
+  const session=await p.logSession({getCharacteristic:async()=>c},()=>true)
+  const job=session.getLogs()
+  await assert.rejects(session.getLogs(),/取得中/)
+  session.cancelLogs()
+  release()
+  await assert.rejects(job,/中止/)
+  assert.equal(reads,0)
 })

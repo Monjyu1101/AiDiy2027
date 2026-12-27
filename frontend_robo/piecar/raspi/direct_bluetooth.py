@@ -28,6 +28,12 @@ class BluetoothRx(Rx):
         self.action = self.spec = None
         self.prepared = False
         self.negotiating = None
+        if self.live and self.session.lcd:
+            self.live.preview = self._preview
+
+    def _preview(self, jpeg):
+        if self.owns and (jpeg is None or self.image_authorized):
+            self.session.preview(jpeg)
 
     @property
     def camera(self):
@@ -123,7 +129,8 @@ class BluetoothRx(Rx):
                 await self.invoke("heartbeat")
                 self.app.task = asyncio.create_task(self.app.monitor(s, self.ident))
                 s.history.event("車体", "部品ロード完了", 通信="BT", 方式="保存済み" if self.app.programs.active else "標準",
-                                アプリ=self.app.sha[:8], 機器={k: t.sha[:8] for k, t in self.modules.targets.items()})
+                                アプリ=self.app.sha[:8], 制御=s.runtime.sha[:8] if s.runtime else "標準",
+                                機器={k: t.sha[:8] for k, t in self.modules.targets.items()})
                 self.prepared = True
                 self.log("BT parts ready")
                 self.negotiating = None

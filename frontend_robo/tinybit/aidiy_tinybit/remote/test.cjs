@@ -1356,7 +1356,7 @@ function 模擬リモコン(転送対応, 機体あり=true) {
     HTMLInputElement:入力欄,HTMLSelectElement:選択欄,
     write(command){ 送信.push(command); b.send(command.slice(0,-1)) }
   })
-  for (const name of ['../../../desktop/drive-hold.js','ble.js','step.js','pc-camera.js','../../../desktop/device-picker.js','remote.js','environment.js']) {
+  for (const name of ['../../../desktop/drive-hold.js','../../../desktop/reconnect.js','../../../protocol/robo_logs.js','../../../desktop/log-panel.js','ble.js','step.js','pc-camera.js','../../../desktop/device-picker.js','remote.js','environment.js']) {
     vm.runInContext(readFileSync(join(__dirname,name),'utf8'),context,{filename:name})
   }
   if (機体あり) vm.runInContext(`本体 = new 車体(msg=>{throw Error(msg)})
@@ -1365,6 +1365,7 @@ function 模擬リモコン(転送対応, 機体あり=true) {
   return {
     b,el,送信,転送画面:()=>転送画面,映像要求,
     evaluate:code=>vm.runInContext(code,context),
+    接続(device){ context.device=device; return vm.runInContext('車体接続(device)',context) },
     async 画像(id){await 画像通知(id,Uint8Array.of(255,216,255,217),Date.now())},
     時間(ms) {
       const end=now+ms
@@ -1385,6 +1386,114 @@ function 模擬リモコン(転送対応, 機体あり=true) {
     }
   }
 }
+
+const 進める = () => new Promise(resolve=>setImmediate(resolve))
+
+// 模擬 GATT の下で複合版そのものを実行。リモコンの要求と応答の順も検証する。
+async function 模擬接続() {
+  const m=模擬リモコン(false,false)
+  const b=m.b
+  let 通知,切断,回数=0
+  const rx={properties:{notify:true},async startNotifications(){},
+    addEventListener(_,fn){通知=fn},removeEventListener(){通知=null}}
+  const tx={properties:{write:true},async writeValueWithResponse(data){
+    const cmd=new TextDecoder().decode(data)
+    if (cmd.startsWith('LT')) {
+      assert.match(cmd,/^LT\d{13}[+-]\d{3}#$/)
+      assert.equal(data.length,20)
+      m.送信.push('LT日時#')
+    } else m.送信.push(cmd)
+    b.response.length=0
+    b.send(cmd.slice(0,-1))
+    const reply=b.response.join('')
+    if (reply) 通知?.({target:{value:Buffer.from(m.拒否 && cmd==='!#'?'ERR#':reply)}})
+  }}
+  const gatt={
+    connected:false,
+    async connect(){回数++;this.connected=true;b.event.connect();return this},
+    async getPrimaryService(){return this},
+    async getCharacteristics(){return [rx,tx]},
+    disconnect(){this.connected=false;b.event.disconnect();切断?.()}
+  }
+  m.evaluate('映像停止中=true')
+  await m.接続({id:'車体1',gatt,addEventListener(_,fn){切断=fn},removeEventListener(){切断=null}})
+  assert.equal(m.el('carState').textContent,'接続済み')
+  assert.deepEqual(m.送信,['?#','K1#','LT日時#'])
+  m.送信.length=0
+  return Object.assign(m,{gatt,回数:()=>回数})
+}
+
+test('接続欄と車体リセットを切り替え、消灯・再識別・停止・左右設定を確認する',async()=>{
+  const m=await 模擬接続()
+  const reset=m.el('initialize')
+  assert.equal(m.el('status').hidden,true)
+  assert.equal(reset.hidden,false)
+  assert.equal(reset.disabled,false)
+  m.evaluate("速さ='3'")
+  const initializing=reset.onclick({isTrusted:true})
+  assert.equal(reset.hidden,true)
+  assert.equal(m.el('status').hidden,false)
+  assert.equal(m.evaluate('開始("A")'),false)
+  await initializing
+  assert.deepEqual(m.送信,['0#','!#','?#','0#','K1#','LT日時#'])
+  assert.equal(m.evaluate('速さ'),'1')
+  assert.equal(m.回数(),1)
+  assert.equal(m.el('status').hidden,true)
+  assert.equal(reset.disabled,false)
+  m.受信で顔確認()
+  assert.deepEqual(m.b.motor(),静止)
+  assert.deepEqual(m.b.drives(),[])
+})
+
+test('停止・消灯失敗は再識別せず切断し、リセットを自動で再送しない',async()=>{
+  const m=await 模擬接続()
+  m.拒否=true
+  await m.el('initialize').onclick({isTrusted:true})
+  m.時間(30000)
+  assert.deepEqual(m.送信,['0#','!#'])
+  assert.equal(m.回数(),1)
+  assert.equal(m.gatt.connected,false)
+  assert.match(m.el('status').textContent,/リセット失敗/)
+})
+
+test('走行中の通信断は同じ機体だけに復旧し、前の走行も顔追跡も再開しない',async()=>{
+  const m=await 模擬接続()
+  m.b.wait(500)
+  m.キー('ArrowUp')
+  await 進める()
+  assert.deepEqual(m.送信,['GA1#'])
+  m.gatt.disconnect()
+  assert.match(m.el('status').textContent,/4秒後に再接続/)
+  assert.equal(m.el('initialize').hidden,true)
+  m.時間(3999)
+  assert.equal(m.回数(),1)
+  m.時間(1)
+  await 進める()
+  assert.equal(m.回数(),2)
+  assert.equal(m.el('carState').textContent,'接続済み')
+  m.時間(5000)
+  m.受信で顔確認()
+  assert.deepEqual(m.b.motor(),静止)
+  assert.deepEqual(m.送信,['GA1#','?#','0#','K1#','LT日時#'])
+})
+
+test('再接続待ちの中止と本体の LOCK は再接続しない',async()=>{
+  for (const action of ['中止','Escape','LOCK','切断']) {
+    const m=await 模擬接続()
+    if (action==='LOCK') m.evaluate("本体.受信(new TextEncoder().encode('LOCK#'))")
+    else {
+      if (action!=='切断') m.gatt.disconnect()
+      await 進める()
+      if (action==='Escape') m.キー('Escape')
+      else await m.el('connect').onclick()
+    }
+    await 進める()
+    m.時間(30000)
+    await 進める()
+    assert.equal(m.回数(),1,action)
+    assert.equal(m.el('carState').textContent,'未接続',action)
+  }
+})
 
 test('Bluetooth Classic のみの PC ではスキャンせずに再確認し、交換後は次のクリックで選択する', async () => {
   const m = 模擬リモコン(true,false)
@@ -1540,4 +1649,106 @@ test('Tiny:bitの矢印キー操作は走行開始、オン更新、離して停
   const n=m.送信.length
   m.時間(5000)
   assert.equal(m.送信.length,n)
+})
+
+test('Tiny:bit の実装を通して起動・接続時刻の保持・直近の記録・JSONLを一括取得し表示する',async()=>{
+  const m=await 模擬接続()
+  const command=async()=>m.evaluate('本体.getLogs()')
+  const before=await command()
+  assert.equal(before[0].イベント,'起動')
+  assert.equal(before[0].時刻補正,true)
+  assert.match(before[0].時刻,/T\d\d:\d\d:\d\d\.\d{3}[+-]\d\d:\d\d$/)
+  assert.deepEqual(Object.keys(before[0]).slice(0,4),['時刻','レベル','機器名','イベント'])
+  const saved=require('../../../protocol/robo_logs.js').jsonl(before)
+  assert.equal(saved.trimEnd().split('\n').length,before.length)
+  assert.ok(before.some(row=>row.イベント==='接続初期化'))
+  m.b.send('LT1798190100000+540')
+  for(let i=0;i<23;i++){m.b.wait(20);m.b.send('0')}
+  const after=await command()
+  assert.equal(after.length,16)
+  assert.equal(after[0].時刻,before[0].時刻)
+  assert.deepEqual(after[1],before.find(row=>row.イベント==='接続初期化'))
+  assert.ok(after.slice(2).every(row=>row.イベント==='停止要求' && !row.時刻補正))
+  assert.equal(after.at(-1).時刻,'2026-12-25T18:15:00.460+09:00')
+  await m.el('log-open').onclick({isTrusted:true})
+  assert.equal(m.el('log-panel').open,true)
+  assert.equal(m.el('log-rows').children.length,16)
+  assert.equal(m.el('log-save').disabled,false)
+  m.evaluate('api.ログ保存 = async rows=>{globalThis.保存件数=rows.length;return "saved"}')
+  await m.el('log-save').onclick({isTrusted:true})
+  assert.equal(m.evaluate('保存件数'),16)
+  await m.el('log-reload').onclick()
+  assert.equal(m.el('log-rows').children.length,16)
+  assert.equal(m.evaluate('開始("A")'),false)
+  assert.deepEqual(m.b.drives(),[])
+  assert.ok(m.送信.every(cmd=>/^L[0-9A-F]{4}#$/.test(cmd)))
+  assert.equal(m.evaluate('本体.ログ取得中'),false)
+  m.b.send('?')
+  m.b.send('LT1798190100000-210')
+  const latest=await command()
+  assert.equal(latest.length,16)
+  assert.equal(latest[0].時刻,before[0].時刻)
+  assert.equal(latest.at(-1).イベント,'接続初期化')
+  assert.equal(latest.at(-1).時刻,'2026-12-25T05:45:00.000-03:30')
+  assert.equal(latest.filter(row=>row.イベント==='接続初期化').length,1)
+})
+
+test('Tiny:bit は停止中のページだけを固定し、ログは保持期限も通信期限も延長しない',()=>{
+  const b=基板()
+  b.event.connect();b.send('?')
+  b.send('LT1798190100000-721')
+  b.send('L0701')
+  assert.equal(b.response.at(-1),'D070100000000000000#')
+  b.send('LT1798190100000-210')
+  b.response.length=0
+  b.send('L0101')
+  assert.deepEqual(b.response.map(s=>s.length),[18,20])
+  b.send('0')
+  b.send('L0102'); b.send('L0103')
+  assert.match(b.response.at(-2),/^L010300/)
+  b.send('L0202')
+  assert.equal(b.response.at(-1),'E0202#')
+  b.wait(500);b.send('GA1')
+  b.send('L0301')
+  assert.equal(b.response.at(-1),'E0301#')
+  b.wait(1950)
+  assert.deepEqual(b.motor(),静止)
+  b.send('L0401'); b.wait(1100)
+  b.response.length=0;b.send('L0501')
+  assert.equal(b.response.length,0)
+})
+
+test('ログの旧版、遅延、分割、停止割込みと再接続前の応答を区別する',async()=>{
+  const c=new 車体(assert.fail)
+  c.接続済=true
+  await assert.rejects(c.getLogs(),{code:'LOG_UNSUPPORTED'})
+  const writes=[]
+  c.tx={properties:{write:true},async writeValueWithResponse(data){writes.push(Buffer.from(data).toString())}}
+  c.受信(Buffer.from('LG1#'))
+  const load=c.getLogs()
+  c.受信(Buffer.from('L9901000100000000#D990100000000000000#L0101000'))
+  c.受信(Buffer.from('100000000#OK#D010100000000000000#'))
+  assert.equal((await load)[0].時刻,0)
+  const canceled=c.getLogs()
+  assert.equal(c.送る('GA1#'),false)
+  assert.equal(c.送る('0#'),true)
+  await assert.rejects(canceled)
+  await 進める()
+  assert.deepEqual(writes,['L0101#','L0201#','0#'])
+  const fail=c.getLogs()
+  c.受信(Buffer.from('L0301007F00000000#D030100000000000000#'))
+  await assert.rejects(fail)
+  // 通知だけが先に届いた瞬間の中止でも次のページをキューに入れない。
+  const between=c.getLogs()
+  c.受信(Buffer.from('L0401020100000000#D040100000000000000#'))
+  c.cancelLogs()
+  await assert.rejects(between,/中止/)
+  await 進める()
+  assert.equal(writes.at(-1),'L0401#')
+  const retry=c.getLogs()
+  c.受信(Buffer.from('L0402000100000000#D040200000000000000#L0501000100000001#D050100000000000000#'))
+  assert.equal((await retry)[0].時刻,0.001)
+  const ended=c.getLogs()
+  c.終了()
+  await assert.rejects(ended)
 })

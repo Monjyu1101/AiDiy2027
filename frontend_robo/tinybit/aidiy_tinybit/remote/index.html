@@ -5,14 +5,18 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; img-src 'self' blob:; connect-src 'none'">
 <title>AiDiy Tiny:bit Plus Control</title>
 <link rel="stylesheet" href="style.css">
-<script defer src="../../../desktop/drive-hold.js"></script><script defer src="ble.js"></script><script defer src="step.js"></script><script defer src="pc-camera.js"></script><script defer src="../../../desktop/device-picker.js"></script><script defer src="remote.js"></script>
+<link rel="stylesheet" href="../../../desktop/log-panel.css">
+<script defer src="../../../protocol/robo_logs.js"></script>
+<script defer src="../../../desktop/log-panel.js"></script>
+<script defer src="../../../desktop/drive-hold.js"></script><script defer src="../../../desktop/reconnect.js"></script>
+<script defer src="ble.js"></script><script defer src="step.js"></script><script defer src="pc-camera.js"></script><script defer src="../../../desktop/device-picker.js"></script><script defer src="remote.js"></script>
 <script defer src="environment.js"></script>
 <script defer src="デスクトップ/窓操作.js"></script>
 <script defer src="デスクトップ/パネル切替ドラッグ.js"></script>
 <script defer src="../../../desktop/title.js"></script>
 <script defer src="title.js"></script>
 </head>
-<body>
+<body class="tinybit">
 <header>
   <button type="button" id="fold" data-aidiy-no-window-move aria-expanded="true" aria-label="パネル内容を非表示" title="パネル内容を非表示（ドラッグで移動）"><span aria-hidden="true">▽</span></button>
   <strong>AiDiy Tiny:bit <b>Plus</b> Control</strong>
@@ -70,7 +74,16 @@
   </section>
   <section class="controller">
     <div class="row"><h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6l13 11-6 5V2l6 5L5 18"/></svg> 車体操作</h2><span class="state" id="carState">未接続</span></div>
-    <button class="primary" id="connect"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6l13 11-6 5V2l6 5L5 18"/></svg><span>Bluetooth で接続</span></button>
+    <div class="connection">
+      <div class="connect-options">
+        <label><input type="radio" name="transport" id="connect-bt" value="BT" checked disabled>Bluetooth</label>
+        <button type="button" class="primary" id="connect"><span>接続</span></button>
+      </div>
+      <div class="connection-detail">
+        <div id="status" role="status" aria-live="polite" tabindex="0">接続を押して機体を選んでください</div>
+        <button type="button" id="initialize" hidden disabled>車体リセット</button>
+      </div>
+    </div>
     <div class="speed"><span>速度</span><div><button data-speed="1" aria-pressed="true">低速</button><button data-speed="2" aria-pressed="false">中速</button><button data-speed="3" aria-pressed="false">高速</button></div></div>
     <div class="pad">
       <button data-dir="E" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a8 8 0 1 1 2 8M5 4v6h6"/></svg>左回転<small>Q</small></button>
@@ -89,6 +102,7 @@
 <footer>
   <span id="activity">待機中</span>
   <div id="message" role="status" data-pc>PC環境を確認しています…</div>
+  <button type="button" id="log-open" aria-haspopup="dialog" disabled>ログを取得</button>
   <button type="button" id="transfer" hidden title="USB 書き込み画面を開きます。起動後 30 秒間、接続開始まで表示">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>プログラム転送
   </button>
@@ -145,6 +159,19 @@
     </div>
   </div>
   <div class="fxLine fxBottom"><span id="fxResult" role="status"></span><button id="resetFx">光・表示・音を初期化</button></div>
+</dialog>
+<dialog id="log-panel" aria-labelledby="log-title">
+  <div class="row">
+    <h2 id="log-title">Tiny:bit のログ</h2>
+    <button type="button" id="log-close" autofocus>閉じる</button>
+  </div>
+  <p id="log-info" role="status"></p>
+  <div id="log-rows" tabindex="0" aria-label="機器のログ"></div>
+  <div class="log-tools">
+    <label><input type="checkbox" id="log-debug">詳細も表示</label>
+    <button type="button" id="log-reload">再取得</button>
+    <button type="button" id="log-save" disabled>JSONL で保存</button>
+  </div>
 </dialog>
 <dialog id="select">
   <h2>micro:bit を選択</h2>

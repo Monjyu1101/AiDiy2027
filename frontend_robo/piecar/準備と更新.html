@@ -20,7 +20,7 @@
     <a href="#second-pc">2 台目の PC</a>
   </nav>
 
-  <div role="note" class="info"><strong>すでに登録済みのカードをお持ちですか？</strong> 通常は更新元の PC から <a href="aidiy_piecar/_index.html#app">Wi-Fi Direct で接続</a>します。起動部分を入れ替える場合だけ <a href="#update">登録を残して更新する手順</a> を使います。</div>
+  <div role="note" class="info"><strong>すでに登録済みのカードをお持ちですか？</strong> 通常は更新元の PC から <a href="aidiy_piecar/_index.html#app">Wi-Fi Direct で接続</a>します。固定起動部や更新対象の一覧を変えたとき、または無線で接続できないときは <a href="#update">登録を残して更新する手順</a> を使います。</div>
   <section id="pc">
     <div class="tag">手順 1　｜　Windows</div>
     <h2>リモコンと起動イメージを用意する</h2>
@@ -85,7 +85,7 @@ python _build.py --target piecar</code></pre>
   <section id="update">
     <div class="tag">設定済みのカードを使う方へ</div>
     <h2>登録を残してプログラムを更新する</h2>
-    <p>車体を起動する固定部分や更新の受信処理を変更する場合に、この PC で登録済みの専用カードを更新します。<b>「SD書き込み」を使うとカード全体が消去されます。</b> 登録を残す場合は次の手順を使います。</p>
+    <p>メイン・無線待機・更新受信部は、対応するカードなら Wi-Fi Direct で更新できます。固定起動部や更新対象一覧の変更、接続前の不具合には、この PC で登録済みの専用カードを更新します。<b>「SD書き込み」を使うとカード全体が消去されます。</b> 登録を残す場合は次の手順を使います。</p>
     <ol>
       <li>車体を停止し、Pi の OS を安全に終了します。電源を切ってカードを登録済みの PC に戻します。</li>
       <li><b>frontend_robo/piecar</b> を開き、下の <b>E</b> を確認済みのドライブ文字に置き換えます。</li>

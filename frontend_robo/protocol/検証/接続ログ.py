@@ -1,4 +1,4 @@
-"""ROBO.LOG から指定した現地時刻の制御接続と、その直前の記録を取り出す。"""
+"""機器の JSONL または ROBO.LOG から指定した現地時刻の接続と、その直前の記録を取り出す。"""
 import argparse
 from datetime import datetime
 import json
@@ -42,7 +42,7 @@ def parse_minute(text):
 def connections(rows, minute, seconds):
     year, local = minute
     for index, (stamp, boot, event) in enumerate(rows):
-        if (event["イベント"] != "接続初期化" or event["機器名"] != "車体" or stamp is None
+        if (event["イベント"] != "接続初期化" or event["機器名"] not in ("車体", "本体") or stamp is None
                 or (year is not None and stamp.year != year) or stamp.strftime("%m/%d %H:%M") != local):
             continue
         matches = []
@@ -61,7 +61,7 @@ def connections(rows, minute, seconds):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("ログ", type=Path, help="起動用 SD の ROBO.LOG またはコピー")
+    parser.add_argument("ログ", type=Path, help="リモコンで保存した .jsonl または起動用 SD の ROBO.LOG")
     parser.add_argument("--接続", required=True, metavar="日時", help="接続行の現地日時（12/25 18:15 または 2026-12-25T18:15）")
     parser.add_argument("--秒", type=int, default=60, help="接続の何秒前から見るか（既定 60）")
     args = parser.parse_args()

@@ -1,5 +1,5 @@
 """PieCar の液晶表示プログラム。BT は直接使用し、Direct は PC で車載アプリに組み込む。
-ハードウェアや外部ライブラリには依存せず、240×240 の矩形と文字だけを返す。
+ハードウェアや外部ライブラリには依存せず、240×240 の矩形・文字・カメラ枠だけを返す。
 """
 
 
@@ -27,7 +27,7 @@ STANDBY = [
 ]
 
 
-def monitor(sensor, motion, power, mode):
+def monitor(sensor, motion, power, mode, transport=None):
     if mode == "idle":
         return STANDBY
     distance, lines = sensor[1:-1].split(",")
@@ -37,6 +37,12 @@ def monitor(sensor, motion, power, mode):
                  "L": "左回転", "R": "右回転", "stop": "停止"}[motion]
     badge = {"drive-v4": "実車", "sensors-v4": "計測", "mock": "模擬",
              "unavailable": "異常"}[mode]
+    # 「模擬」「計測」「異常」は接続方式で隠さない。右端は他の行と 12 px で統一。
+    badge_x, badge_y, scale = 182, 11, 2
+    if mode == "drive-v4" and transport in ("BT", "Wi-Fi"):
+        badge = transport
+        scale = 3 if badge == "BT" else 2
+        badge_x, badge_y = 228 - (len(badge) * 6 - 1) * scale, 22 - 7 * scale // 2
     # 色は固定側のパレット。黒線と白地は色に加えて 1 / 0 でも区別する。
     bg, panel, muted, white, mint, orange, black = range(7)
     alert = lines == "11111" or (cm is not None and 0 < cm <= 2)
@@ -44,10 +50,12 @@ def monitor(sensor, motion, power, mode):
     pwm = f"{power}%"
     draw = [
         *_title(12, 14, mint, white),
-        ["t", 182, 11, 2, orange if mode in ("mock", "unavailable") else mint, badge],
+        ["t", badge_x, badge_y, scale, orange if mode in ("mock", "unavailable") else mint, badge],
         ["r", 12, 43, 216, 2, panel],
-        ["t", 167 - (len(value) * 36 - 6), 57, 6, orange if cm is not None and cm <= 2 else white, value],
-        ["t", 182, 78, 3, muted, "cm"],
+        # 左は車載映像。距離は右の領域で中央、単位は接続方式と同じ右端にそろえる。
+        ["v", 12, 49, 96, 60, panel],
+        ["t", 172 - (len(value) * 6 - 1) * 2, 54, 4, orange if cm is not None and cm <= 2 else white, value],
+        ["t", 206, 89, 2, muted, "cm"],
         ["t", 12, 115, 2, orange if lines == "11111" else muted, "LINE"],
         ["t", 207, 115, 2, muted, ">"],
         # 5 点の枠を共有して、固定側が受け取れる 32 命令以内に収める。

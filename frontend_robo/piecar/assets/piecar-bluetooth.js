@@ -9,6 +9,8 @@ const piecarUUID = n => `6e40000${n}-b5a3-f393-e0a9-e50e24dcca9e`;
 const piecarName = "AiDiy PieCar BT";
 const holdFactory = typeof module === "undefined" ? createRoboHold : require("../../desktop/drive-hold.js").createRoboHold;
 const motionTimer = typeof module === "undefined" ? createRoboMotionTimer : require("../../desktop/drive-hold.js").createRoboMotionTimer;
+const reconnectFactory = typeof module === "undefined" ? createRoboReconnect : require("../../desktop/reconnect.js").createRoboReconnect;
+const networkError = typeof module === "undefined" ? roboTransientBluetooth : require("../../desktop/reconnect.js").roboTransientBluetooth;
 const bluetoothProblem = typeof module === "undefined" ? roboBluetoothProblem : require("../../desktop/device-picker.js").roboBluetoothProblem;
 
 function describeBoot(text) {
@@ -321,6 +323,8 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
     if (panPanel) panPanel.hidden = true;
   }
   let connection = null;
+  const recovery = reconnectFactory();
+  const owners = new WeakMap();
   const pcReport = get("pcReport"), readLog = get("readLog"), pcCheck = get("pcCheck");
   const show = (id,text) => { const el=get(id); if (el) el.textContent = text; };
   const status = (label, detail = label) => {
@@ -481,10 +485,28 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
         (!centered(connection) || !!connection.readingLog || !!connection.resetting || !!connection.resetFailed));
   };
 
-  function close(label = "未接続", detail = label) {
+  function lost(c,label) {
+    if (!active() || c!==connection) return;
+    // 登録確認と機体選択はユーザー操作時だけ。復帰時も同じ機体へ新しい認証を要求する。
+    if (!dual || doc.hidden || !c.device?.id || !(c.ready || c.wasPaired) ||
+        c.ending || c.resetting || c.resetFailed || (!c.ready && (c.challenge || c.switching))) return close(label);
+    const device=c.device, waiting={ready:false,recovering:true,stage:"retry"};
+    const plan=recovery.schedule(()=>{
+      if (connection!==waiting || !active()) return;
+      if (doc.hidden) return close();
+      connection=null;
+      void connectDevice(device);
+    });
+    if (!plan) return close(label+"。自動復旧を終了しました");
+    const message=label+"。"+plan.seconds+"秒後に再接続（"+plan.attempt+"/"+plan.limit+"）";
+    close(message,message,waiting);
+  }
+
+  function close(label = "未接続", detail = label, waiting=null) {
     if (!active()) return;
+    if (!waiting) recovery.cancel();
     const c = connection;
-    connection = null;
+    connection = waiting;
     if (powerDialog?.open) powerDialog.close();
     held.clear();
     drive.cancel();
@@ -496,6 +518,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
       if (c.authorizing) cancelPairing?.();
       c.cancelPicker?.();
       clearInterval(c.timer);
+      clearTimeout(c.preparing);
       c.cancelDiscovery?.();
       clearTimeout(c.powerTimer);
       c.resetReply?.(false);
@@ -513,7 +536,8 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
     if (dual) selectTab("camera");
     status(label, detail);
     redraw();
-    dual?.released();
+    if (waiting) dual.lost?.();
+    else dual?.released();
   }
 
   async function write(c, command) {
@@ -545,6 +569,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
         return;
       }
       if (command instanceof Uint8Array && (command[0] === 0xf0 || command[0] === 0xf1)) throw e;
+      if (dual && networkError(e)) return lost(c,"BT の送信が途切れました");
       if (dual && c===connection && (c.ready || c.switching || c.ending)) {
         close(c.switching ? "BT の制御開始に失敗しました。車体が待機に戻ってから再接続してください。" :
           "BT の送信に失敗しました。車体が待機に戻ってから再接続してください。");
@@ -635,12 +660,13 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
     return write(c, "OFF#");
   });
 
-  async function connectDevice() {
+  async function connectDevice(retryDevice) {
     if (!active() || connection || !bluetooth || checking) return;
     if (dual) speed = "1";
     // 再確認と接続を分けて、requestDevice は必ずユーザーのクリック中に呼ぶ。
     if (adapterProblem) return inspectAdapter();
-    const c = {ready: false};
+    const recovering = !!(dual && retryDevice);
+    const c = {ready: false,recovering,wasPaired:recovering};
     connection = c;
     const stage = value => {
       if (connection !== c) return;
@@ -654,15 +680,19 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
     redraw();
     const stillHere = () => c === connection;
     try {
-      const result = requestDevice({filters: [{name: piecarName}], optionalServices: [piecarUUID(1), photoUUID(1)]});
-      c.cancelPicker = result.cancel;
-      c.device = await result;
-      c.cancelPicker = null;
-      if (!stillHere()) return;
+      if (recovering) c.device=retryDevice;
+      else {
+        const result = requestDevice({filters: [{name: piecarName}], optionalServices: [piecarUUID(1), photoUUID(1)]});
+        c.cancelPicker = result.cancel;
+        c.device = await result;
+        c.cancelPicker = null;
+        if (!stillHere()) return;
+      }
+      owners.set(c.device,c);
       stage("device_selected");
       c.power = await readMotorPower();
       if (!stillHere()) return;
-      if (pairSelected) {
+      if (pairSelected && !recovering) {
         c.authorizing = true;
         status("認証を確認中…");
         redraw();
@@ -684,16 +714,17 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
         status("接続中…");
       }
       redraw();
+      if (dual) c.preparing=setTimeout(()=>lost(c,"BT の通信準備が時間切れです"),30000);
       const gatt = await c.device.gatt.connect();
       if (!stillHere()) {
-        c.device.gatt.disconnect();
+        if (owners.get(c.device)===c) c.device.gatt.disconnect();
         return;
       }
       stage("gatt_connected");
       c.onDisconnect = () => {
         if (!stillHere()) return;
         record("disconnect","gatt_disconnected");
-        close("Bluetoothが切断されました");
+        lost(c,"Bluetooth が切断されました");
       };
       c.device.addEventListener("gattserverdisconnected", c.onDisconnect);
       // 再登録直後、Windows 側のサービス検索が応答しない場合も手動でやり直せるようにする。
@@ -715,6 +746,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
       stage("service_found");
       c.rx = await service.getCharacteristic(piecarUUID(2));
       c.tx = await service.getCharacteristic(piecarUUID(3));
+      if (!stillHere()) return;
       stage("characteristics_found");
       if (cameraTab) {
         try {
@@ -736,6 +768,8 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
       if (!stillHere()) return;
       function connected() {
         c.ready = true;
+        c.recovering = false;
+        recovery.connected();
         stage("ready");
         record("protocol", "V3");
         show("pairResult","この PC から Pi に接続できました");
@@ -763,6 +797,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
         const v = event.target.value;
         if (v.byteLength === 17 && v.getUint8?.(0) === 0xf2) {
           if (!dual || c.ready || c.switching || c.proving) return;
+          c.challenge=true;
           c.proving=true;
           const challenge=new Uint8Array(v.buffer,v.byteOffset+1,16).slice();
           status("登録を照合中…");
@@ -849,7 +884,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
           get("lines").textContent = frame.lines;
         } else if (frame?.type === "status") {
           if (frame.expired) {
-            close(frame.label);
+            lost(c,frame.label);
           } else {
             if (driving()) stop();
             if(c.point) { c.point=null; redraw(); }
@@ -861,6 +896,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
       c.tx.addEventListener("characteristicvaluechanged", c.onFrame);
       await c.tx.startNotifications();
       if (!stillHere()) return;
+      clearTimeout(c.preparing);
       stage("notifications_enabled");
       const started = Date.now();
       c.timer = setInterval(() => {
@@ -874,6 +910,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
         }
         if (Date.now() - (c.lastRx || started) > (c.ready ? 1400 : dual ? 18000 : 4500)) {
           record("error",c.ready ? "heartbeat_timeout" : c.helloSent ? "hello_no_reply" : c.writeError ? "hello_rejected" : "write_timeout");
+          if (dual && c.ready) return lost(c,"BT の応答が途絶えました");
           close(c.ready ? "応答が途絶えました" : dual ? "車体の BT 待機・認証を確認してください" : c.helloSent ? "Pi から応答なし。「PC環境」でログを保存できます" :
             pairing === "unpaired" ? "Windows で未登録。「PC環境」から機器を追加してください" :
             c.writeError ? "Pi への書き込み失敗。「PC環境」で登録を確認してください" : "Pi への書き込みが時間切れです");
@@ -886,6 +923,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
     } catch (e) {
       if (!stillHere()) return;
       record("error",c.stage+" "+errorKind(e));
+      if (dual && c.wasPaired && c.device?.id && networkError(e)) return lost(c,"BT 接続失敗");
       if (c.stage === "device_selected" && c.wasPaired && e.name === "NetworkError" && (dual || openSettings)) {
         if (dual) return close("BT 接続失敗。SD 再作成後は Windows の BT 登録を確認してください");
         return close("接続失敗。「PC環境」で登録を確認してください",
@@ -923,6 +961,10 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
     const editable = event.target?.closest?.("input,textarea,select,[contenteditable]");
     if (event.code === "Escape" || (event.code === "Space" && !editable &&
         !event.target?.closest?.("button:not([data-dir]),a"))) {
+      if (connection?.recovering && !event.repeat) {
+        event.preventDefault();
+        return close("再接続を中止しました");
+      }
       if (!connection?.ready) return;
       event.preventDefault();
       if (!event.repeat) stop();
@@ -1268,10 +1310,14 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
     return dual && active() && c===connection && c?.ready && c.features && !driving() &&
       !c.readingLog && !c.resetting && !c.point && !c.sonar?.角度変更中 && !c.ending;
   }
+  function cancelLogs() {
+    connection?.logAbort?.abort();
+  }
   async function getLogs() {
     const c=connection;
     if (!available(c)) throw Error("BT ログを取得できません。");
     c.readingLog=true;
+    const {signal}=c.logAbort=new AbortController();
     try {
       // ログと映像通知が同じ BLE 回線を占有しないようにする。手動の映像停止は維持する。
       clearTimeout(nextFrame);
@@ -1281,22 +1327,24 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
       redraw();
       // ATT の処理中は定期確認を送れない。ページ選択と読み出しの間にも停止・通信確認を通す。
       const step=async operation=>{
-        const data=await cameraGatt(c,null,operation);
+        const data=await cameraGatt(c,signal,operation);
         if (c===connection && !c.pendingStop && Date.now()-c.lastRx>165) await write(c,"H#");
+        signal.throwIfAborted();
         if (c!==connection) throw Error("BT 切断");
         return data;
       };
-      const service=await step(()=>c.service.getCharacteristic(piecarUUID(4)));
       const logs=typeof module==="undefined" ? RoboLogs : require("../../protocol/robo_logs.js");
-      return await logs.collect(async page=>{
+      const service=await step(()=>c.service.getCharacteristic(piecarUUID(4))).catch(error=>{
+        if (error.name==="NotFoundError") throw logs.unsupported();
+        throw error;
+      });
+      return await logs.gatt(service,operation=>{
         if (c!==connection || !c.ready || driving()) throw Error("BT 切断");
-        await step(()=>service.writeValueWithResponse(Uint8Array.of(page)));
-        const data=await step(()=>service.readValue());
-        if (data.byteLength>480) throw Error("ログの受信に失敗しました。");
-        return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(data));
+        return step(operation);
       });
     } finally {
       c.readingLog=false;
+      c.logAbort=null;
       if(c===connection) { redraw(); schedulePhoto(); }
     }
   }
@@ -1334,7 +1382,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
       if(c===connection) { redraw(); schedulePhoto(); }
     }
   }
-  return {connect:connectDevice,close,stop,report:status,getLogs,initialize};
+  return {connect:connectDevice,close,stop,report:status,getLogs,cancelLogs,initialize};
 }
 
 function setupProductPreview(photo, illustration) {

@@ -364,6 +364,46 @@ test("統合リモコンは登録済み BT の接続失敗時に SD 再作成後
   } finally {page.close();}
 });
 
+test("同じ登録済み BT に再接続。選択とペアリングは一度だけ、停止したまま再認証する",async t=>{
+  t.mock.timers.enable({apis:["setTimeout"]});
+  const doc=new Element(),device=new Element(),tx=new Element(),events=new Element();
+  const fields=Object.fromEntries(["connect","disconnect","status","range","lines"].map(id=>[id,new Element()]));
+  doc.getElementById=id=>fields[id];
+  doc.querySelectorAll=()=>[];
+  tx.startNotifications=async()=>{};
+  const writes=[];
+  const rx={writeValueWithResponse:async bytes=>writes.push(readCommand(bytes))};
+  const frame=s=>tx.fire("characteristicvaluechanged",{target:{value:new TextEncoder().encode(s)}});
+  let picks=0,auth=0,attempts=0,released=0;
+  device.id="same";
+  device.gatt={disconnect(){},connect:async()=>{
+    if(++attempts===1) throw new DOMException("Temporary failure","NetworkError");
+    return {getPrimaryService:async()=>({getCharacteristic:async uuid=>uuid.startsWith("6e400002")?rx:tx})};
+  }};
+  const page=setupPage(doc,{requestDevice:async()=>{picks++;return device;}},{events,
+    pairSelected:async()=>{auth++;return "paired";},dual:{active:()=>true,released(){released++;}}});
+  try {
+    await page.connect();
+    assert.match(fields.status.textContent,/4秒後に再接続/);
+    for(const seconds of [4,8]) {
+      assert.equal(released,0);
+      t.mock.timers.tick(seconds*1000);
+      await new Promise(setImmediate);
+      for(const s of [...capabilities,"PC1#","V3#"]) await frame(s);
+      await new Promise(setImmediate);
+      assert.equal(fields.disconnect.textContent,"切断");
+      device.fire("gattserverdisconnected");
+      assert.equal(fields.disconnect.textContent,"中止");
+    }
+    assert.deepEqual(writes,["?#","V3#","H#","?#","V3#","H#"]);
+    fields.disconnect.fire("click");
+    assert.equal(released,1);
+    t.mock.timers.tick(30000);
+    await new Promise(setImmediate);
+    assert.deepEqual([picks,auth,attempts],[1,1,3]);
+  } finally {page.close();}
+});
+
 test("no camera service allows manual controls, and sensor stop messages follow live samples",async()=>{
   const doc=new Element(), device=new Element(), tx=new Element(), events=new Element(), written=[];
   const fields=Object.fromEntries(["connect","disconnect","status","range","lines","camera-tab","pause-video",
@@ -1145,6 +1185,21 @@ test("BT 共通接続で初期同期、車体 init、ログの複数ページと
     finish();
     assert.deepEqual((await result).map(row=>row.イベント),["起動","制御認証成功"]);
     assert.deepEqual(selectors,[1,2]);
+    const pending=ui.getLogs();
+    await new Promise(setImmediate);
+    ui.cancelLogs();
+    finish();
+    await assert.rejects(pending,{name:"AbortError"});
+    assert.deepEqual(selectors,[1,2,1]);
+    const next=ui.getLogs();
+    await new Promise(setImmediate);
+    finish();
+    assert.equal((await next).length,2);
+    assert.deepEqual(selectors,[1,2,1,1,2]);
+    const original=service.getCharacteristic;
+    service.getCharacteristic=async()=>{ throw new DOMException("旧版","NotFoundError"); };
+    await assert.rejects(ui.getLogs(),{code:"LOG_UNSUPPORTED"});
+    service.getCharacteristic=original;
     assert.ok(writes.includes("0#"));
     assert.equal(writes.some(s=>s.startsWith("G")),false);
     await forward.fire("pointerdown",{button:0,pointerId:2});

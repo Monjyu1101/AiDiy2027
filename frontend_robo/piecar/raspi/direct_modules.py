@@ -1,18 +1,19 @@
 """署名済みの機器モジュールを独立した制限プロセスで試し、停止中に 1 件だけ差し替える。"""
 import asyncio
 import base64
+from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
 import subprocess
 import tempfile
 
-from direct_methods import (COMMANDS, available_devices, check_plan, snapshot,
+from direct_methods import (COMMANDS, available_devices, check_plan, clear_observations, snapshot,
                             validate_translations)
 from direct_program import Worker, digest
-from robo_modules import MAX_BYTES, ModuleUpdates, manifest, signed_message, unbase64
+from robo_modules import MAX_BYTES, ModuleUpdates, manifest, removal_message, signed_message, unbase64
 from robo_protocol import Fault, check, identifier
-from piecar_devices import PARTS, publish, sensor_frame, state_board, test_frame, validate_read
+from piecar_devices import PARTS, paused_read, publish, sensor_frame, state_board, test_frame, validate_read
 from piecar_monitor import STANDBY
 
 FORMAT = "piecar-wifi-device-v1"
@@ -66,6 +67,14 @@ class Component(Worker):
         return value
 
 
+@dataclass
+class Candidate:
+    info: dict
+    folder: tempfile.TemporaryDirectory
+    release: dict | None = None  # 除去時は本体も試験プロセスも作らない。
+    worker: Component | None = None
+
+
 class Target:
     format, max_bytes = FORMAT, MAX_BYTES
 
@@ -96,7 +105,7 @@ class Target:
         info = release["info"]
         manifest(info, self.max_bytes)
         source = unbase64(release["data"], self.max_bytes)
-        if info["format"] != FORMAT or len(source) != info["size"] or digest(source) != info["sha"]:
+        if info["format"] != self.format or len(source) != info["size"] or digest(source) != info["sha"]:
             raise ValueError("invalid module")
         source.decode("utf-8")
         self.store.verify_signature(signed_message(self.store.device, self.device, info), info["signature"])
@@ -165,53 +174,87 @@ class Target:
     async def prepare(self, info, body):
         release = dict(info=info, data=base64.b64encode(body).decode("ascii"))
         source = await asyncio.to_thread(self.verify, release)
-        worker = Component()
+        return await self._stage(info, release, source)
+
+    async def prepare_removal(self, info):
+        await asyncio.to_thread(self.store.verify_signature,
+                                removal_message(self.store.device, self.device, info), info["signature"])
+        return await self._stage(info)
+
+    async def _stage(self, info, release=None, source=None):
         folder = tempfile.TemporaryDirectory(dir=self.path.parent, ignore_cleanup_errors=True)
+        trial = Candidate(info, folder, release)
         try:
-            await worker.start_module(self.device, source, self.owner.session)
+            if release is not None:
+                trial.worker = Component()
+                await trial.worker.start_module(self.device, source, self.owner.session)
+                highest, previous = info["version"], self.active
+            else:
+                # 除去した版を復旧先からも外す。古い署名で再登録できないよう最大版だけ残す。
+                highest, previous = info["highestVersion"], None
             # 遅い SD 書き込み・照合は heartbeat と停止受付の外で済ませる。
             write = asyncio.create_task(asyncio.to_thread(self.write, Path(folder.name) / "candidate.json",
-                                                          info["version"], release, self.active))
+                                                          highest, release, previous))
             try:
                 await asyncio.shield(write)
             finally:
                 await write
-            return worker, folder, release
+            return trial
         except BaseException:
-            await worker.close()
+            if trial.worker:
+                await trial.worker.close()
             folder.cleanup()
             raise
 
     def discard(self, trial):
-        worker, folder, _ = trial
-        self.owner.retire(worker)
-        folder.cleanup()
+        if trial.worker:
+            self.owner.retire(trial.worker)
+        trial.folder.cleanup()
 
     def activate(self, trial):
-        worker, folder, release = trial
-        info = release["info"]
-        if (worker.process.returncode is not None or self.sha != info["baseSha"]
-                or self.highest >= info["version"]):
+        info = trial.info
+        remove = trial.release is None
+        if remove:
+            if (self.version != info["version"] or self.sha != info["sha"]
+                    or self.highest != info["highestVersion"]):
+                raise ValueError("stale removal")
+        elif (trial.worker.process.returncode is not None or self.sha != info["baseSha"]
+              or self.highest >= info["version"]):
             raise ValueError("stale candidate")
-        os.replace(Path(folder.name) / "candidate.json", self.path)
-        old, self.worker = self.worker, worker
-        self.owner.changed(self.device, "updated")
-        self.highest, self.previous, self.active = info["version"], self.active, release
+        session = self.owner.session
+        resume = not remove and self.device in session.suspended
+        if resume or remove:
+            clear_observations(session, (self.device,))
+        os.replace(Path(trial.folder.name) / "candidate.json", self.path)
+        old, self.worker = self.worker, trial.worker
+        if remove:
+            self.active = self.previous = None
+        else:
+            self.highest, self.previous, self.active = info["version"], self.active, trial.release
+        if resume:
+            session.suspended.remove(self.device)
+            session.history.event(self.device, "稼働開始")
+        self.owner.changed(self.device, "removed" if remove else "updated")
         if old:
             self.owner.retire(old)
-        folder.cleanup()
+        trial.folder.cleanup()
 
 
 class Devices(ModuleUpdates):
     """車体の一覧表示も個別の読み出しも、同じ確定済みのモジュールを通す。"""
 
-    def __init__(self, app, session):
+    def __init__(self, app, session, *, pilot=False):
         self.app, self.session, self.ident = app, session, session.id
         self.closing = set()
         self.superseded = []
         self.board = state_board(session.clock)
         self.sampling = asyncio.Lock()
         super().__init__({k: Target(self, k) for k in available_devices(session)}, session.clock)
+        self.pilot = None
+        if pilot:
+            from direct_pilot import Pilot
+            self.pilot = Pilot(self)
+            self.targets[self.pilot.device] = self.pilot
 
     def changed(self, device, state):
         self.board.clear()
@@ -223,6 +266,8 @@ class Devices(ModuleUpdates):
         if wanted is not None and set(wanted) != set(COMMANDS):
             raise ValueError("module manifest mismatch")
         for target in self.targets.values():
+            if target is self.pilot:
+                continue  # 自動操縦はこの接続のメモリだけに登録する。
             await asyncio.to_thread(target.read_history)
             if wanted and target.active and target.sha != wanted[target.device]:
                 # 接続前に差し替えた部品が新しい一式を隠さないようにする。
@@ -282,16 +327,22 @@ class Devices(ModuleUpdates):
                 ticket = self.board.begin()
                 sample = snapshot(self.session)
                 try:
-                    values = {name: await self.one(name, command, {}, sample) for name, command in PARTS.items()}
+                    values = {name: paused_read(name, sample) if name in self.session.suspended
+                              else await self.one(name, command, {}, sample)
+                              for name, command in PARTS.items()}
                 except Fault as exc:
                     if ticket[0] != self.board.generation and exc.error["code"] == "MODULE_CONFLICT":
                         continue
                     raise
                 if self.session.id != self.ident:
                     raise RuntimeError("closed control session")
+                if ticket[0] != self.board.generation:
+                    continue  # 翻訳中に休止や再開があれば、旧観測との照合より先に破棄する。
                 frame = publish(self.board, ticket, sample, values)
                 if frame:
-                    self.session.history.observe(frame)
+                    # BT のカメラ仕様照会は計測開始より前。意図的な未取得を欠測として記録しない。
+                    if self.session.session_ready.is_set():
+                        self.session.history.observe(frame, self.session.suspended)
                     return {**sample, **frame}
                 # 試用失敗からの復旧など。異なる世代の値は一緒に渡さない。
             raise RuntimeError("stale device samples")
@@ -304,7 +355,7 @@ class Devices(ModuleUpdates):
         screen = target.worker if target else None
         policy = await self.app.worker.sample(sensor_frame(data).decode("ascii"), data["車輪指令"] or "stop",
                     lcd=(data["出力率"], data["モード"]) if target and not screen else None, board=frame)
-        if screen:
+        if screen and "液晶" not in self.session.suspended and target.worker is screen:
             try:
                 policy["lcd"] = await screen.draw(frame, data["モード"])
             except Exception:
@@ -314,7 +365,7 @@ class Devices(ModuleUpdates):
                     await target.rollback()
                     await target.start()
                 policy.pop("lcd", None)
-        if paused:
+        if paused or "液晶" in self.session.suspended:
             policy["lcd"] = STANDBY
         return data, policy
 

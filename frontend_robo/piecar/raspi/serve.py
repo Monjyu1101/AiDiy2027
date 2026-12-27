@@ -25,6 +25,7 @@ if _here.parent.name == "piecar" and _here.name == "raspi":
 from piecar_control import Control, MockMotor, Reading, MAX_PWM_PERCENT, HOLD_SECONDS, thrust_direction
 from piecar_lcd import Display
 from piecar_monitor import STANDBY
+from piecar_camera import FACE_FORMAT, VideoFaces
 from piecar_motor import SonarPan, connect_sonar
 from piecar_history import History, WIFI_EVENTS
 from direct_program import Application, ERRORS, Programs, Worker, factory_source
@@ -130,12 +131,20 @@ class Session:
         finally:
             self.aligning = False
 
+    def preview(self, jpeg):
+        # 映像枠に対応しない表示装置では通常の計器表示だけを継続する。
+        sink = getattr(self.lcd, "camera", None)
+        if sink and (jpeg is None or self.id and self.session_ready.is_set()
+                     and not self.suspended.intersection(("液晶", "車載カメラ"))):
+            sink(jpeg)
+
     def publish(self, jpeg):
         if "車載カメラ" in self.suspended:
             return
         if 4 <= len(jpeg) <= MAX_FRAME and jpeg.startswith(b"\xff\xd8") and jpeg.endswith(b"\xff\xd9"):
             self.serial = self.serial % 0xFFFFFFFF + 1
             self.latest = self.serial, self.clock(), jpeg
+            self.preview(jpeg)
             self.changed.set()
 
     def sent_frame(self, ident, number, captured):
@@ -173,6 +182,8 @@ class Session:
                 self.control.halt(self.clock(), self.blocked)
         if self.robot:
             self.robot.tick()
+            if self.robot.modules and self.robot.modules.pilot:
+                self.robot.modules.pilot.watch()
 
     def _check(self, ident):
         self.tick()
@@ -188,6 +199,8 @@ class Session:
         self.received = self.clock()
 
     def invalidate_frames(self):
+        if self.latest is not None:
+            self.preview(None)
         self.latest = None
         self.sent.clear()
         self.min_frame = self.serial + 1
@@ -310,7 +323,7 @@ def handler(session, token, report=None, open_programs=None, *, one_session=Fals
     async def handle(reader, writer):
         nonlocal video, control_busy, warned_rejection, controller
         ident = None
-        feed = app = factory = receiver = modules = None
+        feed = app = factory = receiver = modules = face_reader = None
         admitted = False
         try:
             if slots.locked():
@@ -378,6 +391,8 @@ def handler(session, token, report=None, open_programs=None, *, one_session=Fals
                 if reader.at_eof() or writer.is_closing() or session.id != ident:
                     return
                 welcome = {"session": ident, "protocol": PROTOCOL, "version": VERSION, "mode": session.mode}
+                if session.require_video and hello.get("face") == FACE_FORMAT:
+                    welcome["face"] = FACE_FORMAT
                 if open_programs:
                     try:
                         async with asyncio.timeout(18):
@@ -385,7 +400,7 @@ def handler(session, token, report=None, open_programs=None, *, one_session=Fals
                             await app.negotiate(program, reader, writer, session, protocol=PROTOCOL, version=VERSION)
                             if proof and (app.sha != proof["app"] or app.status not in ("same", "testing")):
                                 raise ValueError("requested application unavailable")
-                            modules = Devices(app, session)
+                            modules = Devices(app, session, pilot=primary and "face" in welcome)
                             await modules.start(proof["parts"] if proof else None)
                             if proof:
                                 welcome["runtime"] = runtime.sha
@@ -405,7 +420,9 @@ def handler(session, token, report=None, open_programs=None, *, one_session=Fals
                     await factory.start(factory_source())
                 if reader.at_eof() or writer.is_closing() or session.id != ident:
                     return
-                robot = session.robot = create_robot(session, ident, modules or factory, modules=modules)
+                # 追加登録 PC は確定済みの機器を使えるが、カタログの変更権限を持たない。
+                robot = session.robot = create_robot(session, ident, modules or factory, modules=modules,
+                                                     allow_updates=primary)
                 session.ready()
                 session.history.event("車体", "部品ロード完了", 通信="Wi-Fi",
                                       アプリ=app.sha[:8] if app else "標準", 制御=runtime.sha[:8] if runtime else "標準",
@@ -423,6 +440,10 @@ def handler(session, token, report=None, open_programs=None, *, one_session=Fals
                     if session.id != ident:
                         return
                     result = await robot.handle(request)
+                    if modules and modules.pilot and modules.pilot.intent and result["result"] == "OK":
+                        # 掲示された新規観測一件だけを処理する。外部の要求番号は再発行しない。
+                        await modules.pilot.advance(request["sync"])
+                        result["data"] = modules.pilot.status()
                     if session.id != ident:
                         return
                     if (app and session.trial and session.fresh() and request.get("method") == "heartbeat"
@@ -455,6 +476,10 @@ def handler(session, token, report=None, open_programs=None, *, one_session=Fals
                 if report:
                     report("video authenticated")
                 ident_video = session.id
+                faces = None
+                if hello.get("face") == FACE_FORMAT:
+                    faces = VideoFaces()
+                    face_reader = asyncio.create_task(faces.receive(reader, writer, session.history))
                 num = 0
                 sent = False
                 while session.id == ident_video and not reader.at_eof() and not writer.is_closing():
@@ -462,9 +487,17 @@ def handler(session, token, report=None, open_programs=None, *, one_session=Fals
                     item = session.latest
                     if item and item[0] >= session.min_frame and item[0] != num and session.clock() - item[1] < FRESH:
                         num, captured, jpeg = item
-                        # Record before the first await: a fast client can consume buffered bytes immediately.
+                        # 検出は当該 JPEG のみを使い、制御と定期確認を待たせない。古い画像の枠は流用しない。
+                        meta = await faces.metadata(jpeg, captured, session.clock) if faces else b""
+                        if (meta is None or session.id != ident_video or num < session.min_frame
+                                or session.clock() - captured >= FRESH or writer.is_closing()):
+                            continue
                         session.sent_frame(ident_video, num, captured)
-                        writer.write(struct.pack(">II", num, len(jpeg)) + jpeg)
+                        devices = session.robot.modules if session.robot else None
+                        if devices and devices.pilot:
+                            devices.pilot.remember(num, captured, meta)
+                        size = len(jpeg) | (0x80000000 if meta else 0)
+                        writer.write(struct.pack(">II", num, size) + meta + jpeg)
                         await asyncio.wait_for(writer.drain(), .35)
                         if report and not sent:
                             sent = True
@@ -479,6 +512,9 @@ def handler(session, token, report=None, open_programs=None, *, one_session=Fals
         finally:
             if session.id and session.id in (ident, feed):
                 session.end()
+            if face_reader:
+                face_reader.cancel()
+                await asyncio.gather(face_reader, return_exceptions=True)
             if feed and feed == video:
                 video = None
             if admitted:
@@ -508,7 +544,8 @@ def handler(session, token, report=None, open_programs=None, *, one_session=Fals
             try:
                 await asyncio.wait_for(writer.wait_closed(), .35)
             except (OSError, TimeoutError):
-                pass
+                # 圏外になった相手から TLS の終了応答は返らない。
+                writer.transport.abort()
 
     return handle
 
@@ -533,7 +570,8 @@ async def camera(session):
                 if session.id == ident and session.camera_generation == generation:
                     session.publish(frame)
         except (asyncio.IncompleteReadError, asyncio.LimitOverrunError, TimeoutError):
-            session.latest = None
+            if session.id == ident and session.camera_generation == generation:
+                session.invalidate_frames()
         finally:
             if process.returncode is None:
                 try:
@@ -629,23 +667,26 @@ async def run(args, ip, tls, token, control, sensors, lcd=None, *, shared=None, 
             clients.discard(task)
 
     srv = await asyncio.start_server(accept, ip, args.port, ssl=tls,
-                                     ssl_handshake_timeout=2, limit=MAX_LINE, backlog=8, start_serving=False)
+                                     ssl_handshake_timeout=2, ssl_shutdown_timeout=.5,
+                                     limit=MAX_LINE, backlog=8, start_serving=False)
     tasks = [asyncio.create_task(stop.wait())]
     if shared is None:
         tasks.append(asyncio.create_task(watch(session)))
     if not args.no_camera:
         tasks.append(asyncio.create_task(camera(session)))
     try:
-        async with srv:
-            if args.one_session:
-                expiry = asyncio.get_running_loop().call_later(WAIT_CONTROL, expire)
-            await srv.start_serving()
-            report("server ready")
-            print(f"PieCar Wi-Fi Direct: {ip}:{args.port} / {'実機' if args.drive else '模擬'}", flush=True)
-            done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-            for t in done:
-                t.result()
+        if args.one_session:
+            expiry = asyncio.get_running_loop().call_later(WAIT_CONTROL, expire)
+        await srv.start_serving()
+        report("server ready")
+        print(f"PieCar Wi-Fi Direct: {ip}:{args.port} / {'実機' if args.drive else '模擬'}", flush=True)
+        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for t in done:
+            t.result()
     finally:
+        # Server の終了待ちは既存の接続がすべて閉じるまで返らない場合がある。
+        # 新規受付を閉じ、車体と各クライアントを停止してから待つ。
+        srv.close()
         if expiry:
             expiry.cancel()
         stop.set()
@@ -656,6 +697,12 @@ async def run(args, ip, tls, token, control, sensors, lcd=None, *, shared=None, 
         for t in tasks:
             t.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        try:
+            await asyncio.wait_for(srv.wait_closed(), 1)
+        except TimeoutError:
+            # 途中で切れたハンドシェイクや送信待ちで BT と次のグループを占有しない。
+            if hasattr(srv, "abort_clients"):
+                srv.abort_clients()
 
 
 def main():

@@ -32,6 +32,9 @@ def observation(control, reading):
 def state_board(clock):
     # 掲示板だけに指令と実測値の区別を加える。通信上の既存の読み出し項目は変えない。
     schemas = {name: COMMANDS[name][cmd]["returns"] for name, cmd in PARTS.items()}
+    # 認証を終えて制御権を持つ方式だけを公開。通信相手のアドレスや接続情報は渡さない。
+    schemas["車体"] = dict(type="object", required=["通信"], additionalProperties=False,
+                         properties={"通信": dict(type="string", enum=["BT", "Wi-Fi"])})
     drive = schemas["走行部"]
     params = COMMANDS["走行部"]["走行"]["params"]["properties"]
     props = {**drive["properties"], "左輪推力": params["左輪推力"], "右輪推力": params["右輪推力"]}
@@ -45,12 +48,23 @@ def combined(board):
             for key in COMMANDS[name][cmd]["returns"]["required"]}
 
 
+def paused_read(device, sample):
+    """休止中の部品を実行せず、共通側で停止状態・欠測だけを報告する。"""
+    if device == "前方距離計":
+        return dict(距離=None, 経過時間=None, 近接=False, 角度=sample["角度"], 角度変更中=sample["角度変更中"])
+    if device == "床面センサー":
+        return dict(ライン=[None] * 5)
+    if device == "走行部":
+        return dict(方向="停止", 出力率=0, 左輪出力率=0, 右輪出力率=0, 停止理由=sample["停止理由"])
+    raise ValueError("機器に休止時の状態定義がありません")
+
+
 def publish(board, ticket, sample, parts):
     for name, command in PARTS.items():
         check(parts[name], COMMANDS[name][command]["returns"])
         validate_read(name, sample, parts[name])
     drive = dict(parts["走行部"], 左輪推力=sample["左輪推力"], 右輪推力=sample["右輪推力"])
-    return board.publish(ticket, {**parts, "走行部": drive})
+    return board.publish(ticket, {**parts, "走行部": drive, "車体": {"通信": sample["通信"]}})
 
 
 def sensor_frame(values):
@@ -73,6 +87,7 @@ def test_frame(sample):
     direction = next((k for k, v in DIRECTIONS.items() if v == sample["車輪指令"]), "停止")
     drive = {key: sample.get(key, 0) for key in ("出力率", "左輪出力率", "右輪出力率", "左輪推力", "右輪推力")}
     return {"更新番号": 1, "掲示板": {
+        "車体": {"通信": sample.get("通信", "Wi-Fi")},
         "走行部": dict(drive, 方向=direction, 停止理由=sample["停止理由"], 車速=None),
         "前方距離計": dict(距離=sample["距離"], 経過時間=sample["経過時間"],
                      近接=sample["距離"] is not None and sample["距離"] <= 2, 角度=sample.get("角度", 0), 角度変更中=sample.get("角度変更中", False)),
@@ -140,7 +155,7 @@ class FixedDevices:
 
     def acquire(self):
         ticket = self.board.begin()
-        sample = dict(observation(self.control, self.control.read()), 停止理由="", モード=self.mode,
+        sample = dict(observation(self.control, self.control.read()), 停止理由="", モード=self.mode, 通信="BT",
                       毎秒枚数=self.camera["毎秒枚数"], 試用中=False, 映像確認=False,
                       強制停止中=False, 通知="", 出力上限=MAX_PWM_PERCENT)
         values = {name: getattr(self.parts, name)(command, {}, sample.copy()) for name, command in PARTS.items()}

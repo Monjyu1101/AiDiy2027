@@ -12,6 +12,7 @@ test("機器の版取得と個別更新は IPC の第1引数の機器名を渡�
   status:()=>({mode:"drive-v4"}),
   moduleStatus:device=>seen.push(["版取得",device]),
   updateModule:device=>seen.push(["更新",device]),
+  removeModule:(device,expected)=>seen.push(["除去",device,expected]),
   close(){},
  };
  const dependencies={
@@ -33,20 +34,178 @@ test("機器の版取得と個別更新は IPC の第1引数の機器名を渡�
  await status(sender,"前方距離計");
  await status(sender,"液晶");
  await update(sender,"液晶");
+ const remove=handlers.get("wifi:removeModule"),expected={version:2,highestVersion:3,sha:"a".repeat(64)};
+ assert.throws(()=>remove({},"液晶",expected),/Invalid window/);
+ assert.equal(await remove(sender,"液晶",{...expected,path:"x"}),null);
+ await remove(sender,"液晶",expected);
  focused=false;
+ assert.equal(await remove(sender,"液晶",expected),null);
  assert.equal(await update(sender,"走行部"),null);
  session.dispose();
  assert.equal(await status(sender,"液晶"),null);
- assert.deepEqual(seen,[["版取得","前方距離計"],["版取得","液晶"],["更新","液晶"]]);
+ assert.deepEqual(seen,[["版取得","前方距離計"],["版取得","液晶"],["更新","液晶"],["除去","液晶",expected]]);
 });
 
+test("Wi-Fi のトラッキングは同じフレームだけに枠を出し、障害と映像失効で自動操縦を禁止",async()=>{
+ const {get,win,step,sent,flush}=remote();
+ const state={connected:true,faces:{enabled:false,ready:false,automatic:false,label:""},
+   telemetry:{角度:0,角度変更中:false,近接:false,方向:"停止",距離:98,ライン:[0,0,0,0,0]},motion:"停止",replySeq:0};
+ const calls=[];
+ let box={x:.25,y:.25,w:.5,h:.5},live=true;
+ win.piecar.status=async()=>state;
+ win.piecar.frame=async n=>live?{id:n+1,jpeg:Uint8Array.of(255,216,255,217).buffer,box,point:-1}:null;
+ win.piecar.track=async enabled=>{calls.push(["track",enabled]);Object.assign(state.faces,{enabled,ready:enabled});return true;};
+ win.piecar.pilot=async enabled=>{calls.push(["pilot",enabled]);state.faces.automatic=enabled;return true;};
+ await get("connect").onclick();await flush();await step(90);
+ assert.equal(get("track").disabled,false);
+ assert.equal(get("pilot").disabled,true);
+ await get("track").onclick({isTrusted:false});
+ assert.deepEqual(calls,[]);
+ await get("track").onclick({isTrusted:true});await step(90);
+ const frame=get("tracking-box");
+ assert.equal(get("track")["aria-pressed"],"true");
+ assert.equal(get("tracking-overlay").hidden,false);
+ assert.deepEqual([frame.hidden,frame.x,frame.y,frame.width,frame.height],[undefined,"160","100","320","200"]);
+ assert.match(get("tracking-state").textContent,/左を指差し/);
+ assert.equal(get("pilot").disabled,false);
+ state.faces.blocked="正面の距離が25 cm未満";box=null;await step(90);
+ assert.equal(frame.hidden,"");
+ assert.equal(get("pilot").disabled,true);
+ await get("pilot").onclick({isTrusted:true});
+ assert.deepEqual(calls,[["track",true]]);
+ state.faces.blocked="";box={x:0,y:0,w:.2,h:.2};await step(90);
+ assert.equal(frame.hidden,undefined);
+ live=false;await step(1200);
+ assert.equal(frame.hidden,"");
+ assert.equal(get("tracking-overlay").hidden,true);
+ assert.equal(get("pilot").disabled,true);
+ assert.equal(sent.filter(item=>item.命令==="走行").length,0);
+});
+
+test("検出枠と判定文言は同じ表示確認の結果を使い、前の画像の文言を残さない",async()=>{
+ const {get,win,flush,step,sent}=remote();
+ let label="顔を探索中",next="顔を検出",box={x:.3,y:.2,w:.25,h:.4};
+ const status=()=>({enabled:true,ready:true,automatic:false,label});
+ win.piecar.status=async()=>({connected:true,faces:status(),motion:"停止",replySeq:0});
+ win.piecar.frame=async n=>({id:n+1,jpeg:Uint8Array.of(255,216,255,217).buffer,box,point:0});
+ win.piecar.shown=async()=>{label=next;return status();};
+ await get("connect").onclick();await flush();await step(90);
+ const area=get("tracking-state"),frame=get("tracking-box");
+ assert.equal(area.textContent,"顔を検出");
+ next="顔を探索中";box=null;await step(45);
+ assert.equal(frame.hidden,"");
+ assert.equal(area.textContent,next);
+ next="複数の顔を検出";box={x:.2,y:.2,w:.25,h:.4};await step(45);
+ assert.equal(frame.hidden,undefined);
+ assert.equal(area.textContent,next);
+ assert.deepEqual(sent,[]);
+});
+
+function recoveryFixture(peer,opts,latest=async()=>null){
+ const root=path.resolve(__dirname,"../aidiy_piecar/remote");
+ const handlers=new Map(),sender={};
+ const local=require("node:module").createRequire(path.join(root,"main.cjs"));
+ const {connectRegistered}=local("./transport.cjs");
+ let features;
+ const deps={
+  "../../../desktop/main.cjs":{startDesktop:opts=>{features=opts.features;}},
+  "./profile.cjs":{ensureProfile:async()=>{},config:async()=>({})},
+  "./program.cjs":{latest},
+  "../../../desktop/piecar-speed.cjs":{readMotorPower:async()=>[30,60,90]},
+  "./transport.cjs":{connectRegistered:(...args)=>connectRegistered(...args,opts),connectionMessage:async err=>err},
+ };
+ vm.runInNewContext(fs.readFileSync(path.join(root,"main.cjs"),"utf8"),{
+  __dirname:root,AbortController,require:name=>deps[name]??local(name),
+ });
+ const session=features({win:{on(){},isFocused:()=>true},sdBusy:()=>false,
+  send(key,message){assert.equal(key,"wifi:progress");assert.equal(message.includes(peer),false);},
+  trusted:event=>event===sender,ipcMain:{handle:(key,handler)=>handlers.set(key,handler)}});
+ const connect=retry=>handlers.get("wifi:connect")(sender,retry);
+ return {connect,disconnect:()=>handlers.get("wifi:disconnect")(sender),session};
+}
+
+test("リンクの一時障害では照合済み相手だけを復旧に使い、再試行中も照合値を画面に渡さない",async()=>{
+ const peer="B".repeat(64),seen=[];
+ let mode="offline",closed=0;
+ const opts={
+   link:async (_name,_addr,_signal,_progress,{identify,peer:previous})=>{
+     seen.push(previous);
+     identify(mode==="other" ? "C".repeat(64) : peer,true);
+     return {child:{once(){},exitCode:null,signalCode:null},close(){closed++;}};
+   },
+   open:async()=>{throw Object.assign(Error("timeout"),{code:"ETIMEDOUT",afterHandshake:mode==="auth"});},
+   pause:async()=>{},
+ };
+ const {connect,disconnect,session}=recoveryFixture(peer,opts);
+ for(const retry of [false,true,true]){
+   const result=await connect(retry);
+   assert.equal(result.recoverable,true);
+   assert.match(result.stopped,/IP取得後/);
+   assert.equal(JSON.stringify(result).includes(peer),false);
+ }
+ assert.deepEqual(seen,[undefined,peer,peer,peer]);
+ assert.equal(closed,4);
+ mode="other";
+ await assert.rejects(connect(true),/同じ車体/);
+ await assert.rejects(connect(true),/登録/);
+ mode="offline";
+ assert.ok((await connect(false)).recoverable);
+ disconnect();
+ await assert.rejects(connect(true),/登録/);
+ mode="auth";
+ await assert.rejects(connect(false),/timeout/);
+ await assert.rejects(connect(true),/登録/);
+ session.dispose();
+});
+
+
+test("制御部の受領後に無線が再度途切れても同じ版を一度だけ照合し、変更・再送要求なら中断する",async()=>{
+ for(const scenario of ["ok","changed","restart"]){
+   const peer="D".repeat(64),modes=[],pauses=[];
+   let release={app:"a".repeat(64),runtime:"b".repeat(64)};
+   const {connect,session}=recoveryFixture(peer,{
+     link:async (_name,_addr,_signal,_progress,{identify,peer:previous})=>{
+       if(modes.length) assert.equal(previous,peer);
+       identify(peer,true);
+       return {child:{once(){},exitCode:null,signalCode:null},close(){}};
+     },
+     open:async (_pair,cfg)=>{
+       modes.push(cfg.reconnecting);
+       if(modes.length===1 || (modes.length===4 && scenario==="restart"))
+         throw Object.assign(Error("restart"),{code:"PIECAR_RESTART",afterHandshake:true});
+       if(modes.length<4) throw Object.assign(Error("timeout"),{code:"ETIMEDOUT"});
+       return {status:()=>({mode:"drive-v4",program:"testing"}),close(){}};
+     },
+     pause:async ms=>pauses.push(ms),
+   },async()=>release);
+   try {
+     const result=await connect(false);
+     assert.equal(result.recoverable,true);
+     assert.equal(result.received,true);
+     assert.equal(JSON.stringify(result).includes(release.runtime),false);
+     assert.deepEqual(modes,[false,true,true]);
+     if(scenario==="changed"){
+       release={...release,app:"c".repeat(64)};
+       await assert.rejects(connect(true),/変わりました/);
+       assert.equal(modes.length,3);
+     } else {
+       if(scenario==="restart") await assert.rejects(connect(true),/restart/);
+       else assert.equal((await connect(true)).program,"testing");
+       assert.deepEqual(modes,[false,true,true,true]);
+     }
+     assert.deepEqual(pauses,[4500,6000]);
+   } finally {session.dispose();}
+ }
+});
 const forwardAt=出力率=>({命令:"走行",左輪推力:出力率/100,右輪推力:出力率/100,走行秒数:1.95});
 const release={命令:"停止"}, renew={method:"renewAction"};
 function remote(mediaDevices, power=[25,28,31]) {
  const root=path.resolve(__dirname,"../aidiy_piecar/remote");
  const areas=new Map(), sent=[], timers=new Map(), win=new EventTarget();
  const make=id=>Object.assign(new EventTarget(),{id,dataset:{},disabled:false,
-   classList:{toggle(name,value){this[name]=value;}}, setAttribute(k,v){this[k]=v;}, removeAttribute(){}});
+   children:[],append(...nodes){this.children.push(...nodes);},replaceChildren(...nodes){this.children=nodes;},
+   showModal(){this.open=true;},close(){this.open=false;this.dispatchEvent(new Event("close"));},
+   classList:{toggle(name,value){this[name]=value;}}, setAttribute(k,v){this[k]=v;}, removeAttribute(k){delete this[k];}});
  const get=id=>{if(!areas.has(id)) areas.set(id,make(id));return areas.get(id);};
  const forward=Object.assign(get("forward"),{dataset:{dir:"前進"}});
  const speeds=["1","2","3"].map(speed=>Object.assign(get("speed"+speed),{dataset:{speed}}));
@@ -66,11 +225,11 @@ function remote(mediaDevices, power=[25,28,31]) {
    command:async value=>{sent.push(structuredClone(value));return true;},
  }});
  const context=vm.createContext({document,window:win,Blob,URL,atob,navigator:{mediaDevices},
-    Image:class {decode(){return Promise.resolve();}},performance:{now:()=>clock},setupRoboTitle(){},
+    TextEncoder, TextDecoder,Image:class {decode(){return Promise.resolve();}},performance:{now:()=>clock},setupRoboTitle(){},
     setTimeout(fn,ms){timers.set(++next,{fn,due:clock+ms});return next;},
     clearTimeout(id){timers.delete(id);},
  });
- for(const file of ["../../../desktop/drive-hold.js","../../assets/piecar-sonar.js","external-camera.js","wheels.js","page.js"]) {
+ for(const file of ["../../../desktop/drive-hold.js","../../../desktop/reconnect.js","../../../protocol/robo_logs.js","../../../desktop/log-panel.js","../../assets/piecar-sonar.js","external-camera.js","wheels.js","page.js"]) {
    vm.runInContext(fs.readFileSync(path.resolve(root,file),"utf8"),context,{filename:file});
  }
  const step=async(ms)=>{
@@ -86,6 +245,28 @@ function remote(mediaDevices, power=[25,28,31]) {
  return {get,win,document,context,emit,step,forward,sent,shown,flush,sendFrames(value){frames=value;},
    cameraFrame:(age=0)=>callback(clock,{captureTime:clock-age}),getCallback:()=>callback};
 }
+
+test("共通ログ画面で再取得した分だけを保存し、表示中は運転を受け付けない",async()=>{
+ const {get,win,flush,emit,sent}=remote();
+ let calls=0, saved;
+ win.piecar.getLogs=async()=>[{時刻:++calls,レベル:"WARNING",機器名:"車体",イベント:"未取得"}];
+ win.piecar.saveLogs=async rows=>{saved=rows;return "saved";};
+ assert.equal(get("log-open").disabled,true);
+ await get("connect").onclick(); await flush();
+ await get("log-open").onclick({isTrusted:true});
+ assert.equal(get("log-panel").open,true);
+ assert.match(get("log-info").textContent,/警告以上 1 件/);
+ emit(win,"keydown",{code:"ArrowUp"});
+ assert.deepEqual(sent,[]);
+ await get("log-reload").onclick();
+ await get("log-save").onclick({isTrusted:true});
+ assert.equal(saved.length,1);
+ assert.equal(saved[0].時刻,2);
+ get("log-close").onclick();
+ assert.equal(get("log-rows").children.length,0);
+ await get("disconnect").onclick();
+ assert.equal(get("log-open").disabled,true);
+});
 
 test("機器の更新中は停止し、選択した一件の版・再検査・距離応答だけを表示する",async()=>{
  const {get,win,forward,sent,step,flush,emit}=remote();
@@ -129,6 +310,50 @@ test("機器の更新中は停止し、選択した一件の版・再検査・�
  assert.deepEqual(sent,[{命令:"全体停止"}]);
 });
 
+test("カタログ除去は二段階で確認し、停止・版の変更・キャンセルで取り消す",async()=>{
+ const {get,win,step,flush,forward,sent}=remote();
+ const click=id=>get(id).onclick({isTrusted:true});
+ const remove=get("module-remove"), calls=[];
+ let record={state:"idle",version:0,highestVersion:0,sha:"a".repeat(64),update:null};
+ win.piecar.status=async()=>({connected:true,replySeq:1,moduleDevices:["前方距離計"]});
+ win.piecar.moduleStatus=async()=>record;
+ win.piecar.removeModule=async(name,expected)=>{
+   calls.push([name,structuredClone(expected)]);
+   return record={state:"removed",version:0,highestVersion:3,sha:"a".repeat(64),update:null};
+ };
+ await get("connect").onclick();
+ await flush();
+ await click("modules");
+ await step(50);
+ assert.equal(remove.disabled,true);
+ record={state:"updated",version:3,highestVersion:3,sha:"b".repeat(64),update:null};
+ await step(1500);
+ assert.equal(remove.disabled,false);
+ await remove.onclick({isTrusted:false});
+ assert.equal(remove.textContent,"カタログから除去");
+ await click("module-remove");
+ await click("module-remove");
+ assert.equal(remove.textContent,"除去を確定");
+ await click("module-send");
+ assert.equal(remove.textContent,"カタログから除去");
+ await click("module-remove");
+ await click("module-stop");
+ assert.equal(remove.textContent,"カタログから除去");
+ await click("module-remove");
+ record={...record,state:"rollback",version:2,sha:"c".repeat(64)};
+ await step(1520);
+ assert.equal(remove.textContent,"カタログから除去");
+ assert.deepEqual(calls,[]);
+ await click("module-remove");
+ await step(700);
+ await click("module-remove");
+ assert.deepEqual(calls,[["前方距離計",{version:2,highestVersion:3,sha:"c".repeat(64)}]]);
+ assert.equal(remove.disabled,true);
+ assert.match(get("module-version").textContent,/除去済み.*車体アプリ/);
+ assert.equal(forward.disabled,true);
+ assert.ok(sent.every(c=>c.命令==="全体停止"));
+});
+
 test("検索中も段階を表示し、中止後の遅い検出や応答では接続も走行もしない",async()=>{
  const {get,win,forward,sent}=remote();
  let finish, attempts=0;
@@ -151,6 +376,85 @@ test("検索中も段階を表示し、中止後の遅い検出や応答では�
  assert.equal(get("transfer").disabled,false);
  assert.equal(forward.disabled,true);
  assert.deepEqual(sent,[]);
+});
+
+test("通信断は同じ Wi-Fi Direct 機体へだけ復帰し、前の走行と継続は再送しない",async()=>{
+ const {get,win,emit,step,forward,sent,flush}=remote();
+ let online=true;
+ const connects=[];
+ win.piecar.connect=async recover=>{connects.push(recover);online=true;return {power:[25,28,31],renewMs:1000};};
+ win.piecar.status=async()=>({connected:online,recoverable:!online,replySeq:0});
+ await get("connect").onclick();await flush();
+ emit(forward,"pointerdown",{button:0,pointerId:3});await flush();
+ online=false;
+ await step(100);
+ assert.equal(forward.disabled,true);
+ assert.match(get("status").textContent,/4秒後に再接続/);
+ assert.equal(get("disconnect").textContent,"中止");
+ await step(6100);
+ assert.deepEqual(connects,[false,true]);
+ assert.deepEqual(sent,[forwardAt(25)]);
+ assert.equal(forward.disabled,false);
+ online=false;
+ await step(100);
+ assert.match(get("status").textContent,/8秒後に再接続/);
+ await get("disconnect").onclick();
+ await step(9000);
+ assert.equal(connects.length,2);
+});
+
+test("IP 取得後に応答がなくても 4・8・16 秒で復帰を試し、上限・手動中止・成功で打ち切る",async()=>{
+ for(const scenario of ["limit","success","cancel"]){
+   const {get,win,step,flush,emit,sent}=remote();
+   const attempts=[];
+   win.piecar.connect=async retry=>{
+     attempts.push(retry);
+     if(scenario==="success" && attempts.length===3)return {power:[30,60,90],renewMs:1000};
+     return {recoverable:true,stopped:"IP取得後に車体の応答がありません"};
+   };
+   await get("connect").onclick();await flush();
+   assert.match(get("status").textContent,/4秒後に再接続/);
+   await step(4001);
+   assert.match(get("status").textContent,/8秒後に再接続/);
+   if(scenario==="cancel") emit(win,"keydown",{code:"Escape"});
+   await step(8001);
+   if(scenario==="limit")assert.match(get("status").textContent,/16秒後に再接続/);
+   await step(16500);
+   if(scenario==="limit")assert.match(get("status").textContent,/終了しました/);
+   if(scenario==="success")assert.equal(get("disconnect").textContent,"切断");
+   assert.deepEqual(attempts,scenario==="limit" ? [false,true,true,true] : scenario==="success" ? [false,true,true] : [false,true]);
+   assert.deepEqual(sent,[]);
+ }
+});
+
+test("3回目の復旧で更新を受領した場合、更新後の再認証だけに独立した上限がある",async()=>{
+ const {get,win,step,flush,sent}=remote();
+ let attempts=0;
+ win.piecar.connect=async()=>({recoverable:true,stopped:"参加失敗",received:++attempts===4});
+ await get("connect").onclick();await flush();
+ for(const seconds of [4,8,16,4,8,16]){
+   assert.ok(get("status").textContent.includes(seconds+"秒後に再接続"));
+   await step(seconds*1000+1);
+ }
+ assert.equal(attempts,7);
+ assert.match(get("status").textContent,/終了しました/);
+ assert.deepEqual(sent,[]);
+});
+
+test("Wi-Fi Direct の強制停止・非表示・再接続待ちの Escape では復帰しない",async()=>{
+ for(const reason of ["locked","hidden","Escape"]) {
+   const {get,win,document,emit,step,flush}=remote();
+   await get("connect").onclick();await flush();
+   let retry=0;
+   win.piecar.connect=async()=>{retry++;};
+   if(reason==="locked") emit(win,"keydown",{code:"Escape",shiftKey:true});
+   if(reason==="hidden") document.hidden=true;
+   win.piecar.status=async()=>({connected:false,recoverable:true});
+   await step(50);
+   if(reason==="Escape") emit(win,"keydown",{code:"Escape"});
+   await step(30000);
+   assert.equal(retry,0,reason);
+ }
 });
 
 test("模擬モードと通信が途切れた段階を表示し、切断後は走行できない",async()=>{

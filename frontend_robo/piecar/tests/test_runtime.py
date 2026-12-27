@@ -3,6 +3,7 @@ import asyncio
 import base64
 import json
 import shutil
+import signal
 import ssl
 import subprocess
 import sys
@@ -76,11 +77,78 @@ class RuntimeTests(Installed, unittest.TestCase):
         (self.base / "commands.json").write_bytes((self.base / "commands.json").read_bytes() + b"\n")
         self.assertIsNone(Runtime(self.cert, self.base).select())
 
+    def test_launcher_replaces_main_receiver_and_radio_then_recovers_in_new_process(self):
+        # 仮の車体メインを別プロセスで起動。無線・GPIO には触れない。
+        code = """
+import runpy, sys
+from pathlib import Path
+from types import SimpleNamespace
+launch = runpy.run_path("start-direct.py")["launch"]
+launch(SimpleNamespace(cert=Path(sys.argv[1]), managed_radio=True, drive=True))
+"""
+        def launch():
+            return subprocess.run([sys.executable, "-B", "-X", "utf8", "-c", code, str(self.cert)],
+                                  cwd=self.base, timeout=20, capture_output=True)
+
+        main = """
+from pathlib import Path
+from direct_radio import version
+from update import exchange
+def start_radio(args):
+    assert (args.install_dir / 'direct-ip.sh').is_file()
+    assert Path(__file__).parent != args.install_dir
+    assert version == 'radio' and exchange.__doc__ == 'receiver'
+    print("main + radio + receiver")
+    if args.runtime.trial:
+        args.runtime.confirm(args.runtime.trial["info"]["app"])
+"""
+        stable = {**self.files, "core.py": main, "update.py": "async def exchange(*args): 'receiver'\n",
+                  "direct_radio.py": "version='radio'\ndef mark(stage): pass\n"}
+        self.runtime.stage(*self.sign_files(stable), self.store)
+        first = launch()
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertIn(b"main + radio + receiver", first.stdout)
+        for name, failure in (("core.py", "raise RuntimeError('failed main')\n"),
+                              ("update.py", "raise RuntimeError('failed receiver')\n"),
+                              ("direct_radio.py", "raise RuntimeError('failed radio')\n"),
+                              ("core.py", "def start_radio(args): pass\n")):
+            with self.subTest(name=name, failure=failure):
+                self.runtime = Runtime(self.cert, self.base)
+                self.assertEqual(self.runtime.select(), stable)
+                self.runtime.stage(*self.sign_files({**stable, name: failure}), self.runtime.programs())
+                self.assertNotEqual(launch().returncode, 0)
+                recovered = launch()
+                self.assertEqual(recovered.returncode, 0, recovered.stderr)
+                self.assertIn(b"main + radio + receiver", recovered.stdout)
+                self.assertEqual(Runtime(self.cert, self.base).select(), stable)
+
+    @unittest.skipUnless(hasattr(signal, "alarm"), "車体 Linux の起動監視")
+    def test_import_stall_expires_outside_event_loop_and_next_process_uses_factory(self):
+        candidate = {**self.files, "core.py": "import time\ntime.sleep(8)\n"}
+        self.runtime.stage(*self.sign_files(candidate), self.store)
+        code = """
+import runpy, sys, tempfile
+from pathlib import Path
+from types import SimpleNamespace
+tempfile.tempdir = str(Path.cwd().parent)
+launch = runpy.run_path("start-direct.py")["launch"]
+launch.__globals__["TRIAL_ALARM"] = 1
+launch(SimpleNamespace(cert=Path(sys.argv[1]), managed_radio=True, drive=True))
+"""
+        stopped = subprocess.run([sys.executable, "-B", "-c", code, str(self.cert)],
+                                 cwd=self.base, capture_output=True, timeout=5)
+        self.assertEqual(stopped.returncode, -signal.SIGALRM, stopped.stderr)
+        recovered = Runtime(self.cert, self.base)
+        self.assertIsNone(recovered.select())
+        self.assertEqual(recovered.sha, self.runtime.factory)
+
     def test_signature_and_exact_files_checked_before_activation(self):
         info, raw = self.sign_files(self.files)
         for changed, data in [(dict(info, app="e" * 64), raw), (info, raw + b" "),
                               self.sign_files(dict(self.files, **{"../boot": "x"})),
                               self.sign_files(dict(self.files, **{"direct_runtime.py": "x"})),
+                              self.sign_files(dict(self.files, **{"start-direct.py": "x"})),
+                              self.sign_files(dict(self.files, **{"runtime.json": "{}"})),
                               self.sign_files(dict(self.files, **{"piecar_motor.py": "??\n"}))]:
             with self.assertRaises((ValueError, SyntaxError, subprocess.CalledProcessError)):
                 self.runtime.stage(changed, data, self.store)
@@ -145,7 +213,8 @@ class Connection(Installed, unittest.IsolatedAsyncioTestCase):
     @unittest.skipUnless(shutil.which("node"), "requires Node.js")
     async def test_windows_client_updates_without_staging_reconnects_once_and_uses_confirmed_app(self):
         # 旧ドライバー・旧アプリを実車の代わりに用意し、PC の送信予約ファイルは作らない。
-        (self.base / "piecar_sensors.py").write_text(self.files["piecar_sensors.py"], encoding="utf-8")
+        for name in ("core.py", "update.py", "direct_radio.py", "piecar_sensors.py"):
+            (self.base / name).write_text(self.files[name] + "\n# 旧版\n", encoding="utf-8")
         self.runtime = self.session.runtime = Runtime(self.cert, self.base)
         old = SOURCE + b"\n# old\n"
         self.store.confirm(self.store.stage(self.sign(old, 3), old))
@@ -159,6 +228,8 @@ class Connection(Installed, unittest.IsolatedAsyncioTestCase):
                     rt = Runtime(self.cert, self.base)
                     files = await asyncio.to_thread(rt.select)
                     self.assertEqual(files["piecar_sensors.py"], self.files["piecar_sensors.py"].split("\n# 検証用")[0])
+                    for name in ("core.py", "update.py", "direct_radio.py"):
+                        self.assertEqual(files[name], self.files[name])
                     self.assertTrue(rt.trial)
                     self.session.runtime = rt
                 await asyncio.sleep(.02)

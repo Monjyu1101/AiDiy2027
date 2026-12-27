@@ -7,20 +7,20 @@ import shutil
 import subprocess
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from test_program import Fixture, ROOT, SOURCE, TOKEN
 from direct_bluetooth import BluetoothRx
-from direct_dual import SharedSession
+from direct_dual import RadioBridge, SharedSession
 from piecar_control import Control, MockMotor, Reading
 from piecar_gatt import LogPages, require_image_peer
 from dbus_next.errors import DBusError
 
 
-def receiver(s, cert, token=TOKEN):
+def receiver(s, cert, token=TOKEN, *, live=None):
     frames, logs = [], []
     tx = SimpleNamespace(active=True, send=frames.append, log=lambda *_: None)
-    rx = BluetoothRx(s.control, tx, session=s, cert=cert, keys=[sha256(token.encode()).digest()], log=logs.append)
+    rx = BluetoothRx(s.control, tx, live=live, session=s, cert=cert, keys=[sha256(token.encode()).digest()], log=logs.append)
     rx.update_peer("/peer")
     rx.frames, rx.logs = frames, logs
     return rx
@@ -60,15 +60,96 @@ class Both(Fixture, unittest.IsolatedAsyncioTestCase):
         self.rx = receiver(self.s, self.cert)
         self.addAsyncCleanup(self.rx.close)
 
+    async def test_only_the_authenticated_camera_updates_the_local_lcd(self):
+        lcd = self.s.lcd = Mock()
+        stream = SimpleNamespace(active=False, stop=Mock())
+        rx = receiver(self.s, self.cert, live=stream)
+        self.addAsyncCleanup(rx.close)
+        jpeg = b"\xff\xd8bt\xff\xd9"
+        stream.preview(jpeg)
+        lcd.camera.assert_not_called()
+        await connect(rx)
+        self.assertFalse(any(r["イベント"] == "欠測" for r in self.s.history._snapshot(False)))
+        await rx.modules.collect()
+        self.assertEqual({r["機器名"] for r in self.s.history._snapshot(False) if r["イベント"] == "測定開始"},
+                         {"床面センサー", "前方距離計"})
+        self.sample = Reading()
+        await rx.modules.collect()
+        self.assertEqual({r["機器名"] for r in self.s.history._snapshot(False) if r["イベント"] == "欠測"},
+                         {"床面センサー", "前方距離計"})
+        stream.preview(jpeg)
+        lcd.camera.assert_called_with(jpeg)
+        self.s.suspended.add("車載カメラ")
+        lcd.camera.reset_mock()
+        stream.preview(jpeg)
+        lcd.camera.assert_not_called()
+        await rx.close()
+        self.s.release("BT")
+        self.s.open("PC A")
+        wifi = b"\xff\xd8wifi\xff\xd9"
+        self.s.publish(wifi)
+        lcd.camera.assert_called_with(wifi)
+        lcd.camera.reset_mock()
+        # 遅れて終了した BT 側で、次の Wi-Fi 映像を上書きしたり消したりしない。
+        stream.preview(jpeg)
+        stream.preview(None)
+        lcd.camera.assert_not_called()
+        self.s.invalidate_frames()
+        lcd.camera.assert_called_once_with(None)
+        self.s.suspended.add("液晶")
+        self.s.publish(wifi)
+        lcd.camera.assert_called_once_with(None)
+        self.s.release("Wi-Fi")
+
+    async def test_only_abandoned_group_stops_and_contact_is_independent_of_log_capacity(self):
+        bridge = RadioBridge(self.s, None, TOKEN, None)
+        entered = asyncio.Event()
+
+        async def listen(iface, stop):
+            entered.set()
+            await stop.wait()
+
+        bridge.listen = listen
+        def service():
+            with bridge.service("fixture") as server:
+                self.srv = server
+                self.ready.set()
+                self.finish.wait(2)
+
+        from threading import Event
+        for stage in ("TLS connected", "control authenticated", None):
+            self.ready, self.finish = Event(), Event()
+            entered.clear()
+            task = asyncio.create_task(asyncio.to_thread(service))
+            try:
+                await asyncio.wait_for(entered.wait(), 2)
+                self.assertTrue(await asyncio.to_thread(self.ready.wait, 1))
+                self.assertFalse(bridge.contacted.is_set())
+                self.assertFalse(bridge.authenticated.is_set())
+                self.srv.abandon()
+                if stage:
+                    for _ in range(130):
+                        bridge.log("filler")
+                    bridge.log(stage)
+                await asyncio.sleep(.05)
+                self.assertEqual(self.srv.poll(), None if stage else 0)
+            finally:
+                self.finish.set()
+                await asyncio.wait_for(task, 2)
+
     async def test_wlan_and_bt_release_do_not_drop_the_running_program(self):
         s = self.s
-        runtime = s.runtime = SimpleNamespace(restart=asyncio.Event(), trial=None, programs=lambda: self.store)
+        runtime = s.runtime = SimpleNamespace(restart=asyncio.Event(), trial=None, sha="abcdef01" * 8,
+                                              programs=lambda: self.store)
         s.open("PC A", preparing=True)
         s.release("Wi-Fi")
         self.assertIs(s.runtime, runtime)
         s.bt_stop = asyncio.Event()
         await connect(self.rx)
         self.assertIs(self.rx.app.programs, self.store)
+        loaded = next(r for r in s.history._snapshot(True) if r["イベント"] == "部品ロード完了")
+        self.assertEqual((loaded["通信"], loaded["制御"], loaded["アプリ"]),
+                         ("BT", runtime.sha[:8], self.rx.app.sha[:8]))
         await self.rx.close()
         s.release("BT")
         self.assertIs(s.runtime, runtime)

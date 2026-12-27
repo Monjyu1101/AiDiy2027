@@ -2,7 +2,7 @@
 
 [接続デモ](./_index.html) ／ [PC と専用 SD の準備](../準備と更新.html) ／ [リモコンの操作](../aidiy_piecar/_index.html#bluetooth)
 
-`aidiy_piecar` で「Bluetooth」を選び「接続」を押します。機器名は `AiDiy PieCar BT`。車体は Wi-Fi Direct と Bluetooth を待ち受け、認証済みの PC 1 台が切断するまで他からの制御を受け付けません。Bluetooth では最後に確定した車体アプリと機器別の更新を使います。
+`aidiy_piecar` で「Bluetooth」を選び「接続」を押します。機器名は `AiDiy PieCar BT`、BLE の広告で通知する Appearance は Car（`0x08C1`）です。OS の分類やアイコンは表示環境により異なります。車体は Wi-Fi Direct と Bluetooth を待ち受け、認証済みの PC 1 台が切断するまで他からの制御を受け付けません。Bluetooth では最後に確定した車体アプリと機器別の更新を使います。Wi-Fi 接続限定の自動操縦は引き継ぎません。
 
 | 処理 | 通信の内容 |
 | --- | --- |

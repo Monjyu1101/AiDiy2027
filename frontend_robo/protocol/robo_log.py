@@ -119,13 +119,21 @@ class RecentLog(logging.Handler):
         line = (text + "\n").encode("utf-8")
         size = sum(map(len, self.events)) + len(line)
         while len(self.events) >= self.events.maxlen or size > MAX_FILE:
-            # 反復する測定ログで接続・確定時刻が流れないよう、先頭の最大24件を優先して残す。
+            # 優先枠が埋まったら同じ種類の古い行から引き継ぐ。先頭の起動記録を
+            # 接続の繰り返しで失うと、無線ログを今回の起動に関連付けられなくなる。
             index = 0
             if self.keep:
-                while index < min(len(self.events), 24) and json.loads(self.events[index])["イベント"] in self.keep:
-                    index += 1
+                kinds = []
+                for row in self.events:
+                    kind = json.loads(row)["イベント"]
+                    if kind not in self.keep:
+                        break
+                    kinds.append(kind)
+                    if len(kinds) == 24:
+                        break
+                index = len(kinds)
                 if index == min(len(self.events), 24):
-                    index = 0
+                    index = next((i for i, name in enumerate(kinds) if name in kinds[i + 1:]), 0)
             size -= len(self.events[index])
             del self.events[index]
         self.events.append(line)

@@ -14,8 +14,10 @@ photo.addEventListener("error",productPreview);
 productPreview();
 let connected=false, busy=false, frame=0, accepted=0, url, timer, generation=0, speed=1, stale=false;
 const videoTimeout = 950;
+const wifiRecovery=createRoboReconnect();
+let recovering=false;
 let external = false;
-let btMode=false, bt, readingLog=false, logGeneration=0, logRows=[];
+let btMode=false, bt, readingLog=false;
 function connectionState(ready, waiting, resetReady, logReady) {
   get("connect-bt").disabled=get("connect-wifi").disabled=ready||waiting;
   get("session-state").hidden=!ready;
@@ -68,7 +70,7 @@ function connectBluetooth() {
     if (!bt) {
       const pick=setupRoboPicker(document,desktop);
       bt=PieCarBluetooth.setupPage(document,navigator.bluetooth,{
-        dual:{active:()=>btMode,released:releaseBluetooth,proof:api.btProof,report:sessionMessage,
+        dual:{active:()=>btMode,released:releaseBluetooth,lost:cancelLogRead,proof:api.btProof,report:sessionMessage,
           state:({ready,available,busy,failed})=>{
             connectionState(ready,true,available&&!busy&&!failed,available&&!busy);
             if (ready) sessionMessage(get("status").textContent);
@@ -101,11 +103,82 @@ const programs={testing:"車体アプリ確認中・停止",updated:"車体ア�
 let testing=false, driveMode=false, sensorWait=false, warning="", warningUntil=0, appNote="";
 let initAvailable=false, initializing=false, initReport="";
 let moduleDevices=[], moduleOpen=false, moduleBusy=false, moduleReady=false, moduleSeq=0;
-let moduleTimer;
+let moduleTimer, catalogEntry, removal;
 let sonarState, pointing=false, reduced=false;
+let tracking=null, changing=false, point=0, featureEpoch=0, featureMessage="";
+const automatic=()=>tracking?.automatic===true;
+function removeBox() {
+  get("tracking-box").setAttribute("hidden","");
+  point=0;
+}
+function overlay(data) {
+  removeBox();
+  if(!tracking?.enabled || external) return;
+  point=data.point;
+  if(!data.box) return;
+  const {x,y,w,h}=data.box;
+  const box=get("tracking-box");
+  // viewBox と object-fit:contain の余白・倍率を一致させる。
+  for(const [key,value] of Object.entries({x:x*640,y:y*400,width:w*640,height:h*400})) box.setAttribute(key,String(value));
+  box.removeAttribute("hidden");
+}
+function trackingUi() {
+  const on=!!tracking?.enabled && connected && !external && !btMode;
+  const auto=on && automatic();
+  const canUse=connected && !external && !btMode && tracking && !busy && !changing && !initializing && !testing &&
+    !drive.active && !readingLog && !get("log-panel").open && !locked && !moduleOpen && onboardReady();
+  get("tracking-tools").hidden=external;
+  get("track").disabled=changing || (!on && !canUse);
+  get("pilot").disabled=changing || (!auto && (!canUse || !on || !tracking.ready || !!tracking.blocked ||
+    pointing || sensorWait || sonarState?.方向!=="停止" || sonarState.角度変更中));
+  get("track").setAttribute("aria-pressed",String(on));
+  get("pilot").setAttribute("aria-pressed",String(auto));
+  get("tracking-overlay").hidden=!on || !onboardReady();
+  if(!on || stale) removeBox();
+  const state=get("tracking-state");
+  state.classList.toggle("auto",auto);
+  const hand=point===-2 ? "↑ 後退の合図" : point===2 ? "↓ 前進の合図" :
+    point===1 ? "右を指差し →" : point===-1 ? "← 左を指差し" :
+    tracking?.hands==="loading" ? "指差し準備中" : tracking?.hands==="unavailable" ? "指差し利用不可" : "";
+  state.textContent=[auto?"自動操縦":"",tracking?.label,hand].filter(Boolean).join(" · ");
+}
+async function toggleFeature(event,name) {
+  if(!event.isTrusted || !connected || btMode || external || changing || get(name).disabled || !document.hasFocus() || document.hidden) return;
+  const enable=!(name==="track" ? tracking.enabled : automatic());
+  const seq=++featureEpoch;
+  changing=true;
+  featureMessage=name==="pilot" ? (enable ? "自動操縦の転送・試験中" : "自動操縦の停止・登録解除中") : "";
+  if(!enable && name==="track") removeBox();
+  render();
+  try {
+    const ok=await api[name](enable);
+    if(seq!==featureEpoch) return;
+    featureMessage=ok ? "" : name==="pilot" ? (enable ? "自動操縦を開始できません。機器と映像を確認してください" :
+      "自動操縦の停止を確認できません") : "トラッキングを切り替えられません";
+    const status=await api.status();
+    if(seq===featureEpoch) tracking=status.faces;
+  } catch {
+    if(seq===featureEpoch) {
+      featureMessage="画像機能の切り替えを確認できません";
+      stop("全体停止");
+    }
+  } finally {
+    if(seq===featureEpoch) { changing=false;render(); }
+  }
+}
+get("track").onclick=e=>toggleFeature(e,"track");
+get("pilot").onclick=e=>toggleFeature(e,"pilot");
+function clearTracking() {
+  featureEpoch++;
+  tracking=null;
+  changing=false;
+  featureMessage="";
+  removeBox();
+  get("tracking-overlay").hidden=true;
+}
 const needsSlow=()=>!!sonarState && (sonarState.距離===null || sonarState.ライン.includes(1));
 const centered=()=>!pointing && (!sonarState || (sonarState.角度===0 && !sonarState.角度変更中));
-const canPoint=()=>!btMode && connected && !busy && !get("log-panel").open && !readingLog && !drive.active && !pointing &&
+const canPoint=()=>!btMode && connected && !busy && !changing && !get("log-panel").open && !readingLog && !drive.active && !pointing &&
   !initializing && !moduleOpen && !locked && !testing && onboardReady() &&
   sonarState?.方向==="停止" && !sonarState.角度変更中;
 PieCarSonar.bind(document,()=>canPoint() ? sonarState : null,async input=>{
@@ -129,7 +202,7 @@ PieCarSonar.bind(document,()=>canPoint() ? sonarState : null,async input=>{
     }
   }
 });
-const canDrive=()=>connected && !get("log-panel").open && !readingLog && centered() && !sensorWait && !initializing && !moduleOpen && !locked && !testing && !document.hidden && document.hasFocus() && !document.querySelector("main").inert &&
+const canDrive=()=>connected && !changing && !get("log-panel").open && !readingLog && centered() && !sensorWait && !initializing && !moduleOpen && !locked && !testing && !document.hidden && document.hasFocus() && !document.querySelector("main").inert &&
   videoReady();
 let seenReply=0, power, renewMs, mock=false, locked=false;
 const drive=createRoboMotionTimer({
@@ -141,8 +214,12 @@ const drive=createRoboMotionTimer({
   },
   onFailure:()=>stop(),
 });
-const held=createRoboHold({events:window, start:dir=>canDrive() && drive.start(dir), stop});
+const held=createRoboHold({events:window, start:dir=>{
+  if(automatic()) { stop(); return false; }
+  return canDrive() && drive.start(dir);
+}, stop});
 function stop(scope) {
+  removal=null;
   if (btMode) return bt?.stop();
   held.clear();
   drive.cancel();
@@ -156,13 +233,18 @@ function stop(scope) {
   render();
 }
 function clear() {
+  removeBox();
   if(url) URL.revokeObjectURL(url);
   url=null;get("photo-image").removeAttribute("src");get("photo-image").hidden=true;get("photo-placeholder").hidden=false;
 }
 function selectCamera(useExternal) {
   if (btMode) return;
   if (external !== useExternal) {
-    if (drive.active) stop();
+    if (drive.active || automatic()) stop();
+    if (connected && useExternal && (tracking?.enabled || changing)) {
+      clearTracking();
+      void api.track(false).catch(()=>{});
+    }
     external = useExternal;
     get("camera-tab").setAttribute("aria-pressed", String(!external));
     get("pc-tab").setAttribute("aria-pressed", String(external));
@@ -183,21 +265,30 @@ get("pc-device").onchange=()=>{
 };
 function render() {
   if (btMode) return;
+  trackingUi();
   const moving=pointing || sonarState?.角度変更中;
   PieCarSonar.render(document,sonarState?.角度,moving,canPoint());
-  const ready = connected && centered() && !sensorWait && !initializing && !moduleOpen && !locked && !testing && videoReady();
+  const ready = connected && !changing && centered() && !sensorWait && !initializing && !moduleOpen && !locked && !testing && videoReady();
   get("camera-panel").hidden = external && !onboardReady();
   get("connect").disabled=connected||busy;
   get("disconnect").disabled=!connected&&!busy;
   get("disconnect").textContent=busy&&!connected ? "中止" : "切断";
-  const idle=!moving && !initializing && !moduleOpen && !testing && !drive.active;
+  const idle=!moving && !initializing && !moduleOpen && !testing && !drive.active && !changing && !automatic() && !tracking?.pending;
   connectionState(connected,busy,idle && initAvailable && !locked,idle);
   get("modules").hidden=!connected || !moduleDevices.length;
-  get("modules").disabled=moving || initializing || moduleBusy || locked || testing;
+  get("modules").disabled=moving || initializing || moduleBusy || locked || testing || changing || automatic() || tracking?.pending===true;
   get("modules").setAttribute("aria-expanded",String(moduleOpen));
   get("module-panel").hidden=!moduleOpen;
   get("module-device").disabled=get("module-close").disabled=moduleBusy;
-  get("module-send").disabled=!moduleOpen || !moduleReady || moduleBusy || locked || testing || !onboardReady();
+  const cannotChange=!moduleOpen || !moduleReady || moduleBusy || locked || testing || !onboardReady();
+  if(cannotChange || (removal && performance.now()-removal.time>10000)) removal=null;
+  get("module-send").disabled=cannotChange;
+  get("module-remove").disabled=cannotChange || !catalogEntry || !!(removal && performance.now()-removal.time<500);
+  get("module-send").textContent=removal ? "キャンセル" : "機器を更新";
+  get("module-remove").textContent=removal ? "除去を確定" : "カタログから除去";
+  get("module-note").classList.toggle("warn",!!removal);
+  get("module-note").textContent=removal ? "登録版と復旧用の旧版を除去し、車体アプリの処理に戻します。" :
+    "送信した機器版は試験後に自動登録し、起動します。";
   get("module-stop").textContent=moduleBusy ? "更新を中止して全体停止" : "全体停止";
   document.querySelector('[data-dir="停止"]').disabled=!connected;
   get("transfer").disabled=connected||busy;
@@ -209,25 +300,31 @@ function render() {
   get("photo-status").textContent=!connected ? "未接続" : url&&!stale ? "映像受信中" : "映像待ち";
   get("activity").textContent=connected ? "Wi‑Fi Direct 接続中" : busy ? "接続確認中" : "待機中";
   get("drive-hint").classList.toggle("warn",connected && (locked || sensorWait || needsSlow() || reduced || !!warning || !!appNote));
-  const message=warning || (initializing ? "車体を初期化中・停止" : initReport) || appNote;
+  const message=warning || featureMessage || (initializing ? "車体を初期化中・停止" : initReport) || appNote;
   get("drive-hint").title=get("drive-hint").textContent=!connected ? "接続後、映像とセンサーを確認してください" :
     locked ? (initReport ? initReport+"。走行停止中。周囲を確認し、再開時は切断して再接続してください" :
       "強制停止中。周囲を確認し、再開時は切断して再接続してください") :
     testing ? "車体アプリの動作と映像を確認中・走行停止" :
+    changing && featureMessage ? featureMessage :
     moduleOpen ? (warning || (moduleBusy ? "機器を更新中・走行停止" : "機器の確認中・走行停止")) :
     moving ? "センサーの向きを変更中・走行停止" :
-    !centered() ? "走行するにはセンサーを 0° に戻してください" :
+    !centered() ? automatic() ? "センサー測距中・自動で正面に戻ります" : "走行するにはセンサーを 0° に戻してください" :
     warning ? warning :
     sensorWait ? "ラインの測定待ち・走行停止" :
     sonarState?.近接 ? "前方 2 cm 以内・後退以外を停止" :
     reduced || needsSlow() ? "ごく低速・推力 0.2" :
+    automatic() ? "自動操縦・"+tracking.label+"　停止で解除" :
     message ? message :
+    tracking?.enabled && !external && !drive.active && tracking.blocked ? "自動操縦を開始できません　"+tracking.blocked :
+    tracking?.enabled && !external && !drive.active ? "自動操縦をオンにすると顔に近づき、見失うと探索・巡回します" :
     mock ? "模擬モード・走行なし・実センサー未使用" :
     !onboardReady() ? "車載映像待ち・走行停止" :
     !ready ? "外部カメラの映像待ち・走行停止" :
     external ? "外部カメラと車載映像を確認してください" : "映像とセンサーを確認してください";
 }
 function showStatus(status) {
+  if(!changing) tracking=status.faces;
+  if(tracking && !tracking.enabled && tracking.label) featureMessage=tracking.label;
   if(status.locked) locked=true;
   moduleDevices=status.moduleDevices ?? [];
   if(moduleOpen) {
@@ -280,7 +377,7 @@ async function loop(seq) {
   try {
     const status=await api.status();
     if(seq!==generation) return;
-    if(!status.connected) { await reset(status.stopped || "切断・停止"); return; }
+    if(!status.connected) { await reset(status.stopped || "切断・停止",status.recoverable===true); return; }
     showStatus(status);
     const v=await api.frame(frame);
     if(seq!==generation) return;
@@ -295,10 +392,16 @@ async function loop(seq) {
         if(url) URL.revokeObjectURL(url);
         get("photo-image").src=url=next;get("photo-image").hidden=false;get("photo-placeholder").hidden=true;
         get("camera-panel").hidden=false;
+        overlay(v);
         accepted=performance.now();stale=false;
       } catch {URL.revokeObjectURL(next);}
       // 外部カメラ選択中も、Piには実際に小窓へ表示した車載画像の番号だけを返す。
-      if (url===next && !document.hidden && !document.querySelector("main").inert) await api.shown(v.id);
+      if (url===next && !document.hidden && !document.querySelector("main").inert) {
+        // ループ先頭の状態は前の画像に対応する。枠と同じ番号の判定を表示する。
+        const epoch=featureEpoch;
+        const faces=await api.shown(v.id);
+        if(seq===generation && epoch===featureEpoch && !changing && faces?.enabled) tracking=faces;
+      }
     }
     if(seq!==generation) return;
     const age=performance.now()-accepted;
@@ -312,8 +415,17 @@ async function loop(seq) {
   }
   if(seq===generation) timer=setTimeout(()=>loop(seq),45);
 }
-async function reset(message) {
+async function reset(message,retry=false) {
   const seq=++generation;
+  const mayRetry=retry && (connected || busy) && !locked && !testing && !moduleBusy && !initializing && !document.hidden;
+  const plan=mayRetry && wifiRecovery.schedule(()=>{
+      if(seq!==generation) return;
+      if(document.hidden) return void reset("再接続を中止しました");
+      void connectWifi(true);
+    });
+  recovering=!!plan;
+  clearTracking();
+  if (!plan) wifiRecovery.cancel();
   cancelLogRead();
   clearTimeout(timer);held.clear();drive.cancel();connected=false;busy=true;clear();
   reduced=false; pointing=false; sonarState=undefined;
@@ -331,7 +443,11 @@ async function reset(message) {
   get("program").textContent="PieCar Control";
   get("program").title="";
   for(const id of ["range","lines","program"]) get(id).classList.toggle("warn",false);
-  get("status").textContent=message;
+  if (plan) {
+    get("status").textContent=message+"。"+plan.seconds+"秒後に再接続（"+plan.attempt+"/"+plan.limit+"）";
+    return;
+  }
+  get("status").textContent=mayRetry ? message+"。再接続を終了しました。BT で Pi ログを確認できます。" : message;
   try { await api.disconnect(); }
   finally { if (seq===generation) { busy=false; render(); } }
 }
@@ -341,10 +457,21 @@ api.接続進捗(message=>{
 get("connect").onclick=async()=>{
   if(btMode||busy||connected)return;
   if(get("connect-bt").checked) return connectBluetooth();
+  return connectWifi(false);
+};
+async function connectWifi(recover) {
   busy=true;const seq=++generation;render();get("status").textContent="Wi-Fi Direct の設定を確認中…";
   try {
-    const result=await api.connect();
+    const result=await api.connect(recover);
     if(seq!==generation)return;
+    if(result?.recoverable===true) {
+      // 署名済み制御一式の受領後は別のグループになる。初回参加の失敗回数は一度だけ切り離す。
+      if(result.received) wifiRecovery.cancel();
+      return reset(result.stopped,true);
+    }
+    wifiRecovery.connected();
+    if (recover) speed=1;
+    recovering=false;
     mock=result?.mode==="mock";
     driveMode=result?.mode==="drive-v4";
     sensorWait=driveMode;
@@ -358,8 +485,8 @@ get("connect").onclick=async()=>{
   } catch(e) {
     if(seq===generation) get("status").textContent=e.message.replace(/^Error invoking remote method 'wifi:connect': (?:Error: )?/,"");
   }
-  finally {if(seq===generation){busy=false;render();}}
-};
+  finally {if(seq===generation){recovering=false;busy=false;render();}}
+}
 get("initialize").onclick=async event=>{
   if(!event.isTrusted || get("initialize").disabled || !document.hasFocus() || get("log-panel").open) return;
   if(btMode) return bt?.initialize();
@@ -367,6 +494,7 @@ get("initialize").onclick=async event=>{
   const seq=++generation;
   clearTimeout(timer);
   held.clear();drive.cancel();clear();accepted=0;
+  clearTracking();
   initializing=true;
   sonarState=undefined; sensorWait=true;
   initReport="";
@@ -387,37 +515,46 @@ function moduleMessage(message,warn=false) {
   get("module-version").textContent=message;
   get("module-version").classList.toggle("warn",warn);
 }
-async function inspectModule(send=false,refresh=false) {
+async function inspectModule(action="read",refresh=false) {
   const device=get("module-device").value;
   if(!moduleOpen || moduleBusy || !moduleDevices.includes(device)) return;
   clearTimeout(moduleTimer);
   const seq=++moduleSeq;
-  moduleBusy=send;
+  const expected=catalogEntry;
+  moduleBusy=action!=="read";
   if(!refresh) {
     moduleReady=false;
-    moduleMessage(send ? "転送・署名確認・試験中…" : "使用中の版を確認中…");
+    catalogEntry=null;
+    moduleMessage(action==="remove" ? "カタログ除去の署名を確認中…" :
+      action==="send" ? "転送・署名確認・試験中…" : "使用中の版を確認中…");
   }
   render();
   try {
-    const result=await (send ? api.updateModule(device) : api.moduleStatus(device));
+    const result=await (action==="remove" ? api.removeModule(device,expected) :
+      action==="send" ? api.updateModule(device) : api.moduleStatus(device));
     if(moduleSeq!==seq) return;
     if(!result) throw Error("no result");
     const failed=["rollback","failed","cancelled"].includes(result.state);
     const label=result.state==="rollback" ? "復旧済み" : failed ? "前回は未適用" :
-      result.update!==null ? "更新中" : send || result.state==="updated" ? "照合済み" : "使用中";
+      result.update!==null ? "更新中" : result.state==="removed" ? "除去済み" :
+      action==="send" || result.state==="updated" ? "照合済み" : "使用中";
     const version=result.version ? "機器版 "+result.version : "車体アプリ";
     moduleMessage(label+"　"+version+"　"+result.sha.slice(0,8),failed);
     moduleReady=result.update===null;
+    const {version:number,highestVersion,sha}=result;
+    catalogEntry=number && moduleReady ? {version:number,highestVersion,sha} : null;
+    if(removal && (removal.device!==device || removal.version!==number ||
+       removal.highestVersion!==highestVersion || removal.sha!==sha)) removal=null;
   } catch {
     if(moduleSeq!==seq) return;
     moduleReady=false;
-    moduleMessage(send ? "更新を確認できません。使用中の版を再確認してください。" : "版を取得できません。",true);
+    moduleMessage(moduleBusy ? "変更を確認できません。使用中の版を再確認してください。" : "版を取得できません。",true);
   } finally {
     if(moduleSeq===seq) {
       moduleBusy=false;
       render();
       // 確定後に車両側で前の版へ戻ったときも、表示を更新する。
-      moduleTimer=setTimeout(()=>{if(seq===moduleSeq) void inspectModule(false,true);},1500);
+      moduleTimer=setTimeout(()=>{if(seq===moduleSeq) void inspectModule("read",true);},1500);
     }
   }
 }
@@ -429,7 +566,8 @@ function closeModules() {
   render();
 }
 get("modules").onclick=event=>{
-  if(!event.isTrusted || !connected || !moduleDevices.length || moduleBusy || initializing || testing || locked) return;
+  if(!event.isTrusted || !connected || !moduleDevices.length || moduleBusy || initializing || testing || locked ||
+      changing || automatic() || tracking?.pending) return;
   if(moduleOpen) return closeModules();
   moduleOpen=true;
   stop("全体停止");
@@ -448,17 +586,33 @@ get("module-close").onclick=closeModules;
 get("module-stop").onclick=()=>stop("全体停止");
 get("module-send").onclick=event=>{
   if(!event.isTrusted || !document.hasFocus() || get("module-send").disabled) return;
-  return inspectModule(true);
+  if(removal) { removal=null; render(); return; }
+  return inspectModule("send");
+};
+get("module-remove").onclick=event=>{
+  if(!event.isTrusted || !document.hasFocus() || get("module-remove").disabled || !catalogEntry) return;
+  const device=get("module-device").value;
+  if(!removal || removal.device!==device || performance.now()-removal.time>10000) {
+    removal={...catalogEntry,device,time:performance.now()};
+    render();
+    return;
+  }
+  if(performance.now()-removal.time>=500) return inspectModule("remove");
 };
 get("disconnect").onclick=()=>!btMode && reset(connected ? "切断しました" : "接続を中止しました");
 document.querySelector('[data-dir="停止"]').onclick=stop;
-for(const button of speeds) button.onclick=()=>{if(btMode)return;if(drive.active) stop();speed=Number(button.dataset.speed);render();};
+for(const button of speeds) button.onclick=()=>{if(btMode)return;if(drive.active || automatic()) stop();speed=Number(button.dataset.speed);render();};
 for(const button of buttons) held.pointer(button,button.dataset.dir);
 document.querySelectorAll("[data-window]").forEach(button=>
   button.onclick=()=>{stop();desktop.窓(button.dataset.window);});
 setupRoboTitle({api:desktop,stop,report:text=>{get("status").textContent=text;}});
 desktop.停止(stop);
 window.addEventListener("keydown",e=>{
+  if (busy && !btMode && (e.code==="Escape" || (recovering && e.code==="Space"))) {
+    e.preventDefault();
+    if(!e.repeat) void reset("接続を中止しました");
+    return;
+  }
   if (!connected || e.isComposing || e.defaultPrevented || get("log-panel").open && e.code!=="Escape") return;
   const editable=e.target?.closest?.("input,textarea,select,[contenteditable]");
   if (e.code==="Escape" || (e.code==="Space" && !editable && !e.target?.closest?.("button:not([data-dir]),a"))) {
@@ -473,11 +627,14 @@ window.addEventListener("keydown",e=>{
 window.addEventListener("blur",stop);
 document.addEventListener("visibilitychange",()=>{
   if (document.hidden) {
+    if (recovering) void reset("再接続を中止しました");
     stop();
     if (external) pcCamera.close();
   } else if (external && connected) void pcCamera.open();
 });
 function closePage() {
+  wifiRecovery.cancel();
+  if(recovering) void reset("再接続を中止しました");
   if (btMode) bt?.close();
   pcCamera.close();
 }
@@ -485,91 +642,16 @@ window.addEventListener("pagehide",closePage);
 desktop.終了前?.(closePage);
 render();
 
-// ログを開いている間も定期確認と停止を優先する。表示には textContent だけを使う。
-function cancelLogRead() {
-  logGeneration++;
-  readingLog=false;
-  if(get("log-panel").open) {
-    get("log-reload").disabled=true;
-    get("log-info").textContent=logRows.length ? "切断しました。表示中のログは保存できます。" : "ログの取得中に切断しました。";
-  }
-}
-function showLogRows() {
-  const table=get("log-rows");
-  const detail=get("log-debug").checked;
-  const lines=[];
-  function element(tag,value) {
-    const item=document.createElement(tag);
-    item.textContent=value;
-    return item;
-  }
-  for(const row of logRows) {
-    if(row.レベル==="DEBUG" && !detail) continue;
-    const line=document.createElement("div");
-    const time=typeof row.時刻==="string" ? row.時刻.slice(5,23).replace("-","/").replace("T"," ") :
-      "起動後 "+row.時刻.toFixed(3)+" 秒";
-    const when=element("time",time);
-    when.title=String(row.時刻)+(row.時刻補正 ? "（接続時に補正）" : "");
-    line.className=row.レベル;
-    const body=element("span",row.イベント);
-    const extra=Object.entries(row).filter(([k])=>!["時刻","レベル","機器名","イベント","起動秒","時刻補正"].includes(k))
-      .map(([k,v])=>k+" "+(Array.isArray(v) ? v.map(bit=>bit??"-").join("") : v??"未取得")).join("　");
-    if(extra) body.append(element("small",extra));
-    line.append(when,element("b",row.レベル),element("span",row.機器名),body);
-    lines.push(line);
-  }
-  table.replaceChildren(...lines);
-  table.scrollTop=table.scrollHeight;
-}
-async function loadLogs() {
-  if(readingLog || !(btMode || connected) || drive.active) return;
-  const seq=++logGeneration, bluetooth=btMode;
-  const info=get("log-info");
-  readingLog=true;
-  logRows=[];
-  get("log-rows").replaceChildren();
-  get("log-save").disabled=get("log-reload").disabled=get("log-debug").disabled=true;
-  get("log-debug").checked=false;
-  info.textContent=bluetooth ? "Bluetooth で起動と接続の履歴を取得中…" : "Wi-Fi Direct で取得中…";
-  try {
-    const rows=await (bluetooth ? bt.getLogs() : api.getLogs());
-    if(seq!==logGeneration) return;
-    RoboLogs.jsonl(rows);
-    logRows=rows;
-    const warnings=rows.filter(r=>["WARNING","ERROR","CRITICAL"].includes(r.レベル)).length;
-    info.textContent=(bluetooth ? "Bluetooth　起動と接続を優先" : "Wi-Fi Direct　今回の起動からの履歴")+
-      "　"+rows.length+" 件　警告以上 "+warnings+" 件";
-    get("log-save").disabled=!rows.length;
-    get("log-debug").disabled=!rows.some(r=>r.レベル==="DEBUG");
-    showLogRows();
-  } catch {
-    if(seq===logGeneration) info.textContent="ログを取得できませんでした。停止と接続を確認し、再取得してください。";
-  } finally {
-    if(seq===logGeneration) {
-      readingLog=false;
-      get("log-reload").disabled=false;
-      render();
-    }
-  }
-}
-get("log-open").onclick=async event=>{
-  if(!event.isTrusted || get("log-open").disabled || readingLog || drive.active || moduleOpen) return;
-  get("log-panel").showModal();
-  await loadLogs();
-};
-get("log-close").onclick=()=>get("log-panel").close();
-get("log-reload").onclick=loadLogs;
-get("log-debug").onchange=showLogRows;
-get("log-save").onclick=async event=>{
-  if(!event.isTrusted || !logRows.length || readingLog) return;
-  const seq=logGeneration;
-  const btn=get("log-save");
-  btn.disabled=true;
-  const labels={saved:"ログを保存しました。",cancel:"保存を中止しました。",exists:"同じ名前のファイルがあります。別の名前を指定してください。",
-    extension:"拡張子は .jsonl を指定してください。"};
-  try {
-    const result=await api.saveLogs(logRows);
-    if(seq===logGeneration) get("log-info").textContent=labels[result]||"ログを保存できませんでした。";
-  } catch { get("log-info").textContent="ログを保存できませんでした。"; }
-  finally { btn.disabled=readingLog || !logRows.length; }
-};
+// ログを開いている間も定期確認と停止を優先する。
+const logPanel=setupRoboLogPanel({
+  get,
+  canRead:()=>!!(btMode || connected) && !drive.active && !moduleOpen && !changing && !automatic() && !tracking?.pending,
+  beforeOpen:()=>{ if(automatic()) stop(); },
+  request:()=>btMode ? bt.getLogs() : api.getLogs(),
+  cancel:()=>{ if(btMode) bt?.cancelLogs(); },
+  unsupported:"この Pi はログ取得に未対応です。「使い方」で SD の更新方法を確認してください。",
+  save:rows=>api.saveLogs(rows),
+  busy:value=>{ readingLog=value;render(); },
+  description:()=>btMode ? "Bluetooth　起動と接続を優先" : "Wi-Fi Direct　今回の起動からの履歴"
+});
+function cancelLogRead() { logPanel.disconnect(); }

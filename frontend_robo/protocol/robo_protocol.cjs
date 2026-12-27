@@ -80,8 +80,8 @@ function client(send, fail, timeout=750) {
     }
     pending.clear();
   }
-  function abort(reason) {
-    if(!closed) { close(); fail(reason); }
+  function abort(reason, timeout=false) {
+    if(!closed) { close(); fail(reason,timeout); }
   }
   function request(method, fields={}, priority=false) {
     return new Promise((resolve,reject)=>{
@@ -93,7 +93,7 @@ function client(send, fail, timeout=750) {
       }
       const id=++next;
       const line=encode({id,method,...fields});
-      const timer=setTimeout(()=>abort("制御の応答なし・停止"),timeout);
+      const timer=setTimeout(()=>abort("制御の応答なし・停止",true),timeout);
       pending.set(id,{resolve,reject,timer});
       try { send(line); } catch { abort("制御の送信失敗・停止"); }
     });

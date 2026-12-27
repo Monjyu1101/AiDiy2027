@@ -259,7 +259,8 @@ test("旧カードでは一覧だけを従来形式で再取得し、初期化�
     return request(method,fields,priority);
   };
   await use.start();
-  assert.deepEqual(log.slice(0,3),[{method:"listDevices",includeInit:true,includeModules:true},
+  assert.deepEqual(log.slice(0,4),[{method:"listDevices",includeInit:true,includeModules:true,includeLifecycle:true},
+    {method:"listDevices",includeInit:true,includeModules:true},
     {method:"listDevices",includeInit:true},{method:"listDevices",priority:false}]);
   assert.equal(use.status().initAvailable,false);
   assert.equal(await use.initialize(),null);

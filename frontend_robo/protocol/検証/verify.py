@@ -12,7 +12,10 @@ CAR = ROOT.parent / "piecar"
 sys.path.insert(0, str(ROOT))
 from robo_protocol import MAX_ID as ID_LIMIT, check as check_value, validate_definition, Fault
 from robo_log import FIELDS, LogReader
-from robo_modules import CHUNK, MAX_BYTES, METHODS, manifest, unbase64
+from robo_modules import CHUNK, MAX_BYTES, METHODS, manifest, removal_manifest, unbase64
+sys.path.insert(0, str(CAR / "raspi"))
+from direct_pilot import NAME as PILOT, SPEC as PILOT_SPEC, validate as validate_plan
+from piecar_devices import state_board
 
 
 def unique(pairs):
@@ -85,6 +88,22 @@ def check_tables(path, devices, counts, covered):
 def check(path, devices, counts, covered):
     pending, actions = {}, {}
     for msg in examples(path):
+        # 機器間の例も本番の検査に通す。通信上の id を持つ要求・応答とは別に数える。
+        if msg.keys() == {"更新番号", "掲示板"}:
+            assert type(msg["更新番号"]) is int and msg["更新番号"] > 0
+            board = state_board(lambda: 0.)
+            parts = {device: dict(values) for device, values in msg["掲示板"].items()}
+            # 車速などの固定項目はコアが付加する。公開後の値まで比較する。
+            for device, fields in board.constants.items():
+                for field in fields:
+                    del parts[device][field]
+            assert board.publish(board.begin(), parts)["掲示板"] == msg["掲示板"]
+            counts["stateBoard"] += 1
+            continue
+        if msg.keys() == {"表示", "要求"}:
+            validate_plan(msg, .30)
+            counts["loopback"] += 1
+            continue
         counts["messages"] += 1
         ident = msg["id"]
         assert type(ident) is int and 1 <= ident <= ID_LIMIT
@@ -99,6 +118,7 @@ def check(path, devices, counts, covered):
                 "start": {"device", "sync"}, "stop": {"device"},
                 "getModuleStatus": {"device"},
                 "beginModuleUpdate": {"device", "info", "sync"},
+                "beginModuleRemoval": {"device", "info", "sync"},
                 "writeModuleChunk": {"device", "update", "offset", "data"},
                 "commitModuleUpdate": {"device", "update", "sync"},
                 "cancelModuleUpdate": {"device", "update"},
@@ -116,6 +136,8 @@ def check(path, devices, counts, covered):
                 assert msg["device"] in devices
             if method == "beginModuleUpdate":
                 manifest(msg["info"], MAX_BYTES)
+            if method == "beginModuleRemoval":
+                removal_manifest(msg["info"])
             if method == "writeModuleChunk":
                 assert type(msg["offset"]) is int and 0 <= msg["offset"] < MAX_BYTES
                 unbase64(msg["data"], CHUNK)
@@ -235,7 +257,8 @@ def main():
     future = parse((ROOT / "検証/命令定義例.json").read_text(encoding="utf-8"))
     car = parse((CAR / "raspi/commands.json").read_text(encoding="utf-8"))
     assert not future.keys() & car.keys()
-    devices = {**future, **car}
+    assert PILOT not in future and PILOT not in car
+    devices = {**future, **car, PILOT: PILOT_SPEC}
     check_vocabulary(devices)
     counts = Counter()
     covered = set()
@@ -254,6 +277,7 @@ def main():
     expected = {(name, cmd) for name, commands in devices.items() for cmd in commands}
     assert expected == covered, sorted(expected - covered)
     counts["commands"] = len(covered)
+    assert counts["stateBoard"] and counts["loopback"]
     assert all(counts[name] for name in METHODS)
     assert all(counts[name] for name in "listDevices describeCommand heartbeat executeCommand getActionStatus renewAction cancelAction init start stop getLogs stops".split())
     print(dict(counts))

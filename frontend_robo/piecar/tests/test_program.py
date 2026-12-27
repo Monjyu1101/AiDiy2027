@@ -327,6 +327,21 @@ const pair={remote:"127.0.0.1",local:"127.0.0.1"};
     assert.equal(t.status().motion,"停止");
     assert.ok(Math.abs(t.status().telemetry.距離-17.15)<0.000001);
     assert.equal((await t.updateModule("前方距離計")).version,versions.前方距離計.version);
+    const front=versions.前方距離計;
+    const change=async operation=>{
+      await wait(220);
+      const result=await operation();
+      assert.equal(t.status().updating,false);
+      return result;
+    };
+    await assert.rejects(change(()=>t.removeModule("前方距離計",{...front,version:front.version-1})));
+    const removed=await change(()=>t.removeModule("前方距離計",front));
+    assert.equal(removed.state,"removed");
+    assert.equal(removed.version,0);
+    assert.equal(removed.highestVersion,front.version);
+    assert.notEqual(removed.sha,front.sha);
+    versions.前方距離計=removed;
+    await assert.rejects(change(()=>t.removeModule("前方距離計",removed)));
   } finally {clearInterval(timer);t.close();}
   await wait(450);
   const next=await openTransport(pair,cfg);
@@ -368,6 +383,101 @@ const pair={remote:"127.0.0.1",local:"127.0.0.1"};
             self.assertLess(sessions[0]["起動秒"], sessions[1]["起動秒"])
             self.assertEqual(len(list(self.pi.glob("module-v1-*.json"))), 6)
             self.assertFalse(self.store.state.exists())
+        finally:
+            task.cancel()
+            if not task.cancelled():
+                result, = await asyncio.gather(task, return_exceptions=True)
+                if not isinstance(result, asyncio.CancelledError):
+                    raise result
+
+    @unittest.skipUnless(shutil.which("node"), "requires Node.js")
+    async def test_node_pilot_registers_loops_back_then_stops_and_removes_over_tls(self):
+        # 接続先も署名鍵も一時の試験用。カメラ検出だけを差し替え、走行は MockMotor で観測。
+        from unittest.mock import patch
+        from piecar_camera import VideoFaces
+        self.state.control.read = lambda: Reading(102.9, "00000", 5, 6000)
+        script = """
+const assert=require("node:assert/strict"),fs=require("node:fs");
+const root=process.argv[1],dir=process.argv[2],wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+let sign=-1;
+require(root+"/hands.cjs").handWorker=()=>({state:"ready",detect:(_id,_jpeg,cb)=>cb(sign),close(){}});
+const {openTransport}=require(root+"/transport.cjs");
+const cfg={ca:fs.readFileSync(dir+"/piecar-wifi-cert.pem"),token:"a".repeat(43),
+  port:Number(process.argv[3]),programDir:dir,focused:()=>true,lowPower:.25};
+const pair={remote:"127.0.0.1",local:"127.0.0.1"};
+(async()=>{
+ const t=await openTransport(pair,cfg,reason=>{if(reason)console.error(reason);});
+ let n=0;
+ const poll=setInterval(()=>{const f=t.frame(n); if(f) t.acknowledge(n=f.id);},15);
+ const until=async(test,message)=>{
+   for(let i=0;i<300;i++){if(test(t.status()))return;await wait(20);}
+   throw Error(message+" "+JSON.stringify(t.status().faces));
+ };
+ try {
+   assert.equal(t.status().pilotAvailable,true);
+   assert.equal(t.status().moduleDevices.includes("自動操縦"),false);
+   await assert.rejects(t.updateModule("自動操縦"));
+   await until(s=>s.telemetry?.映像確認,"camera");
+   assert.equal(await t.pilot(true),false);
+   assert.equal(await t.track(true),true);
+   await until(s=>s.faces.ready&&!s.faces.blocked,"detection");
+   assert.equal(await t.pilot(true),true);
+   await until(s=>s.telemetry?.角度===-15,"loopback");
+   sign=0;
+   await until(s=>s.telemetry?.角度===0,"recentering");
+   await until(s=>s.faces.label==="顔に接近中","drive");
+   await until(s=>s.faces.label==="向きと距離を確認中","rest");
+   await until(s=>s.faces.label==="顔に接近中","next drive");
+   assert.equal(await t.pilot(false),true);
+   assert.equal(t.status().faces.automatic,false);
+   await until(s=>s.motion==="停止"&&!s.updating,"stop");
+   const entries=await t.getLogs();
+   assert.ok(entries.some(i=>i.機器名==="自動操縦" && i.イベント==="部品除去"));
+   await until(s=>s.faces.ready&&!s.faces.blocked,"reactivate");
+   assert.equal(await t.pilot(true),true);
+   assert.equal(await t.track(false),true);
+   assert.equal(t.status().faces.automatic,false);
+   assert.equal(t.status().faces.enabled,false);
+ } finally { clearInterval(poll);t.close(); }
+ await wait(350);
+ const next=await openTransport(pair,cfg);
+ try {assert.equal(next.status().faces.automatic,false);} finally {next.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});
+"""
+        async def watch():
+            index = 0
+            while True:
+                self.state.tick()
+                if self.state.id and not self.state.preparing:
+                    if index % 10 == 0:
+                        self.state.publish(b"\xff\xd8test\xff\xd9")
+                    robot = self.state.robot
+                    if robot and robot.modules.pilot:
+                        pilot = robot.modules.pilot
+                        if not pilot.running:
+                            self.assertEqual(self.motor.motion, (0, 0))
+                index += 1
+                await asyncio.sleep(.02)
+
+        task = asyncio.create_task(watch())
+        try:
+            with (patch("piecar_camera.FaceFinder.find", return_value=(1, 4000, 3000, 2000, 3200)),
+                  patch.object(self.motor, "drive_pair", wraps=self.motor.drive_pair) as drive):
+                process = await asyncio.create_subprocess_exec("node", "-e", script, ROOT, self.pc, str(self.port),
+                                                              stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+                try:
+                    _, err = await asyncio.wait_for(process.communicate(), 30)
+                    self.assertEqual(process.returncode, 0, err.decode("utf-8", "replace"))
+                finally:
+                    if process.returncode is None:
+                        process.kill()
+                        await process.wait()
+            # オフの応答が 20 ms より早くても見落とさないよう、実際にドライバーへ渡った値を検査。
+            self.assertGreaterEqual(drive.call_count, 2)
+            self.assertEqual({call.args for call in drive.call_args_list}, {(25., 25.)})
+            events = [json.loads(row) for row in self.state.history.store.events]
+            self.assertEqual(sum(e["機器名"] == "自動操縦" and e["イベント"] == "部品除去" for e in events), 2)
+            self.assertEqual(list(self.pi.glob("module-v1-*.json")), [])
         finally:
             task.cancel()
             if not task.cancelled():

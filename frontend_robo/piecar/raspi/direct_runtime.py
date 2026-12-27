@@ -6,15 +6,14 @@ import json
 import os
 from pathlib import Path
 import re
-import secrets
 import subprocess
 import sys
 import tempfile
 
-from direct_program import Programs, digest, header, integer
+from direct_program import Programs, digest
 
 FORMAT = "piecar-wifi-sync-v1"
-BOOTSTRAP = ("start-direct.py", "direct_radio.py", "direct_program.py", "direct_runtime.py",
+BOOTSTRAP = ("start-direct.py", "direct_program.py", "direct_runtime.py",
              "runtime.json", "direct-ip.sh", "pair-p2p.sh")
 MAX_BYTES = 512 * 1024
 MAX_FILE = 96 * 1024
@@ -67,7 +66,7 @@ def verify(store, info):
 
 
 class Runtime:
-    """更新受信部は SD に固定。未確定版は次のプロセス一回だけに渡す。"""
+    """署名検証・保存・版の選択は SD に固定。未確定版は次のプロセス一回だけに渡す。"""
 
     def __init__(self, cert, root=Path(__file__).resolve().parent):
         self.cert = cert
@@ -82,6 +81,7 @@ class Runtime:
         self.active = self.trial = None
         self.restart = asyncio.Event()
         self.recovered = False
+        self.cancel_alarm = lambda: None
 
     def programs(self):
         release = self.trial or self.active
@@ -183,34 +183,9 @@ class Runtime:
             raise ValueError("runtime trial mismatch")
         self.save(self.trial)
         self.active, self.trial = self.trial, None
+        self.cancel_alarm()
 
     async def exchange(self, store, reader, writer, readline, encode):
-        nonce = secrets.token_hex(32)
-        writer.write(encode(dict(sync=FORMAT, bootstrap=self.bootstrap, runtime=self.sha,
-                                 trial=bool(self.trial), app=digest(store.source()), highest=store.highest,
-                                 nonce=nonce)))
-        await asyncio.wait_for(writer.drain(), .5)
-        command = await readline(reader, 5)
-        if not isinstance(command, dict) or set(command) != {"proof", "program", "size"}:
-            raise ValueError("invalid sync request")
-        info = command["proof"]
-        await asyncio.to_thread(verify, store, info)
-        if (info["nonce"] != nonce or info["current"] != self.sha or info["bootstrap"] != self.bootstrap
-                or not integer(command["size"], 0, MAX_BYTES)):
-            raise ValueError("stale sync request")
-        if info["runtime"] != self.sha:
-            if self.trial or command["program"] is not None or not command["size"]:
-                raise ValueError("invalid runtime request")
-            body = await asyncio.wait_for(reader.readexactly(command["size"]), 10)
-            await asyncio.to_thread(self.stage, info, body, store)
-            writer.write(encode(dict(restart=FORMAT, runtime=info["runtime"])))
-            try:
-                await asyncio.wait_for(writer.drain(), 1)
-            finally:
-                self.restart.set()
-            return None
-        if command["size"] or self.trial and self.trial["info"]["app"] != info["app"]:
-            raise ValueError("invalid application request")
-        if header(command["program"])["sha"] != info["app"]:
-            raise ValueError("wrong application digest")
-        return info, command["program"]
+        # installed() が確定した検索順から、メインと同じ版の受信部を選ぶ。
+        from update import exchange
+        return await exchange(self, store, reader, writer, readline, encode)

@@ -1,4 +1,110 @@
 // Tiny:bit Plus / micro:bit V2。カメラの受信線から走行指令は読み取らない。
+// 起動と直近の接続初期化を優先し、最大 16 件を返す。UART は区切りを含め最大 20 バイト。
+// 記録はイベント番号・起動ミリ秒・時刻のみ。受信文字列や音声本文は残さない。
+let historyCodes: number[] = []
+let historyUptime: number[] = []
+let historyMillis: number[] = []
+let historyZones: number[] = []
+let historyWrite = 0
+let historySession = -1
+let historySyncPending = false
+let historyPages: string[] = []
+let historyTicket = ""
+let historyNext = 0
+let historyEpoch = 0
+let historyOffset = 0
+let historyBase = 0
+
+function historyHex(value: number, digits: number) {
+    let out = ""
+    for (let i = 0; i < digits; i++) {
+        out = "0123456789ABCDEF".charAt(value % 16) + out
+        value = Math.floor(value / 16)
+    }
+    return out
+}
+
+// 走行中は数値だけを記録し、文字列化は停止中のページ取得時に行う。
+function historyEvent(code: number) {
+    let at = input.runningTime()
+    if (code == 3) {
+        historySession = historyWrite
+        historySyncPending = true
+    } else if (historyWrite == historySession) {
+        // 一周したら直近の接続行だけを退避。走行中に文字列を生成しない。
+        historySession = 16
+        historyCodes[16] = historyCodes[historyWrite]
+        historyUptime[16] = historyUptime[historyWrite]
+        historyMillis[16] = historyMillis[historyWrite]
+        historyZones[16] = historyZones[historyWrite]
+    }
+    historyCodes[historyWrite] = code
+    historyUptime[historyWrite] = at
+    historyMillis[historyWrite] = historyEpoch ? historyEpoch + (at - historyBase) : 0
+    historyZones[historyWrite] = historyOffset
+    historyWrite = historyWrite == 15 ? 1 : historyWrite + 1
+}
+
+function historyRow(i: number) {
+    let ms = historyMillis[i]
+    let stamp = "00000000000000"
+    if (ms > 0 && ms < 4294967296000) {
+        stamp = historyHex(Math.floor(ms / 1000), 8) + historyHex(ms % 1000, 3) + historyHex(historyZones[i] + 1024, 3)
+    }
+    return historyHex(historyCodes[i], 2) + historyHex(historyUptime[i], 8) + stamp
+}
+
+function historyRequest(msg: string) {
+    if (msg.substr(0, 2) == "LT") {
+        if (msg.length != 19 || (msg.charAt(15) != "+" && msg.charAt(15) != "-")) return
+        let ms = valueOfDigits(msg, 2, 13, 10)
+        let offset = valueOfDigits(msg, 16, 3, 10)
+        if (ms < 1000000000000 || ms >= 4102444800000 || offset < 0 || offset > (msg.charAt(15) == "-" ? 720 : 840)) return
+        historyEpoch = ms
+        historyOffset = msg.charAt(15) == "-" ? -offset : offset
+        historyBase = input.runningTime()
+        for (let i = 0; i < historyCodes.length; i++) {
+            if (!historyMillis[i] || (historySyncPending && i == historySession)) {
+                historyCodes[i] = historyCodes[i] | 128
+                historyMillis[i] = historyEpoch + (historyUptime[i] - historyBase)
+                historyZones[i] = historyOffset
+            }
+        }
+        historySyncPending = false
+        return
+    }
+    if (msg.length != 5 || valueOfDigits(msg, 1, 2, 16) < 1) return
+    let ticket = msg.substr(1, 2)
+    let page = valueOfDigits(msg, 3, 2, 16)
+    if (moving || edgeStage || holding || chunks || stopStatus != 0 || page < 1 || page > 16) {
+        bluetooth.uartWriteString("E" + msg.substr(1) + "#")
+        return
+    }
+    if (page == 1) {
+        // 停止中だけ取得する。閲覧中に顔追跡を自動で開始しない。
+        cancelTracking()
+        historyTicket = ticket
+        historyNext = 1
+        historyPages = [historyRow(0)]
+        if (historySession == 16) historyPages.push(historyRow(16))
+        let count = Math.min(16, historyCodes.length)
+        for (let i = historyPages.length; i < count; i++) {
+            let index = historyCodes.length < 16 ? i : 1 + (historyWrite + i - 2) % 15
+            historyPages.push(historyRow(index))
+        }
+    }
+    if (ticket != historyTicket || page != historyNext || page > historyPages.length) {
+        bluetooth.uartWriteString("E" + msg.substr(1) + "#")
+        return
+    }
+    let entry = historyPages[page - 1]
+    historyNext = page == historyPages.length ? 0 : page + 1
+    bluetooth.uartWriteString(msg + historyHex(historyNext, 2) + entry.substr(0, 10) + "#")
+    bluetooth.uartWriteString("D" + msg.substr(1) + entry.substr(10) + "#")
+}
+
+historyEvent(1)
+
 let linkUp = false
 let sessionOpen = false
 let lastContact = 0
@@ -356,6 +462,7 @@ function motor(left: number, right: number) {
     let status = pins.i2cWriteBuffer(1, out)
     // 起動演出の左右回転だけは、黒線や接近で中断・後退しない。
     guardForward = startupStep < 0 && (left > 0 || right > 0)
+    let wasMoving = moving
     moving = left != 0 || right != 0
     if (moving) {
         driveStatus = status
@@ -364,6 +471,8 @@ function motor(left: number, right: number) {
         stopStatus = status
         reportMotor = true
     }
+    if (status && (moving || wasMoving)) historyEvent(12)
+    else if (wasMoving != moving) historyEvent(moving ? 5 : 6)
 }
 
 function stopCar() {
@@ -395,6 +504,7 @@ function retreat(front: boolean) {
     endStartup()
     cancelTracking()
     edgeAt = input.runningTime()
+    historyEvent(front ? 8 : 7)
     if (!repeated) speak(voice4)
     nearEvent = front
     edgeReport = linkUp && armed
@@ -671,13 +781,19 @@ basic.forever(function () {
     basic.pause(25)
 })
 
+// micro:bit V2 の起動時だけ GAP と広告に Car を設定。シミュレーターでは何もしない。
+//% shim=carAppearance::configure
+function setCarAppearance(): void { }
+
 bluetooth.startUartService()
+setCarAppearance()
 bluetooth.onBluetoothConnected(function () {
     endStartup()
     resumeAfterClose = false
     pauseTracking()
     stopCar()
     linkUp = true
+    historyEvent(2)
     armed = false
     resetEffects()
     swapSides = true
@@ -688,6 +804,9 @@ bluetooth.onBluetoothDisconnected(function () {
     // 正常な切断を明示した場合に限り、停止・消灯後に未接続の待機へ戻す。
     let resume = resumeAfterClose && input.runningTime() - lastCommand < 2000
     linkUp = false
+    historyEvent(4)
+    historyTicket = ""
+    historyPages = []
     swapSides = true
     let status = lightsOff()
     if (announced) speak(voice3)
@@ -697,6 +816,7 @@ bluetooth.onBluetoothDisconnected(function () {
 input.onButtonPressed(Button.A, function () {
     lightsOff()
     drawFace(square)
+    historyEvent(13)
     if (linkUp) bluetooth.uartWriteString("LOCK#")
 })
 bluetooth.onUartDataReceived("#", function () {
@@ -707,6 +827,7 @@ bluetooth.onUartDataReceived("#", function () {
         // 停止・消灯の順に出力し、前照灯の I²C 結果を返してから PC が切断する。
         let status = lightsOff()
         resumeAfterClose = resume && status == 0 && stopStatus == 0
+        historyEvent(status || stopStatus ? 12 : 14)
         bluetooth.uartWriteString(status == 0 && stopStatus == 0 ? "OFF#" : "ERR#")
         return
     }
@@ -726,9 +847,17 @@ bluetooth.onUartDataReceived("#", function () {
         bluetooth.uartWriteString("TB9#")
         bluetooth.uartWriteString("VO1#")
         bluetooth.uartWriteString(voiceCheck)
+        historyEvent(3)
+        historyTicket = ""
+        historyPages = []
+        bluetooth.uartWriteString("LG1#")
         return
     }
     if (!sessionOpen || !armed) return
+    if (msg.charAt(0) == "L" && msg.length > 1) {
+        historyRequest(msg)
+        return
+    }
     if (msg == "H") {
         lastContact = input.runningTime()
         return
@@ -762,6 +891,7 @@ bluetooth.onUartDataReceived("#", function () {
         if (msg == "0") {
             faceEnabled = false
             abortVoice()
+            historyEvent(10)
         }
         stopCar()
     } else if (msg.length && "UQJY".indexOf(msg.charAt(0)) >= 0) {
@@ -771,12 +901,14 @@ bluetooth.onUartDataReceived("#", function () {
         } else {
             lastContact = input.runningTime()
             if (msg.charAt(0) != "J") bluetooth.uartWriteString("X" + msg.charAt(0) + "#")
+            if (msg.charAt(0) == "Y" || msg.charAt(0) == "Q") historyEvent(11)
         }
     } else if (chunks) {
         chunks = 0
         bluetooth.uartWriteString("BAD#")
     } else if (msg.charAt(0) != "P" && msg.charAt(0) != "G") {
         if (!moving && effectCommand(msg)) {
+            historyEvent(16)
             bluetooth.uartWriteString("X" + msg.charAt(0) + "#")
         } else if (msg != "L" && msg != "M") stopCar()
     } else {
@@ -825,7 +957,10 @@ basic.forever(function () {
     let silence = now - lastContact
     if (chunks && now - lastCommand >= 1800) chunks = 0
     if (resumeAfterClose && now - lastCommand >= 2000) resumeAfterClose = false
-    if (sessionOpen && (silence < 0 || silence >= (armed ? 3500 : 8000))) lightsOff()
+    if (sessionOpen && (silence < 0 || silence >= (armed ? 3500 : 8000))) {
+        lightsOff()
+        historyEvent(15)
+    }
     if (!sessionOpen && retryOff > 0 && now - lastOff >= 150) {
         lastOff = now
         retryOff--
@@ -851,6 +986,7 @@ basic.forever(function () {
             if (holdAge < 0 || holdAge >= 1950 || !armed || !linkUp) {
                 cancelTracking()
                 stopCar()
+                historyEvent(9)
                 if (linkUp && armed) bluetooth.uartWriteString("HX#")
             }
         } else if (age < 0 || (autoTurning ? age >= 100 || !tracking : age >= 200 || !armed || !linkUp)) {

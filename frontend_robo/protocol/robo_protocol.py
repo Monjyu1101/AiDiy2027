@@ -267,7 +267,7 @@ class Robot:
     """The translator may only prepare data. The trusted apply callback owns all effects."""
 
     def __init__(self, profile, devices, *, translate, apply, sync, stop, timing, clock=monotonic,
-                 initializers=None, modules=None, logs=None, lifecycle=None):
+                 initializers=None, modules=None, logs=None, lifecycle=None, allow_updates=True):
         if (timing.keys() != {"syncMs", "validMs", "timeoutMs"} or not all(map(identifier, timing.values()))
                 or not timing["syncMs"] < timing["validMs"] <= timing["timeoutMs"] <= 60000):
             raise ValueError("invalid timing")
@@ -288,6 +288,7 @@ class Robot:
             raise ValueError("invalid lifecycle target")
         self.module_opt_in = False
         self.modules = modules
+        self.allow_updates = allow_updates
         self.logs = logs
         if modules and not modules.targets.keys() <= devices.keys():
             raise ValueError("unknown module target")
@@ -307,7 +308,7 @@ class Robot:
                 entry["init"] = True
             if include_lifecycle and device in self.lifecycle:
                 entry.update(start=True, stop=True)
-            if include_modules and self.modules and device in self.modules.targets:
+            if include_modules and self.allow_updates and self.modules and device in self.modules.targets:
                 entry["module"] = True
             candidate = dict(info, devices={**page, device: entry}, next=MAX_ID)
             if len(json.dumps(candidate, ensure_ascii=False).encode()) > MAX_LINE - 256:
@@ -501,7 +502,21 @@ class Robot:
         except (ValueError, TypeError, OverflowError, OSError) as exc:
             raise Fault("INVALID_REQUEST", "ログを先頭から取得してください") from exc
 
-    async def _invoke(self, method, req):
+    async def loopback(self, request, *, allowed, sync, guard):
+        """検査済みモジュールの単発動作。接続、同期、呼出先、実行直前の検査は親が指定する。"""
+        _require(isinstance(request, dict) and request.keys() == {"device", "command", "params"})
+        device, command = request["device"], request["command"]
+        if (not name(device) or not name(command) or (device, command) not in allowed
+                or device not in self.devices or self.devices[device][1].get(command, {}).get("kind") != "action"):
+            raise Fault("UNKNOWN_COMMAND", "このモジュールの呼び出し先が許可されていません")
+        # 通信上の id、同期番号の発行、権限変更、再帰呼び出しをモジュールに委ねない。
+        return await self._invoke("executeCommand", dict(request, sync=sync), local_guard=guard)
+
+    def cancel_loopback(self, device, action):
+        """別の動作を止めないよう、親が記録した起動時の番号で中断する。"""
+        return self._manage("cancelAction", dict(device=device, action=action))
+
+    async def _invoke(self, method, req, *, local_guard=None):
         self.tick()
         if self.closed:
             raise ValueError("expired session")
@@ -523,7 +538,7 @@ class Robot:
                 self.init_opt_in = True
             if include_lifecycle:
                 self.lifecycle_opt_in = True
-            if include_modules and self.modules:
+            if include_modules and self.allow_updates and self.modules:
                 self.module_opt_in = True
             return pages[page - 1]
         _require(self._until is not None or method == "executeCommand")
@@ -599,10 +614,14 @@ class Robot:
             return self._stop_command(device, spec)
         _require(self._until is not None)
         self._allowed(device, spec, req)
+        if local_guard is not None:
+            local_guard()
         plan = await self.translate(device, command, params)
         # Stopping, expiry, and loss of observations can occur while a worker is translating.
         self.tick()
         self._allowed(device, spec, req)
+        if local_guard is not None:
+            local_guard()
         value = plan if kind == "read" else self.apply(device, command, params, plan)
         if kind != "action":
             try:
@@ -613,6 +632,9 @@ class Robot:
             return value
         if not isinstance(value, Operation) or spec["renewable"] != bool(value.renew):
             raise ValueError("invalid action driver")
+        if local_guard is not None:
+            # ループバックで行う動作には、外部からの継続指示を受け付けない。
+            spec = dict(spec, renewable=False)
         now = self.clock()
         action = _Action(randbelow(MAX_ID) + 1, spec, value, value.expires(now, spec))
         self._actions[device] = action

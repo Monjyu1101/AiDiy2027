@@ -96,6 +96,40 @@ class DriveTest(unittest.TestCase):
         self.sensors.reset_distance()
         self.assertEqual(fixed.telemetry(), b"S--,00100,+00#")
 
+    def test_five_ping_window_all_missing_patterns_and_interrupted_sampling(self):
+        fixed = FixedDevices(self.state.control, "drive-v4")
+        for mask in range(32):
+            with self.subTest(valid=mask):
+                self.sensors.reset_distance()
+                widths = []
+                for index in range(5):
+                    self.now += .095
+                    if mask & (1 << index):
+                        width = (index + 1) * .001
+                        widths.append(width)
+                        self.echo(width)
+                    else:
+                        self.sensors.update()
+                # 次のトリガーで 5 回目までの無応答が確定する。
+                self.now += .095
+                self.sensors.update()
+                self.assertEqual(len(self.sensors.read().echoes), 5)
+                result = fixed.acquire()["掲示板"]["前方距離計"]
+                if widths:
+                    self.assertAlmostEqual(result["距離"], sum(widths) * 17150 / len(widths))
+                else:
+                    self.assertIsNone(result["距離"])
+        # 測定自体が中断したときは古い窓を使わない。復帰後は再開した値だけを使う。
+        self.sensors.reset_distance()
+        self.now += .095
+        self.echo(.0021)
+        self.now += .249
+        self.assertIsNotNone(fixed.acquire()["掲示板"]["前方距離計"]["距離"])
+        self.now += .002
+        self.assertIsNone(fixed.acquire()["掲示板"]["前方距離計"]["距離"])
+        self.echo(.0015)
+        self.assertAlmostEqual(fixed.acquire()["掲示板"]["前方距離計"]["距離"], 25.725)
+
     def test_servo_pulse_cutoff_unknown_angle_and_center_crawl(self):
         control = self.state.control
         control.sonar = pan = SonarPan(self.motor, self.sensors, lambda: self.now)

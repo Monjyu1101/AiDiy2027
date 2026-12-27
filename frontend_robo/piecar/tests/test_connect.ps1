@@ -5,7 +5,7 @@ $path = Join-Path $PSScriptRoot '../aidiy_piecar/remote/connect.ps1'
 $source = Get-Content -LiteralPath $path -Raw -Encoding UTF8
 $ast = [System.Management.Automation.Language.Parser]::ParseInput($source, [ref]$tokens, [ref]$errors)
 if ($errors.Count) { throw ($errors -join '; ') }
-foreach ($name in 'Wait-WfdTask', 'Open-WfdLink', 'Select-WfdTarget', 'Find-WfdTarget', 'Confirm-WfdTarget', 'New-WfdClientParameters', 'Get-WfdPairingType') {
+foreach ($name in 'Test-WfdPresent', 'Get-WfdPeer', 'Wait-WfdTask', 'Open-WfdLink', 'Select-WfdTarget', 'Find-WfdTarget', 'Confirm-WfdTarget', 'New-WfdClientParameters', 'Get-WfdPairingType') {
     $fn = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $false)
     if ($null -eq $fn) { throw "Missing helper: $name" }
     . ([scriptblock]::Create($fn.Extent.Text))
@@ -36,6 +36,10 @@ function Expect-Failure([scriptblock]$body, [string]$wanted) {
     throw "Expected failure: $wanted"
 }
 $peer = New-Peer 'PieCar' $true $false 'Failed'
+$pinned = Get-WfdPeer $peer ''
+if ($pinned -cnotmatch '^[0-9A-F]{64}$' -or (Get-WfdPeer $peer $pinned) -cne $pinned) {throw 'Peer identity'}
+Expect-Failure { Get-WfdPeer (New-Peer 'PieCar' $true $false 'Failed' 'peer-B') $pinned } 'WFD_PEER_CHANGED'
+Expect-Failure { Get-WfdPeer (New-Peer 'PieCar' $false $true 'Paired') $pinned } 'WFD_PEER_CHANGED'
 if ((Select-WfdTarget @($peer, (New-Peer 'piecar' $true $true 'Paired')) 'PieCar') -ne $peer) {throw 'Wrong peer'}
 Expect-Failure {Select-WfdTarget @($peer) 'missing'} 'WFD_NOT_FOUND'
 Expect-Failure {Select-WfdTarget @($peer, $peer) 'PieCar'} 'WFD_MULTIPLE_MATCHES'
@@ -46,10 +50,20 @@ function Start-Sleep([int]$Milliseconds) {
 function Write-WfdStage($stage,$attempt,$limit) {
     if ($stage -ne 'search' -or $attempt -ne ($script:scans + 1) -or $limit -ne 8) { throw 'Unexpected progress' }
 }
+function Get-NetAdapter([switch]$IncludeHidden, $ErrorAction) {
+    if ($script:scenario -eq 'no-port') { return [pscustomobject]@{InterfaceDescription='Wi-Fi'} }
+    [pscustomobject]@{InterfaceDescription='Microsoft Wi-Fi Direct Virtual Adapter #3';Status='Disconnected'}
+}
 function Get-WfdScan($timeout) {
     $script:scans++
     if ($timeout -lt 1000 -or $timeout -gt 18000) { throw 'Bad scan timeout' }
     switch ($script:scenario) {
+        'cached' {
+            if ($script:scans -gt 1) { return $peer }
+            $stale = New-Peer 'PieCar' $true $false 'Failed'
+            $stale | Add-Member NoteProperty Properties @{'System.Devices.Aep.IsPresent'=$false}
+            return $stale
+        }
         'boot' {
             if ($script:scans -eq 1) { throw 'WFD_SCAN_TIMEOUT' }
             if ($script:scans -eq 2) { return New-Peer 'other' $true $false 'Paired' }
@@ -62,15 +76,17 @@ function Get-WfdScan($timeout) {
         'ready' { return $peer }
     }
 }
-foreach ($scenario in 'ready','boot','multiple','failed','timeout','empty') {
+foreach ($scenario in 'ready','cached','boot','multiple','failed','timeout','empty','no-port') {
     $script:scans=0
     switch ($scenario) {
         'ready' { if ((Find-WfdTarget 'PieCar') -ne $peer -or $scans -ne 1) { throw 'First scan' } }
+        'cached' { if ((Find-WfdTarget 'PieCar') -ne $peer -or $scans -ne 2) { throw 'Used stale cache' } }
         'boot' { if ((Find-WfdTarget 'PieCar') -ne $peer -or $scans -ne 3) { throw 'Discovery during boot' } }
         'multiple' { Expect-Failure { Find-WfdTarget 'PieCar' } 'WFD_MULTIPLE_MATCHES' }
         'failed' { Expect-Failure { Find-WfdTarget 'PieCar' } 'adapter unavailable' }
         'timeout' { Expect-Failure { Find-WfdTarget 'PieCar' } 'WFD_SCAN_TIMEOUT' }
         'empty' { Expect-Failure { Find-WfdTarget 'PieCar' } 'WFD_NOT_FOUND' }
+        'no-port' { Expect-Failure { Find-WfdTarget 'PieCar' } 'WFD_NO_VIRTUAL_ADAPTER' }
     }
     if ($scenario -in 'multiple','failed' -and $scans -ne 1) { throw 'Unsafe retry' }
     if ($scenario -in 'timeout','empty' -and $scans -ne 8) { throw 'Missing search limit' }

@@ -3,6 +3,7 @@ const esp32dsp_protocol=(()=>{
   const SERVICE='84f434a0-7a7d-4bcf-b5b4-fd0d1d55d601'
   const WRITE='84f434a0-7a7d-4bcf-b5b4-fd0d1d55d602'
   const STATUS='84f434a0-7a7d-4bcf-b5b4-fd0d1d55d603'
+  const LOG='84f434a0-7a7d-4bcf-b5b4-fd0d1d55d604'
   const VERSION=3, PIXELS=240*320, MASK_BYTES=PIXELS/8, IMAGE_BYTES=PIXELS/4
   const size=(landscape,photo)=>({width:landscape?320:240,height:landscape?240:320,
     mode:(landscape?2:1)+(photo?2:0),length:2+(photo?IMAGE_BYTES:2)+MASK_BYTES})
@@ -132,6 +133,34 @@ const esp32dsp_protocol=(()=>{
       throw error
     }
   }
-  return {SERVICE,WRITE,STATUS,VERSION,modeSize,crc32,compose,pixels,send}
+  async function logSession(service,current) {
+    const logs=typeof module==='undefined' ? RoboLogs : require('../../../protocol/robo_logs.js')
+    let characteristic=null
+    try {
+      const c=await service.getCharacteristic(LOG)
+      if(current() && typeof c.writeValueWithResponse==='function' && typeof c.readValue==='function') {
+        await c.writeValueWithResponse(new TextEncoder().encode(logs.clock()))
+        characteristic=c
+      }
+    } catch(error) {
+      // ログ拡張がない従来の表示ファームでも、状態確認と表示転送は利用できる。
+      if(error.name!=='NotFoundError') throw error
+    }
+    let transaction=null
+    return {
+      cancelLogs(){transaction?.abort()},
+      async getLogs(){
+        if(transaction || !current())throw Error('BT 切断または取得中')
+        const active=transaction=new AbortController()
+        const guard=()=>{if(active.signal.aborted||!current())throw Error('ログ取得中止')}
+        try {
+          return await logs.gatt(characteristic,async op=>{
+            guard();const result=await op();guard();return result
+          })
+        } finally { transaction=null }
+      }
+    }
+  }
+  return {SERVICE,WRITE,STATUS,LOG,VERSION,modeSize,crc32,compose,pixels,send,logSession}
 })()
 if(typeof module!=='undefined')module.exports=esp32dsp_protocol

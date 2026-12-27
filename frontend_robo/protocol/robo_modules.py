@@ -7,7 +7,7 @@ from secrets import randbelow
 
 from robo_protocol import Fault, MAX_ID, identifier, name
 
-METHODS = {"getModuleStatus", "beginModuleUpdate", "writeModuleChunk",
+METHODS = {"getModuleStatus", "beginModuleUpdate", "beginModuleRemoval", "writeModuleChunk",
            "commitModuleUpdate", "cancelModuleUpdate"}
 CHUNK = 4096
 MAX_BYTES = 32768
@@ -42,6 +42,21 @@ def signed_message(identity, device, info):
     require(name(identity) and name(device))
     return "\n".join(("aidiy.robo.module.v1", info["format"], identity, device, info["baseSha"],
                       str(info["version"]), str(info["size"]), info["sha"], "")).encode("utf-8")
+
+
+def removal_manifest(info):
+    require(isinstance(info, dict) and info.keys() == {"format", "version", "highestVersion", "sha", "signature"}
+            and name(info["format"]) and identifier(info["version"]) and identifier(info["highestVersion"])
+            and info["version"] <= info["highestVersion"]
+            and isinstance(info["sha"], str) and re.fullmatch("[0-9a-f]{64}", info["sha"])
+            and len(unbase64(info["signature"], 64)) == 64)
+
+
+def removal_message(identity, device, info):
+    """登録時の署名や、復旧前の版に対する除去要求は使い回せない。"""
+    require(name(identity) and name(device))
+    return "\n".join(("aidiy.robo.module.remove.v1", info["format"], identity, device,
+                      str(info["version"]), str(info["highestVersion"]), info["sha"], "")).encode("utf-8")
 
 
 class ModuleUpdates:
@@ -82,10 +97,19 @@ class ModuleUpdates:
             return True
         return False
 
+    def _start_test(self, job):
+        job["state"] = "testing"
+        task = job["task"] = asyncio.create_task(self._test(job))
+        self.tasks.add(task)
+        task.add_done_callback(self.tasks.discard)
+
     async def _test(self, job):
         target = self.targets[job["device"]]
         try:
-            trial = await target.prepare(job["info"], bytes(job["body"]))
+            if job["remove"]:
+                trial = await target.prepare_removal(job["info"])
+            else:
+                trial = await target.prepare(job["info"], bytes(job["body"]))
         except Exception:
             if self.pending is job:
                 job["state"] = "failed"
@@ -114,18 +138,27 @@ class ModuleUpdates:
         if method == "getModuleStatus":
             require(req.keys() == {"device"})
             return self.status(device)
-        if method == "beginModuleUpdate":
+        if method in ("beginModuleUpdate", "beginModuleRemoval"):
             require(req.keys() == {"device", "sync", "info"})
             info = req["info"]
-            manifest(info, target.max_bytes)
+            remove = method == "beginModuleRemoval"
+            if remove:
+                removal_manifest(info)
+                matches = (info["version"] == target.version and info["sha"] == target.sha
+                           and info["highestVersion"] == target.highest)
+            else:
+                manifest(info, target.max_bytes)
+                matches = (info["baseSha"] == target.sha and info["version"] > target.highest
+                           and info["sha"] != target.sha)
             if job:
                 raise Fault("BUSY", "別の更新が進行中です")
-            if (info["format"] != target.format or info["baseSha"] != target.sha
-                    or info["version"] <= target.highest or info["sha"] == target.sha):
+            if info["format"] != target.format or not matches:
                 raise Fault("MODULE_CONFLICT", "形式、更新元または版が一致しません")
             authorize(device, req["sync"])
-            self.pending = dict(device=device, update=randbelow(MAX_ID) + 1, info=dict(info),
+            self.pending = dict(device=device, update=randbelow(MAX_ID) + 1, info=dict(info), remove=remove,
                                 state="receiving", body=bytearray(), until=self.clock() + TIMEOUT)
+            if remove:
+                self._start_test(self.pending)
             return self.status(device)
         fields = {"writeModuleChunk": {"offset", "data"}, "commitModuleUpdate": {"sync"},
                   "cancelModuleUpdate": set()}[method]
@@ -144,10 +177,7 @@ class ModuleUpdates:
                 if sha256(body).hexdigest() != info["sha"]:
                     self._finish("failed")
                     raise Fault("MODULE_INVALID", "モジュールの内容が一致しません")
-                job["state"] = "testing"
-                task = job["task"] = asyncio.create_task(self._test(job))
-                self.tasks.add(task)
-                task.add_done_callback(self.tasks.discard)
+                self._start_test(job)
         else:
             if job["state"] != "ready":
                 raise Fault("PRECONDITION", "試験を通過した候補がありません")
@@ -158,5 +188,5 @@ class ModuleUpdates:
                 self._finish("failed")
                 raise Fault("MODULE_INVALID", "モジュールを確定できません") from exc
             del job["trial"]
-            self._finish("updated")
+            self._finish("removed" if job["remove"] else "updated")
         return self.status(device)

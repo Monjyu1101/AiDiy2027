@@ -158,6 +158,7 @@ function startDesktop({title, kind, environment, appDir, guide, assemblyGuide, m
       send('機器',candidates)
     })
     ipcMain.on('決定',(e,id) => { if (trusted(e)) choose(id) })
+    require('./save-logs.cjs').install({kind,win,ipcMain,dialog,trusted,sdBusy:()=>!!sd?.writing})
     const product = features({win,web,ipcMain,send,trusted,pins,sdBusy:()=>!!sd?.writing})
     if (piecar) ipcMain.on('PieCarBT終了', event => {
       if (!trusted(event)) return

@@ -74,7 +74,7 @@ def packets(cipher, number, jpeg, mtu):
 class LiveStream:
     def __init__(self, tx, clock=monotonic, source=camera_frames):
         self.tx, self.clock, self.source = tx, clock, source
-        self.task = self.ack = None
+        self.task = self.ack = self.preview = None
         self.active = False
         self.number = 0
 
@@ -92,6 +92,8 @@ class LiveStream:
 
     def stop(self):
         self.active, self.ack = False, None
+        if self.preview:
+            self.preview(None)
         if self.task is not None and not self.task.done() and not self.task.cancelling():
             self.task.cancel()
 
@@ -115,6 +117,9 @@ class LiveStream:
                 captured, raw = await asyncio.wait_for(queue.get(), 6)
                 if self.clock() - captured > 0.35:
                     continue
+                # BLE 用の再圧縮前の同じ一枚を、接続中のローカル表示にも使う。
+                if self.preview and self.active and self.task is asyncio.current_task():
+                    self.preview(raw)
                 budget = min(MAX_FRAME, max(LOW_MTU_BUDGET, (mtu - 12) * 64))
                 jpeg = await asyncio.to_thread(compact_jpeg, raw, budget)
                 self.number = self.number % 0xffffffff + 1
@@ -136,5 +141,7 @@ class LiveStream:
             self.ack = None
             self.tx.send(b"XJ#")
         finally:
+            if self.preview and self.task is asyncio.current_task():
+                self.preview(None)
             producer.cancel()
             await asyncio.gather(producer, return_exceptions=True)

@@ -4,6 +4,9 @@
 <title>AiDiy ESP32 Display Control</title>
 <link rel="stylesheet" href="../../../tinybit/aidiy_tinybit/remote/style.css">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../../../desktop/log-panel.css">
+<script defer src="../../../protocol/robo_logs.js"></script>
+<script defer src="../../../desktop/log-panel.js"></script>
 <script defer src="../../../desktop/device-picker.js"></script>
 <script defer src="../../../tinybit/aidiy_tinybit/remote/デスクトップ/窓操作.js"></script>
 <script defer src="../../../tinybit/aidiy_tinybit/remote/デスクトップ/パネル切替ドラッグ.js"></script>
@@ -83,6 +86,7 @@
     <div class="send-bar">
       <p id="detail" aria-live="polite">Bluetooth接続時に、現在の表示設定を送信します。</p>
       <progress id="progress" hidden max="1" value="0" aria-label="転送の進捗"></progress>
+      <button type="button" id="log-open" aria-haspopup="dialog" disabled>ログを取得</button>
       <button type="button" class="primary" id="send" disabled>本体に表示</button>
     </div>
   </section>
@@ -102,6 +106,19 @@
     </button>
   </section>
 </main>
+<dialog id="log-panel" aria-labelledby="log-title">
+  <div class="row">
+    <h2 id="log-title">ESP32DSP のログ</h2>
+    <button type="button" id="log-close" autofocus>閉じる</button>
+  </div>
+  <p id="log-info" role="status"></p>
+  <div id="log-rows" tabindex="0" aria-label="機器のログ"></div>
+  <div class="log-tools">
+    <label><input type="checkbox" id="log-debug">詳細も表示</label>
+    <button type="button" id="log-reload">再取得</button>
+    <button type="button" id="log-save" disabled>JSONL で保存</button>
+  </div>
+</dialog>
 <dialog id="select" aria-labelledby="select-title">
   <h2 id="select-title">接続するディスプレイを選択</h2>
   <p>本体を選ぶと接続します。番号の入力は不要です。</p>

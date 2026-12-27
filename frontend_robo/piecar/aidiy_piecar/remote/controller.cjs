@@ -7,7 +7,7 @@ const logs=require("../../../protocol/robo_logs.js");
 const definitions=require("../../raspi/commands.json");
 
 const {directions}=require("./wheels.js");
-const drive="走行部";
+const drive="走行部", pilot="自動操縦";
 const stops=new Map([["停止",drive],["全体停止","車体"],["強制停止","車体"]]);
 const timing={syncMs:150,timeoutMs:750,validMs:450};
 
@@ -32,12 +32,12 @@ function validSample(data) {
 }
 
 // 呼び出し権限と通信番号は制御側に留める。モデルには一回分の操作だけを公開する。
-function controller(rpc,{program,close,clock=()=>performance.now()}) {
+function controller(rpc,{program,close,clock=()=>performance.now(),onObservation}) {
   let active=true, timer, shown=0, lastReply=clock(), lastPing=clock(), lastSample=-Infinity;
   let token=0, tokenAt=0, generation=0, observation=0, sampledFrame=0, lastFrame=0;
   let action=null, sample, replySeq=0, rejection="", stopping=false, delayed=false, locked=false;
   let renewMs, listed=false, resetting=false, initDevices=[];
-  let updating=false, pointing=false, moduleDevices=[];
+  let updating=false, pointing=false, moduleDevices=[], pilotAvailable=false;
   const distances=[];
   const read=()=>rpc.request("executeCommand",{device:"車体",command:"状態を取得",params:{}});
   const fresh=()=> active && clock()-lastSample<timing.timeoutMs;
@@ -80,6 +80,7 @@ function controller(rpc,{program,close,clock=()=>performance.now()}) {
       if(distances.length>30) distances.shift();
       lastSample=clock();
       if(current && action?.id===current && data.方向==="停止") action=null;
+      onObservation?.();
     } catch {
       if(active) close("通信確認または車体の応答が不正・停止");
     }
@@ -94,10 +95,12 @@ function controller(rpc,{program,close,clock=()=>performance.now()}) {
         const now=clock();
         delayed=now-lastPing>=timing.timeoutMs;
         lastPing=now;
-        if(delayed || now-lastReply>=timing.timeoutMs) return close("制御の応答なし・停止");
+        if(delayed || now-lastReply>=timing.timeoutMs) return close("制御の応答なし・停止",true);
         void heartbeat();
       },timing.syncMs);
-    },{includeInit:true,includeModules:true});
+    },{includeInit:true,includeModules:true,includeLifecycle:true});
+    const slot=info.devices[pilot];
+    pilotAvailable=!!(slot?.module && slot.start && slot.stop && slot.commands.includes("観測を更新"));
     initDevices=Object.keys(info.devices).filter(name=>info.devices[name].init===true);
     moduleDevices=Object.keys(info.devices).filter(name=>info.devices[name].module===true && Object.hasOwn(definitions,name));
     // Only require the commands this controller actually uses. Extra devices are independent.
@@ -125,7 +128,7 @@ function controller(rpc,{program,close,clock=()=>performance.now()}) {
     await heartbeat();
     if(!active) throw Error("通信確認に失敗しました。");
   }
-  async function stop(command="停止") {
+  async function stop(command="停止",pausePilot=false) {
     if(!active || !stops.has(command)) return false;
     generation++;
     observation++;
@@ -135,11 +138,17 @@ function controller(rpc,{program,close,clock=()=>performance.now()}) {
     const epoch=generation;
     try {
       if(command==="強制停止") locked=true;
-      const data=await rpc.request("executeCommand",{device:stops.get(command),command,params:{}},true);
-      if(!keys(data,[])) throw Error("Unconfirmed stop");
+      if(pausePilot) {
+        const value=await rpc.request("stop",{device:pilot},true);
+        if(value?.devices?.[pilot]?.result!=="OK") throw Error("Unconfirmed pilot stop");
+      } else {
+        const data=await rpc.request("executeCommand",{device:stops.get(command),command,params:{}},true);
+        if(!keys(data,[])) throw Error("Unconfirmed stop");
+      }
       if(epoch===generation) {
         stopping=false;
-        void heartbeat();
+        if(pausePilot) await heartbeat();
+        else void heartbeat();
       }
       return true;
     } catch {
@@ -202,14 +211,15 @@ function controller(rpc,{program,close,clock=()=>performance.now()}) {
     if(!active || !moduleDevices.includes(device)) throw Error("更新できない機器です。");
     return modules.getModuleStatus(rpc,device);
   }
-  async function updateModule(device,prepare) {
-    if(!active || updating || pointing || sample?.角度変更中 || action || stopping || resetting || !moduleDevices.includes(device)) throw Error("機器を更新できません。");
+  async function changeModule(device,operation,prepare,expected,pilotCheck) {
+    const supported=pilotCheck ? pilotAvailable && device===pilot : moduleDevices.includes(device);
+    if(!active || reading || updating || pointing || sample?.角度変更中 || action || stopping || resetting || !supported) throw Error("機器を更新できません。");
     const epoch=++generation;
     observation++;
     updating=true;
     token=0;
     function check() {
-      if(!fresh() || generation!==epoch || locked || stopping || resetting || action || program==="testing" ||
+      if((pilotCheck && !pilotCheck()) || !fresh() || generation!==epoch || locked || stopping || resetting || action || program==="testing" ||
           sample?.試用中 || !sample?.映像確認 || sample.方向!=="停止") throw Error("更新を中止しました。停止と映像を確認してください。");
     }
     async function sync() {
@@ -220,7 +230,7 @@ function controller(rpc,{program,close,clock=()=>performance.now()}) {
     }
     try {
       check();
-      const done=await modules.updateModule(rpc,device,{prepare,sync,check});
+      const done=await operation(rpc,device,{prepare,expected,sync,check});
       if(device==="前方距離計" || device==="車体") distances.length=0;
       return done;
     } finally {
@@ -230,6 +240,23 @@ function controller(rpc,{program,close,clock=()=>performance.now()}) {
       lastSample=-Infinity;
       if(active) void heartbeat();
     }
+  }
+  async function removePilot(prepare) {
+    if(!active || !pilotAvailable || locked) return false;
+    const current=await modules.getModuleStatus(rpc,pilot);
+    if(!current.version) return true;
+    const result=await changeModule(pilot,modules.removeModule,prepare,current,()=>true);
+    return result.state==="removed";
+  }
+  async function pilotObservation(frame,sign,power) {
+    if(!pilotAvailable || !armed() || !sampledFrame || frame!==sampledFrame || frame!==shown) return null;
+    const epoch=generation;
+    const value=await rpc.request("executeCommand",{device:pilot,command:"観測を更新",sync:token,
+      params:{映像番号:frame,指差し:sign,推力上限:power}});
+    if(epoch!==generation || !active) return null;
+    if(!keys(value,["稼働","表示"]) || typeof value.稼働!=="boolean" || typeof value.表示!=="string" ||
+       !value.表示 || [...value.表示].length>32) throw Error("操縦応答が不正です。");
+    return value;
   }
   // 未取得時でも向きを変えられる。送信中の古い観測を走行判断に流用しない。
   function canPoint() {
@@ -354,7 +381,11 @@ function controller(rpc,{program,close,clock=()=>performance.now()}) {
   }
 
   return {
-    start,dispose,command,observe,initialize,moduleStatus,updateModule,getLogs,
+    start,dispose,command,observe,initialize,moduleStatus,getLogs,
+    installPilot:(prepare,valid)=>changeModule(pilot,modules.updateModule,prepare,null,valid),
+    pausePilot:()=>stop("全体停止",true),removePilot,pilotObservation,
+    updateModule:(device,prepare)=>changeModule(device,modules.updateModule,prepare),
+    removeModule:(device,expected,prepare)=>changeModule(device,modules.removeModule,prepare,expected),
     get delayed(){return delayed || (lastPing && clock()-lastPing>=timing.timeoutMs);},
     acknowledge(id) {
       if(!active || resetting || !isId(id) || id<=shown) return;
@@ -363,7 +394,8 @@ function controller(rpc,{program,close,clock=()=>performance.now()}) {
       if(first) void heartbeat();
     },
     status:()=>({
-      program,replySeq,rejection,renewMs,locked,pointing,initAvailable:initDevices.includes("車体"),telemetry:fresh()?sample:undefined,
+      pilotAvailable,sampledFrame,
+      program,replySeq,rejection,renewMs,locked,pointing,resetting,initAvailable:initDevices.includes("車体"),telemetry:fresh()?sample:undefined,
       moduleDevices:[...moduleDevices],updating,distances:fresh() ? [...distances] : [],
       motion:fresh()?sample?.方向:undefined,blocked:sample?.停止理由,
       note:sample?.通知,limit:sample?.出力上限,

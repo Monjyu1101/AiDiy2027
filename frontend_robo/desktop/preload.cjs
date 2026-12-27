@@ -2,18 +2,22 @@ const { contextBridge, ipcRenderer } = require('electron')
 const 受信 = key => fn => ipcRenderer.on(key, (_, ...args) => fn(...args))
 const piecar = process.argv.includes('--robo-product=piecar')
 if (piecar) contextBridge.exposeInMainWorld('piecar', {
-  connect: () => ipcRenderer.invoke('wifi:connect'), disconnect: () => ipcRenderer.invoke('wifi:disconnect'),
+  connect: (recover=false) => ipcRenderer.invoke('wifi:connect',recover===true), disconnect: () => ipcRenderer.invoke('wifi:disconnect'),
   接続進捗: 受信('wifi:progress'),
   btProof: challenge => ipcRenderer.invoke('wifi:btProof',challenge),
   frame: after => ipcRenderer.invoke('wifi:frame', after), shown: id => ipcRenderer.invoke('wifi:shown', id),
+  track: enabled => ipcRenderer.invoke('wifi:track',enabled),
+  pilot: enabled => ipcRenderer.invoke('wifi:pilot',enabled),
   getLogs: () => ipcRenderer.invoke('wifi:getLogs'),
-  saveLogs: rows => ipcRenderer.invoke('piecar:saveLogs',rows),
+  saveLogs: rows => ipcRenderer.invoke('robo:saveLogs',rows),
   initialize: () => ipcRenderer.invoke('wifi:initialize'),
   moduleStatus: device => ipcRenderer.invoke('wifi:moduleStatus',device),
   updateModule: device => ipcRenderer.invoke('wifi:updateModule',device),
+  removeModule: (device,expected) => ipcRenderer.invoke('wifi:removeModule',device,expected),
   status: () => ipcRenderer.invoke('wifi:status'), command: cmd => ipcRenderer.invoke('wifi:command', cmd),
 })
 contextBridge.exposeInMainWorld('リモコン', {
+  ログ保存: rows => ipcRenderer.invoke('robo:saveLogs',rows),
   ...(piecar ? {
     SDドライブ: () => ipcRenderer.invoke('PieCarSDドライブ'),
     SD書き込み: key => ipcRenderer.invoke('PieCarSD書き込み',key),

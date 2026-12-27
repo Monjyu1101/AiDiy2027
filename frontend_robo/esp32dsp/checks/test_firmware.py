@@ -39,6 +39,43 @@ class Firmware(unittest.TestCase):
     def test_receiver(self):
         self.execute(self.compile_test("receiver"))
 
+    def test_device_logs_round_trip_to_shared_jsonl(self):
+        result = subprocess.run([self.compile_test("device_logs")], cwd=self.out, capture_output=True,
+                                check=True, timeout=20)
+        # 本体 C++ が出力したページを実際の PC 側共通コードで照合する。
+        js = """
+const assert=require("node:assert/strict"), logs=require(process.argv[1])
+const pages=require("node:fs").readFileSync(0,"utf8").trim().split(/\\r?\\n/).map(JSON.parse)
+;(async()=>{
+ const first=await logs.collect(async page=>pages[page-1])
+ assert.equal(first.length,4)
+ assert.equal(first[0].時刻,"2026-12-25T18:14:59.750+09:00")
+ assert.equal(first[0].時刻補正,true)
+ assert.equal(first[2].時刻,"2026-12-25T18:15:00.000+09:00")
+ assert.equal(first[2].機器名,"本体")
+ assert.equal(first[2].イベント,"接続初期化")
+ assert.equal(first[3].イベント,"表示完了")
+ process.stdout.write(logs.jsonl(first))
+ const second=await logs.collect(async page=>pages[page+1])
+ assert.equal(second.length,24)
+ assert.deepEqual(first[0],second[0])
+ assert.deepEqual(first[2],second[1])
+ assert.equal(second[2].起動秒,1.108)
+ assert.ok(second.slice(2).every(row=>row.レベル==="WARNING"&&row.時刻.endsWith("-03:30")))
+ assert.equal(logs.jsonl(second).trimEnd().split("\\n").length,24)
+})().catch(e=>{console.error(e);process.exitCode=1})
+"""
+        output = subprocess.run(["node", "-e", js, ROOT.parent / "protocol" / "robo_logs.js"],
+                                input=result.stdout, capture_output=True, timeout=20)
+        self.assertEqual(output.returncode, 0, output.stderr.decode("utf-8", "replace"))
+        saved = self.out / "ESP32DSP.jsonl"
+        saved.write_bytes(output.stdout)
+        lookup = subprocess.run([sys.executable, "-B", "-X", "utf8", ROOT.parent / "protocol/検証/接続ログ.py",
+                                 saved, "--接続", "12/25 18:15", "--秒", "1"],
+                                capture_output=True, check=True, encoding="utf-8", timeout=10)
+        rows = [json.loads(line) for line in lookup.stdout.splitlines() if line.startswith("{")]
+        self.assertEqual([row["イベント"] for row in rows], ["起動", "接続", "接続初期化"])
+
     def test_compare_all_pixels(self):
         frames = self.out / "frames.dat"
         self.execute("node", CHECKS / "display.cjs", self.font, frames)

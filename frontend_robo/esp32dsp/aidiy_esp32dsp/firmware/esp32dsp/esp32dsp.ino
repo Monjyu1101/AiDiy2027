@@ -14,6 +14,7 @@
 #include <SD.h>
 #include "photo_decode.h"
 #include "receiver.h"
+#include "device_logs.h"
 #include "text.h"
 #include "ui_device.h"
 #include "boot.h"
@@ -30,6 +31,9 @@ static constexpr uint16_t DISPLAY_APPEARANCE=0x0140; // Bluetooth SIG Generic Di
 static constexpr char SERVICE_UUID[]="84f434a0-7a7d-4bcf-b5b4-fd0d1d55d601";
 static constexpr char WRITE_UUID[]="84f434a0-7a7d-4bcf-b5b4-fd0d1d55d602";
 static constexpr char STATUS_UUID[]="84f434a0-7a7d-4bcf-b5b4-fd0d1d55d603";
+static constexpr char LOG_UUID[]="84f434a0-7a7d-4bcf-b5b4-fd0d1d55d604";
+using DeviceLogs=aidiy::DeviceLogs;
+static DeviceLogs events;
 static TFT_eSPI tft;
 static aidiy::Receiver receiver;
 static displayui::Device panel;
@@ -88,13 +92,18 @@ class ServerCallbacks : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer *server,NimBLEConnInfo &info) override {
     if(!locked())return;
     const bool accept=displayLink.connect(info.getConnHandle());
+    if(accept)events.note(DeviceLogs::Connected,millis());
     unlock();
     Serial.printf("BLE CONNECTED accepted=%d\n",accept);
     if(!accept)server->disconnect(info.getConnHandle());
   }
   void onDisconnect(NimBLEServer*,NimBLEConnInfo &info,int reason) override {
     if(!locked())return;
-    if(displayLink.disconnect(info.getConnHandle()))receiver.reset();
+    if(displayLink.disconnect(info.getConnHandle())){
+      receiver.reset();
+      events.release();
+      events.note(DeviceLogs::Disconnected,millis());
+    }
     const bool idle=displayLink.idle();unlock();
     // 未承認の2台目が切断された場合は広告を再開しない。
     const bool advertising=idle&&NimBLEDevice::startAdvertising();
@@ -103,16 +112,48 @@ class ServerCallbacks : public NimBLEServerCallbacks {
   void onAuthenticationComplete(NimBLEConnInfo &info) override {
     if(!locked())return;
     const bool allowed=displayLink.authenticate(info.getConnHandle(),info.isEncrypted());
+    events.note(allowed?DeviceLogs::Authenticated:DeviceLogs::AuthFailed,millis());
     unlock();
     Serial.printf("BLE AUTH encrypted=%d bonded=%d\n",info.isEncrypted(),info.isBonded());
     if(!allowed)NimBLEDevice::getServer()->disconnect(info.getConnHandle());
   }
 };
+// PieCar と同じく暗号化した単一接続で、ページ番号を書いてから JSON を読む。
+class LogCallbacks : public NimBLECharacteristicCallbacks {
+  static bool available(const NimBLEConnInfo& info){
+    return authorized(info)&&receiver.state!=aidiy::Receiving&&receiver.state!=aidiy::Ready;
+  }
+  void onWrite(NimBLECharacteristic *chr,NimBLEConnInfo &info) override {
+    const auto data=chr->getValue();
+    if(!locked())return;
+    if(available(info))events.select(data.data(),data.size(),millis());
+    else if(authorized(info)) events.release();
+    unlock();
+  }
+  void onRead(NimBLECharacteristic *chr,NimBLEConnInfo &info) override {
+    char page[DeviceLogs::limit+1]={};
+    size_t size=0;
+    if(locked()){
+      if(available(info))size=events.read(page);
+      unlock();
+    }
+    // 前のセッションの値は未認証・不正ページの読取りに使わない。
+    chr->setValue(reinterpret_cast<const uint8_t*>(page),size);
+  }
+};
+static LogCallbacks logCallbacks;
 class Characteristics : public NimBLECharacteristicCallbacks {
   void onWrite(NimBLECharacteristic *chr,NimBLEConnInfo &info) override {
     const auto value=chr->getValue();
     if(!locked())return;
-    if(authorized(info)&&!localScreen)receiver.accept(value.data(),value.size(),millis());
+    if(authorized(info)&&!localScreen){
+      const auto previous=receiver.state;
+      receiver.accept(value.data(),value.size(),millis());
+      if(previous!=receiver.state){
+        if(receiver.state==aidiy::Receiving)events.note(DeviceLogs::Incoming,millis());
+        if(receiver.state==aidiy::Invalid)events.note(DeviceLogs::Rejected,millis());
+      }
+    }
     unlock();
   }
   void onRead(NimBLECharacteristic *chr,NimBLEConnInfo &info) override {
@@ -148,6 +189,7 @@ static void receiveScreen(){
   if(receiver.restorePending){
     receiver.restorePending=false;
     restoreScreen();
+    events.note(DeviceLogs::Restored,millis());
     Serial.println("LCD image restored");
   }
   const uint16_t rows=receiver.drawableRows();
@@ -167,13 +209,14 @@ static void receiveScreen(){
   if(receiver.state!=aidiy::Ready)return;
   if(aidiy::withText(receiver.mode)&&
       !aidiy::expandText(receiver,aidiy_display_font,aidiy_display_font_end-aidiy_display_font)){
-    receiver.reject();return;
+    receiver.reject();events.note(DeviceLogs::Rejected,millis());return;
   }
   shownMode=receiver.mode;
   memcpy(shown,receiver.pixels,aidiy::withImage(shownMode)?sizeof(shown):4+aidiy::MASK_BYTES);
   if(!aidiy::progressive(shownMode))restoreScreen();
   receiver.drawn=0;
   receiver.state=aidiy::Shown;
+  events.note(DeviceLogs::Displayed,millis());
 }
 // SDの先読み中も待受の案内は押せる。接続中・受信済み画面・写真の表示中は3回タップのみ。
 static void pollTouch(uint32_t now,bool showingPhoto){
@@ -187,6 +230,7 @@ static void pollTouch(uint32_t now,bool showingPhoto){
 #include "photo_player.h"
 void setup(){
   Serial.begin(115200);
+  events.note(DeviceLogs::Boot,millis());
   // 同じ配線で液晶とタッチへコマンドを送る前にSDをSPIモードにする。
   album::photos.card.boot();
   pinMode(TFT_BL,OUTPUT);digitalWrite(TFT_BL,TFT_BACKLIGHT_ON);
@@ -223,6 +267,9 @@ void setup(){
   auto service=server->createService(SERVICE_UUID);
   auto input=service->createCharacteristic(WRITE_UUID,NIMBLE_PROPERTY::WRITE|NIMBLE_PROPERTY::WRITE_ENC,128);
   auto state=service->createCharacteristic(STATUS_UUID,NIMBLE_PROPERTY::READ|NIMBLE_PROPERTY::READ_ENC,4);
+  auto logs=service->createCharacteristic(LOG_UUID,NIMBLE_PROPERTY::READ|NIMBLE_PROPERTY::READ_ENC|
+      NIMBLE_PROPERTY::WRITE|NIMBLE_PROPERTY::WRITE_ENC,DeviceLogs::limit);
+  logs->setCallbacks(&logCallbacks);
   input->setCallbacks(&callbacks);state->setCallbacks(&callbacks);service->start();
   auto ads=NimBLEDevice::getAdvertising();
   NimBLEAdvertisementData scanResponse;
@@ -235,6 +282,7 @@ void setup(){
       scanResponse.setName(DEVICE_NAME)&&
       ads->setScanResponseData(scanResponse)&&ads->start()){
     bleReady=true;
+    if(locked()){events.note(DeviceLogs::Advertising,millis());unlock();}
     idleScreen();
     Serial.print(DEVICE_NAME);Serial.println(" READY");
     Serial.printf("PHOTO heap=%u largest=%u PSRAM=%u\n",ESP.getFreeHeap(),ESP.getMaxAllocHeap(),ESP.getPsramSize());
@@ -250,6 +298,7 @@ void loop(){
   album::photos.tick();
   if(panel.ui.local()!=localScreen&&mutex&&locked()){
     localScreen=panel.ui.local();
+    events.note(localScreen?DeviceLogs::LocalOn:DeviceLogs::LocalOff,millis());
     receiver.reset();
     receiver.restorePending=false; // メニューを閉じるときに確定済みの表示を描き直す
     if(localScreen)panel.orient(tft,true);

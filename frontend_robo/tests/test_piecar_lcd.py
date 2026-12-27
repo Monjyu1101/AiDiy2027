@@ -9,8 +9,8 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "piecar/raspi"))
 from piecar_control import Control, HOLD_SECONDS, MockMotor, Reading
-from piecar_lcd import DC, RST, SIDE, SPI_HZ, Display, panel, render, validate
-from piecar_monitor import monitor
+from piecar_lcd import COLORS, DC, RST, SIDE, SPI_HZ, Display, panel, render, validate
+from piecar_monitor import STANDBY, monitor
 from piecar_motor import OsoyooV4
 from piecar_sensors import LINE_GPIO
 
@@ -33,14 +33,24 @@ class Monitor(unittest.TestCase):
             self.assertEqual(len(render(draw)), 240 * 240 * 2)
         for frame, text in (("S--,-----#", "--"), ("S0.01,11111#", "0.0"),
                             ("S99.95,11001#", "100"), ("S514.50,00000#", "514")):
-            for mode in ("idle", "mock", "sensors-v4", "unavailable", "drive-v4"):
+            for mode in ("mock", "sensors-v4", "unavailable", "drive-v4"):
                 draw = monitor(frame, "stop", 0, mode)
                 self.assertIn(text, labels(draw))
                 validate(draw)
 
+    def test_idle_keeps_only_the_gray_standby_display(self):
+        for frame in ("S12.34,10-01#", "S--,-----#"):
+            draw = monitor(frame, "F", 30, "idle")
+            self.assertIs(draw, STANDBY)
+            self.assertIn("待機", labels(draw))
+            self.assertNotIn("PWM", labels(draw))
+            self.assertNotIn("12.3", labels(draw))
+            self.assertTrue(all(item[5 if item[0] == "r" else 4] in (7, 8, 9) for item in draw))
+            self.assertEqual(len(render(draw)), SIDE * SIDE * 2)
+
     def test_reject_out_of_bounds_and_non_graphics(self):
         for items in ([], [["gpio", 1, 2, 3, 4, 5]], [["r", -1, 0, 1, 2, 2]],
-                      [["r", 0, 0, 0, 1, 1]], [["r", 0, 0, 1, 1, 7]], [["t", 177, 1, 3, 1, "左回転"]],
+                      [["r", 0, 0, 0, 1, 1]], [["r", 0, 0, 1, 1, len(COLORS)]], [["t", 177, 1, 3, 1, "左回転"]],
                       [["r", 1, 1, 1, 1, True]], [["r", 0, 0, SIDE, SIDE, 1]] * 3,
                       [["t", 0, 0, 1, 0, "pin"]], [["t", 0, 0, 2, 2, "停止"]] * 33):
             with self.subTest(items=items[:1]), self.assertRaises(ValueError):

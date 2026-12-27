@@ -1,6 +1,6 @@
 """PieCar の固定側。署名アプリの翻訳結果を実行直前に制約と照合する。"""
 from piecar_control import MAX_PWM_PERCENT
-from piecar_devices import COMMANDS, check_plan, observation, test_frame
+from piecar_devices import COMMANDS, PARTS, check_plan, observation, paused_read, test_frame
 from piecar_monitor import STANDBY
 from robo_protocol import Fault, Operation, Robot, check
 
@@ -12,8 +12,17 @@ def snapshot(session):
                 停止理由=session.blocked or ("機器初期化失敗" if session.init_failed else ""),
                 試用中=session.trial, 強制停止中=bool(session.robot and session.robot.locked),
                 映像確認=session.fresh(), 毎秒枚数=session.fps, モード=session.mode,
+                通信=getattr(session, "owner", None) or "Wi-Fi",
                 出力上限=session.policy["pwm"] if session.policy else MAX_PWM_PERCENT,
                 通知=session.policy["note"] if session.policy else "")
+
+
+def clear_observations(session, names):
+    """休止・再開・確定直後に、切り替え前の観測値を再利用させない。"""
+    if "前方距離計" in names and session.sensors:
+        session.sensors.reset_distance()
+    if "車載カメラ" in names:
+        session.invalidate_frames()
 
 
 def measured(reading):
@@ -24,7 +33,7 @@ async def validate_translations(worker, *, only=None):
     """接続前に模擬入力を翻訳する。ここには車体、GPIO、動作実行用コールバックを渡さない。"""
     sample = dict(車輪指令=None, 出力率=0, 左輪出力率=0, 右輪出力率=0, 停止理由="", 距離=18.5, 経過時間=12, ライン="01-10",
                   試用中=True, 強制停止中=False, 映像確認=False, 毎秒枚数=worker.fps,
-                  モード="mock", 出力上限=MAX_PWM_PERCENT, 通知="")
+                  モード="mock", 通信="Wi-Fi", 出力上限=MAX_PWM_PERCENT, 通知="")
     sample.update(test_frame(sample))
     for device, commands in COMMANDS.items():
         if only is not None and device != only:
@@ -57,8 +66,11 @@ def available_devices(session):
             if (key != "車載カメラ" or session.require_video or getattr(session, "owner", None) == "BT") and (key != "液晶" or session.lcd)}
 
 
-def create_robot(session, ident, worker, *, modules=None, bt_camera=None):
+def create_robot(session, ident, worker, *, modules=None, allow_updates=False, bt_camera=None):
     devices = available_devices(session)
+    pilot = modules.pilot if modules and allow_updates else None
+    if pilot:
+        devices[pilot.device] = ("ja", pilot.commands)
 
     def sync(seen):
         if seen.keys() - {"車載カメラ"} or seen and (
@@ -67,12 +79,25 @@ def create_robot(session, ident, worker, *, modules=None, bt_camera=None):
         session.synchronize(ident, seen.get("車載カメラ", 0))
 
     def stop(device):
+        if pilot and pilot.running:
+            pilot.pause()
+            # 操縦権を失った場合は、車輪と距離計のどちらの指令も残さない。
+            device = None
         if device in (None, "走行部"):
             session.stop(ident)
         if device in (None, "前方距離計") and session.control.sonar:
             session.control.sonar.cancel()
 
     async def translate(device, command, params):
+        if pilot:
+            if device == pilot.device:
+                return pilot.status() if command == "状態を取得" else params
+            if pilot.running and not pilot.issuing and device == "走行部" and command == "走行":
+                raise Fault("PRECONDITION", "手動走行の前に自動操縦を解除してください")
+        if device in session.suspended:
+            if command == PARTS.get(device):
+                return paused_read(device, snapshot(session))
+            raise Fault("PRECONDITION", "休止中の機器は start で再開してください")
         if device == "走行部" and command == "走行" and params["左輪推力"] == params["右輪推力"] == 0:
             raise Fault("INVALID_PARAMS", "両輪を止める場合は「停止」を使ってください")
         # 読み取りは掲示板のロックを得てから観測する。先読みして順序を逆にしない。
@@ -82,6 +107,8 @@ def create_robot(session, ident, worker, *, modules=None, bt_camera=None):
     def apply(device, command, params, plan):
         if session.id != ident:
             raise ValueError("expired controller")
+        if pilot and device == pilot.device:
+            return pilot.accept(params)
         if device in session.suspended:
             raise Fault("PRECONDITION", "休止中の機器は start で再開してください")
         sonar = session.control.sonar
@@ -166,23 +193,27 @@ def create_robot(session, ident, worker, *, modules=None, bt_camera=None):
         if session.id != ident:
             raise ValueError("expired controller")
         # 共通側が全動作を停止してから呼ぶ。再開では過去の走行指令を復元しない。
-        names = tuple(key for key in devices if key != "車体") if device == "車体" else (device,)
+        if pilot and device == pilot.device:
+            if starting:
+                pilot.resume()
+            else:
+                pilot.pause()
+            return dict(devices={device: dict(result="OK", message="")})
+        # 車体全体の start で自動操縦を再開しない。
+        names = tuple(k for k in devices if k != "車体" and k in COMMANDS) if device == "車体" else (device,)
         changed = {key for key in names if (key in session.suspended) == starting}
-        if starting:
-            session.suspended.difference_update(changed)
-        else:
+        if not starting:
             session.suspended.update(changed)
         if changed and modules:
             modules.board.clear()
-        if "前方距離計" in changed and session.sensors:
-            session.sensors.reset_distance()
-        if "車載カメラ" in changed:
-            session.invalidate_frames()
-            if not starting:
-                if session.require_video:
-                    session.restart_camera()
-                elif bt_camera:
-                    bt_camera()
+        clear_observations(session, changed)
+        if starting:
+            session.suspended.difference_update(changed)
+        elif "車載カメラ" in changed:
+            if session.require_video:
+                session.restart_camera()
+            elif bt_camera:
+                bt_camera()
         if "液晶" in changed and not starting:
             session.lcd.submit(STANDBY)
         if changed:
@@ -192,5 +223,6 @@ def create_robot(session, ident, worker, *, modules=None, bt_camera=None):
     handlers = {name: (lambda starting, name=name: lifecycle(name, starting)) for name in devices}
 
     return Robot("PieCar Wi-Fi", devices, translate=translate, apply=apply, sync=sync,
-                 stop=stop, timing=TIMING, clock=session.clock, initializers=initializers, modules=modules, lifecycle=handlers,
+                 stop=stop, timing=TIMING, clock=session.clock, initializers=initializers, lifecycle=handlers,
+                 modules=modules, allow_updates=allow_updates,
                  logs=session.history.reader(compact=getattr(session, "owner", None) == "BT"))

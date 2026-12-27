@@ -180,7 +180,6 @@ class DirectSetup(unittest.TestCase):
         setup = Mock(PC=Path("pc"))
         peers = {"test"}
         setup.windows_info.return_value = peers
-        setup.windows_channel.return_value = 36
         setup.pc_identity.return_value = {}
         report = Mock()
         with patch.object(win, "cards", return_value=[self.after]), \
@@ -190,9 +189,9 @@ class DirectSetup(unittest.TestCase):
                 patch.object(win, "media_number", return_value=self.before["change"]):
             card.setup_direct(self.before, setup, {}, peers, report)
             setup.prepare.assert_called_once_with(Path(self.volume), setup.PC, peers, "JP",
-                                                  preferred=36, archive_existing=True)
+                                                  archive_existing=True)
             setup.windows_info.assert_called_once_with("F", expected_disk=3)
-            setup.windows_channel.assert_called_once_with()
+            setup.windows_channel.assert_not_called()
             self.assertEqual([c.args[0] for c in report.call_args_list], ["mount", "setup"])
             setup.prepare.reset_mock()
             number.return_value = 4

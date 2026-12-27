@@ -16,7 +16,8 @@ from dbus_next.aio import MessageBus
 from dbus_next.auth import AuthAnnonymous
 from dbus_next.errors import DBusError
 
-from piecar_gatt import (APP, IMAGE_CHAR, IMAGE_CTRL, IMAGE_META, IMAGE_PAN, LOG_CHAR, SERVICE, Rx, Tx,
+from piecar_gatt import (ADV, APP, IMAGE_CHAR, IMAGE_CTRL, IMAGE_META, IMAGE_PAN, LOG_CHAR, SERVICE,
+                        Advertisement, Rx, Tx,
                         authorized_path, export_gatt, lcd_frame, protect_callbacks)
 from piecar_control import Control, HOLD_SECONDS, MockMotor, Reading
 from piecar_motor import CameraPan, OsoyooV4
@@ -55,17 +56,32 @@ class CarDisplay(unittest.TestCase):
         finally:
             display.close()
 
+    def test_connection_labels_fit_and_never_hide_diagnostics(self):
+        from piecar_monitor import STANDBY
+        for link in ("BT", "Wi-Fi"):
+            for mode, label in (("drive-v4", link), ("mock", "模擬"), ("sensors-v4", "計測"),
+                                ("unavailable", "異常"), ("idle", "待機")):
+                draw = monitor("S100,00000#", "L", 100, mode, link)
+                self.assertEqual(len(render(draw)), 240 * 240 * 2)
+                self.assertIn(label, [op[-1] for op in draw if op[0] == "t"])
+                if mode == "idle":
+                    self.assertIs(draw, STANDBY)
+                if mode == "drive-v4":
+                    badge = next(op for op in draw if op[-1] == link)
+                    self.assertGreater(badge[1], 162)
+                    self.assertEqual(badge[1]+(len(label)*6-1)*badge[3], 228)
+
     def test_display_follows_accepted_motion_and_sensor_stop(self):
         sample = [Reading(34.5, "01000")]
         control = Control(MockMotor(), lambda: sample[0])
         self.assertEqual(lcd_frame(control, "drive-v4"), monitor("S34.50,01000#", "stop", 0, "idle"))
         for value in (b"?#", b"V3#", b"GA25#"):
             control.receive(value)
-        expected = monitor("S34.50,01000#", "F", 20, "drive-v4")
+        expected = monitor("S34.50,01000#", "F", 20, "drive-v4", "BT")
         self.assertEqual(render(lcd_frame(control, "drive-v4")), render(expected))
         sample[0] = Reading(1.5, "00100")
         self.assertEqual(control.tick(), b"XO#")
-        self.assertEqual(lcd_frame(control, "drive-v4"), monitor("S1.50,00100#", "stop", 0, "drive-v4"))
+        self.assertEqual(lcd_frame(control, "drive-v4"), monitor("S1.50,00100#", "stop", 0, "drive-v4", "BT"))
         control.reset()
         self.assertEqual(lcd_frame(control, "drive-v4"), monitor("S1.50,00100#", "stop", 0, "idle"))
 
@@ -351,6 +367,16 @@ class Bluetooth(unittest.TestCase):
         self.peer = "/org/bluez/hci0/dev_test"
         self.options = {"device": Variant("o", self.peer)}
 
+    def test_car_appearance_and_complete_name_fit_legacy_advertising(self):
+        advert = Advertisement(asyncio.Event())
+        self.assertEqual(advert.LocalName, "AiDiy PieCar BT")
+        self.assertEqual(advert.Appearance, 0x08C1)
+        props = {p.name: p.signature for p in advert.introspect().properties}
+        self.assertEqual(props["Appearance"], "q")
+        self.assertEqual(advert.Type, "peripheral")
+        self.assertTrue(advert.Discoverable)
+        self.assertLessEqual(3 + 4 + 2 + len(advert.LocalName.encode("utf-8")), 31)
+
     def test_peer_requires_paired_trusted_connected_and_not_blocked(self):
         props = {"Address": Variant("s", "AA:AA:AA:AA:AA:AA"),
                  **{k: Variant("b", True) for k in ("Trusted", "Paired", "Connected")}}
@@ -400,7 +426,12 @@ class Bluetooth(unittest.TestCase):
                 self.rx.pan = CameraPan(SimpleNamespace(duty_cycle=0), (1250, 1500, 1750), lambda: pan_clock[0])
                 diagnostics = SimpleNamespace(snapshot=lambda: b"PIECAR-LOG/1\nstartup complete\n")
                 export_gatt(server, self.rx, self.tx, camera, diagnostics)
+                server.export(ADV, Advertisement(asyncio.Event()))
                 service = server.unique_name
+                adv = client.get_proxy_object(service, ADV, await client.introspect(service, ADV))
+                ble = adv.get_interface("org.bluez.LEAdvertisement1")
+                self.assertEqual(await ble.get_appearance(), 0x08C1)
+                self.assertEqual(await ble.get_local_name(), "AiDiy PieCar BT")
                 root = client.get_proxy_object(service, APP, await client.introspect(service, APP))
                 objects = await root.get_interface("org.freedesktop.DBus.ObjectManager").call_get_managed_objects()
                 self.assertIn(SERVICE + "/rx", objects)

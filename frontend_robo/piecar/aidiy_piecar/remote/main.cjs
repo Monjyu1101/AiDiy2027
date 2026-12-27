@@ -8,9 +8,14 @@ const {connectRegistered,connectionMessage} = require("./transport.cjs");
 const {matchesPreset}=require("./wheels.js");
 const {keys}=require("../../../protocol/robo_protocol.cjs");
 
-let current, stopped="", bluetooth=false;
-function disconnect(job=current, reason="") {
-  if (!job || job !== current) return;
+let current, stopped="", bluetooth=false, resume;
+function disconnect(job=current, reason="", recoverable=false) {
+  if (job !== current) return;
+  // 機器の照合値は現在の接続操作中だけ保持し、画面へは再接続できるかどうかだけを渡す。
+  const state=job?.transport?.status();
+  resume=(recoverable && state && job.peer && !job.locked && !state.locked && !state.resetting &&
+    !state.updating && state.program!=="testing") ? {peer:job.peer} : undefined;
+  if (!job) return;
   stopped=reason;
   current=null;
   job.transport?.close();
@@ -30,54 +35,54 @@ function directFeatures({win,ipcMain,send,trusted,sdBusy}) {
     if (!bluetooth || current || sdBusy()) throw Error("BT 接続を選択してください");
     return bluetoothProof((await config()).token,challenge);
   });
-  receive("wifi:connect", async ()=>{
+  receive("wifi:connect", async (recover=false)=>{
     if (sdBusy()) throw Error("SD書き込み中です");
     if (bluetooth || current) throw Error("接続処理中です");
+    if (recover && !resume) throw Error("再接続先の登録を確認できません。");
     stopped="";
-    const job=current={abort:new AbortController()};
+    const job=current={abort:new AbortController(),...(recover ? resume : {})};
+    const confirming=!!job.pendingRelease;
+    resume=undefined;
     try {
       await prepared;
       const cfg=await config();
       cfg.latest=await latest(cfg.ca);
       const power=await readMotorPower();
+      cfg.focused=()=>current===job && !job.locked && win.isFocused();
+      cfg.lowPower=Number(power[0])/100;
       if (current!==job) throw Error("Canceled");
       const progress=message=>{if(current===job) send("wifi:progress",message);};
-      const t=await connectRegistered(job,cfg,progress,reason=>disconnect(job,reason));
+      const t=await connectRegistered(job,cfg,progress,(reason,retry)=>disconnect(job,reason,retry));
       if (current!==job) {t.close();throw Error("Canceled");}
       job.transport=t;
       const {mode,program,renewMs}=t.status();
       job.power = power.map(Number);
       return {power:job.power,mode,program,renewMs};
     } catch(e) {
+      const retry=current===job && !job.abort.signal.aborted && !job.locked && job.peer && job.retryMessage;
       disconnect(job);
+      if(retry) {
+        resume={peer:job.peer,pendingRelease:job.pendingRelease};
+        return {recoverable:true,stopped:job.retryMessage,received:!confirming && !!job.pendingRelease};
+      }
       throw job.link || e.code==="WFD_REGISTRATION_FAILED" || e.code?.startsWith("WFD_LINK_FAILED_")
         ? await connectionMessage(e) : e;
     }
   });
+  for(const mode of ["track","pilot"]) {
+    receive("wifi:"+mode,enabled=>{
+      const job=current;
+      if(!job?.transport || typeof enabled!=="boolean") return false;
+      if(enabled && (!win.isFocused() || job.locked || sdBusy())) return false;
+      return job.transport[mode](enabled);
+    });
+  }
   receive("wifi:initialize",()=>win.isFocused() ? current?.transport?.initialize() ?? null : null);
   receive("wifi:getLogs",()=>current?.transport?.getLogs() ?? null);
-  let saving=false;
-  receive("piecar:saveLogs",async rows=>{
-    if(!win.isFocused() || saving || sdBusy()) return "busy";
-    saving=true;
-    try {
-      const data=require("../../../protocol/robo_logs.js").jsonl(rows);
-      if(!data) return "empty";
-      const now=new Date(), pad=n=>String(n).padStart(2,"0");
-      const when=now.getFullYear()+[now.getMonth()+1,now.getDate(),now.getHours(),now.getMinutes(),now.getSeconds()].map(pad).join("");
-      const result=await require("electron").dialog.showSaveDialog(win,{
-        title:"Pi のログを保存",defaultPath:"PieCar_"+when+".jsonl",
-        filters:[{name:"JSON Lines",extensions:["jsonl"]}],
-      });
-      if(result.canceled || !result.filePath) return "cancel";
-      if(path.extname(result.filePath).toLowerCase()!==".jsonl") return "extension";
-      await require("node:fs/promises").writeFile(result.filePath,data,{encoding:"utf8",flag:"wx",mode:0o600});
-      return "saved";
-    } catch(e) {return e.code==="EEXIST" ? "exists" : "error";}
-    finally {saving=false;}
-  });
   receive("wifi:moduleStatus",device=>current?.transport?.moduleStatus(device) ?? null);
   receive("wifi:updateModule",device=>win.isFocused() ? current?.transport?.updateModule(device) ?? null : null);
+  receive("wifi:removeModule",(device,expected)=>win.isFocused() && keys(expected,["version","highestVersion","sha"])
+    ? current?.transport?.removeModule(device,expected) ?? null : null);
   receive("wifi:disconnect",()=>disconnect());
   receive("wifi:frame", after=>{
     if (!Number.isInteger(after)) return null;
@@ -85,12 +90,16 @@ function directFeatures({win,ipcMain,send,trusted,sdBusy}) {
     if (!data) return null;
     // 受信バッファからJPEG領域だけを切り出し、画像ごとのBase64変換を避ける。
     const {buffer,byteOffset,byteLength}=data.frame;
-    return {id:data.id,jpeg:buffer.slice(byteOffset,byteOffset+byteLength)};
+    return {id:data.id,jpeg:buffer.slice(byteOffset,byteOffset+byteLength),box:data.face?.box ?? null,point:data.face?.point ?? null};
   });
   receive("wifi:shown", id=>current?.transport?.acknowledge(id));
-  receive("wifi:status",()=>({connected:!!current?.transport,stopped,...current?.transport?.status()}));
+  receive("wifi:status",()=>({connected:!!current?.transport,stopped,recoverable:!!resume,...current?.transport?.status()}));
   receive("wifi:command",cmd=>{
     const stop=keys(cmd,["命令"]) && ["停止","全体停止","強制停止"].includes(cmd.命令);
+    if(stop && cmd.命令==="強制停止") {
+      resume=undefined;
+      if (current) current.locked=true;
+    }
     const point=keys(cmd,["命令","角度"]) && cmd.命令==="角度を指定" && sonar.valid(cmd.角度);
     const renew=keys(cmd,["method"]) && cmd.method==="renewAction";
     if (stop || (win.isFocused() && (point || renew || matchesPreset(cmd,current?.power)))) {
@@ -105,6 +114,7 @@ function directFeatures({win,ipcMain,send,trusted,sdBusy}) {
     dispose: disconnect, canPrepareSd: () => !current && !bluetooth,
     beginBluetooth() {
       if (current || sdBusy()) return false;
+      resume=undefined;
       bluetooth=true;
       return true;
     },

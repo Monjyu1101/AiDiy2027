@@ -55,6 +55,7 @@ class Streaming(unittest.IsolatedAsyncioTestCase):
         control = Control(motor,clock=lambda:now[0])
         tx = Mock(active=True)
         live = LiveStream(tx,source=source)
+        live.preview = Mock()
         self.addAsyncCleanup(live.close)
         rx = Rx(control, tx, Snapshot(lambda: True), live=live)
         rx.update_peer("/pc")
@@ -75,11 +76,13 @@ class Streaming(unittest.IsolatedAsyncioTestCase):
                 break
             await asyncio.sleep(0.005)
         self.assertIsNotNone(live.ack)
+        live.preview.assert_called_with(raw)
         now[0]+=1
         send(b"H#"); send(b"R#")
         self.assertEqual(motor.motion,(1,1))
         send(b"\xf1")
         self.assertFalse(live.active)
+        live.preview.assert_called_with(None)
         self.assertEqual(motor.motion,(1,1))
         send(b"\xf0"+bytes(16))
         self.assertTrue(live.active)

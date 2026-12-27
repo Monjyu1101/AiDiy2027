@@ -19,6 +19,8 @@ OWNER = "aidiy_piecar_v1"
 PIECAR_PHOTO_URL = "https://osoyoo.com/picture/pie_car_V4/1.jpg"
 PIECAR_PHOTO_SHA256 = "72e38584c725d458f336faca576e9ad80bba9928504eb83dae72cbfe91ab045b"
 PIECAR_PHOTO_LIMIT = 2 * 1024 * 1024
+PIECAR_HAND_URL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"
+PIECAR_HAND_SHA256 = "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1"
 ERRORS = (OSError, ValueError, subprocess.CalledProcessError)
 
 
@@ -141,24 +143,24 @@ def _python(work, root):
     return exe
 
 
-def prepare_piecar_photo(work, root):
-    """Cache the pinned maker reference once; the desktop does not fetch it."""
+def _piecar_asset(work, root, name, url, digest, limit, accept, timeout, description):
+    """セットアップ中だけ取得し、照合済みの資材だけをローカルで使う。"""
     assets = work / "assets"
-    destination = assets / "piecar-product.jpg"
+    destination = assets / name
     _確認(assets, root=root)
     _確認(destination, root=root)
     try:
-        if destination.is_file() and destination.stat().st_size <= PIECAR_PHOTO_LIMIT:
-            if sha256(destination.read_bytes()).hexdigest() == PIECAR_PHOTO_SHA256:
+        if destination.is_file() and destination.stat().st_size <= limit:
+            if sha256(destination.read_bytes()).hexdigest() == digest:
                 return True
-        request = Request(PIECAR_PHOTO_URL, headers={"User-Agent": "AiDiy PieCar setup/2027", "Accept": "image/jpeg"})
-        with urlopen(request, timeout=6) as response:
-            if response.geturl() != PIECAR_PHOTO_URL:
-                raise ValueError("公式写真の参照先が変更されました。")
-            data = response.read(PIECAR_PHOTO_LIMIT + 1)
-        if (len(data) > PIECAR_PHOTO_LIMIT or not data.startswith(b"\xff\xd8")
-                or sha256(data).hexdigest() != PIECAR_PHOTO_SHA256):
-            raise ValueError("公式写真の照合に失敗しました。")
+        request = Request(url, headers={"User-Agent": "AiDiy PieCar setup/2027", "Accept": accept})
+        with urlopen(request, timeout=timeout) as response:
+            if response.geturl() != url:
+                raise ValueError("参照先が変更されました。")
+            data = response.read(limit + 1)
+        if (len(data) > limit or sha256(data).hexdigest() != digest
+                or (accept == "image/jpeg" and not data.startswith(b"\xff\xd8"))):
+            raise ValueError("ファイルの照合に失敗しました。")
         assets.mkdir(exist_ok=True)
         with NamedTemporaryFile(dir=assets, delete=False) as temporary:
             temp = Path(temporary.name)
@@ -170,8 +172,18 @@ def prepare_piecar_photo(work, root):
                 temp.unlink(missing_ok=True)
         return True
     except (OSError, ValueError) as error:
-        warn(f"PieCar の製品写真は未配置です。車体イラストを使います: {error}")
+        warn(f"PieCar の{description}は未配置です。{error}")
         return False
+
+
+def prepare_piecar_photo(work, root):
+    return _piecar_asset(work, root, "piecar-product.jpg", PIECAR_PHOTO_URL, PIECAR_PHOTO_SHA256,
+                         PIECAR_PHOTO_LIMIT, "image/jpeg", 6, "製品写真")
+
+
+def prepare_piecar_hands(work, root):
+    return _piecar_asset(work, root, "hand_landmarker.task", PIECAR_HAND_URL, PIECAR_HAND_SHA256,
+                         8 * 1024 * 1024, "*/*", 25, "指差し認識モデル")
 
 
 def setup_piecar(root=PIECAR):
@@ -188,6 +200,8 @@ def setup_piecar(root=PIECAR):
         python = _python(work, root)
         cache, message = setup_reuse(root, work, outputs=(work / "venv/pyvenv.cfg",))
         if python.is_file() and cache.ready():
+            if sys.platform == "win32":
+                prepare_piecar_hands(work, root)
             warn(message)
             launcher.install(root, program)
             return
@@ -203,6 +217,8 @@ def setup_piecar(root=PIECAR):
         install_piecar(work)
         if prepare_piecar_photo(work, root):
             ok(f"{label} の製品写真をローカルに準備しました。")
+        if sys.platform == "win32" and prepare_piecar_hands(work, root):
+            ok(f"{label} の指差し認識モデルをローカルに準備しました。")
         launcher.install(root, program)
         cache.save()
 
