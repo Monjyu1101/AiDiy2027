@@ -22,6 +22,7 @@
     "piecar_lcd.py",
     "piecar_monitor.py",
     "commands.json",
+    "assets.json",
     "piecar_devices.py",
     "piecar_history.py",
     "piecar_camera.py",

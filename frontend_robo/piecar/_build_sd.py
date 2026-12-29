@@ -41,6 +41,7 @@ def prepare(work, cache):
     if not command("mtype", "-i", work / "boot", "::bcm2712-rpi-5-b.dtb"):
         raise ValueError("Pi 5 のデバイスツリーがありません")
     for program in ("usr/sbin/wpa_cli", "usr/sbin/iw", "usr/sbin/ip", "usr/sbin/dnsmasq", "usr/bin/rpicam-vid",
+                    "usr/bin/arecord", "usr/bin/aplay", "usr/share/alsa/alsa.conf",
                     "usr/libexec/bluetooth/bluetoothd", "usr/lib/python3/dist-packages/cryptography/__init__.py", "usr/sbin/rfkill", "usr/bin/openssl", "usr/bin/unshare", "usr/bin/setpriv", "usr/bin/prlimit",
                     "usr/lib/python3/dist-packages/gpiozero/__init__.py",
                     "usr/lib/python3/dist-packages/lgpio.py"):

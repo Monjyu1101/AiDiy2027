@@ -12,9 +12,13 @@ import tempfile
 
 from direct_program import Programs, digest
 
+if Path(__file__).resolve().parent.name == "raspi":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "protocol"))
+from robo_assets import read_assets
+
 FORMAT = "piecar-wifi-sync-v1"
 BOOTSTRAP = ("start-direct.py", "direct_program.py", "direct_runtime.py",
-             "runtime.json", "direct-ip.sh", "pair-p2p.sh")
+             "runtime.json", "direct-ip.sh", "pair-p2p.sh", "robo_assets.py")
 MAX_BYTES = 512 * 1024
 MAX_FILE = 96 * 1024
 HEX = re.compile(r"[a-f0-9]{64}")
@@ -75,7 +79,7 @@ class Runtime:
         manifest = json.loads((root / "runtime.json").read_text(encoding="utf-8"))
         self.names = {name for names in manifest.values() for name in names}
         if (not self.names.isdisjoint(BOOTSTRAP) or "direct_app.py" in self.names
-                or not all(re.fullmatch(r"[a-z_]+\.py|commands\.json", name) for name in self.names)):
+                or not all(re.fullmatch(r"[a-z_]+\.py|commands\.json|assets\.json", name) for name in self.names)):
             raise ValueError("invalid installed manifest")
         self.factory = self.sha = digest(bundle(root, self.names))
         self.active = self.trial = None
@@ -108,7 +112,9 @@ class Runtime:
         for name, source in files.items():
             if not isinstance(source, str) or not 0 < len(source.encode("utf-8")) <= MAX_FILE:
                 raise ValueError("invalid source length")
-            if name == "commands.json":
+            if name == "assets.json":
+                read_assets(source.encode("utf-8"))
+            elif name == "commands.json":
                 if set(json.loads(source)) != set(info["parts"]):
                     raise ValueError("invalid command manifest")
             else:

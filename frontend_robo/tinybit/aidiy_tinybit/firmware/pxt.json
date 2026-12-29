@@ -17,9 +17,9 @@
     "config": {
       "microbit-dal": {
         "bluetooth": {
-          "open": 1,
+          "open": 0,
           "whitelist": 0,
-          "security_level": null
+          "security_level": "SECURITY_MODE_ENCRYPTION_NO_MITM"
         }
       }
     }

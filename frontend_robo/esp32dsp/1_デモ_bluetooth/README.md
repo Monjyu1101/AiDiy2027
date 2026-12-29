@@ -9,7 +9,13 @@
 1. 電源を入れ、基板の液晶で AiDiy の起動画面を確認します。メーカーのデモを入れたままでは AiDiy の機器名は表示されません。
 2. PCのBluetoothをオンにして `aidiy_esp32dsp` の「Bluetooth で接続」から `AiDiy ESP32 Display` を選びます。番号の入力は不要です。OSが許可を求めたら機器名を確認します。旧版で番号の入力を求められる場合は先にUSBで本体を更新します。
 3. `aidiy_esp32dsp --diagnostics` はPCのBLEを調べるだけです。本体の発見・認証・受信までは確認しません。
-4. 接続時には現在の入力内容を自動送信します。編集後は「本体に表示」で送ります。転送に失敗した場合は、接続状態、PC／本体の版の一致、他のPCが先に接続していないかを確認します。
+4. 自分で本体を選んで接続すると、現在の入力内容を一度だけ自動送信します。編集後は「本体に表示」で送ります。転送に失敗した場合は、接続状態、PC／本体の版の一致、他のPCが先に接続していないかを確認します。
+
+## 一時的な通信断からの復帰
+
+[3機種共通の手順](../../protocol/接続シーケンス.md#3機種の-bluetooth-接続と復帰) で、選択直後の通信準備中と接続後の通信断に対応します。選んだ本体にだけ 4 秒、8 秒、16 秒の順で最大 3 回つなぎ直します。接続確認後に 15 秒以上安定すると、次は 4 秒待ちから始めます。「中止」または Esc で取り消せます。認証の拒否、表示版の不一致、暗号化した状態の確認中の切断では終了します。
+
+復帰後は「表示未確認」と出ます。通信断の前の転送や入力中の内容は送り直しません。必要なときに「本体に表示」を押します。ログを開いたまま復帰したら「再取得」を押すと現在の履歴を読めます。PC 側の接続段階と失敗理由は `~/.aidiy/frontend_robo/esp32dsp-connection.jsonl` で確認できます。
 
 ## Windowsの「デバイスの追加」に出ないとき
 
@@ -21,7 +27,18 @@ Windows 11の最初の一覧は機器の種類で絞り込まれます。24H2以
 
 待受中は接続可能な無指向性広告（`ADV_IND`）を一般検出モードで送ります。広告と接続後のGAP特性（`0x2A01`）はどちらも機器種別を [Generic Display（`0x0140`）](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Assigned_Numbers/out/en/index-en.html) とします。広告にはフラグ・機器種別・表示用サービスUUIDを入れ、スキャン応答に完全な機器名を入れます。機器種別を指定してもWindowsの最初の一覧に必ず表示されるとは限りません。
 
-表示専用のBLEサービスを使います。[NimBLE-Arduino](https://github.com/h2zero/NimBLE-Arduino/tree/2.3.7) のJust Works方式で暗号化とボンディングを有効にし、暗号化されていない通信での読み書きを拒否します。番号照合による初回の相手確認はないため、周囲に知らない機器がない場所で接続します。[Electronのペアリング処理](https://www.electronjs.org/docs/latest/api/session#sessetbluetoothpairinghandlerhandler-windows-linux)は自分の画面で機器を選んだ直後の確認要求だけを1回許可します。
+表示専用のBLEサービスを使います。[NimBLE-Arduino](https://github.com/h2zero/NimBLE-Arduino/tree/2.3.7) のJust Works方式で暗号化とボンディングを有効にし、暗号化されていない通信での読み書きを拒否します。番号照合による初回の相手確認はないため、周囲に知らない機器がない場所で接続します。Windows では [共通の登録処理](../../desktop/bluetooth.cjs) で、リモコンで選択したアドレスと機器名を照合します。登録済みなら確認だけで進みます。未登録のときだけ [WinRT の ConfirmOnly](https://learn.microsoft.com/en-us/uwp/api/windows.devices.enumeration.devicepairingkinds) と `Encryption` を指定し、同じ機器からの PIN のない確認要求に1回だけ応じます。中止または60秒の期限で登録要求を取り消します。Linux は [Electron のペアリング処理](https://www.electronjs.org/docs/latest/api/session#sessetbluetoothpairinghandlerhandler-windows-linux) を使います。
+
+**Windows の初回接続を調べるとき**は、PC の接続記録で `BT登録確認開始` → `BT登録済み`（初回）または `BT登録確認`（登録済み）→ `GATT接続` → `表示規約確認` → `制御接続` の順に確認します。状態を読み取るだけでは初回の登録要求が発生しないことがあるため、登録完了を待ってから表示版を確認します。
+
+| `BT登録失敗` の理由 | 確認すること |
+| --- | --- |
+| `busy` | [Windows が同じ本体を登録・解除中](https://learn.microsoft.com/en-us/uwp/api/windows.devices.enumeration.devicepairingresultstatus) です。別の登録操作を重ねず、承認画面や他のリモコンを確認します。 |
+| `denied`、`rejected`、`authentication` | Windows の許可、本体の待受、他の端末との接続を確認します。登録を自動で削除しません。 |
+| `mismatch`、`unavailable`、`unknown` | 本体名と給電状態を確認し、手元の本体を選び直します。 |
+| `timeout`、`failed` | Windows の承認画面と、同時刻のシステムイベントを確認します。 |
+
+確認画面がなくても `busy` が続く場合は、Windows のシステムログで `DeviceAssociationService` のイベント 3508 と本体の USB ログを照合します。本体に `BLE CONNECTED` だけが届いて `BLE AUTH` が始まらない場合は、Windows 側に登録処理が残っている可能性があります。他の機器の登録が進んでいないことを確認し、必要なときだけ利用者の了承を得て現在のユーザーの `DeviceAssociationBrokerSvc` を再起動します。リモコンからサービスを自動操作することはありません。
 
 ### 検出と接続を切り分ける
 
@@ -44,6 +61,10 @@ USBのシリアルモニター（115200 baud）でも接続の段階を確認で
 ### 本体のログ
 
 同じサービスのログ特性 `84f434a0-7a7d-4bcf-b5b4-fd0d1d55d604` を使います。接続時に現地日時を送り、表示転送が終わった後にページ番号を書いてから JSON を読みます。起動と最新の接続初期化を優先し、RAM から最大 24 件を返します。旧版でログ特性がない場合も表示機能は使えます。[Bluetooth 共通インターフェース](../../protocol/機器間の状態共有とログ.md#bluetooth-共通インターフェース) に形式と取得条件をまとめています。
+
+接続時にログ特性を検出し、本体に日時を書き込みます。特性を検出できなかった場合や一時的な通信エラーが起きた場合は「ログを取得」または「再取得」で同じ接続のログ特性を探し直します。取得に成功すると、次の再取得ではページ 1 から新しい履歴を読みます。
+
+旧版とペアリングした PC が表示用と状態確認用の 2 特性だけを記憶していることがあります。本体は GATT の構成が変わったとき、広告を始める前に標準の Service Changed 通知を予約します。次の暗号化接続で通知を購読している PC が機能一覧を更新できます。USB の転送・照合が完了した直後にログを取得できなければ、いったん「接続を切る」を押し、同じ本体を選び直します。
 
 ### 表示データ
 

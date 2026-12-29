@@ -2,12 +2,23 @@
 #if MICROBIT_CODAL
 #include "ble_gap.h"
 #include "ble_advdata.h"
+
+// Just Works stores the bond. Keep advertising before the first PC is registered.
+#if MICROBIT_BLE_SECURITY_MODE != 2 || MICROBIT_BLE_WHITELIST
+#error "Tiny Bit requires Just Works bonding and first-use discovery"
+#endif
 #endif
 
 namespace carAppearance {
     //%
     void configure() {
 #if MICROBIT_CODAL
+        // BLE_ADVDATA_FULL_NAME reads the GAP Device Name from the SoftDevice.
+        static const uint8_t deviceName[] = "AiDiy Tiny Bit";
+        ble_gap_conn_sec_mode_t writeAccess = {};
+        BLE_GAP_CONN_SEC_MODE_SET_NO_ACCESS(&writeAccess);
+        if (sd_ble_gap_device_name_set(&writeAccess, deviceName, sizeof(deviceName) - 1) != NRF_SUCCESS)
+            return;
         if (sd_ble_gap_appearance_set(0x08c1) != NRF_SUCCESS)
             return;
 

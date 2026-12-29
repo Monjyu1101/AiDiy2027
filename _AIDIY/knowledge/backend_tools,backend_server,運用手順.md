@@ -338,6 +338,10 @@ HTTP 200/MCP非エラーのJSONとして `status:"NG", available:false, service_
 と案内messageを返す。既に開始された処理は切替では取り消さない。
 Chat Completions互換HTTPもchat_llmsのenabledに従う。
 
+個別ツールの処理を実行せずに有効設定と依存の両方を確認する場合は `GET /{mcp_name}/ping?include_availability=true` を使う。
+通常の `ping` は有効設定に関係なく `status` と `name` を返す。指定時だけ `active` が加わり、
+`enabled` と `available` が両方とも真なら `true` になる。外部サービスの認証や利用枠は判定しない。
+
 代表テストは別の管理設定を作らず、Diagの固定allowlist bridge `POST /api/Tools/representative` から登録済みToolごとの固定試験を呼ぶ。Chromeは `open_session` / `close_session` を使う。
 Chromeでは `data:{operation:"open",headless:false}` または `{operation:"close"}` を許可する。他Toolは固定ID付き `operation:"test"` を使う。
 セッション名は `diag-tools-test` 固定、任意URL/パス/コマンドは受けない。利用者ログインを毎回確認し、

@@ -11,7 +11,7 @@ function 書込ツール(引数) {
   return new Promise(resolve => {
     // 実際の転送には時間制限を付けない。環境確認は USB が応答しなくても打ち切る。
     execFile(python実行, ['-B','-X','utf8',path.join(cwd,'tinybit_plus.py'),引数],
-      {cwd,windowsHide:true,timeout:引数 === '--environment' ? 4500 : 0},
+      {cwd,windowsHide:true,timeout:引数 === '--environment' ? 20000 : 0},
       (err,stdout) => resolve({成功:!err,stdout}))
   })
 }
@@ -46,7 +46,7 @@ async function 開発環境() {
   // 実行中の Electron 内蔵 Node と、起動用の Node.js は別々に調べる。
   const node = await new Promise(resolve => {
     execFile('node',['-p','JSON.stringify([process.versions.node,process.execPath])'],
-      {cwd,windowsHide:true,timeout:3000},(err,out) => {
+      {cwd,windowsHide:true,timeout:12000},(err,out) => {
         try { if (!err) return resolve(JSON.parse(out)) } catch {}
         resolve([])
       })

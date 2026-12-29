@@ -541,8 +541,12 @@ def _register_mcp_http_meta(mcp_name: str, mcp_instance) -> None:
     @app.get(f"/{mcp_name}/ping", tags=[mcp_name],
              summary=f"{mcp_name} — 疎通確認",
              operation_id=f"{mcp_name}_ping")
-    async def _ping():
-        return {"status": "ok", "name": mcp_name}
+    async def _ping(include_availability: bool = False):
+        result = {"status": "ok", "name": mcp_name}
+        if include_availability:
+            # 音声などの実処理を呼ばず、現在の有効設定と導入状況をまとめて照会する。
+            result["active"] = tools_management.active(mcp_name)
+        return result
 
 
 # ------------------------------------------------------------------ #

@@ -42,7 +42,7 @@ if (typeof module !== "undefined") module.exports = {createRoboHold};
 
 // At most one outstanding write. A late timer must never replay an old operation.
 function createRoboMotionTimer({send, onFailure, period=1000, clock=()=>performance.now(),
-  directions=new Set("ABCDEF"), defer=setTimeout, clear=clearTimeout}) {
+  directions, defer=setTimeout, clear=clearTimeout}) {
   let run=null, timer;
   function cancel() { run=null; clear(timer); }
   function fail(current) {
@@ -50,25 +50,40 @@ function createRoboMotionTimer({send, onFailure, period=1000, clock=()=>performa
     onFailure();
     if (run===current) cancel();
   }
-  async function pulse(current, due) {
+  async function pulse(current, due, until=due+(current.first ? 350 : 450)) {
     if (run!==current) return;
+    const attempt=clock();
     try {
-      if (clock()-due > 150) return fail(current);
+      // 予定時刻に動けた上での短い BT 書き込み待ちと、画面のスリープを区別する。
+      if (attempt-due > 150 || attempt > until) return fail(current);
       const result=await send(current.direction,current.first);
       if (run!==current) return;
       if (result===false) return fail(current);
       if (result==="busy") {
-        timer=defer(()=>void pulse(current,due),25);
+        const now=clock();
+        if (now>=until) return fail(current);
+        const retry=Math.min(now+25,until);
+        // 通信完了とタイマーのうち先に来た方だけが同じ押下・同じ期限で再確認する。
+        const retryOnce=()=>{
+          if (run!==current || current.retry!==retryOnce) return;
+          current.retry=null;
+          clear(timer);
+          void pulse(current,retry,until);
+        };
+        current.retry=retryOnce;
+        timer=defer(retryOnce,retry-now);
         return;
       }
     } catch { return fail(current); }
     current.first=false;
     const interval=typeof period==="function" ? period() : period;
-    const next=clock()+interval;
-    timer=defer(()=>void pulse(current,next),interval);
+    // 送信開始を基準にし、応答待ちで継続の間隔が伸びるのを防ぐ。
+    const next=attempt+interval;
+    timer=defer(()=>void pulse(current,next),Math.max(0,next-clock()));
   }
   return {
     cancel,
+    retryIfWaiting() { run?.retry?.(); },
     get active() { return run?.direction; },
     start(direction) {
       if (run || !directions.has(direction)) return false;

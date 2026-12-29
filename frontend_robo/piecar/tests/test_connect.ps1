@@ -5,7 +5,7 @@ $path = Join-Path $PSScriptRoot '../aidiy_piecar/remote/connect.ps1'
 $source = Get-Content -LiteralPath $path -Raw -Encoding UTF8
 $ast = [System.Management.Automation.Language.Parser]::ParseInput($source, [ref]$tokens, [ref]$errors)
 if ($errors.Count) { throw ($errors -join '; ') }
-foreach ($name in 'Test-WfdPresent', 'Get-WfdPeer', 'Wait-WfdTask', 'Open-WfdLink', 'Select-WfdTarget', 'Find-WfdTarget', 'Confirm-WfdTarget', 'New-WfdClientParameters', 'Get-WfdPairingType') {
+foreach ($name in 'Test-WfdPresent', 'Get-WfdPeer', 'Wait-WfdTask', 'Open-WfdLink', 'Select-WfdTarget', 'Find-WfdTarget', 'Confirm-WfdTarget', 'Wait-WfdRadio', 'Get-WfdChannel', 'New-WfdClientParameters', 'Get-WfdPairingType') {
     $fn = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $false)
     if ($null -eq $fn) { throw "Missing helper: $name" }
     . ([scriptblock]::Create($fn.Extent.Text))
@@ -44,11 +44,14 @@ if ((Select-WfdTarget @($peer, (New-Peer 'piecar' $true $true 'Paired')) 'PieCar
 Expect-Failure {Select-WfdTarget @($peer) 'missing'} 'WFD_NOT_FOUND'
 Expect-Failure {Select-WfdTarget @($peer, $peer) 'PieCar'} 'WFD_MULTIPLE_MATCHES'
 # Windows の無線は使わず、起動待ち・検索時間切れ・重複機器を再現する。
+function Get-WfdChannel { 11 }
 function Start-Sleep([int]$Milliseconds) {
-    if ($Milliseconds -ne 750) { throw 'Unexpected scan interval' }
+    if ($Milliseconds -lt 250 -or $Milliseconds -gt 16000) { throw 'Unexpected scan interval' }
+    $script:totalWait += $Milliseconds
 }
-function Write-WfdStage($stage,$attempt,$limit) {
-    if ($stage -ne 'search' -or $attempt -ne ($script:scans + 1) -or $limit -ne 8) { throw 'Unexpected progress' }
+function Write-WfdStage($stage,$attempt,$limit,$waitSeconds,$channel) {
+    if ($stage -in 'settle','radio') { return }
+    if ($stage -ne 'search' -or $attempt -ne ($script:scans + 1) -or $limit -ne 10) { throw 'Unexpected progress' }
 }
 function Get-NetAdapter([switch]$IncludeHidden, $ErrorAction) {
     if ($script:scenario -eq 'no-port') { return [pscustomobject]@{InterfaceDescription='Wi-Fi'} }
@@ -78,6 +81,7 @@ function Get-WfdScan($timeout) {
 }
 foreach ($scenario in 'ready','cached','boot','multiple','failed','timeout','empty','no-port') {
     $script:scans=0
+    $script:totalWait=0
     switch ($scenario) {
         'ready' { if ((Find-WfdTarget 'PieCar') -ne $peer -or $scans -ne 1) { throw 'First scan' } }
         'cached' { if ((Find-WfdTarget 'PieCar') -ne $peer -or $scans -ne 2) { throw 'Used stale cache' } }
@@ -89,7 +93,9 @@ foreach ($scenario in 'ready','cached','boot','multiple','failed','timeout','emp
         'no-port' { Expect-Failure { Find-WfdTarget 'PieCar' } 'WFD_NO_VIRTUAL_ADAPTER' }
     }
     if ($scenario -in 'multiple','failed' -and $scans -ne 1) { throw 'Unsafe retry' }
-    if ($scenario -in 'timeout','empty' -and $scans -ne 8) { throw 'Missing search limit' }
+    if ($scenario -in 'timeout','empty' -and ($scans -ne 10 -or $totalWait -lt 80000 -or $totalWait -gt 88000)) {
+        throw 'Missing search limit or 45 second coverage'
+    }
     if ($peer.Pairing.Calls) { throw 'Discovery started pairing' }
 }
 Confirm-WfdTarget $peer ([object])
@@ -99,17 +105,19 @@ Expect-Failure {Confirm-WfdTarget $peer ([object])} 'WFD_NOT_PAIRABLE'
 if ($peer.Pairing.Calls) {throw 'Tried pairing unsupported peer'}
 $client = [pscustomobject]@{GroupOwnerIntent=0}
 foreach ($status in 'Paired', 'AlreadyPaired', 'PairingCanceled', 'Failed', 'timeout', 'AuthenticationTimeout',
-                    'ConnectionRejected', 'AuthenticationFailure', 'OperationAlreadyInProgress') {
+                    'ConnectionRejected', 'AuthenticationFailure', 'OperationAlreadyInProgress', 'AccessDenied', 'NotReadyToPair') {
     $p = New-Peer 'PieCar' $false $true $status
     $attempt = {Confirm-WfdTarget $p ([object]) $client}
     switch ($status) {
         'PairingCanceled' { Expect-Failure $attempt 'WFD_PAIRING_CANCELED' }
         'Failed' { Expect-Failure $attempt 'WFD_PAIRING_RESULT_Failed' }
         'timeout' { Expect-Failure $attempt 'WFD_PAIRING_TIMEOUT' }
-        'AuthenticationTimeout' { Expect-Failure $attempt 'WFD_PAIRING_TIMEOUT' }
+        'AuthenticationTimeout' { Expect-Failure $attempt 'WFD_AUTHENTICATION_TIMEOUT' }
         'OperationAlreadyInProgress' { Expect-Failure $attempt 'WFD_PAIRING_BUSY' }
         'ConnectionRejected' { Expect-Failure $attempt 'WFD_PAIRING_REJECTED' }
-        'AuthenticationFailure' { Expect-Failure $attempt 'WFD_PAIRING_REJECTED' }
+        'AuthenticationFailure' { Expect-Failure $attempt 'WFD_AUTHENTICATION_FAILURE' }
+        'AccessDenied' { Expect-Failure $attempt 'WFD_PAIRING_RESULT_AccessDenied' }
+        'NotReadyToPair' { Expect-Failure $attempt 'WFD_PAIRING_RESULT_NotReadyToPair' }
         default { & $attempt }
     }
     if ($p.Pairing.Calls -ne 1) {throw "Pairing not requested once: $status"}
@@ -117,7 +125,8 @@ foreach ($status in 'Paired', 'AlreadyPaired', 'PairingCanceled', 'Failed', 'tim
 }
 if ($PSVersionTable.PSEdition -eq 'Desktop') {
     Add-Type -AssemblyName System.Runtime.WindowsRuntime
-    if ((Get-WfdPairingType).Name -ne 'PieCarPairing') {throw 'Cannot create the WinRT pairing handler'}
+    $handler = Get-WfdPairingType
+    if ($handler.Name -ne 'PieCarPairing' -or $handler -ne (Get-WfdPairingType)) {throw 'Cannot reuse WinRT pairing handler type'}
     $connectionType = [Windows.Devices.WiFiDirect.WiFiDirectConnectionParameters,Windows.Devices.WiFiDirect,ContentType=WindowsRuntime]
     $method = [Windows.Devices.WiFiDirect.WiFiDirectConfigurationMethod,Windows.Devices.WiFiDirect,ContentType=WindowsRuntime]
     $actual = New-WfdClientParameters
@@ -139,84 +148,96 @@ if (-not $cancel.IsCancellationRequested) { throw 'No cancellation' }
 $cancel.Dispose()
 $pending.SetResult(42)
 if ((Wait-WfdTask $pending.Task 1 'WFD_LINK_TIMEOUT' $null) -ne 42) { throw 'No result' }
+# 参加直後の同条件リトライをなくし、登録済みの復旧を PC の transport.cjs に一本化する。
 function New-WfdLink($target, $parameters) {
     $script:links++
-    if ($script:links -le $script:faults) { throw $script:failureCode }
+    if ($script:failureCode -eq 'empty') { return $null }
+    if ($script:failureCode) { throw $script:failureCode }
     return 43
 }
-function Start-Sleep([int]$Milliseconds) { if ($Milliseconds -ne 3500) { throw 'Unexpected wait' } }
-function Write-WfdStage($stage) { if ($stage -ne 'retry') { throw 'Unexpected stage' } }
-$script:links=0
-$script:faults=1
-$script:failureCode='WFD_LINK_FAILED_80004005'
-if ((Open-WfdLink $peer $client $true) -ne 43 -or $links -ne 2) { throw 'Did not retry' }
-$script:links=0
-Expect-Failure { Open-WfdLink $peer $client $false } $failureCode
-if ($links -ne 1) { throw 'Retried first pairing' }
-$script:links=0
-$script:faults=3
-Expect-Failure { Open-WfdLink $peer $client $true } $failureCode
-if ($links -ne 2) { throw 'Too many attempts' }
-foreach ($failureCode in 'WFD_LINK_FAILED_80070005', 'WFD_LINK_TIMEOUT', 'Canceled') {
-    $script:links=0
-    Expect-Failure { Open-WfdLink $peer $client $true } $failureCode
-    if ($links -ne 1) { throw 'Unsafe retry' }
+foreach ($failureCode in 'WFD_LINK_FAILED_80004005','WFD_LINK_FAILED_8007001F','WFD_LINK_FAILED_80070005','WFD_LINK_TIMEOUT','Canceled','empty','') {
+    $script:links = 0
+    if ($failureCode -eq 'empty') { Expect-Failure {Open-WfdLink $peer $client} 'WFD_LINK_EMPTY' }
+    elseif ($failureCode) { Expect-Failure {Open-WfdLink $peer $client} $failureCode }
+    elseif ((Open-WfdLink $peer $client) -ne 43) { throw 'No link' }
+    if ($links -ne 1) { throw 'Unchanged join attempted twice' }
 }
-# A failed join is not a pairing failure. Re-scan once after the old group closes.
-$peer = New-Peer 'PieCar' $true $false 'Failed'
-$freshPeer = New-Peer 'PieCar' $true $false 'Failed'
-$newClient = [pscustomobject]@{GroupOwnerIntent=0}
-$script:failureCode='WFD_LINK_FAILED_8007001F'
-function New-WfdLink($target,$parameters) {
-    $script:links++
-    if ($script:links -eq 1) { throw $script:failureCode }
-    if ($target -ne $freshPeer -or $parameters -ne $newClient) { throw 'Stale endpoint or parameters' }
-    if ($script:links -le $script:faults) { throw $script:failureCode }
-    return 43
-}
+# 実際に電波を送信せず、切り替わり・未接続・照会不可・登録失敗を再現する。
 function Start-Sleep([int]$Milliseconds) {
-    if ($Milliseconds -ne 17000 -or $script:progress -ne 'retry') { throw 'Missing group cleanup wait' }
-    $script:progress+=' wait'
+    if ($Milliseconds -notin 250,1000) { throw 'Unexpected delay' }
+    $script:delays += $Milliseconds
+    $script:sleeps++
 }
-function Write-WfdStage($stage,$attempt,$limit,$waitSeconds) {
-    if ($stage -eq 'retry' -and $attempt -eq 2 -and $limit -eq 2 -and $waitSeconds -eq 17) {
-        $script:progress+='retry'
-    } elseif ($stage -eq 'link') { $script:progress+=' link' }
-    else { throw 'Bad retry status' }
+function Write-WfdStage($stage,$attempt,$limit,$waitSeconds,$channel) {
+    $script:stages += $stage
 }
-function New-WfdClientParameters { $script:progress+=' params'; return $newClient }
-function Get-WfdScan($timeout) {
-    if ($timeout -ne 12000) { throw 'Unbounded retry search' }
-    $script:progress+=' scan'
-    switch ($script:scenario) {
-        'missing' { return @() }
-        'multiple' { return @($peer,$freshPeer) }
-        'other' { return New-Peer 'PieCar' $true $false 'Failed' 'peer-B' }
-        'unpaired' { return New-Peer 'PieCar' $false $true 'Paired' }
-        'timeout' { throw 'WFD_SCAN_TIMEOUT' }
-        default { return $freshPeer }
+function Get-WfdScan { throw 'Another scan during pairing' }
+function Get-WfdChannel {
+    if ($script:reads -ge $script:samples.Count) { throw 'Unbounded channel check' }
+    return $script:samples[$script:reads++]
+}
+function Set-RadioSamples([int[]]$values) {
+    $script:reads = 0
+    $script:sleeps = 0
+    $script:delays = @()
+    $script:samples = $values
+    $script:stages = @()
+}
+foreach ($case in @(
+    @{samples=@(6,6,6); channel=6}, @{samples=@(11,6,6,6); channel=6},
+    @{samples=@(-2,-2,11,11,11); channel=11}, @{samples=@(36,0,-1,36,36,36); channel=36},
+    @{samples=@(0,0,0); channel=0}, @{samples=@(-1,-1,-1); channel=-1},
+    @{samples=@(6,11,6,11,6,11,6,11,6)}, @{samples=@(6,0,0,0,0,0,0,0,0)},
+    @{samples=@(6,-1,-1,-1,-1,-1,-1,-1,-1)}, @{samples=@(-2,-2,-2,-2,-2,-2,-2,-2,-2)}
+)) {
+    Set-RadioSamples $case.samples
+    if ($case.ContainsKey('channel')) {
+        $selected = Wait-WfdRadio
+        if ($selected.channel -ne $case.channel -or $selected.changed -ne ($case.samples.Count -gt 3)) {throw 'Wrong channel state'}
+        $wanted = if ($selected.changed) { 'settle roaming' } else { 'settle' }
+    } else {
+        Expect-Failure {Wait-WfdRadio} 'WFD_CHANNEL_UNSTABLE'
+        $wanted = 'settle roaming'
+    }
+    if ($reads -ne $case.samples.Count -or $sleeps -ne $reads-1 -or ($delays -contains 250) -or ($stages -join ' ') -ne $wanted) {
+        throw "Wrong radio wait or progress: $stages, $reads, $sleeps"
     }
 }
-foreach ($scenario in 'paired','again','first','multiple','missing','other','unpaired','timeout') {
-    $script:progress=''
-    $script:links=0
-    $script:faults=1
-    $retry={Open-WfdLink $peer $client $true}
-    switch ($scenario) {
-        'paired' { if ((& $retry) -ne 43) { throw 'Join recovery failed' } }
-        'again' { $script:faults=3; Expect-Failure $retry $failureCode }
-        'first' { Expect-Failure { Open-WfdLink $peer $client $false } $failureCode }
-        'multiple' { Expect-Failure $retry 'WFD_MULTIPLE_MATCHES' }
-        'missing' { Expect-Failure $retry 'WFD_NOT_FOUND' }
-        'other' { Expect-Failure $retry 'WFD_PEER_CHANGED' }
-        'unpaired' { Expect-Failure $retry 'WFD_PEER_CHANGED' }
-        'timeout' { Expect-Failure $retry 'WFD_SCAN_TIMEOUT' }
+# 検索中から安定していれば短縮し、切り替わりがあれば通常の間隔で 3 回確認する。
+foreach ($case in @(
+    @{before=11; ms=2000; samples=@(11,11,11); wait='250 250'},
+    @{before=11; ms=1999; samples=@(11,11,11); wait='1000 1000'},
+    @{before=6; ms=8000; samples=@(11,11,11); wait='1000 1000'},
+    @{before=11; ms=8000; samples=@(11,6,6,6); wait='250 1000 1000'},
+    @{before=11; ms=8000; samples=@(11,11,-2,11,11,11); wait='250 250 1000 1000 1000'},
+    @{before=0; ms=8000; samples=@(0,0,0); wait='1000 1000'},
+    @{before=-1; ms=8000; samples=@(-1,-1,-1); wait='1000 1000'}
+)) {
+    Set-RadioSamples $case.samples
+    $selected = Wait-WfdRadio @{channel=$case.before; clock=@{ElapsedMilliseconds=$case.ms}}
+    if ($selected.channel -ne $case.samples[-1] -or $reads -ne $case.samples.Count -or ($delays -join ' ') -ne $case.wait) {
+        throw "Incorrect discovery stabilization: $delays"
     }
-    if ($scenario -in 'paired','again') {
-        if ($links -ne 2 -or $progress -ne 'retry wait scan params link') { throw 'Bad retry sequence' }
-    } elseif ($scenario -eq 'first') {
-        if ($links -ne 1 -or $progress) { throw 'Retried initial registration' }
-    } elseif ($links -ne 1 -or $progress -ne 'retry wait scan') { throw 'Retried an unverified peer' }
-    if ($peer.Pairing.Calls -or $freshPeer.Pairing.Calls) { throw 'Unexpected re-pairing' }
 }
+# 1 回の WinRT 検索中に 11 → 6 → 11 と戻る。同じタスクを待ち、古い結果を採用しない。
+Set-RadioSamples @(6,11,11,11,11)
+$scan = [pscustomobject]@{Calls=0}
+$scan | Add-Member ScriptMethod Wait {
+    if ($args[0] -gt 1000 -or $args[0] -le 0) { throw 'Invalid scan time slice' }
+    $this.Calls++
+    return $this.Calls -eq 3
+}
+$scan | Add-Member ScriptMethod GetAwaiter { $pending.Task.GetAwaiter() }
+$observation = @{channel=11; changed=$false; clock=@{ElapsedMilliseconds=12000}}
+if ((Wait-WfdTask $scan 18000 'WFD_SCAN_TIMEOUT' $null $observation) -ne 42 -or
+    -not $observation.changed -or $scan.Calls -ne 3 -or $reads -ne 2) {throw 'Missed mid-scan change'}
+$selected = Wait-WfdRadio $observation
+if (-not $selected.changed -or $selected.channel -ne 11 -or ($delays -join ' ') -ne '1000 1000') {
+    throw 'Used scan result after channel returned'
+}
+$pendingScan = [Threading.Tasks.TaskCompletionSource[int]]::new()
+$cancel = [Threading.CancellationTokenSource]::new()
+Expect-Failure {Wait-WfdTask $pendingScan.Task 1 'WFD_SCAN_TIMEOUT' $cancel $observation} 'WFD_SCAN_TIMEOUT'
+if (-not $cancel.IsCancellationRequested) { throw 'Missing scan cancellation' }
+$cancel.Dispose()
 Write-Output 'Wi-Fi Direct PowerShell pairing checks passed.'

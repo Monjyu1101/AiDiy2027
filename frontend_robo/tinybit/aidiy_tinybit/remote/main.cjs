@@ -4,13 +4,14 @@ const {startDesktop} = require('../../../desktop/main.cjs')
 const {書込ツール,環境確認} = require('./environment.cjs')
 const {音声準備} = require('./voice.cjs')
 const {カメラ開始} = require('./camera.cjs')
+const {TINYBIT_NAME} = require('./ble.js')
 
 const USB転送対応 = process.platform === 'win32'
 startDesktop({
   title:'AiDiy Tiny:bit Plus Control', kind:'tinybit', appDir:__dirname,
   environment:path.resolve(__dirname,'../../.tinybit'),
   guide:path.resolve(__dirname,'../_index.html'), query:{usbTransfer:USB転送対応?'1':'0'},
-  deviceMatches:device => /micro:bit/i.test(device.deviceName),
+  deviceMatches:device => device.deviceName === TINYBIT_NAME,
   features
 })
 

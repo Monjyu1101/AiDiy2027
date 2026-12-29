@@ -1,8 +1,8 @@
 // 起動時と「再確認」時だけ調べる。Bluetooth の探索やカメラの撮影は開始しない。
-async function 確認を待つ(処理) {
+async function 確認を待つ(処理,期限=5500) {
   let timer
   try {
-    return await Promise.race([処理(),new Promise(resolve => { timer = setTimeout(resolve,5500) })])
+    return await Promise.race([処理(),new Promise(resolve => { timer = setTimeout(resolve,期限) })])
   } catch { return undefined }
   finally { clearTimeout(timer) }
 }
@@ -17,16 +17,18 @@ async function PC環境を確認() {
   const ip = $('ip').value.trim()
   無線確認中 = !!api.Bluetooth確認
   if (無線確認中) 表示更新()
-  const [情報,利用可,映像,状態] = await Promise.all([
-    確認を待つ(()=>api.PC環境(ip)),
+  // USB の応答や開発環境の起動が遅くても、無線の確認が済めば接続できる。
+  const 環境 = 確認を待つ(()=>api.PC環境(ip),22000)
+  const 映像一覧 = 確認を待つ(()=>navigator.mediaDevices?.enumerateDevices())
+  const [利用可,状態] = await Promise.all([
     確認を待つ(()=>navigator.bluetooth?.getAvailability?.()),
-    確認を待つ(()=>navigator.mediaDevices?.enumerateDevices()),
-    確認を待つ(()=>api.Bluetooth確認?.())
+    確認を待つ(()=>api.Bluetooth確認?.(),10000)
   ])
   無線確認中 = false
   無線の問題 = roboBluetoothProblem(状態)
   const 無線 = 無線の問題 ? false : 利用可
   表示更新()
+  const [情報,映像] = await Promise.all([環境,映像一覧])
   const pc = 情報 || {}
   const カメラあり = 映像?.some(d=>d.kind === 'videoinput')
   const 無線状態 = 無線の問題?.[0] ?? (無線 === true ? '利用可' : 無線 === false ? '要確認' : '未確認')
@@ -52,7 +54,7 @@ async function PC環境を確認() {
   項目('車載カメラ',pc.ネットワーク === true ? ip+' と同じネットワークです（映像は未確認）' :
     pc.ネットワーク === null ? 'IP アドレスをご確認ください' : '通信経路は未確認です。車載 Wi-Fi への接続後に再確認してください')
   見出し(USB転送対応 ? 'USB でプログラムを転送' : 'USB 自動転送は Windows 専用')
-  項目('Python・Tkinter',pc.Python ? pc.Python+' ／ Tk '+(pc.Tk || '未確認') : 'Python 3 と Tkinter の導入をご確認ください',!pc.Tk)
+  項目('Python・Tkinter',pc.Python ? pc.Python+' ／ Tk '+(pc.Tk || '未確認') : '未確認　「再確認」で診断をやり直してください',!pc.Tk)
   項目('リモコン複合版',pc.複合版 ? 'TB9 の .hex を照合済み' : pc.複合版 === false ? 'ファイルがないか、内容が変わっています' : '未確認',!pc.複合版)
   項目('micro:bit',pc.USB === '未接続' ? '未接続　転送時に USB でつないでください' : pc.USB || 'USB の応答を確認できません')
   見出し('開発用（同梱の .hex を転送するだけなら不要）')

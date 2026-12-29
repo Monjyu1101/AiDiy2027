@@ -1,4 +1,4 @@
-"""BT の固定部品と Wi-Fi の工場版・PC 署名版は、同じ 6 ファイルから組み立てる。"""
+"""BT の固定部品と Wi-Fi の工場版・PC 署名版は、同じ機器定義から組み立てる。"""
 import json
 from pathlib import Path
 

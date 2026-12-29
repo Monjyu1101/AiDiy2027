@@ -77,8 +77,8 @@ function launch({appDir, environment, command, checkFiles = [], appFiles = ["pac
     const electron = path.join(dir,'dist',entry)
     if (!entry || path.isAbsolute(entry) || entry.split(/[\\/]/).includes('..') ||
         ![electron, ...appFiles.map(file => path.join(appDir,file)),
-          ...['main.cjs','preload.cjs','title.js','device-picker.js','bluetooth.cjs',
-            'save-logs.cjs','log-panel.js','log-panel.css','../protocol/robo_logs.js',
+          ...['main.cjs','preload.cjs','title.js','device-picker.js','bluetooth.cjs','reconnect.js',
+            'connection-log.cjs','save-logs.cjs','log-panel.js','log-panel.css','../protocol/robo_logs.js','../protocol/robo_time.js',
             ...(command === 'aidiy_piecar' ?
               ['piecar-speed.cjs','sd-write.cjs','sd-dialog.js','sd_card.py','sd_windows.py','../piecar/sd_image.py'] : [])
           ].map(file => path.join(__dirname,file)),

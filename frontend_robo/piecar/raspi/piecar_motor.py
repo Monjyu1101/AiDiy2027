@@ -43,12 +43,14 @@ async def connect_sonar(motor, sensors, sleep=asyncio.sleep):
 class SonarPan:
     """PWM15 の指令位置を追跡する。機械的な角度を読み返す機能はない。"""
     SETTLE = .45
+    RETURN_DELAY = 2.0
 
     def __init__(self, motor, sensors, clock=monotonic):
         # 接続時に中央指令を完了した後に生成。模擬試験では入出力を省略できる。
         self.channel = motor.pwm.channels[15] if motor is not None else None
         self.sensors, self.clock = sensors, clock
         self.angle, self.target = 0, None
+        self.following, self.return_at = False, None
 
     @property
     def moving(self):
@@ -58,10 +60,20 @@ class SonarPan:
         if self.sensors is not None:
             self.sensors.reset_distance()
 
-    def start(self, angle):
-        if (type(angle) is not int or not -45 <= angle <= 45 or self.moving
-                or self.angle is None and angle != 0):
+    def stopped(self, now):
+        # 停止の再送で復帰時刻を延ばさない。直進に切り替えて正面に戻る途中なら予約不要。
+        if self.following and self.return_at is None and (self.target if self.moving else self.angle):
+            self.return_at = now + self.RETURN_DELAY
+
+    def start(self, angle, *, follow=False):
+        # 走行から次の走行への切替時だけ、移動中の指令角を変更できる。
+        redirect = follow and self.following
+        if (type(angle) is not int or not -45 <= angle <= 45
+                or not redirect and (self.moving or self.angle is None and angle != 0)):
             raise ValueError("測距サーボの角度または状態が不正です")
+        self.following, self.return_at = follow, None
+        if redirect and (self.target if self.moving else self.angle) == angle:
+            return
         self.reset_distance()
         self.target, self.angle = angle, None
         try:
@@ -74,6 +86,10 @@ class SonarPan:
             raise
 
     def cancel(self):
+        self.following, self.return_at = False, None
+        self._release()
+
+    def _release(self):
         if self.moving:
             self.target = None
             try:
@@ -85,19 +101,34 @@ class SonarPan:
     def poll(self):
         if self.moving and self.clock() >= self.until:
             target = self.target
-            self.cancel()
+            self._release()
             self.angle = target
+            if target == 0:
+                self.following = False
             return {"角度": target}
         return None
+
+
+# 50 Hz の 5 周期。指令が小さい輪だけ始動時に 30% 固定で駆動する。
+START_SECONDS = .100
+START_PERCENT = 30
+
+
+def motor_duty(command, *, starting):
+    """符号付き速度を PWM HAT の値に変換する。指令 0 は停止、向きは GPIO で決める。"""
+    if command == 0:
+        return 0
+    percent = START_PERCENT if starting and abs(command) <= START_PERCENT else 10 + abs(command) * .9
+    return round(percent * 65535 / 100)
 
 
 class OsoyooV4:
     GPIO = (23, 24, 27, 22)
     PWM = (0, 1)
-    # 起動確認も既定の低速 30% から始める。回転数の実測値ではない。
-    DUTY = {level: round(percent * 65535 / 100) for level, percent in enumerate((30, 60, 90), 1)}
+    SPEEDS = {1: 10, 2: 40, 3: 80}
 
-    def __init__(self):
+    def __init__(self, clock=monotonic):
+        self.clock = clock
         import board
         import busio
         from adafruit_pca9685 import PCA9685
@@ -117,6 +148,9 @@ class OsoyooV4:
             self.cleanup = scope.pop_all()
 
     def stop(self):
+        # 先に予約を消し、停止後の監視で再び出力しない。
+        self.commands = (0, 0)
+        self.start_until = [None, None]
         # 片側で書き込みが失敗しても残る全出力に停止を試みる。
         error = None
         for index in self.PWM:
@@ -133,29 +167,50 @@ class OsoyooV4:
             raise error
 
     def drive(self, left, right, *, speed=1, pwm_percent=None):
-        self.stop()  # PWMを落としてから方向を切り替える
-        if pwm_percent is None:
-            duty = self.DUTY[speed]
-        else:
-            if type(pwm_percent) is not int or not 1 <= pwm_percent <= MAX_PWM_PERCENT:
-                raise ValueError("モーター出力が範囲外です")
-            duty = round(pwm_percent * 65535 / 100)
-        self._apply((left, right), (duty, duty))
+        # 起動確認は低速。通常の走行と同じ変換を通す。
+        value = self.SPEEDS.get(speed) if pwm_percent is None else pwm_percent
+        if type(value) is not int or not 1 <= value <= MAX_PWM_PERCENT:
+            self.stop()
+            raise ValueError("モーター指令が範囲外です")
+        self.drive_pair(left * value, right * value)
 
     def drive_pair(self, left, right):
-        """符号を方向、絶対値を PWM 指令 % とし、整数 % に丸めず個別に変換する。"""
-        self.stop()
+        """各輪の停止からの始動・反転にだけ始動補正を掛ける。"""
         values = left, right
-        if any(type(v) not in (int, float) or not abs(v) <= MAX_PWM_PERCENT for v in values):
-            raise ValueError("左右のモーター出力が範囲外です")
-        duties = tuple(round(abs(v) * 65535 / 100) for v in values)
-        self._apply(tuple(((v > 0) - (v < 0)) if d else 0 for v, d in zip(values, duties)), duties)
+        try:
+            # 左右とも検証し終えるまで、片側も駆動しない。
+            if any(type(v) not in (int, float) or not abs(v) <= MAX_PWM_PERCENT for v in values):
+                raise ValueError("モーター指令が範囲外です")
+            now = self.clock()
+            for i, (old, new) in enumerate(zip(self.commands, values)):
+                # 減速は定常値へ直接切り替える。同じ指令の継続では始動期限を延ばさない。
+                start = new != 0 and old * new <= 0
+                until = now + START_SECONDS if start else self.start_until[i]
+                starting = (0 < abs(new) <= START_PERCENT and (start or new == old)
+                            and until is not None and now < until)
+                duty = motor_duty(new, starting=starting)
+                channel = self.pwm.channels[self.PWM[i]]
+                if old and (start or new == 0):
+                    channel.duty_cycle = 0
+                    self.pins[2 * i + (old > 0)].off()
+                if start:
+                    self.pins[2 * i + (new > 0)].on()
+                if new:
+                    channel.duty_cycle = duty
+                self.start_until[i] = until if starting else None
+            self.commands = values
+        except Exception:
+            self.stop()
+            raise
 
-    def _apply(self, wheels, duties):
-        for index, movement in enumerate(wheels):
-            if movement:
-                self.pins[index * 2 + (movement > 0)].on()
-                self.pwm.channels[self.PWM[index]].duty_cycle = duties[index]
+    def poll(self):
+        """BT と Wi-Fi 共通の監視周期で実行。待ち時間を設けず、停止を優先する。"""
+        now = self.clock()
+        for i, until in enumerate(self.start_until):
+            if until is not None and now >= until:
+                duty = motor_duty(self.commands[i], starting=False)
+                self.pwm.channels[self.PWM[i]].duty_cycle = duty
+                self.start_until[i] = None
 
     def close(self):
         self.cleanup.close()

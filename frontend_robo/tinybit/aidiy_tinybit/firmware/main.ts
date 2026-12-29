@@ -7,7 +7,6 @@ let historyMillis: number[] = []
 let historyZones: number[] = []
 let historyWrite = 0
 let historySession = -1
-let historySyncPending = false
 let historyPages: string[] = []
 let historyTicket = ""
 let historyNext = 0
@@ -29,7 +28,6 @@ function historyEvent(code: number) {
     let at = input.runningTime()
     if (code == 3) {
         historySession = historyWrite
-        historySyncPending = true
     } else if (historyWrite == historySession) {
         // 一周したら直近の接続行だけを退避。走行中に文字列を生成しない。
         historySession = 16
@@ -54,30 +52,32 @@ function historyRow(i: number) {
     return historyHex(historyCodes[i], 2) + historyHex(historyUptime[i], 8) + stamp
 }
 
-function historyRequest(msg: string) {
-    if (msg.substr(0, 2) == "LT") {
-        if (msg.length != 19 || (msg.charAt(15) != "+" && msg.charAt(15) != "-")) return
-        let ms = valueOfDigits(msg, 2, 13, 10)
-        let offset = valueOfDigits(msg, 16, 3, 10)
-        if (ms < 1000000000000 || ms >= 4102444800000 || offset < 0 || offset > (msg.charAt(15) == "-" ? 720 : 840)) return
-        historyEpoch = ms
-        historyOffset = msg.charAt(15) == "-" ? -offset : offset
-        historyBase = input.runningTime()
-        for (let i = 0; i < historyCodes.length; i++) {
-            if (!historyMillis[i] || (historySyncPending && i == historySession)) {
-                historyCodes[i] = historyCodes[i] | 128
-                historyMillis[i] = historyEpoch + (historyUptime[i] - historyBase)
-                historyZones[i] = historyOffset
-            }
+// PieCar と同じ接続ヘッダー。接続時だけ PC 時刻を取り込み、既存の日時は上書きしない。
+function historyClock(msg: string) {
+    if (msg.length != 18 || (msg.charAt(14) != "+" && msg.charAt(14) != "-")) return false
+    let ms = valueOfDigits(msg, 1, 13, 10)
+    let offset = valueOfDigits(msg, 15, 3, 10)
+    if (ms < 1000000000000 || ms >= 4102444800000 || offset < 0 || offset > (msg.charAt(14) == "-" ? 720 : 840)) return false
+    historyEpoch = ms
+    historyOffset = msg.charAt(14) == "-" ? -offset : offset
+    historyBase = input.runningTime()
+    for (let i = 0; i < historyCodes.length; i++) {
+        if (!historyMillis[i]) {
+            historyCodes[i] = historyCodes[i] | 128
+            historyMillis[i] = historyEpoch + (historyUptime[i] - historyBase)
+            historyZones[i] = historyOffset
         }
-        historySyncPending = false
-        return
     }
-    if (msg.length != 5 || valueOfDigits(msg, 1, 2, 16) < 1) return
-    let ticket = msg.substr(1, 2)
-    let page = valueOfDigits(msg, 3, 2, 16)
+    return true
+}
+
+function historyRequest(msg: string) {
+    if (msg.length != 9 || msg.substr(0, 4) != "LOG," || msg.charAt(6) != "," || valueOfDigits(msg, 4, 2, 10) < 1) return
+    let ticket = msg.substr(4, 2)
+    let page = valueOfDigits(msg, 7, 2, 10)
+    let id = ticket + msg.substr(7, 2)
     if (moving || edgeStage || holding || chunks || stopStatus != 0 || page < 1 || page > 16) {
-        bluetooth.uartWriteString("E" + msg.substr(1) + "#")
+        bluetooth.uartWriteString("E" + id + "#")
         return
     }
     if (page == 1) {
@@ -94,13 +94,13 @@ function historyRequest(msg: string) {
         }
     }
     if (ticket != historyTicket || page != historyNext || page > historyPages.length) {
-        bluetooth.uartWriteString("E" + msg.substr(1) + "#")
+        bluetooth.uartWriteString("E" + id + "#")
         return
     }
     let entry = historyPages[page - 1]
     historyNext = page == historyPages.length ? 0 : page + 1
-    bluetooth.uartWriteString(msg + historyHex(historyNext, 2) + entry.substr(0, 10) + "#")
-    bluetooth.uartWriteString("D" + msg.substr(1) + entry.substr(10) + "#")
+    bluetooth.uartWriteString("LOG" + id + historyHex(historyNext, 2) + entry.substr(0, 10) + "#")
+    bluetooth.uartWriteString("D" + id + entry.substr(10) + "#")
 }
 
 historyEvent(1)
@@ -115,7 +115,19 @@ let moving = false
 let lastDrive = 0
 let holding = false
 let holdAt = 0
-let stoppedAt = -100
+let stoppedAt = -150
+// 方向の順番はマトリックスの arrows と共通。SL/SR は左右輪を逆向きに回す。
+let driveDirections = ["F", "B", "L", "R", "SL", "SR"]
+let awaitingVersion = false
+let manualDir = ""
+let manualPower = 0
+let manualRight = 0
+let manualLeft = 0
+let crawlPercent = 5
+let motorStartPercent = 30
+let motorStartMs = 100
+let manualStarting = false
+let crawlDistanceCm = 20
 let motorCount = 0
 let driveStatus = 0
 let stopStatus = 0
@@ -145,6 +157,11 @@ let edgeAt = -3000
 let edgeReport = false
 let backedAway = false
 let nearLimitCm = 2
+let distanceCm = -1
+let distance100 = 0
+let distanceAt = -1000
+let distanceNear = false
+let distanceSlow = false
 let nearLatched = false
 let nearEvent = false
 let startupStep = 0
@@ -362,11 +379,11 @@ function updateEffects() {
         if (!active) {
             if (direction != "" || (linkUp && !armed)) l = r = 0xff0000
             else if (linkUp) l = r = 0x0066ff
-        } else if (direction == "A") l = r = 0x00ff00
+        } else if (direction == "F") l = r = 0x00ff00
         else if (flash) {
             if (direction == "B") l = r = 0xff0000
-            if (direction == "C" || direction == "E") l = 0xff6600
-            if (direction == "D" || direction == "F") r = 0xff6600
+            if (direction == "L" || direction == "SL") l = 0xff6600
+            if (direction == "R" || direction == "SR") r = 0xff6600
         }
     } else {
         if (mode == "B" || mode == "C" || (flash && (mode == "L" || mode == "H"))) l = tint
@@ -376,7 +393,7 @@ function updateEffects() {
     else if (face >= 0) image = face
     else if (mode == "H") image = alertIcon
     else if (tracking) image = faceIcon
-    else if (active) image = arrows["ABCDEF".indexOf(direction)]
+    else if (active) image = arrows[driveDirections.indexOf(direction)]
     else if (direction != "" || (linkUp && !armed)) image = square
     else image = happy
     if (nearby && !moving) {
@@ -395,6 +412,12 @@ function valueOfDigits(text: string, start: number, length: number, base: number
         value = value * base + digit
     }
     return value
+}
+
+function drivePercent(text: string) {
+    if (text == "100") return 100
+    if (text.length != 2) return -1
+    return valueOfDigits(text, 0, 2, 10)
 }
 
 // 表示命令は走行処理に渡さない。全命令が区切りを含め 20 バイト以内。
@@ -466,7 +489,7 @@ function motor(left: number, right: number) {
     moving = left != 0 || right != 0
     if (moving) {
         driveStatus = status
-        motorCount = (motorCount + 1) % 1000
+        if (!wasMoving) motorCount = (motorCount + 1) % 1000
     } else {
         stopStatus = status
         reportMotor = true
@@ -479,16 +502,82 @@ function stopCar() {
     edgeStage = 0
     holding = false
     autoTurning = false
+    manualPower = 0
+    manualStarting = false
+    manualRight = 0
+    manualLeft = 0
+    manualDir = ""
     if (moving) stoppedAt = input.runningTime()
     motor(0, 0)
 }
 
-// P13/P14 は通常走行と顔追跡の前進・左折・右折・左右回転中だけ読む。
-function checkLine() {
-    if (!moving || !guardForward || edgeStage != 0) return
+// PieCar と同じ左右輪の組合せ。L/R は内輪停止、SL/SR は左右逆転。
+function driveWheels(dir: string, leftPwm: number, rightPwm: number) {
+    let left = dir == "L" ? 0 : dir == "B" || dir == "SL" ? -leftPwm : leftPwm
+    let right = dir == "R" ? 0 : dir == "B" || dir == "SR" ? -rightPwm : rightPwm
+    motor(left, right)
+}
+
+function readLine() {
     lineLeft = pins.digitalReadPin(DigitalPin.P13)
     lineRight = pins.digitalReadPin(DigitalPin.P14)
     lineAt = input.runningTime()
+}
+
+function hasDistance() {
+    let age = input.runningTime() - distanceAt
+    return distanceCm > 0 && age >= 0 && age < 250
+}
+
+function stopNear() {
+    cancelTracking()
+    stopCar()
+    historyEvent(8)
+    bluetooth.uartWriteString("XO#")
+}
+
+// 左右比を保って指令を制限し、各輪で始動値を判定。STM8S の 0～255 には最後に丸める。
+function wheelPwm(command: number, peak: number) {
+    if (command == 0 || manualPower == 0 || peak == 0) return 0
+    let value = command * manualPower
+    if (manualStarting && value <= motorStartPercent * peak) {
+        return Math.idiv(motorStartPercent * 255 + 50, 100)
+    }
+    // 走行時は 20 + 0.8 × 速度（％）。途中で端数を捨てない。
+    let scaled = 20 * 100 * peak + 80 * value
+    return Math.idiv(scaled * 255 + 5000 * peak, 10000 * peak)
+}
+
+// 同じ走行のまま減速する。継続期限を延ばさず、次に押し直すまで出力を戻さない。
+function manualOutput(start: boolean) {
+    let reason = !hasDistance() ? 17 : lineLeft || lineRight ? 18 : distanceSlow ? 20 : 0
+    let reduced = reason != 0 && manualPower > crawlPercent
+    if (reduced) {
+        manualPower = crawlPercent
+        historyEvent(reason)
+    }
+    // 全方向で始動補正は最初の 0.1 秒だけ。KEEP や走行中の減速では再始動しない。
+    let peak = Math.max(manualLeft, manualRight)
+    if (start) manualStarting = Math.min(manualLeft, manualRight) * manualPower <= motorStartPercent * peak
+    else if (reduced || (manualStarting && input.runningTime() - lastDrive >= motorStartMs)) manualStarting = false
+    else return
+    driveWheels(manualDir, wheelPwm(manualLeft, peak), wheelPwm(manualRight, peak))
+    if (driveStatus != 0) {
+        cancelTracking()
+        stopCar()
+        bluetooth.uartWriteString("XE#")
+    }
+}
+
+function checkLine() {
+    if (!moving || edgeStage != 0) return
+    if (manualPower) {
+        readLine()
+        manualOutput(false)
+        return
+    }
+    if (!guardForward) return
+    readLine()
     if (!lineLeft && !lineRight) {
         if (lineAt - lastDrive >= 40) backedAway = false
         return
@@ -496,7 +585,7 @@ function checkLine() {
     retreat(false)
 }
 
-// 黒線・前方接近は同じ停止／退避処理に集約する。停止中の測定だけでは動かさない。
+// 顔追跡の停止／退避処理。手動走行では自動後退させない。
 function retreat(front: boolean) {
     if (!moving || !guardForward || edgeStage != 0) return
     let repeated = front ? nearLatched : backedAway
@@ -606,6 +695,8 @@ function headlight(level: number) {
 // 切断通知の遅延や、車体基板の一時的な書き込み失敗にも備える。
 function lightsOff() {
     resumeAfterClose = false
+    awaitingVersion = false
+    distanceCm = -1
     endStartup()
     edgeReport = false
     lineAt = -1000
@@ -781,7 +872,7 @@ basic.forever(function () {
     basic.pause(25)
 })
 
-// micro:bit V2 の起動時だけ GAP と広告に Car を設定。シミュレーターでは何もしない。
+// micro:bit V2 の起動時だけ GAP と広告に AiDiy Tiny Bit と Car を設定。シミュレーターでは何もしない。
 //% shim=carAppearance::configure
 function setCarAppearance(): void { }
 
@@ -793,8 +884,10 @@ bluetooth.onBluetoothConnected(function () {
     pauseTracking()
     stopCar()
     linkUp = true
+    historyEpoch = 0
     historyEvent(2)
     armed = false
+    awaitingVersion = false
     resetEffects()
     swapSides = true
     beginSession()
@@ -831,18 +924,28 @@ bluetooth.onUartDataReceived("#", function () {
         bluetooth.uartWriteString(status == 0 && stopStatus == 0 ? "OFF#" : "ERR#")
         return
     }
-    if (msg == "?") {
+    if (msg.charAt(0) == "?") {
+        awaitingVersion = false
         resumeAfterClose = false
-        pauseTracking()
-        faceEnabled = true
+        cancelTracking()
         corrections = 0
         lastTrackingReport = -1
         stopCar()
         beginSession()
-        armed = true
+        armed = false
         chunks = 0
+        historyEpoch = 0
+        if (msg != "?" && !historyClock(msg)) {
+            bluetooth.uartWriteString("XE#")
+            return
+        }
+        awaitingVersion = true
         if (!announced) speak(voice2)
         announced = true
+        bluetooth.uartWriteString("C3#")
+        bluetooth.uartWriteString("C4#")
+        bluetooth.uartWriteString("C5#")
+        bluetooth.uartWriteString("C6#")
         bluetooth.uartWriteString("HG#")
         bluetooth.uartWriteString("TB9#")
         bluetooth.uartWriteString("VO1#")
@@ -850,50 +953,83 @@ bluetooth.onUartDataReceived("#", function () {
         historyEvent(3)
         historyTicket = ""
         historyPages = []
-        bluetooth.uartWriteString("LG1#")
+        bluetooth.uartWriteString("LOG#")
         return
     }
-    if (!sessionOpen || !armed) return
-    if (msg.charAt(0) == "L" && msg.length > 1) {
+    if (!sessionOpen) return
+    if (awaitingVersion && msg == "V4") {
+        awaitingVersion = false
+        lastContact = input.runningTime()
+        lastCommand = lastContact
+        armed = true
+        faceEnabled = true
+        historyEvent(19)
+        bluetooth.uartWriteString("V4#")
+        return
+    }
+    if (!armed) return
+    if (msg == "INIT") {
+        // 停止と消灯を確認して同じ接続を初期化。起動演出や顔追跡は再開しない。
+        let status = lightsOff()
+        if (status != 0 || stopStatus != 0) {
+            historyEvent(12)
+            bluetooth.uartWriteString("INIT,NG#")
+            return
+        }
+        beginSession()
+        armed = true
+        swapSides = true
+        lastTrackingReport = -1
+        historyEvent(3)
+        historyTicket = ""
+        historyPages = []
+        drawFace(happy)
+        bluetooth.uartWriteString("INIT,OK#")
+        return
+    }
+    // 左折の L,30 とログ取得の LOG,01,01 を区別する。
+    if (msg.substr(0, 4) == "LOG,") {
         historyRequest(msg)
         return
     }
-    if (msg == "H") {
+    if (msg == "PING") {
         lastContact = input.runningTime()
         return
     }
-    if (msg == "R") {
+    if (msg == "KEEP") {
         // 継続信号はモーターを起動しない。切れた保持期限を後から延ばさない。
         let now = input.runningTime()
         let age = now - holdAt
         if (holding && moving && edgeStage == 0 && age >= 0 && age < 1950) {
             holdAt = now
             lastCommand = now
+            bluetooth.uartWriteString("OK#")
         } else {
+            let expired = holding
             if (holding) {
                 cancelTracking()
                 stopCar()
+                historyEvent(9)
             }
-            bluetooth.uartWriteString("HX#")
+            bluetooth.uartWriteString(expired ? "XT#" : "XB#")
         }
         return
     }
-    // 通常終了の N や、行き違いで届いた次のステップは退避を中断しない。
-    if (edgeStage != 0 && msg != "0") return
-    if (msg == "N") {
-        checkLine()
-        if (edgeStage != 0) return
+    if (edgeStage != 0 && msg != "STOP" && msg != "END") {
+        bluetooth.uartWriteString("XB#")
+        return
     }
-    // H は通信監視専用。操作のたびに 5 秒を数え直す。
+    // PING は通信監視専用。操作のたびに 5 秒を数え直す。
     pauseTracking()
-    if (msg == "0" || msg == "N") {
-        // N は手動ステップの正常終了。明示的な停止では自動再開を禁止する。
-        if (msg == "0") {
+    if (msg == "STOP" || msg == "END") {
+        // END は手動ステップの正常終了。明示的な停止では自動再開を禁止する。
+        if (msg == "STOP") {
             faceEnabled = false
             abortVoice()
             historyEvent(10)
         }
         stopCar()
+        bluetooth.uartWriteString(stopStatus == 0 ? "OK#" : "XE#")
     } else if (msg.length && "UQJY".indexOf(msg.charAt(0)) >= 0) {
         if (moving || stopStatus != 0 || !voiceData(msg)) {
             chunks = 0
@@ -906,49 +1042,47 @@ bluetooth.onUartDataReceived("#", function () {
     } else if (chunks) {
         chunks = 0
         bluetooth.uartWriteString("BAD#")
-    } else if (msg.charAt(0) != "P" && msg.charAt(0) != "G") {
-        if (!moving && effectCommand(msg)) {
-            historyEvent(16)
-            bluetooth.uartWriteString("X" + msg.charAt(0) + "#")
-        } else if (msg != "L" && msg != "M") stopCar()
-    } else {
-        // P は1回分の短い動作。G は押下保持の開始。
-        let dir = msg.charAt(1)
-        let speed = msg.charAt(2)
-        let pwm = speed == "1" ? 90 : speed == "2" ? 120 : 150
-        if (msg.length != 3 || (speed != "1" && speed != "2" && speed != "3")) {
+    } else if (msg.length && "FBLRSPG".indexOf(msg.charAt(0)) >= 0) {
+        // F,右輪,左輪。その他は B,30 / L,30 / R,30 / SL,30 / SR,30。単発は STEP, を前置する。
+        let step = msg.substr(0, 5) == "STEP,"
+        let args = msg.substr(step ? 5 : 0).split(",")
+        let dir = args[0]
+        let right = args.length >= 2 ? drivePercent(args[1]) : -1
+        let left = args.length == 3 ? drivePercent(args[2]) : right
+        if (driveDirections.indexOf(dir) < 0 || args.length != (dir == "F" ? 3 : 2) ||
+                right < 1 || left < 1) {
+            cancelTracking()
             stopCar()
+            bluetooth.uartWriteString("XE#")
             return
         }
-        // 連打されても期限を延ばさず、停止直後に届いた命令も破棄する。
-        if (moving || input.runningTime() - stoppedAt < 100 || stopStatus != 0) return
-        if (dir != "B" && input.runningTime() - edgeAt < 2500) {
-            edgeReport = true
+        // 連打で期限を延ばさず、停止直後の入力は予約しない。
+        if (moving || input.runningTime() - stoppedAt < 150 || stopStatus != 0) {
+            bluetooth.uartWriteString("XB#")
+            return
+        }
+        if (dir != "B" && hasDistance() && distanceNear) {
+            stopNear()
             return
         }
         lastDrive = input.runningTime()
-        if (dir == "A") motor(pwm, pwm)
-        else if (dir == "B") motor(-pwm, -pwm)
-        else if (dir == "C") motor(0, pwm)
-        else if (dir == "D") motor(pwm, 0)
-        else if (dir == "E") motor(-pwm, pwm)
-        else if (dir == "F") motor(pwm, -pwm)
-        else stopCar()
-        if (moving) {
-            holding = msg.charAt(0) == "G"
-            holdAt = lastDrive
-            if (holding && driveStatus != 0) {
-                cancelTracking()
-                stopCar()
-                bluetooth.uartWriteString("HX#")
-                return
-            }
-            showDirection(dir)
-            faceEnabled = true
-            corrections = 0
-            checkLine()
-        }
-    }
+        readLine()
+        manualDir = dir
+        manualRight = right
+        manualLeft = left
+        manualPower = Math.max(left, right)
+        manualOutput(true)
+        if (!moving) return
+        holding = !step
+        holdAt = lastDrive
+        showDirection(dir)
+        faceEnabled = true
+        corrections = 0
+        bluetooth.uartWriteString("OK#")
+    } else if (!moving && effectCommand(msg)) {
+        historyEvent(16)
+        bluetooth.uartWriteString("X" + msg.charAt(0) + "#")
+    } else if (msg != "M") stopCar()
 })
 
 startupNext = input.runningTime()
@@ -958,8 +1092,10 @@ basic.forever(function () {
     if (chunks && now - lastCommand >= 1800) chunks = 0
     if (resumeAfterClose && now - lastCommand >= 2000) resumeAfterClose = false
     if (sessionOpen && (silence < 0 || silence >= (armed ? 3500 : 8000))) {
+        let notify = linkUp && armed
         lightsOff()
         historyEvent(15)
+        if (notify) bluetooth.uartWriteString("XC#")
     }
     if (!sessionOpen && retryOff > 0 && now - lastOff >= 150) {
         lastOff = now
@@ -971,7 +1107,7 @@ basic.forever(function () {
         clearDetection()
         tracking = true
     }
-    edgeControl(now)
+    if (!manualPower) edgeControl(now)
     updateStartup(now)
     let age = now - lastDrive
     if (!moving && stopStatus != 0) {
@@ -987,12 +1123,14 @@ basic.forever(function () {
                 cancelTracking()
                 stopCar()
                 historyEvent(9)
-                if (linkUp && armed) bluetooth.uartWriteString("HX#")
+                if (linkUp && armed) bluetooth.uartWriteString("XT#")
             }
         } else if (age < 0 || (autoTurning ? age >= 100 || !tracking : age >= 200 || !armed || !linkUp)) {
             stopCar()
         }
     }
+    // 期限切れの停止を出力切り替えより先に処理する。
+    if (manualPower) checkLine()
     basic.pause(1)
 })
 basic.forever(function () {
@@ -1003,7 +1141,6 @@ basic.forever(function () {
 let echoPending = false
 let echoStarted = 0
 let echoDrive = -1
-let distanceCm = -1
 pins.setPull(DigitalPin.P13, PinPullMode.PullNone)
 pins.setPull(DigitalPin.P14, PinPullMode.PullNone)
 pins.setPull(DigitalPin.P15, PinPullMode.PullNone)
@@ -1015,9 +1152,16 @@ pins.onPulsed(DigitalPin.P15, PulseValue.High, function () {
     if (elapsed < 0 || elapsed > 40 || us < 58 || us > 29000) return
     echoPending = false
     distanceCm = Math.floor(us / 58)
+    distance100 = Math.idiv(us * 100 + 29, 58)
+    distanceAt = input.runningTime()
+    distanceNear = us <= nearLimitCm * 58
+    distanceSlow = us <= crawlDistanceCm * 58
     // cm 表示への切り捨て前に判定し、2.9 cm を 2 cm として扱わない。
     if (us >= (nearLimitCm + 1) * 58) nearLatched = false
-    if (echoDrive == motorCount && us <= nearLimitCm * 58) retreat(true)
+    if (echoDrive == motorCount && distanceNear && guardForward) {
+        if (manualPower) stopNear()
+        else retreat(true)
+    } else if (manualPower && distanceSlow) checkLine()
 })
 // BLE の通知周期（約 250 ms）とは独立。短い自動旋回中も車体側で測る。
 basic.forever(function () {
@@ -1031,7 +1175,10 @@ basic.forever(function () {
         control.waitMicros(15)
         pins.digitalWritePin(DigitalPin.P16, 0)
         basic.pause(40)
-        if (echoPending) distanceCm = -1
+        if (echoPending) {
+            distanceCm = -1
+            if (manualPower) checkLine()
+        }
         echoPending = false
     } else distanceCm = -1
 })
@@ -1059,11 +1206,13 @@ basic.forever(function () {
             // TB9 の既存リモコンでも EDGE で残りのステップを中断できる。
             bluetooth.uartWriteString(nearEvent ? "NEAR#EDGE#" : "EDGE#")
         }
+        if (!moving) readLine()
         let elapsed = input.runningTime() - lineAt
-        let left = elapsed >= 0 && elapsed < 800 ? lineLeft : -1
-        let right = elapsed >= 0 && elapsed < 800 ? lineRight : -1
-        // OK は従来の接続監視用。S は距離(cm)、左、右、基板温度(℃)。
-        bluetooth.uartWriteString("OK#S," + distanceCm + "," + left + "," + right + "," + input.temperature() + "#")
+        let lines = elapsed >= 0 && elapsed < 800 ? "" + lineLeft + lineRight : "--"
+        let fraction = distance100 % 100
+        let cm = hasDistance() ? "" + Math.idiv(distance100, 100) + "." + (fraction < 10 ? "0" : "") + fraction : "--"
+        // PieCar と同じ並び。左右2点、角度変更なし、末尾に実測した基板温度。
+        bluetooth.uartWriteString("S," + cm + "," + lines + ",---," + input.temperature() + "#")
     }
     basic.pause(230)
 })

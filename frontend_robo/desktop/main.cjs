@@ -3,7 +3,7 @@ const {app, BrowserWindow, dialog, ipcMain, screen, shell} = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 const {pathToFileURL} = require('node:url')
-const {checkBluetooth,checkPiecarPairing,pairSelectedPiecar} = require('./bluetooth.cjs')
+const {checkBluetooth,checkPiecarPairing,pairSelectedPiecar,pairSelectedEsp32dsp,pairSelectedTinybit} = require('./bluetooth.cjs')
 const desktop = '../tinybit/aidiy_tinybit/remote/デスクトップ'
 const {createWindowPins} = require(desktop+'/最前面ピン.cjs')
 const {attachNativeWindowMove} = require(desktop+'/長押し窓移動.cjs')
@@ -75,9 +75,11 @@ function startDesktop({title, kind, environment, appDir, guide, assemblyGuide, m
       checkingBluetooth ??= checkBluetooth().finally(() => { checkingBluetooth = null })
       return checkingBluetooth
     })
-    let chosenPiecar, pairingTask
+    const nativePair = piecar ? pairSelectedPiecar : process.platform==='win32'
+      ? {esp32dsp:pairSelectedEsp32dsp,tinybit:pairSelectedTinybit}[kind] : null
+    let chosenDevice, pairingTask
     function cancelPairing() {
-      chosenPiecar = null
+      chosenDevice = null
       pairingTask?.abort()
       pairingTask = null
     }
@@ -88,18 +90,20 @@ function startDesktop({title, kind, environment, appDir, guide, assemblyGuide, m
         checkingPairing ??= checkPiecarPairing().finally(() => { checkingPairing = null })
         return checkingPairing
       })
-      ipcMain.handle('PieCar認証', async event => {
+    }
+    if (nativePair) {
+      ipcMain.handle(piecar?'PieCar認証':kind+'認証', async event => {
         // 認証先を IPC の引数で指定させない。直前に一覧で選択された1台だけを一度使う。
-        if (!trusted(event) || !chosenPiecar || pairingTask) return 'cancelled'
-        const selected = chosenPiecar
-        chosenPiecar = null
+        if (!trusted(event) || !chosenDevice || pairingTask) return 'cancelled'
+        const selected = chosenDevice
+        chosenDevice = null
         if (Date.now() - selected.at > 30000) return 'cancelled'
         const controller = new AbortController()
         pairingTask = controller
-        try { return await pairSelectedPiecar(selected.id,controller.signal) }
+        try { return await nativePair(selected.id,controller.signal) }
         finally { if (pairingTask === controller) pairingTask = null }
       })
-      ipcMain.on('PieCar認証中止', event => { if (trusted(event)) cancelPairing() })
+      ipcMain.on(piecar?'PieCar認証中止':kind+'接続確認終了', event => { if (trusted(event)) cancelPairing() })
       web.on('did-start-navigation',cancelPairing)
       win.on('closed',cancelPairing)
     }
@@ -143,9 +147,9 @@ function startDesktop({title, kind, environment, appDir, guide, assemblyGuide, m
       select = null
       const selected = candidates.find(device => device.deviceId === id)
       candidates = []
-      if (piecar && callback) {
+      if (nativePair && callback) {
         cancelPairing()
-        if (selected && id) chosenPiecar = {id,at:Date.now()}
+        if (selected && id) chosenDevice = {id,at:Date.now()}
       }
       if (callback) product.onBluetoothChoice?.(selected)
       callback?.(selected ? id : '')
@@ -158,6 +162,7 @@ function startDesktop({title, kind, environment, appDir, guide, assemblyGuide, m
       send('機器',candidates)
     })
     ipcMain.on('決定',(e,id) => { if (trusted(e)) choose(id) })
+    if (!piecar) require('./connection-log.cjs').installBluetoothLog({kind,win,ipcMain,trusted})
     require('./save-logs.cjs').install({kind,win,ipcMain,dialog,trusted,sdBusy:()=>!!sd?.writing})
     const product = features({win,web,ipcMain,send,trusted,pins,sdBusy:()=>!!sd?.writing})
     if (piecar) ipcMain.on('PieCarBT終了', event => {
@@ -200,11 +205,13 @@ function startDesktop({title, kind, environment, appDir, guide, assemblyGuide, m
           dialog.showErrorBox(name+'を開けませんでした', 'ブラウザーで次のページを開いてください。\n'+url))
       }
     })
-    if (piecar) {
-      ipcMain.handle('PieCar速度',event=>{
+    if (piecar || kind === 'tinybit') {
+      ipcMain.handle(piecar ? 'PieCar速度' : 'Tinybit速度',(event,表示だけ)=>{
         if (!trusted(event)) throw Error('Invalid window')
-        return require('./piecar-speed.cjs').readMotorPower()
+        return require('./piecar-speed.cjs').readMotorPower(undefined,kind,表示だけ!==true)
       })
+    }
+    if (piecar) {
       sd = require('./sd-write.cjs').createSdWriter({kind,environment,win,dialog,shell,send,
         canPrepare:() => !closing && !select && !pairingTask && product.canPrepareSd?.(),
       })

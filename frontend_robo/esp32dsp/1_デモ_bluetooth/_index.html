@@ -28,9 +28,10 @@
 <li>本体に給電し、液晶に <code>AiDiy ESP32 Display</code> と「Bluetooth ready」が出るのを確認します。</li>
 <li>WindowsでBluetoothをオンにし、<code>frontend_robo</code> の <code>aidiy_esp32dsp.cmd</code> を開きます。左の入力プレビューを確認してください。接続時にこの内容が自動で送られます。</li>
 <li>右上の表示枠の下から「Bluetooth で接続」を押し、手元の <code>AiDiy ESP32 Display</code> を選びます。</li>
-<li>番号の入力は不要です。OSが接続の許可を求めたときは機器名を確認します。旧版で番号の入力を求められたら、先に<a href="../3_プログラムガイド/_index.html">USBで本体を更新</a>します。</li>
+<li>Windowsへの事前登録は不要です。本体を選ぶと初回は登録し、次回からは登録を確認します。番号の入力は不要です。OSが接続の許可を求めたときは機器名を確認します。旧版で番号の入力を求められたら、先に<a href="../3_プログラムガイド/_index.html">USBで本体を更新</a>します。</li>
 <li>描画完了後、右の「表示中の内容」が本体と同じ向きになります。</li>
 </ol>
+<p>一時的な通信断では<a href="../aidiy_esp32dsp/_index.html#reconnect">同じ本体に自動で再接続</a>します。復帰後の表示は「本体に表示」で送ります。</p>
 <h2 id="demo">最初のメッセージを送る</h2>
 <p>「背景画像」を解除し、「表示テキスト」に <b>こんにちは</b> と入力します。左のプレビューが変わったら「本体に表示」を押します。右の枠と本体の両方に「こんにちは」と出たら成功です。</p>
 <p>手動で送信に成功した内容は、<a href="../aidiy_esp32dsp/_index.html#save">次の起動時にも使われます</a>。本体の各機能を開いているときは、「メニュー」→「表示へ」で表示に戻ってから送ります。タッチ補正の途中は同じ場所を3回タップします。</p>
@@ -40,6 +41,7 @@
 <dl>
 <dt>利用可能</dt><dd>PC側の準備ができています。本体の電源と待受画面を確認します。</dd>
 <dt>Windowsの一覧に出ない</dt><dd>事前のペアリングは不要です。他のPCと接続していない状態で、リモコンの「Bluetooth で接続」から探します。Windows 11の「デバイスの追加」で探す場合は、24H2以降は「Bluetooth」→「すべてのデバイスを表示」、22H2・23H2は「Bluetooth デバイスの検出」→「詳細」で確認できます。<a href="https://learn.microsoft.com/en-us/windows-hardware/design/accessory-guidelines/bluetooth-accessory-guidelines/bluetooth-accessory-guidelines-pairing-bonding-connecting#add-device-discoverability-filtering">Windowsの表示条件</a></dd>
+<dt>Windowsで登録処理が進行中と出る</dt><dd>同じ本体への登録操作を重ねず、別の確認画面が開いていないか確認します。登録が終わったらリモコンで接続し直します。</dd>
 <dt>検索できない</dt><dd>Bluetoothのオン／オフ、BLE対応機器の有無、他のPCとの接続を確認します。</dd>
 <dt>描画が更新されない</dt><dd>USBで入れたファームとリモコンの版をそろえ、「本体に表示」を押します。背景画像の転送中は右の枠にも途中経過が出ます。</dd>
 </dl>

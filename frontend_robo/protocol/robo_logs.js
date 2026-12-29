@@ -56,16 +56,22 @@ const RoboLogs=(()=>{
   function unsupported() {
     return Object.assign(Error("本体がログ取得に未対応です。"),{code:"LOG_UNSUPPORTED"});
   }
-  // PieCar と ESP32DSP は同じ GATT 手順。製品側が接続の所有権と停止を確認する。
-  async function gatt(characteristic,step) {
+  // 車両用 BT。要求番号とページ番号は各 2 桁の十進数。1 回の要求内で通番を固定する。
+  function request(ticket,page) {
+    if(!Number.isInteger(ticket)||ticket<1||ticket>99||!Number.isInteger(page)||page<1||page>64)
+      throw Error("ログの要求番号・ページ番号が不正です。");
+    return "LOG,"+String(ticket).padStart(2,"0")+","+String(page).padStart(2,"0")+"#";
+  }
+  // 読み出しは GATT 共通。ESP32DSP は 1 バイト、車両は LOG でページを選ぶ。
+  async function gatt(characteristic,step,selectPage=page=>Uint8Array.of(page)) {
     if(!characteristic) throw unsupported();
     return collect(async page=>{
-      await step(()=>characteristic.writeValueWithResponse(Uint8Array.of(page)));
+      await step(()=>characteristic.writeValueWithResponse(selectPage(page)));
       const data=await step(()=>characteristic.readValue());
       if(!data?.byteLength || data.byteLength>480) throw Error("ログの受信に失敗しました。");
       return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(data));
     });
   }
-  return {collect,jsonl,gatt,clock,local,unsupported};
+  return {collect,jsonl,gatt,request,clock,local,unsupported};
 })();
 if(typeof module!=="undefined") module.exports=RoboLogs;

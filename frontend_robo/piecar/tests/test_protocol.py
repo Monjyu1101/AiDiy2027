@@ -348,11 +348,62 @@ class Car(Requests, unittest.IsolatedAsyncioTestCase):
                 self.session.tick()
                 self.assertEqual(self.motor.motion, (0, 0))
                 self.assertEqual((await self.ok("getActionStatus", **pair))["state"], "completed")
+                if wheels[0] != wheels[1]:
+                    pan = self.session.control.sonar
+                    await self.fresh()
+                    self.assertEqual(pan.angle, -45 if wheels[0] < wheels[1] else 45)
+                    for _ in range(5):
+                        self.time += .5
+                        await self.fresh()
+                    self.assertEqual(pan.angle, 0)
                 self.time += .16
+
+    async def test_wifi_follow_angle_renew_retarget_and_return_from_last_stop(self):
+        self.sample = Reading(80., "00000", 12)
+        pan = self.session.control.sonar
+
+        async def drive(left, right):
+            params = dict(左輪推力=left, 右輪推力=right, 走行秒数=1.5)
+            return await self.ok("executeCommand", **dict(self.step, params=params), sync=await self.fresh())
+
+        async def status(after):
+            self.time += after
+            await self.fresh()
+            return await self.ok("executeCommand", device="車体", command="状態を取得", params={})
+
+        job = await drive(.20, .75)
+        data = await status(.12)
+        self.assertTrue(data["走行連動"] and data["角度変更中"])
+        self.assertIsNone(data["距離"])
+        self.assertEqual((await status(.35))["角度"], -33)
+        await self.ok("renewAction", device="走行部", action=job["action"], sync=await self.fresh())
+        self.assertIsNone(pan.return_at)
+        stop = dict(device="走行部", command="停止", params={})
+        await self.ok("executeCommand", **stop)
+        self.assertEqual(self.motor.motion, (0, 0))
+        await status(.18)
+        await drive(.45, .25)
+        self.assertEqual(pan.target, 20)
+        self.assertLessEqual(self.motor.pwm_percent, 5)
+        await status(.12)
+        await self.ok("executeCommand", **stop)
+        stopped = self.time
+        for _ in range(3):
+            self.assertEqual((await status(.5))["角度"], 20)
+        await self.ok("executeCommand", **stop)
+        self.assertEqual((await status(.499))["角度"], 20)
+        self.assertAlmostEqual(pan.return_at, stopped + 2)
+        self.assertTrue((await status(.002))["角度変更中"])
+        self.assertEqual(pan.target, 0)
+        final = await status(.46)
+        self.assertEqual((final["角度"], final["走行連動"], final["方向"]), (0, False, "停止"))
 
     async def test_curve_limit_renewal_and_status(self):
         self.session.policy = dict(pwm=20, block="", note="")
-        for left, right, label in ((.5, .45, "右折"), (.2, .5, "左折"), (.5, .5, "前進")):
+        self.sample = Reading(35.5, "00000", 15)
+        # 1回目はアプリ上限20。続く2回は距離計の正面復帰前なので上限5で左右比を保つ。
+        for left, right, label, outputs in ((.5, .45, "右折", (10, 9)), (.2, .5, "左折", (2, 5)),
+                                            (.5, .5, "前進", (5, 5))):
             params = dict(左輪推力=left, 右輪推力=right, 走行秒数=.4)
             result = await self.ok("executeCommand", **dict(self.step, params=params), sync=await self.fresh())
             self.time += .25
@@ -361,7 +412,7 @@ class Car(Requests, unittest.IsolatedAsyncioTestCase):
             self.time += .30
             for device, command in (("車体", "状態を取得"), ("走行部", "走行状態を取得")):
                 state = await self.ok("executeCommand", device=device, command=command, params={})
-                self.assertEqual((state["方向"], state["左輪出力率"], state["右輪出力率"]), (label, left*20, right*20))
+                self.assertEqual((state["方向"], state["左輪出力率"], state["右輪出力率"]), (label, *outputs))
             self.time += .11
             self.session.tick()
             self.assertEqual(self.motor.motion, (0, 0))
@@ -466,12 +517,13 @@ class Car(Requests, unittest.IsolatedAsyncioTestCase):
             self.assertEqual(self.motor.motion, (0, 0))
         await self.ok("executeCommand", device="車体", command="全体停止", params={})
         await self.ng("STALE_SYNC", "executeCommand", **self.step, sync=self.tag)
+        self.sample = Reading(35.5, "00000", 15)
         self.session.policy = {"pwm": 20, "block": "", "note": ""}
         await self.ok("executeCommand", **dict(self.step, params={"走行秒数": 1.95, "左輪推力": 1, "右輪推力": 1}), sync=await self.fresh())
         self.assertEqual(self.motor.pwm_percent, 20)
         self.sample = Reading(None, "00000")
         self.session.tick()
-        self.assertEqual(self.session.control.wheel_outputs, (20, 20))
+        self.assertEqual(self.session.control.wheel_outputs, (5, 5))
         self.sample = Reading(None, "00-00")
         self.session.tick()
         self.assertEqual(self.motor.motion, (0, 0))

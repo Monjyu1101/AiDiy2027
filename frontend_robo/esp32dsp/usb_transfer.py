@@ -116,6 +116,8 @@ def verify_parts(parts):
     model = FACE_MODEL.read_bytes()
     if digest(model) != "d8014993e7298c7b1865d1f8b855d6dbf4ec5c808bf879e2091ab6837abf90cd" or model not in app:
         raise Problem("本体用プログラムと顔検出データが一致しません。再ビルドしてください。")
+    if b"84f434a0-7a7d-4bcf-b5b4-fd0d1d55d604" not in app or b"gattRevision" not in app:
+        raise Problem("本体用プログラムにBluetoothのログ特性または変更通知の版がありません。再ビルドしてください。")
     if (boot[:1] != b"\xe9" or app[:1] != b"\xe9" or b"AiDiy ESP32 Display" not in app
             or b"ideaspark" not in app[:APP_PROBE].lower() or b"esp3228lcd" not in app[:APP_PROBE].lower()
             or b"84f434a0-7a7d-4bcf-b5b4-fd0d1d55d601" not in app

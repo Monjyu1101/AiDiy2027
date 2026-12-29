@@ -60,6 +60,12 @@ class TestSession(unittest.TestCase):
                 self.assertEqual((self.motor.motion, self.motor.pwm_percent), (motion, pwm))
                 self.session.stop(i)
                 self.assertEqual(self.motor.motion, (0, 0))
+                if motion[0] != motion[1]:
+                    # 各出力の確認は正面まで戻してから行う。復帰中の押し直しは別に検証。
+                    for _ in range(5):
+                        self.now += .5
+                        self.fresh(i)
+                    self.assertEqual(self.session.control.sonar.angle, 0)
 
     def test_one_second_renewals_then_heartbeat_only_does_not_extend_two_seconds(self):
         i = self.session.open("pc")
@@ -100,17 +106,18 @@ class TestSession(unittest.TestCase):
         self.lines = "11111"
         self.session.tick()
         self.assertEqual(self.motor.motion, (-1, -1))
-        self.assertEqual(self.session.control.wheel_outputs, (-20, -20))
+        self.assertEqual(self.session.control.wheel_outputs, (-5, -5))
         self.lines = "00000"
         self.now += .2
         self.assertTrue(self.session.renew(i))
-        self.assertEqual(self.session.control.wheel_outputs, (-20, -20))
+        self.assertEqual(self.session.control.wheel_outputs, (-5, -5))
         self.session.stop(i)
         self.assertEqual(self.motor.motion, (0, 0))
 
     def test_application_can_only_lower_power_or_add_stops(self):
         i = self.session.open("pc")
         self.fresh(i)
+        self.distance, self.lines = 40, "00000"  # 微速に制限されない条件でアプリ上限を確認。
         self.session.policy = dict(pwm=20, block="", note="")
         self.session.trial = True
         self.assertFalse(self.session.drive(i, (1, 1)))
@@ -152,7 +159,7 @@ class TestSession(unittest.TestCase):
                 self.session.drive(ident, (1, 1), limit=invalid)
             self.assertEqual(self.motor.motion, (0, 0))
         self.assertTrue(self.session.drive(ident, (25/100, 25/100), .2))
-        self.assertEqual((self.motor.motion, self.motor.pwm_percent), ((1, 1), 20))
+        self.assertEqual((self.motor.motion, self.motor.pwm_percent), ((1, 1), 5))
         self.now += .21
         self.session.tick()
         self.assertEqual(self.motor.motion, (0, 0))
@@ -629,7 +636,7 @@ const {openTransport}=require(process.argv[1]);
     @unittest.skipUnless(__import__("shutil").which("node"), "requires Node.js")
     async def test_electron_transport_module_with_pi_server(self):
         motor = MockMotor()
-        state = Session(Control(motor, lambda: Reading(18.25, "00000")))
+        state = Session(Control(motor, lambda: Reading(28.25, "00000")))
         srv = await asyncio.start_server(handler(state, TOKEN), "127.0.0.1", 0,
                                          ssl=self.server_tls, limit=MAX_LINE)
         port = srv.sockets[0].getsockname()[1]
@@ -642,8 +649,8 @@ const {openTransport}=require(process.argv[1]);
  const t=await openTransport({remote:"127.0.0.1",local:"127.0.0.1"},
    {port:Number(process.argv[2]),ca:fs.readFileSync(process.argv[3]),token:"a".repeat(43)});
  const wait=ms=>new Promise(r=>setTimeout(r,ms));
- const until=async (check,label)=>{
-   const end=performance.now()+1800;
+ const until=async (check,label,timeout=1800)=>{
+   const end=performance.now()+timeout;
    while(performance.now()<end) {
      const value=check();
      if(value) return value;
@@ -658,9 +665,12 @@ const {openTransport}=require(process.argv[1]);
    if(frame){last=frame.id;frames++;t.acknowledge(last);}
  },30);
  try {
-   await until(()=>frames>=3 && t.status().telemetry?.映像確認,"映像確認");
+   // 画像を表示しても、その画像を見た同期応答と状態取得がまだ揃っていない場合がある。
+   // 操作可能な観測を待つ。発行する走行指令は一度だけ。
+   await until(()=>frames>=3 && t.status().telemetry?.映像確認 &&
+     t.observe().候補.includes("走行"),"初回の映像確認と走行可能な観測");
    assert.equal(t.status().mode,"mock");
-   assert.equal(t.status().telemetry.距離,18.25);
+   assert.equal(t.status().telemetry.距離,28.25);
    assert.deepEqual(t.status().telemetry.ライン,[0,0,0,0,0]);
    const command=async(cmd,motion)=>{
      assert.equal(await t.command(cmd),true,JSON.stringify({cmd,status:t.status()}));
@@ -676,7 +686,7 @@ const {openTransport}=require(process.argv[1]);
      const current=t.observe();
      return current.観測?.映像番号>stoppedAt && current.候補.includes("走行") && current;
    },"停止後の新しい観測");
-   assert.equal(pilot.観測.前方距離,18.25);
+   assert.equal(pilot.観測.前方距離,28.25);
    assert.equal(pilot.観測.後方距離,null);
    assert.ok(pilot.候補.includes("走行"));
    const move={命令:"走行",走行秒数:0.4,左輪推力:-0.5,右輪推力:-0.5};
@@ -685,9 +695,18 @@ const {openTransport}=require(process.argv[1]);
    await until(()=>t.status().motion==="後退","時間指定の後退");
    assert.equal(t.status().telemetry.出力率,50);
    await until(()=>t.status().motion==="停止","時間指定の終了");
-   for(const [left,right,label] of [[.5,.45,"右折"],[.45,.5,"左折"]]) {
+   // 正面からのカーブ、復帰前の切り返し、正面に復帰した後のカーブを区別する。
+   for(const [left,right,label,angle,leftOutput,rightOutput,recenter] of [
+     [.5,.45,"右折",5,50,45,false],
+     [.45,.5,"左折",-5,4.5,5,false],
+     [.45,.5,"左折",-5,45,50,true],
+   ]) {
      const whenStopped=last;
      await wait(180);
+     if(recenter) await until(()=>{
+       const s=t.status().telemetry;
+       return s?.角度===0 && !s.走行連動 && s.距離===28.25;
+     },"停止後の距離計の正面復帰",3500);
      const curve=await until(()=>{
        const current=t.observe();
        return current.観測?.映像番号>whenStopped && current.候補.includes("走行") && current;
@@ -695,9 +714,11 @@ const {openTransport}=require(process.argv[1]);
      assert.equal(await curve.実行({命令:"走行",左輪推力:left,右輪推力:right,走行秒数:.45}),true);
      await until(()=>t.status().motion===label,label);
      const sample=t.status().telemetry;
-     assert.equal(sample.左輪出力率,left*100);
-     assert.equal(sample.右輪出力率,right*100);
+     assert.equal(sample.走行連動,true);
+     assert.ok(Math.abs(sample.左輪出力率-leftOutput)<1e-9);
+     assert.ok(Math.abs(sample.右輪出力率-rightOutput)<1e-9);
      await until(()=>t.status().motion==="停止","カーブの終了");
+     await until(()=>t.status().telemetry?.角度===angle,"旋回方向への測距");
      assert.equal(t.status().telemetry.左輪出力率,0);
      assert.equal(t.status().telemetry.右輪出力率,0);
    }
@@ -707,6 +728,11 @@ const {openTransport}=require(process.argv[1]);
    await until(()=>t.status().telemetry?.強制停止中,"強制停止の確認");
    assert.equal(await t.command({命令:"走行",左輪推力:-25/100,右輪推力:-25/100,走行秒数:1.95}),false);
  } finally { clearInterval(display); t.close(); }
+ const timing=t.syncTiming();
+ assert.ok(timing.最大同期間隔ms>0 && timing.最大応答間隔ms>0);
+ assert.equal(timing.ログ取得中,false);
+ await wait(30);
+ assert.deepEqual(t.syncTiming(),timing);
 })().catch(e=>{console.error(e);process.exitCode=1;});
 """
         async def produce():

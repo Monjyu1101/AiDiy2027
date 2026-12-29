@@ -4,7 +4,12 @@ const sonar=require("../../assets/piecar-sonar.js");
 const {ensureProfile, config, bluetoothProof} = require("./profile.cjs");
 const {latest} = require("./program.cjs");
 const {readMotorPower} = require("../../../desktop/piecar-speed.cjs");
-const {connectRegistered,connectionMessage} = require("./transport.cjs");
+const {connectRegistered,connectionMessage,btDiagnostic} = require("./transport.cjs");
+const {createConnectionLog} = require("./connection-log.cjs");
+const journal=createConnectionLog();
+const {decodeSpeech} = require("./audio.cjs");
+const {voiceTools} = require("./voice-tools.cjs");
+const {voicePilot} = require("./voice-pilot.cjs");
 const {matchesPreset}=require("./wheels.js");
 const {keys}=require("../../../protocol/robo_protocol.cjs");
 
@@ -18,11 +23,29 @@ function disconnect(job=current, reason="", recoverable=false) {
   if (!job) return;
   stopped=reason;
   current=null;
+  job.trace.end(reason,job.transport?.syncTiming?.());
   job.transport?.close();
   job.link?.close();
   job.abort.abort();
 }
 function directFeatures({win,ipcMain,send,trusted,sdBusy}) {
+  function log(機能,イベント,data) {
+    console.log(JSON.stringify({時刻:new Date().toISOString(),機能,イベント,...data}));
+  }
+  let btTrace;
+  ipcMain.on("piecar:btLog",(event,stage,value)=>{
+    if(!bluetooth || !trusted(event)) return;
+    const detail=btDiagnostic(stage,value);
+    if(detail) {
+      btTrace?.bluetooth(stage,detail);
+      log("Bluetooth",stage,{段階:detail});
+    }
+  });
+  const decode=(bytes,signal)=>decodeSpeech(win.webContents,bytes,signal);
+  const voice=voiceTools({decode}),autonomy=voicePilot({decode,preloadText:true,log:(event,data)=>log("AI自律",event,data),
+    report:data=>send("wifi:pilotReport",data)});
+  let asking=false;
+  const closing=new AbortController();
   // 起動時は設定のみ作成。失敗してもSD作成を妨げず、接続時に再試行して画面に理由を出す。
   const prepared = ensureProfile().catch(() => {});
   function receive(name, fn) {
@@ -35,50 +58,103 @@ function directFeatures({win,ipcMain,send,trusted,sdBusy}) {
     if (!bluetooth || current || sdBusy()) throw Error("BT 接続を選択してください");
     return bluetoothProof((await config()).token,challenge);
   });
-  receive("wifi:connect", async (recover=false)=>{
+  receive("wifi:connect", async (recover=false,camera=true,mic=true)=>{
     if (sdBusy()) throw Error("SD書き込み中です");
     if (bluetooth || current) throw Error("接続処理中です");
     if (recover && !resume) throw Error("再接続先の登録を確認できません。");
     stopped="";
-    const job=current={abort:new AbortController(),...(recover ? resume : {})};
+    const job=current={abort:new AbortController(),trace:journal.start("Wi-Fi"),...(recover ? resume : {})};
     const confirming=!!job.pendingRelease;
     resume=undefined;
     try {
       await prepared;
       const cfg=await config();
-      cfg.latest=await latest(cfg.ca);
+      cfg.camera=camera===true;
+      cfg.mic=mic===true;
+      // 試用版の確定には本物の映像確認が必要。カメラオフなら保存済みの版を使う。
+      cfg.latest=cfg.camera ? await latest(cfg.ca) : null;
       const power=await readMotorPower();
       cfg.focused=()=>current===job && !job.locked && win.isFocused();
       cfg.lowPower=Number(power[0])/100;
+      cfg.voice=voice;
+      cfg.autonomy=autonomy;
+      cfg.trace=job.trace;
+      cfg.connectionLog=(event,data)=>{
+        job.trace.step(event,data);
+        log("Wi-Fi Direct",event,data);
+      };
+      // TLS のバッファ全体を共有せず、この接続の PCM 部分だけを画面へ渡す。
+      cfg.onAudio=pcm=>{
+        if(current===job && job.transport)
+          send("wifi:audio",pcm.buffer.slice(pcm.byteOffset,pcm.byteOffset+pcm.byteLength),Date.now());
+      };
       if (current!==job) throw Error("Canceled");
       const progress=message=>{if(current===job) send("wifi:progress",message);};
       const t=await connectRegistered(job,cfg,progress,(reason,retry)=>disconnect(job,reason,retry));
       if (current!==job) {t.close();throw Error("Canceled");}
       job.transport=t;
+      autonomy.startConversation(job.abort.signal);
       const {mode,program,renewMs}=t.status();
       job.power = power.map(Number);
       return {power:job.power,mode,program,renewMs};
     } catch(e) {
       const retry=current===job && !job.abort.signal.aborted && !job.locked && job.peer && job.retryMessage;
+      if(current===job && !job.abort.signal.aborted) job.trace.failure(e);
       disconnect(job);
       if(retry) {
-        resume={peer:job.peer,pendingRelease:job.pendingRelease};
-        return {recoverable:true,stopped:job.retryMessage,received:!confirming && !!job.pendingRelease};
+        resume={peer:job.peer,pendingRelease:job.pendingRelease,connectUntil:job.connectUntil};
+        return {recoverable:true,stopped:job.retryMessage,remainingMs:job.remainingMs,received:!confirming && !!job.pendingRelease};
       }
       throw job.link || e.code==="WFD_REGISTRATION_FAILED" || e.code?.startsWith("WFD_LINK_FAILED_")
         ? await connectionMessage(e) : e;
     }
   });
-  for(const mode of ["track","pilot"]) {
-    receive("wifi:"+mode,enabled=>{
+  for(const mode of ["track","pilot","gesture","follow","echo"]) {
+    receive("wifi:"+mode,(enabled,holdOnly=false,gestures=true,audioMode,follow=true,echo=true)=>{
       const job=current;
       if(!job?.transport || typeof enabled!=="boolean") return false;
       if(enabled && (!win.isFocused() || job.locked || sdBusy())) return false;
+      if(mode==="pilot") return job.transport.pilot(enabled,holdOnly===true,gestures===true,audioMode,follow===true,echo===true);
       return job.transport[mode](enabled);
     });
   }
+  receive("wifi:media",(device,enabled)=>{
+    if(!current?.transport || !["車載カメラ","マイク"].includes(device) || typeof enabled!=="boolean" ||
+       (enabled && (!win.isFocused() || current.locked || sdBusy()))) return false;
+    return current.transport.media(device,enabled);
+  });
+  receive("wifi:audioMode",mode=>win.isFocused() && !current?.locked && !sdBusy() && (current?.transport?.audioMode(mode,true) ?? false));
+  receive("wifi:autonomyAvailable",()=>autonomy.probe());
+  receive("wifi:ask",async text=>{
+    if(asking || !win.isFocused() || bluetooth || current?.locked || sdBusy() ||
+        current && !current.transport || typeof text!=="string" || !text.trim() || text.length>200) return false;
+    asking=true;
+    try {
+      const job=current,context=job?.transport?.prompt();
+      const signal=job ? job.abort.signal : closing.signal;
+      return await autonomy.ask(text,signal,context);
+    } catch { return false; }
+    finally { asking=false; }
+  });
+  receive("wifi:codexReview",()=>autonomy.review());
+  receive("wifi:codexResolve",(id,accept)=>{
+    if(!win.isFocused() || bluetooth || current?.locked || sdBusy()) return false;
+    if(current && accept) {
+      const state=current.transport?.status();
+      if(!state || state.faces?.automatic || state.updating || state.resetting || state.locked ||
+          state.telemetry?.方向!=="停止" || state.telemetry.角度変更中) return false;
+    }
+    return autonomy.resolve(id,accept);
+  });
+  receive("wifi:toolsAvailable",async()=>{
+    const ready=await voice.probe();
+    if(!ready && current?.transport?.status().audio?.mode==="AIチャット") current.transport.audioMode("オフ");
+    return ready;
+  });
   receive("wifi:initialize",()=>win.isFocused() ? current?.transport?.initialize() ?? null : null);
   receive("wifi:getLogs",()=>current?.transport?.getLogs() ?? null);
+  receive("wifi:testSpeaker",()=>win.isFocused() && !current?.locked && !sdBusy() &&
+    (current?.transport?.testSpeaker() ?? false));
   receive("wifi:moduleStatus",device=>current?.transport?.moduleStatus(device) ?? null);
   receive("wifi:updateModule",device=>win.isFocused() ? current?.transport?.updateModule(device) ?? null : null);
   receive("wifi:removeModule",(device,expected)=>win.isFocused() && keys(expected,["version","highestVersion","sha"])
@@ -109,16 +185,17 @@ function directFeatures({win,ipcMain,send,trusted,sdBusy}) {
   });
   win.on("blur",()=>current?.transport?.command({命令:"停止"}));
   // Close and crash must stop even if the renderer cannot send an IPC message.
-  win.on("closed",()=>disconnect());
+  win.on("closed",()=>{closing.abort();disconnect();autonomy.close();});
   return {
     dispose: disconnect, canPrepareSd: () => !current && !bluetooth,
     beginBluetooth() {
       if (current || sdBusy()) return false;
       resume=undefined;
       bluetooth=true;
+      btTrace ??=journal.start("BT");
       return true;
     },
-    endBluetooth() { bluetooth=false; },
+    endBluetooth() { btTrace?.end();btTrace=null;bluetooth=false; },
   };
 }
 startDesktop({

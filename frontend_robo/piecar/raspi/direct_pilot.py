@@ -7,6 +7,7 @@ import struct
 
 from direct_modules import Target
 from direct_program import Worker
+from piecar_control import CRAWL_PERCENT
 from piecar_devices import COMMANDS
 from robo_modules import MAX_BYTES, removal_message
 from robo_protocol import Fault, check
@@ -27,9 +28,10 @@ def fields(**properties):
 
 OUTPUT = fields(稼働=dict(type="boolean"), 表示=dict(type="string", minLength=1, maxLength=32))
 SPEC = {
-    INPUT: dict(kind="set", summary="表示を確認した画像の指差しと操縦上限を掲示します。",
+    INPUT: dict(kind="set", summary="表示を確認した画像の顔追従・ジェスチャー操作の選択、指差し、操縦上限を掲示します。",
                 conditions="同じ接続で登録・起動済みの自動操縦に、新しい車載映像の観測を一度だけ渡します。",
                 params=fields(映像番号={"type": "integer", "minimum": 1, "maximum": 0xffffffff, "x-unit": "枚"},
+                              顔追従=dict(type="boolean"), ジェスチャー操作=dict(type="boolean"),
                               指差し=dict(type="string", enum=list(SIGNS)),
                               推力上限={"type": "number", "minimum": .01, "maximum": .30, "x-unit": "1"}),
                 returns=OUTPUT, uses=["操縦観測"]),
@@ -41,6 +43,7 @@ SPEC = {
 RUNNER = """
 import json, sys
 pilot = None
+print('{"ready":true}', flush=True)
 for line in sys.stdin:
     event = json.loads(line)
     if event["初回"]:
@@ -67,7 +70,7 @@ def validate(plan, power):
     if key[0] == "走行部":
         left, right, seconds = params["左輪推力"], params["右輪推力"], params["走行秒数"]
         if (not 0 < max(abs(left), abs(right)) <= min(.30, power) or seconds > .16
-                or left + right < 0 and not (left == right and left >= -.20 and seconds == .1)):
+                or left + right < 0 and not (left == right and left >= -CRAWL_PERCENT / 100 and seconds == .1)):
             raise ValueError("invalid pilot motion")
 
 
@@ -101,13 +104,16 @@ class Pilot(Target):
         worker = Worker()
         try:
             await worker.spawn(source + b"\n" + RUNNER, installed=True)
+            # 停止中のプロセス起動と、観測ごとの応答期限を分離する。
+            if await worker.read(3) != {"ready": True}:
+                raise ValueError("invalid pilot startup")
             # 試験用の掲示板だけで検査。実動作・本番の内部状態には引き継がない。
             sample = {"更新番号": 1, "掲示板": {
                 "車体": {"通信": "Wi-Fi"},
                 "走行部": {"方向": "停止", "停止理由": "", "左右輪出力率": 0},
                 "前方距離計": {"角度": 0, "角度変更中": False, "距離": 100, "経過時間": 10, "近接": False},
                 "床面センサー": {"ライン": [0] * 5},
-                "車載カメラ": {"映像番号": 1, "顔": None, "指差し": "なし"}},
+                "車載カメラ": {"映像番号": 1, "顔": None, "顔追従": True, "ジェスチャー操作": True, "指差し": "なし"}},
                 "推力上限": .3, "時刻ms": 0}
             for index in range(3):
                 if index:
@@ -199,6 +205,7 @@ class Pilot(Target):
         self.used = self.session.shown
         self.serial = self.frames[self.used][1]
         self.intent, self.reverse_armed = None, True
+        self.options = None
         self.pulse = self.recentering = None
         self.up_count = self.neutral = 0
         self.last_up = -1
@@ -254,8 +261,11 @@ class Pilot(Target):
                 self.recentering = None
                 self._sensors(True)
             if moving:
-                reading = self._sensors(True)
-                if sum(s.control.thrust or ()) > 0 and reading.distance <= 65:
+                # 正面を確認して許可したその場回転では首振り中も床・映像を監視。
+                # 前進成分を含む場合は従来どおり正面の有効な測定が必要。
+                advancing = sum(s.control.thrust or ()) > 0
+                reading = self._sensors(advancing or not s.control.sonar.following)
+                if advancing and reading.distance <= 65:
                     self._brake()
                     return
                 frame = self.frames.get(self.used)
@@ -281,6 +291,16 @@ class Pilot(Target):
         if serial != self.serial:
             self.abort("トラッキング切替・停止")
             return self.status()
+        options = params["顔追従"], params["ジェスチャー操作"]
+        if options != self.options:
+            # 前の選択で処理中の観測・動作・連続判定を次の選択へ引き継がない。
+            self._brake()
+            self.options = options
+            self.epoch += 1
+            self.first = True
+            self.up_count = self.neutral = 0
+        if not params["ジェスチャー操作"]:
+            params = dict(params, 指差し="未取得")
         if params["指差し"] not in ("なし", "未取得") and self.pulse and self.pulse[2] != params["指差し"]:
             self._brake()
         self.used = number
@@ -311,8 +331,14 @@ class Pilot(Target):
             data = await self.owner.collect()
             if not self.running or epoch != self.epoch:
                 return
+            if data["走行連動"]:
+                # 横向きの距離を正面として渡さず、自動復帰前の測距要求との競合を防ぐ。
+                self.label = "走行連動・正面復帰待ち"
+                return
             board = data["掲示板"]
-            board["車載カメラ"] = dict(映像番号=number, 顔=face, 指差し=params["指差し"])
+            board["車載カメラ"] = dict(映像番号=number, 顔=face if params["顔追従"] else None,
+                                       顔追従=params["顔追従"], ジェスチャー操作=params["ジェスチャー操作"],
+                                       指差し=params["指差し"])
             now, power = s.clock(), params["推力上限"]
             self._sign(params["指差し"], now)
             sample = dict(掲示板=board, 更新番号=data["更新番号"], 時刻ms=round(now*1000), 推力上限=power)
@@ -323,6 +349,8 @@ class Pilot(Target):
             self.first, self.label = False, response["表示"]
             request = response["要求"]
             if request is None:
+                return
+            if not any(self.options):
                 return
             drive = request["device"] == "走行部"
             reverse = False

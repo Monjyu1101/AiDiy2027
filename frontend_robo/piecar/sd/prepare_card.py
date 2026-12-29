@@ -158,7 +158,34 @@ def bluetooth_packages(cache=None):
     return files
 
 
-def update_connection(boot, pc, *, drive=False):
+def current_wifi_channel():
+    """このPCの現在のチャンネルを、再登録直後の最初の交渉にだけ使う。"""
+    if sys.platform != "win32":
+        return None
+    try:
+        result = subprocess.run([str(Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32/netsh.exe"),
+                                 "wlan", "show", "interfaces"], check=True, capture_output=True, timeout=8,
+                                creationflags=subprocess.CREATE_NO_WINDOW)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    for coding in ("utf-8", "cp932"):
+        text = result.stdout.decode(coding, errors="replace")
+        match = re.findall(r"^\s*(?:Channel|チャネル|チャンネル)\s*[:：]\s*(\d{1,3})\s*$", text, re.I | re.M)
+        if len(match) == 1 and int(match[0]) in (*range(1, 12), 36, 40, 44, 48):
+            return int(match[0])
+    return None
+
+
+def registration_update(peers, cert):
+    """署名用PCの現在の無線機器だけを追加。機器名や通常Wi-Fiの設定は転送しない。"""
+    check_peers(peers)
+    if len(peers) > 32 or any(int(addr[:2], 16) & 1 or addr == "00:00:00:00:00:00" for addr in peers):
+        raise ValueError("Wi-Fi Directの無線アダプター情報を確認してください")
+    data = {"車体": sha256(cert).hexdigest(), "無線": sorted(peers), "開始候補": current_wifi_channel()}
+    return (json.dumps(data, separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def update_connection(boot, pc, *, drive=False, refresh_peers=None):
     """認証済みカードを更新。実車制御の有効化には明示的な指定が必要。"""
     original, line = boot_line(boot, updating=True)
     if type(drive) is not bool:
@@ -179,8 +206,11 @@ def update_connection(boot, pc, *, drive=False):
     key = update_public_key(pc)
     if (first / "update.pub").read_bytes() != key:
         raise ValueError("初回設定時と更新用の署名鍵が異なります")
+    radio = registration_update(refresh_peers, public) if refresh_peers is not None else None
     packages = bluetooth_packages()
     stage.mkdir()
+    if radio:
+        exclusive(stage / "PC-RADIO.JSON", radio)
     for name, data in packages.items():
         exclusive(stage / name, data)
     exclusive(stage / "bluetooth.conf", (SD / "bluetooth.conf").read_bytes().replace(b"\r\n", b"\n"))
@@ -391,8 +421,11 @@ if __name__ == "__main__":
     mode.add_argument("--add-pc", action="store_true", help="設定済みSDで、このPCを2台目の操作PCとして登録")
     parser.add_argument("--drive", action="store_true", help="V4.0のブート確認・実センサー・手動走行を有効にする。初回設定では必須")
     parser.add_argument("--archive-existing", action="store_true", help="PCの以前の認証情報を退避し、新しいカードに切り替える")
+    parser.add_argument("--refresh-pc-radio", action="store_true", help="初回設定PCの無線登録を追加し直す。--update-connection 専用")
     args = parser.parse_args()
     try:
+        if args.refresh_pc_radio and not args.update_connection:
+            parser.error("無線の再登録は --update-connection と併用してください")
         if args.add_pc and (args.drive or args.archive_existing):
             parser.error("2台目の登録時に車体設定や既存の認証情報は変更できません")
         if not args.update_connection and not args.add_pc and not args.drive:
@@ -405,7 +438,7 @@ if __name__ == "__main__":
             add_pc(boot, PC, peers)
             print("[OK] このPCを2台目に登録しました。車体を起動し、リモコンから接続してください。")
         elif args.update_connection:
-            update_connection(boot, PC, drive=args.drive)
+            update_connection(boot, PC, drive=args.drive, refresh_peers=peers if args.refresh_pc_radio else None)
             print("[OK] 登録を維持してDirect版の更新を準備しました。")
         else:
             prepare(boot, PC, peers, args.country, archive_existing=args.archive_existing)

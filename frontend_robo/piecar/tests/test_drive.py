@@ -8,8 +8,8 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "raspi"))
 from serve import Session
-from piecar_control import Control
-from piecar_motor import OsoyooV4, SonarPan
+from piecar_control import Control, steering_angle
+from piecar_motor import OsoyooV4, SonarPan, motor_duty
 from piecar_devices import FixedDevices
 from piecar_sensors import OsoyooSensors, LINE_GPIO
 
@@ -56,7 +56,7 @@ class DriveTest(unittest.TestCase):
         }))
         self.sensors = OsoyooSensors(clock)
         cleanup.callback(self.sensors.close)
-        self.motor = OsoyooV4()
+        self.motor = OsoyooV4(clock)
         cleanup.callback(self.motor.close)
         self.state = Session(Control(self.motor, self.sensors.read, clock), clock=clock)
         self.id = self.state.open("controller")
@@ -75,26 +75,26 @@ class DriveTest(unittest.TestCase):
             self.sensors.update()
             self.assertEqual(len(self.sensors.read().echoes), missed + 1)
             for _ in range(8):
-                self.assertEqual(fixed.telemetry(), b"S17.15,00100,+00#")
+                self.assertEqual(fixed.telemetry(), b"S,17.15,00100,+00#")
         self.assertGreater(self.sensors.read().age_ms, 250)
         self.now += .093
         self.sensors.update()
         self.assertEqual(self.sensors.read().echoes, (None,) * 5)
-        self.assertEqual(fixed.telemetry(), b"S--,00100,+00#")
+        self.assertEqual(fixed.telemetry(), b"S,--,00100,+00#")
         self.edge(1)
         self.now += .002
         self.edge(0)
-        self.assertEqual(fixed.telemetry(), b"S34.30,00100,+00#")
+        self.assertEqual(fixed.telemetry(), b"S,34.30,00100,+00#")
         self.now += .09
         self.echo(.004)
-        self.assertEqual(fixed.telemetry(), b"S51.45,00100,+00#")
+        self.assertEqual(fixed.telemetry(), b"S,51.45,00100,+00#")
         self.now += .09
         self.echo(.0001)
-        self.assertEqual(fixed.telemetry(), b"S34.87,00100,+00!#")
+        self.assertEqual(fixed.telemetry(), b"S,34.87,00100,+00!#")
         self.assertEqual(control.read().block("F"), "O")
         self.assertIsNone(control.read().block("B"))
         self.sensors.reset_distance()
-        self.assertEqual(fixed.telemetry(), b"S--,00100,+00#")
+        self.assertEqual(fixed.telemetry(), b"S,--,00100,+00#")
 
     def test_five_ping_window_all_missing_patterns_and_interrupted_sampling(self):
         fixed = FixedDevices(self.state.control, "drive-v4")
@@ -136,43 +136,79 @@ class DriveTest(unittest.TestCase):
         control.devices = FixedDevices(control, "drive-v4")
         self.echo(.001)
         control.receive(b"?#")
-        control.receive(b"V3#")
+        control.receive(b"V4#")
         for bad in (-46, 46, True, 0.5):
             with self.assertRaises(ValueError):
                 pan.start(bad)
         self.assertEqual(control.receive(b"J-15#"), b"OK#")
         channel = self.pwm.channels[15]
         self.assertEqual(channel.duty_cycle, round(1650 * 65535 / 20000))
-        self.assertEqual(control.receive(b"H#"), b"S--,00100,***#")
-        self.assertEqual(control.receive(b"GA30#"), b"XB#")
+        self.assertEqual(control.receive(b"PING#"), b"S,--,00100,***#")
+        self.assertEqual(control.receive(b"F,30,30#"), b"XB#")
         self.assertEqual(control.receive(b"J+45#"), b"XB#")
         self.now += .46
         control.tick()
         self.assertEqual((pan.angle, channel.duty_cycle), (-15, 0))
         self.echo(.002)
-        self.assertEqual(control.receive(b"H#"), b"S34.30,00100,-15#")
-        self.assertEqual(control.receive(b"GA30#"), b"XB#")
+        self.assertEqual(control.receive(b"PING#"), b"S,34.30,00100,-15#")
+        self.assertEqual(control.receive(b"F,30,30#"), b"XB#")
         self.assertEqual(control.receive(b"J+45#"), b"OK#")
         self.assertEqual(channel.duty_cycle, round(1050 * 65535 / 20000))
-        self.assertEqual(control.receive(b"0#"), b"OK#")
+        self.assertEqual(control.receive(b"STOP#"), b"OK#")
         self.assertEqual((pan.angle, channel.duty_cycle), (None, 0))
-        self.assertEqual(control.receive(b"H#"), b"S--,00100,???#")
+        self.assertEqual(control.receive(b"PING#"), b"S,--,00100,???#")
         self.assertEqual(control.receive(b"J-15#"), b"XB#")
         self.assertEqual(control.receive(b"J+00#"), b"OK#")
         self.assertEqual(channel.duty_cycle, round(1500 * 65535 / 20000))
         self.now += .46
         control.tick()
         self.assertEqual((pan.angle, channel.duty_cycle), (0, 0))
-        self.assertEqual(control.receive(b"GA30#"), b"OK#")
-        self.assertEqual(control.wheel_outputs, (20, 20))
-        control.receive(b"0#")
+        self.assertEqual(control.receive(b"F,30,30#"), b"OK#")
+        self.assertEqual(control.wheel_outputs, (5, 5))
+        control.receive(b"STOP#")
         self.now += .16
         self.echo(.003)
-        self.assertEqual(control.receive(b"H#"), b"S51.45,00100,+00#")
-        self.assertEqual(control.receive(b"GA30#"), b"OK#")
+        self.assertEqual(control.receive(b"PING#"), b"S,51.45,00100,+00#")
+        self.assertEqual(control.receive(b"F,30,30#"), b"OK#")
         self.assertEqual(control.receive(b"J+15#"), b"XB#")
-        control.receive(b"0#")
+        control.receive(b"STOP#")
         self.assert_stopped()
+
+    def test_steering_calculation_and_physical_pan_limits(self):
+        for left, right, expected in [(0, 0, 0), (1, 1, 0), (-1, -1, 0), (.20, .75, -33),
+                                       (.45, .25, 20), (.30, .60, -23), (.99, 1, -1),
+                                       (1, 0, 45), (-1, 1, -45), (-.9, -.1, -40)]:
+            self.assertEqual(steering_angle(left, right), expected)
+            self.assertEqual(steering_angle(right, left), -expected)
+        control = self.state.control
+        control.sonar = pan = SonarPan(self.motor, self.sensors, lambda: self.now)
+        control.devices = FixedDevices(control, "drive-v4")
+        control.receive(b"?#")
+        control.receive(b"V4#")
+        self.set_lines("00000")
+        self.echo(.002)
+        self.assertEqual(control.receive(b"L,30#"), b"OK#")
+        channel = self.pwm.channels[15]
+        self.assertEqual(channel.duty_cycle, round(1950 * 65535 / 20000))
+        self.assertFalse(control.read().valid_distance)
+        self.now += .10
+        control.receive(b"STOP#")
+        self.now += .16
+        self.assertEqual(control.receive(b"SR,30#"), b"OK#")
+        self.assertEqual(channel.duty_cycle, round(1050 * 65535 / 20000))
+        self.assertIsNone(pan.return_at)
+        self.now += .46
+        control.tick()
+        self.assertEqual((pan.angle, channel.duty_cycle), (45, 0))
+        self.echo(.0001)
+        self.assertEqual(control.tick(), b"XO#")
+        self.assert_stopped()
+        self.assertEqual(control.receive(b"J-15#"), b"OK#")
+        for _ in range(5):
+            self.now += .5
+            control.receive(b"PING#")
+        self.assertEqual((pan.angle, pan.following, pan.return_at), (-15, False, None))
+        self.assertEqual(control.receive(b"F,30,30#"), b"XB#")
 
     def test_reset_distance_discards_echo_without_shortening_ping_interval(self):
         sensor = self.sensors
@@ -297,37 +333,166 @@ class DriveTest(unittest.TestCase):
         self.assert_stopped()
         self.assertEqual(set(self.pins), {5, 6, 13, 19, 26, 20, 21, 23, 24, 27, 22})
         self.assertTrue(all(c.duty_cycle is None for c in self.pwm.channels[2:]))
-        self.echo(.001)
-        self.assertEqual(self.frame(), "S17.15,00100#")
+        self.echo(.002)
+        self.assertEqual(self.frame(), "S34.30,00100#")
         self.set_lines("00000")
         self.assertTrue(self.state.drive(self.id, (25/100, 25/100)))
-        self.assertEqual(self.outputs(), [round(65535 * .25)] * 2)
+        self.assertEqual(self.outputs(), [round(65535 * .30)] * 2)
         self.assertEqual([self.pins[n].is_active for n in OsoyooV4.GPIO], [False, True, False, True])
         self.state.stop(self.id)
         self.assert_stopped()
         self.now += .2
         self.assertTrue(self.state.drive(self.id, (0, 28/100)))
-        self.assertEqual(self.outputs(), [0, round(65535 * .28)])
+        self.assertEqual(self.outputs(), [0, round(65535 * .30)])
         self.echo(.0001)
         self.state.tick()
         self.assertEqual(self.state.blocked, "前方2cm以内")
         self.assert_stopped()
         self.assertFalse(self.state.renew(self.id))
 
+    def test_motor_duty_maps_only_nonzero_wheel_commands_once(self):
+        for value, pwm, running in [(0, 0, 0), (.5, 30, 10.45), (1, 30, 10.9), (5, 30, 14.5),
+                                     (10, 30, 19), (30, 30, 37), (31, 37.9, 37.9),
+                                     (40, 46, 46), (80, 82, 82), (100, 100, 100)]:
+            duty = round(pwm * 65535 / 100)
+            for sign in (1, -1):
+                self.assertEqual(motor_duty(sign * value, starting=True), duty)
+                self.assertEqual(motor_duty(sign * value, starting=False), round(running * 65535 / 100))
+                self.motor.drive_pair(sign * value, 0)
+                self.assertEqual(self.outputs(), [duty, 0])
+                self.motor.drive_pair(0, sign * value)
+                self.assertEqual(self.outputs(), [0, duty])
+        for invalid in (True, 101, -101, None, "2", float("nan"), float("inf")):
+            with self.assertRaises(ValueError):
+                self.motor.drive_pair(10, invalid)
+            self.assert_stopped()
+
+    def test_bt_crawl_forward_long_then_short_has_one_start_per_press(self):
+        c = self.state.control
+        c.devices = FixedDevices(c, "drive-v4")
+        self.set_lines("00000")
+        self.echo(.003)
+        self.assertEqual(c.receive(b"?#"), b"PC1#")
+        self.assertEqual(c.receive(b"V4#"), b"V4#")
+        for duration in (2100, 400):
+            with self.subTest(hold_ms=duration):
+                start = self.now
+                self.assertEqual(c.receive(b"F,05,05#"), b"OK#")
+                for ms in range(0, duration + 1, 10):
+                    self.now = start + ms / 1000
+                    self.assertIsNone(c.tick())
+                    if ms and ms % 150 == 0:
+                        self.assertTrue(c.receive(b"PING#").startswith(b"S"))
+                    if ms and ms % 1000 == 0:
+                        self.assertEqual(c.receive(b"KEEP#"), b"OK#")
+                    self.assertEqual(c.wheel_outputs, (5, 5))
+                    self.assertEqual(c.pwm_percent, 5)
+                    self.assertEqual(self.outputs(), [round((.30 if ms < 100 else .145) * 65535)] * 2)
+                self.assertEqual(c.receive(b"STOP#"), b"OK#")
+                self.assert_stopped()
+                self.now += .2
+                self.assertIsNone(c.tick())
+                self.assert_stopped()
+
+    def test_bt_curve_preserves_command_and_angle_but_boosts_inner_wheel_on_hardware(self):
+        c = self.state.control
+        c.sonar = SonarPan(self.motor, self.sensors, lambda: self.now)
+        c.devices = FixedDevices(c, "drive-v4")
+        c.receive(b"?#")
+        c.receive(b"V4#")
+        self.set_lines("00000")
+        self.echo(.001)  # 17.15 cm。微速でも角度は元の左右差から計算。
+        self.assertEqual(c.receive(b"F,19,05#"), b"OK#")
+        self.assertEqual(c.sonar.target, -33)
+        self.assertAlmostEqual(c.wheel_outputs[0], 5 * 5 / 19)
+        self.assertEqual(c.wheel_outputs[1], 5)
+        self.assertEqual(c.pwm_percent, 5)
+        self.assertEqual(self.outputs(), [round(.30 * 65535)] * 2)
+        self.now += .060
+        self.assertEqual(c.receive(b"KEEP#"), b"OK#")
+        self.now += .045
+        c.tick()
+        self.assertEqual(self.outputs(), [round((10 + 22.5 / 19) * 65535 / 100), round(.145 * 65535)])
+        self.assertAlmostEqual(c.wheel_outputs[0], 5 * 5 / 19)
+        self.assertEqual(c.pwm_percent, 5)
+        self.assertEqual(c.receive(b"STOP#"), b"OK#")
+        self.assert_stopped()
+
+    def test_boost_only_on_start_or_reversal_and_never_after_stop(self):
+        motor = self.motor
+        motor.drive_pair(10, 0)
+        self.now += .050
+        motor.drive_pair(5, -10)
+        self.now += .049
+        motor.poll()
+        self.assertEqual(self.outputs(), [round(.145 * 65535), round(.30 * 65535)])
+        self.now += .002
+        motor.poll()
+        self.assertEqual(self.outputs(), [round(.145 * 65535), round(.30 * 65535)])
+        self.now += .050
+        motor.poll()
+        self.assertEqual(self.outputs(), [round(.145 * 65535), round(.19 * 65535)])
+        motor.drive_pair(10, 10)
+        self.assertEqual(self.outputs(), [round(.19 * 65535), round(.30 * 65535)])
+        self.assertEqual([self.pins[n].is_active for n in motor.GPIO], [False, True, False, True])
+        motor.stop()
+        self.now += .15
+        motor.poll()
+        self.assert_stopped()
+        motor.drive_pair(-5, 0)
+        self.assertEqual(self.outputs(), [round(.30 * 65535), 0])
+
+    def test_start_threshold_is_per_wheel_and_not_renewed_by_same_command(self):
+        self.motor.drive_pair(30, -31)
+        self.assertEqual(self.outputs(), [round(.30 * 65535), round(.379 * 65535)])
+        self.assertIsNone(self.motor.start_until[1])
+        self.now += .099
+        self.motor.drive_pair(30, -31)
+        self.assertEqual(self.outputs(), [round(.30 * 65535), round(.379 * 65535)])
+        self.now += .0011
+        self.motor.poll()
+        self.assertEqual(self.outputs(), [round(.37 * 65535), round(.379 * 65535)])
+        self.assertEqual(self.motor.start_until, [None, None])
+
+    def test_wifi_boost_renew_stop_and_expiry_preserve_logical_speed(self):
+        self.set_lines("00000")
+        self.echo(.003)
+        self.frame()
+        c = self.state.control
+        self.assertTrue(self.state.drive(self.id, (.10, .05), .4))
+        self.assertEqual(self.outputs(), [round(.30 * 65535)] * 2)
+        self.now += .070
+        self.assertTrue(self.state.renew(self.id))
+        self.now += .035
+        self.state.tick()
+        self.assertEqual(c.wheel_outputs, (10, 5))
+        self.assertEqual(self.outputs(), [round(.19 * 65535), round(.145 * 65535)])
+        self.state.stop(self.id)
+        self.assert_stopped()
+        self.now += .16
+        self.echo(.003)
+        self.frame()
+        self.assertTrue(self.state.drive(self.id, (.10, .05), .10))
+        self.now += .12
+        self.state.tick()
+        self.motor.poll()
+        self.assert_stopped()
+
     def test_independent_duties_keep_fraction_and_stop_both_wheels(self):
         self.set_lines("00000")
-        self.echo(.001)
+        self.echo(.002)
         self.frame()
         for left, right in ((.5, .45), (.45, .5), (1, .2), (.2, 0), (0, .2), (-.5, .2)):
             with self.subTest(left=left, right=right):
                 self.assertTrue(self.state.drive(self.id, (left, right), .4))
-                self.assertEqual(self.outputs(), [round(abs(v) * 65535) for v in (left, right)])
+                self.assertEqual(self.outputs(), [round((30 if abs(v) <= .30 else 10 + abs(v)*90) * 65535 / 100)
+                                                  if v else 0 for v in (left, right)])
                 self.assertEqual([self.pins[n].is_active for n in OsoyooV4.GPIO],
                                  [left < 0, left > 0, right < 0, right > 0])
                 self.state.stop(self.id)
                 self.assert_stopped()
                 self.now += .16
-                self.echo(.001)
+                self.echo(.002)
                 self.frame()
         self.assertTrue(self.state.drive(self.id, (.5, .45), .4))
         self.now += .081  # 前回の送信から次の測距周期まで待つ。
@@ -337,6 +502,30 @@ class DriveTest(unittest.TestCase):
         self.assert_stopped()
         self.assertEqual(self.state.blocked, "前方2cm以内")
         self.assertEqual(self.state.control.wheel_outputs, (0, 0))
+
+    def test_new_echo_slows_a_running_curve_before_averaged_display_catches_up(self):
+        self.set_lines("00000")
+        self.echo(.003)  # 51.45 cm
+        self.frame()
+        self.assertTrue(self.state.drive(self.id, (.45, .90), .6))
+        c = self.state.control
+        self.assertEqual(c.wheel_outputs, (45, 90))
+        before = c.until
+        self.now += .09
+        self.echo(.001)  # 17.15 cm。直近 2 回の平均はまだ 34.3 cm。
+        self.state.tick()
+        self.assertEqual(c.wheel_outputs, (2.5, 5))
+        self.assertEqual(self.outputs(), [round(65535 * .1225), round(65535 * .145)])
+        self.assertEqual(c.until, before)
+        self.now += .09
+        self.echo(.003)
+        self.state.tick()
+        self.assertEqual(c.wheel_outputs, (2.5, 5))
+        self.assertEqual(self.outputs(), [round(65535 * .1225), round(65535 * .145)])
+        self.now += .09
+        self.echo(.0001)
+        self.state.tick()
+        self.assert_stopped()
 
     def test_risk_during_curve_limits_both_wheels_until_release_without_renewing(self):
         self.set_lines("00000")
@@ -349,15 +538,15 @@ class DriveTest(unittest.TestCase):
         self.now += .05
         self.set_lines("00010")
         self.state.tick()
-        self.assertEqual(c.wheel_outputs, (20, 10))
-        self.assertEqual(self.outputs(), [round(65535 * .2), round(65535 * .1)])
+        self.assertEqual(c.wheel_outputs, (5, 2.5))
+        self.assertEqual(self.outputs(), [round(65535 * .145), round(65535 * .1225)])
         self.assertEqual(c.until, before)
         self.set_lines("00000")
         self.now += .15
         self.echo(.002)
         self.frame()
         self.assertTrue(self.state.renew(self.id))
-        self.assertEqual(c.wheel_outputs, (20, 10))
+        self.assertEqual(c.wheel_outputs, (5, 2.5))
         self.state.stop(self.id)
         self.now += .16
         self.echo(.002)
@@ -367,7 +556,7 @@ class DriveTest(unittest.TestCase):
         self.sensors.reset_distance()
         before = c.until
         self.state.tick()
-        self.assertEqual(c.wheel_outputs, (20, 20))
+        self.assertEqual(c.wheel_outputs, (5, 5))
         self.assertEqual(c.until, before)
         self.now = before
         self.state.tick()
@@ -380,7 +569,7 @@ class DriveTest(unittest.TestCase):
         self.set_lines("11111")
         self.assertEqual(self.frame(), "S--,11111#")
         self.assertEqual(self.state.blocked, "")
-        self.assertEqual(self.state.control.wheel_outputs, (-20, -20))
+        self.assertEqual(self.state.control.wheel_outputs, (-5, -5))
         self.set_lines("10010")
         self.state.stop(self.id)
         self.now += .2

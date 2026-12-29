@@ -26,6 +26,7 @@ from piecar_control import Control, MockMotor, Reading, MAX_PWM_PERCENT, HOLD_SE
 from piecar_lcd import Display
 from piecar_monitor import STANDBY
 from piecar_camera import FACE_FORMAT, VideoFaces
+from piecar_stream import AUDIO_FORMAT, VehicleAudio, report_usb_audio, usb_audio_devices
 from piecar_motor import SonarPan, connect_sonar
 from piecar_history import History, WIFI_EVENTS
 from direct_program import Application, ERRORS, Programs, Worker, factory_source
@@ -49,6 +50,7 @@ class Session:
             control.sonar = SonarPan(None, None, clock)
         self.history = control.history
         self.runtime = None
+        self.audio = None
         self.camera_process = None
         self.camera_generation = 0
         self.latest = None
@@ -64,6 +66,7 @@ class Session:
         robot, self.robot = self.robot, None
         connected = getattr(self, "id", None) is not None
         self.session_ready.clear()
+        self.video_attached = False
         self.suspended.clear()
         self.id = self.peer = None
         self.received = 0.0
@@ -84,6 +87,9 @@ class Session:
             self.history.event("車体", "切断")
         if robot:
             robot.close()
+        if self.audio:
+            self.audio.close()
+            self.audio = None
         if self.lcd:
             self.lcd.submit(STANDBY)
 
@@ -309,6 +315,34 @@ async def receive_requests(reader, queue, session, ident, robot):
                 queue.put_nowait(None)
 
 
+async def confirm_trial(session, ident, app, modules, runtime, proof, report):
+    """映像を確認した接続で一度だけ確定する。走行の許可は要求ループで行う。"""
+    started = monotonic()
+    try:
+        if session.id != ident or not session.fresh() or app.worker.process.returncode is not None:
+            return False
+        await app.confirm(session, ident, release=False)
+        if session.id != ident or app.trial:
+            return False
+        if proof:
+            await modules.confirm()
+            if session.id != ident or app.worker.process.returncode is not None:
+                return False
+            if runtime.trial:
+                await asyncio.to_thread(runtime.confirm, app.sha)
+                if report:
+                    report("runtime confirmed")
+            session.history.event("車体", "更新確定", アプリ=app.sha[:8], 制御=runtime.sha[:8],
+                                  確定処理ms=round((monotonic() - started) * 1000))
+        return True
+    except ERRORS:
+        session.history.event("車体", "更新確定失敗", level=logging.ERROR,
+                              確定処理ms=round((monotonic() - started) * 1000))
+        if session.id == ident:
+            session.end()
+        return False
+
+
 def handler(session, token, report=None, open_programs=None, *, one_session=False, second=None):
     from direct_runtime import FORMAT as SYNC
     slots = asyncio.Semaphore(6)
@@ -323,7 +357,7 @@ def handler(session, token, report=None, open_programs=None, *, one_session=Fals
     async def handle(reader, writer):
         nonlocal video, control_busy, warned_rejection, controller
         ident = None
-        feed = app = factory = receiver = modules = face_reader = None
+        feed = app = factory = receiver = modules = face_reader = confirmation = None
         admitted = False
         try:
             if slots.locked():
@@ -333,7 +367,12 @@ def handler(session, token, report=None, open_programs=None, *, one_session=Fals
             if report:
                 report("TLS connected")
             peer = writer.get_extra_info("peername")[0]
-            hello = await line(reader)
+            try:
+                hello = await line(reader)
+            except (OSError, ValueError, RuntimeError, asyncio.IncompleteReadError, RecursionError) as exc:
+                if report and not session.id:
+                    report("control hello timeout" if isinstance(exc, TimeoutError) else "control hello invalid")
+                return
             credential = hello.get("token") if isinstance(hello, dict) else None
             identity = sha256(credential.encode()).digest() if isinstance(credential, str) else None
             if identity is None or not any(secrets.compare_digest(identity, expected) for expected in allowed):
@@ -350,16 +389,29 @@ def handler(session, token, report=None, open_programs=None, *, one_session=Fals
                     and runtime is not None and open_programs is not None)
             if role == "control" and (("sync" in hello or runtime and runtime.trial) and not sync
                                       or not primary and "program" in hello):
+                if report:
+                    report("runtime rejected")
                 writer.write(encode({"error": "sync"}))
                 await asyncio.wait_for(writer.drain(), .35)
                 return
             if (hello.get("protocol") != PROTOCOL or not isinstance(hello.get("version"), str)
                     or hello["version"] != VERSION and not sync):
+                if report:
+                    report("protocol rejected")
                 writer.write(encode({"error": "protocol"}))
                 await asyncio.wait_for(writer.drain(), .35)
                 return
-            if role == "control" and not control_busy:
-                ident = session.open(peer, preparing=True, local_time=hello.get("localTime"))
+            if role == "control":
+                if control_busy or session.id:
+                    if report:
+                        report("control busy")
+                    return
+                try:
+                    ident = session.open(peer, preparing=True, local_time=hello.get("localTime"))
+                except ValueError:
+                    if report:
+                        report("control busy" if getattr(session, "owner", None) else "control hello invalid")
+                    return
                 control_busy = True
                 controller = identity
                 if report:
@@ -367,6 +419,8 @@ def handler(session, token, report=None, open_programs=None, *, one_session=Fals
                 program = hello.get("program")
                 proof = store = None
                 if sync:
+                    if report:
+                        report("runtime checking")
                     try:
                         # 認証済み PC A だけ。ドライバーの交換時は首振り・アプリ起動より前に終了する。
                         store = await asyncio.to_thread(open_programs)
@@ -376,11 +430,15 @@ def handler(session, token, report=None, open_programs=None, *, one_session=Fals
                             return
                         proof, program = response
                     except (*ERRORS, SyntaxError, RecursionError, KeyError, TypeError):
+                        if report:
+                            report("runtime rejected")
                         session.history.event("車体", "更新照合失敗", level=logging.ERROR)
                         writer.write(encode({"error": "sync"}))
                         await asyncio.wait_for(writer.drain(), .35)
                         return
                     if hello["version"] != VERSION:
+                        if report:
+                            report("protocol rejected")
                         writer.write(encode({"error": "protocol"}))
                         await asyncio.wait_for(writer.drain(), .35)
                         return
@@ -393,6 +451,13 @@ def handler(session, token, report=None, open_programs=None, *, one_session=Fals
                 welcome = {"session": ident, "protocol": PROTOCOL, "version": VERSION, "mode": session.mode}
                 if session.require_video and hello.get("face") == FACE_FORMAT:
                     welcome["face"] = FACE_FORMAT
+                if open_programs and report:
+                    report("program loading")
+                if session.mode == "drive-v4":
+                    devices = await asyncio.to_thread(usb_audio_devices)
+                    await report_usb_audio(session, devices)
+                    if devices and session.id == ident:
+                        session.audio = VehicleAudio(session, devices)
                 if open_programs:
                     try:
                         async with asyncio.timeout(18):
@@ -407,10 +472,10 @@ def handler(session, token, report=None, open_programs=None, *, one_session=Fals
                                 if runtime.trial or modules.superseded:
                                     session.trial = True
                                     app.status = "testing"
-                    except ERRORS:
+                    except ERRORS as exc:
                         session.history.event("車体", "部品ロード失敗", level=logging.ERROR)
                         if report:
-                            report("program rejected")
+                            report("program timeout" if isinstance(exc, TimeoutError) else "program rejected")
                         writer.write(b'{"error":"program"}\n')
                         await asyncio.wait_for(writer.drain(), .35)
                         return
@@ -423,6 +488,8 @@ def handler(session, token, report=None, open_programs=None, *, one_session=Fals
                 # 追加登録 PC は確定済みの機器を使えるが、カタログの変更権限を持たない。
                 robot = session.robot = create_robot(session, ident, modules or factory, modules=modules,
                                                      allow_updates=primary)
+                if factory and "マイク" in robot.devices:
+                    session.audio.configure(factory.microphone_spec)
                 session.ready()
                 session.history.event("車体", "部品ロード完了", 通信="Wi-Fi",
                                       アプリ=app.sha[:8] if app else "標準", 制御=runtime.sha[:8] if runtime else "標準",
@@ -440,39 +507,46 @@ def handler(session, token, report=None, open_programs=None, *, one_session=Fals
                     if session.id != ident:
                         return
                     result = await robot.handle(request)
+                    if session.audio:
+                        await session.audio.wait_stopped()
                     if modules and modules.pilot and modules.pilot.intent and result["result"] == "OK":
                         # 掲示された新規観測一件だけを処理する。外部の要求番号は再発行しない。
                         await modules.pilot.advance(request["sync"])
                         result["data"] = modules.pilot.status()
                     if session.id != ident:
                         return
-                    if (app and session.trial and session.fresh() and request.get("method") == "heartbeat"
-                            and result["result"] == "OK" and app.worker.process.returncode is None):
-                        await app.confirm(session, ident, release=False)
-                        if session.id != ident or app.trial:
-                            return
-                        if proof:
-                            await modules.confirm()
-                            if runtime.trial:
-                                await asyncio.to_thread(runtime.confirm, app.sha)
-                                if report:
-                                    report("runtime confirmed")
-                            session.history.event("車体", "更新確定", アプリ=app.sha[:8], 制御=runtime.sha[:8])
-                        if session.id != ident:
-                            return
-                        session.trial = False
                     if report and not displayed and session.shown:
                         displayed = True
                         report("frame acknowledged")
+                    if (app and session.trial and session.fresh() and request.get("method") == "heartbeat"
+                            and result["result"] == "OK" and app.worker.process.returncode is None):
+                        if confirmation is None:
+                            # 通常の保存なら最初の表示応答までに完了する。遅い SD では次の通信確認を
+                            # 待たせず、試用中のまま走行・機器更新を拒否する。期限は延長しない。
+                            confirmation = asyncio.create_task(
+                                confirm_trial(session, ident, app, modules, runtime, proof, report))
+                            await asyncio.wait({confirmation}, timeout=TIMING["syncMs"] / 1000)
+                        if session.id != ident:
+                            return
+                        if confirmation.done():
+                            if not confirmation.result():
+                                return
+                            session.trial = False
                     writer.write(encode(result))
                     await asyncio.wait_for(writer.drain(), .35)
                     if robot.closed:
                         return
+            elif (role == "audio" and hello.get("audio") == AUDIO_FORMAT and session.audio
+                  and not session.preparing and session.id and hello.get("session") == session.id
+                  and peer == session.peer and controller is not None and secrets.compare_digest(identity, controller)):
+                # 音声だけが終了しても制御・映像用のセッションは続ける。
+                await session.audio.serve(reader, writer)
             elif (role == "video" and not session.preparing and session.id and video != session.id
                   and session.require_video and hello.get("device") == "車載カメラ"
                   and hello.get("session") == session.id
                   and peer == session.peer and controller is not None and secrets.compare_digest(identity, controller)):
                 video = feed = session.id
+                session.video_attached = True
                 if report:
                     report("video authenticated")
                 ident_video = session.id
@@ -525,6 +599,9 @@ def handler(session, token, report=None, open_programs=None, *, one_session=Fals
                     if receiver:
                         receiver.cancel()
                         await asyncio.gather(receiver, return_exceptions=True)
+                    if confirmation:
+                        # 切断時は先に停止し、進行中の保存が終わるまでは別の接続に引き渡さない。
+                        await asyncio.gather(confirmation, return_exceptions=True)
                     try:
                         if app:
                             await app.close()
@@ -553,7 +630,9 @@ def handler(session, token, report=None, open_programs=None, *, one_session=Fals
 async def camera(session):
     while True:
         await session.session_ready.wait()
-        if not session.id or session.preparing or not session.require_video or "車載カメラ" in session.suspended:
+        # 制御だけでは撮影を開始しない。映像認証より先に標準の stop を適用できる。
+        if (not session.id or session.preparing or not session.require_video
+                or not session.video_attached or "車載カメラ" in session.suspended):
             await asyncio.sleep(.1)
             continue
         ident, generation = session.id, session.camera_generation

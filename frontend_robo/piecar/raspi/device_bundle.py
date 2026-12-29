@@ -1,10 +1,11 @@
 """開発用の機器名.py を 1 本の車体アプリへまとめる。選択元はローカルの定義だけ。"""
 import json
+import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-sys.path.insert(0, str(ROOT.parent))
+sys.path[:0] = [str(ROOT.parent), str(ROOT.parents[1] / "protocol")]
 from parts_bundle import parts_source, read_source
 
 
@@ -15,7 +16,7 @@ def program_paths():
     groups = {
         ROOT: ("start-direct.py", "direct_program.py", "direct_runtime.py",
                "runtime.json", "direct-ip.sh", "pair-p2p.sh", *manifest["wifi"], *manifest["common"]),
-        robo / "protocol": manifest["protocol"],
+        robo / "protocol": ("robo_assets.py", *manifest["protocol"]),
     }
     for folder, names in groups.items():
         for name in names:
@@ -25,11 +26,33 @@ def program_paths():
             yield path
 
 
+def runtime_source(name, source):
+    """program.cjs の runtimeSource と共通。単独の説明コメントを空行にして行番号を保つ。"""
+    if not name.endswith(".py") or re.search(r"copyright|SPDX-|licen[cs]e|著作権|利用条件", source, re.I):
+        return source
+    lines = source.split("\n")
+    for line in lines:
+        if line.endswith("\\") or (('"""' in line or "'''" in line) and not re.fullmatch(r' *"""[^"\\]*""" *', line)):
+            return source  # 複数行文字列や継続行があり得る場合はファイル全体を保つ。
+    return "\n".join("" if i >= 2 and re.match(r" *# [^!]", line) else line for i, line in enumerate(lines))
+
+
 def programs():
     """初回設定、カード更新、配布イメージの固定側は同じファイル一式を使う。"""
+    from robo_assets import read_assets
     files = {"direct_app.py": build_application(monitor=True)}
     for path in program_paths():
         files[path.name] = path.read_bytes().replace(b"\r\n", b"\n")
+    # 固定の起動部とアプリは変更しない。SD の標準版とライブ更新候補を同じバイト列にする。
+    manifest = json.loads(files["runtime.json"])
+    drivers = {}
+    for names in manifest.values():
+        for name in names:
+            drivers[name] = runtime_source(name, files[name].decode("utf-8"))
+            files[name] = drivers[name].encode("utf-8")
+    if len(json.dumps(drivers, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) > 512 * 1024:
+        raise ValueError("車体の制御一式はライブ更新の上限 512 KiB までです")
+    read_assets(files["assets.json"])
     return files
 
 

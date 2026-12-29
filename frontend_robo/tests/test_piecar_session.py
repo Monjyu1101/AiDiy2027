@@ -132,7 +132,8 @@ class Logs(unittest.TestCase):
             self.assertLessEqual(len(json.dumps(part, ensure_ascii=False, separators=(",", ":")).encode()), 480)
             rows.extend(part["entries"])
             page = part["next"]
-        self.assertEqual([r["チャンネル"] for r in rows if "チャンネル" in r], [6, 36])
+        self.assertEqual([(r["イベント"], r["チャンネル"]) for r in rows if "チャンネル" in r],
+                         [("使用チャンネル", 6), ("参加後に TLS 未到達", 6), ("次回の優先チャンネル", 36)])
         self.assertTrue({"接続初期化", "部品ロード完了", "参加後に TLS 未到達"} <= {r["イベント"] for r in rows})
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "PieCar.jsonl"
@@ -297,18 +298,19 @@ class Board(unittest.TestCase):
         c = Control(MockMotor(), lambda: sample, lambda: now)
         c.devices = FixedDevices(c, "drive-v4")
         c.receive(b"?#")
-        c.receive(b"V3#")
-        self.assertEqual(c.receive(b"PA25#"), b"OK#")
-        self.assertEqual(c.receive(b"R#"), b"XB#")
-        self.assertEqual(c.receive(b"H#"), b"S18.50,01010#")
-        self.assertEqual(c.devices.display(), monitor("S18.50,01010#", "F", 20, "drive-v4", "BT"))
+        self.assertEqual(c.receive(b"V4#"), b"V4#")
+        self.assertEqual(c.receive(b"STEP,F,25,25#"), b"OK#")
+        self.assertEqual(c.receive(b"KEEP#"), b"XB#")
+        self.assertEqual(c.receive(b"PING#"), b"S,18.50,01010,---#")
+        # 前方近接時の上限は微速。液晶と掲示板はモーター補正前の速度を使う。
+        self.assertEqual(c.devices.display(), monitor("S18.50,01010#", "F", 5, "drive-v4", "BT"))
         self.assertEqual(c.devices.board.read()["掲示板"]["車体"], {"通信": "BT"})
         drive = c.devices.board.read()["掲示板"]["走行部"]
-        self.assertEqual(drive["右輪出力率"], 20)
+        self.assertEqual((drive["左輪出力率"], drive["右輪出力率"]), (5, 5))
         self.assertAlmostEqual(drive["左輪推力"], 25/100)
         self.assertIsNone(drive["車速"])
         sample = Reading()
-        self.assertEqual(c.receive(b"H#"), b"S--,-----#")
-        c.receive(b"0#")
+        self.assertEqual(c.receive(b"PING#"), b"S,--,-----,---#")
+        self.assertEqual(c.receive(b"STOP#"), b"OK#")
         self.assertEqual(c.devices.display(), monitor("S--,-----#", "stop", 0, "drive-v4", "BT"))
         self.assertEqual(c.motor.motion, (0,0))

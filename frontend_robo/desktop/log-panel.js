@@ -1,7 +1,7 @@
 "use strict";
 
 // 取得中の切断と遅れて届く前の機体の応答を分離する。受信データは textContent だけで表示。
-function setupRoboLogPanel({get,canRead,request,save,busy,description,beforeOpen=()=>{},cancel=()=>{},
+function setupRoboLogPanel({get,canRead,request,save,busy,description,beforeOpen=()=>{},cancel=()=>{},loaded=()=>{},
   unsupported="本体がログ取得に未対応です。プログラム転送で本体を更新してください。"}) {
   let reading=false, generation=0, logRows=[];
   const panel=get("log-panel"), open=get("log-open"), info=get("log-info");
@@ -67,6 +67,7 @@ function setupRoboLogPanel({get,canRead,request,save,busy,description,beforeOpen
       if(seq!==generation || !panel.open) return;
       RoboLogs.jsonl(rows);
       logRows=rows;
+      loaded(rows);
       const warnings=rows.filter(r=>["WARNING","ERROR","CRITICAL"].includes(r.レベル)).length;
       info.textContent=description()+"　"+rows.length+" 件　警告以上 "+warnings+" 件";
       download.disabled=!rows.length;
@@ -106,6 +107,13 @@ function setupRoboLogPanel({get,canRead,request,save,busy,description,beforeOpen
     } catch { if(seq===generation) info.textContent="ログを保存できませんでした。"; }
     finally { if(seq===generation) download.disabled=reading || !logRows.length; }
   };
-  return {disconnect:()=>reset(true)};
+  // 同じ機体への復旧が確認された場合も、前の記録は利用者が再取得するまで保持する。
+  function reconnected() {
+    if(!panel.open || reading || !canRead()) return;
+    info.textContent=logRows.length ? "再接続しました。表示中は前の接続のログです。再取得で更新できます。" :
+      "再接続しました。再取得で現在のログを確認できます。";
+    reload.disabled=false;
+  }
+  return {disconnect:()=>reset(true),reconnected};
 }
 if(typeof module!=="undefined") module.exports={setupRoboLogPanel};

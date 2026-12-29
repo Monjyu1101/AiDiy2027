@@ -4,6 +4,7 @@ const esp32dsp_protocol=(()=>{
   const WRITE='84f434a0-7a7d-4bcf-b5b4-fd0d1d55d602'
   const STATUS='84f434a0-7a7d-4bcf-b5b4-fd0d1d55d603'
   const LOG='84f434a0-7a7d-4bcf-b5b4-fd0d1d55d604'
+  const errorKind=typeof module==='undefined' ? roboBluetoothError : require('../../../desktop/reconnect.js').roboBluetoothError
   const VERSION=3, PIXELS=240*320, MASK_BYTES=PIXELS/8, IMAGE_BYTES=PIXELS/4
   const size=(landscape,photo)=>({width:landscape?320:240,height:landscape?240:320,
     mode:(landscape?2:1)+(photo?2:0),length:2+(photo?IMAGE_BYTES:2)+MASK_BYTES})
@@ -135,28 +136,45 @@ const esp32dsp_protocol=(()=>{
   }
   async function logSession(service,current) {
     const logs=typeof module==='undefined' ? RoboLogs : require('../../../protocol/robo_logs.js')
-    let characteristic=null
-    try {
-      const c=await service.getCharacteristic(LOG)
-      if(current() && typeof c.writeValueWithResponse==='function' && typeof c.readValue==='function') {
-        await c.writeValueWithResponse(new TextEncoder().encode(logs.clock()))
-        characteristic=c
-      }
-    } catch(error) {
-      // ログ拡張がない従来の表示ファームでも、状態確認と表示転送は利用できる。
-      if(error.name!=='NotFoundError') throw error
+    let characteristic=null,transaction=null
+    function guard(signal){
+      if(signal?.aborted||!current())throw Error('ログ取得中止')
     }
-    let transaction=null
+    // 旧版の本体は表示だけ使える。未検出・通信エラーを区別し、再取得時に探索からやり直す。
+    async function prepare(signal){
+      guard(signal)
+      let c
+      try { c=await service.getCharacteristic(LOG) }
+      catch(error){
+        guard(signal)
+        if(error.name!=='NotFoundError')throw error
+        return null
+      }
+      guard(signal)
+      if(typeof c?.writeValueWithResponse!=='function'||typeof c.readValue!=='function')return null
+      await c.writeValueWithResponse(new TextEncoder().encode(logs.clock()))
+      guard(signal)
+      return c
+    }
+    try { characteristic=await prepare() }
+    catch(error){
+      if(!current()||['authentication','not_permitted'].includes(errorKind(error))||
+          !['NetworkError','InvalidStateError','NotFoundError'].includes(error.name))throw error
+      characteristic=undefined
+    }
     return {
       cancelLogs(){transaction?.abort()},
       async getLogs(){
         if(transaction || !current())throw Error('BT 切断または取得中')
         const active=transaction=new AbortController()
-        const guard=()=>{if(active.signal.aborted||!current())throw Error('ログ取得中止')}
         try {
+          if(!characteristic)characteristic=await prepare(active.signal)
           return await logs.gatt(characteristic,async op=>{
-            guard();const result=await op();guard();return result
+            guard(active.signal);const result=await op();guard(active.signal);return result
           })
+        } catch(error) {
+          if(!active.signal.aborted && current() && error.code!=='LOG_UNSUPPORTED')characteristic=undefined
+          throw error
         } finally { transaction=null }
       }
     }

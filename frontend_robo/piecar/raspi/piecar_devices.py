@@ -7,7 +7,7 @@ _here = Path(__file__).resolve().parent
 if _here.name == "raspi" and _here.parent.name == "piecar":
     sys.path.insert(0, str(_here.parents[1] / "protocol"))
 
-from piecar_control import HOLD_SECONDS, MAX_PWM_PERCENT, MOTION, Reading, thrust_direction
+from piecar_control import HOLD_SECONDS, MAX_PWM_PERCENT, Reading, thrust_direction
 from robo_protocol import StateBoard, check
 
 COMMANDS = json.loads(_here.joinpath("commands.json").read_text(encoding="utf-8"))
@@ -22,6 +22,7 @@ def observation(control, reading):
     if angle is None:
         reading = Reading(None, reading.lines)
     return dict(角度=angle, 角度変更中=bool(control.sonar and control.sonar.moving),
+                走行連動=bool(control.sonar and control.sonar.following),
                 車輪指令=control.direction, 出力率=control.pwm_percent, 左輪推力=left, 右輪推力=right,
                 左輪出力率=control.wheel_outputs[0], 右輪出力率=control.wheel_outputs[1],
                 距離=reading.distance if reading.valid_distance else None, 反射マイクロ秒=reading.echo_us,
@@ -29,12 +30,18 @@ def observation(control, reading):
                 経過時間=reading.age_ms if reading.valid_distance else None, ライン=reading.lines)
 
 
-def state_board(clock):
+def state_board(clock, audio=()):
     # 掲示板だけに指令と実測値の区別を加える。通信上の既存の読み出し項目は変えない。
     schemas = {name: COMMANDS[name][cmd]["returns"] for name, cmd in PARTS.items()}
     # 認証を終えて制御権を持つ方式だけを公開。通信相手のアドレスや接続情報は渡さない。
     schemas["車体"] = dict(type="object", required=["通信"], additionalProperties=False,
                          properties={"通信": dict(type="string", enum=["BT", "Wi-Fi"])})
+    for name in audio:
+        # 休止中・欠測は null。音声そのものは共有しない。
+        bars = dict(type=["array", "null"], minItems=64, maxItems=64,
+                    items={"type": "integer", "minimum": 0, "maximum": 255, "x-unit": "1"})
+        schemas[name] = dict(type="object", required=["レベル"], additionalProperties=False,
+                             properties={"レベル": bars})
     drive = schemas["走行部"]
     params = COMMANDS["走行部"]["走行"]["params"]["properties"]
     props = {**drive["properties"], "左輪推力": params["左輪推力"], "右輪推力": params["右輪推力"]}
@@ -73,13 +80,17 @@ def sensor_frame(values):
 
 
 def bluetooth_frame(values, enabled):
-    frame = sensor_frame(values)
+    lines = "".join("-" if x is None else str(x) for x in values["ライン"])
+    reading = Reading(values["距離"], lines)
     if not enabled:
-        return frame
+        return reading.bluetooth_frame()
     angle = values["角度"]
     field = "***" if values["角度変更中"] else "???" if angle is None else f"{angle:+03d}"
+    if values["走行連動"]:
+        # 3文字の角度欄のまま連動と手動を区別し、近接付きもATT最小長に収める。
+        field = "~~~" if values["角度変更中"] else ("L" if angle < 0 else "R") + f"{abs(angle):02d}"
     alert = "!" if values["近接"] else ""
-    return frame[:-1] + f",{field}{alert}#".encode("ascii")
+    return reading.bluetooth_frame(field + alert)
 
 
 def test_frame(sample):
@@ -95,6 +106,19 @@ def test_frame(sample):
 
 
 def check_plan(device, command, params, plan):
+    if device == "スピーカー" and command == "試験再生":
+        if (not isinstance(plan, dict) or plan != params or type(plan.get("再生音量")) is not int
+                or plan != {"USB識別子": "1233:1719", "再生音量": 30}):
+            raise ValueError("invalid speaker test")
+        return plan["USB識別子"], plan["再生音量"]
+    if device == "スピーカー" and command == "オウム返しを設定":
+        if not isinstance(plan, dict) or plan != params or type(plan.get("有効")) is not bool:
+            raise ValueError("invalid echo setting")
+        return plan["有効"]
+    if device == "スピーカー" and command == "再生":
+        if not isinstance(plan, dict) or plan != params or type(plan.get("音声番号")) is not int:
+            raise ValueError("invalid audio number")
+        return plan["音声番号"]
     if device == "前方距離計" and command == "角度を指定":
         if (not isinstance(plan, dict) or plan.keys() != {"角度"} or type(plan["角度"]) is not int
                 or not -45 <= plan["角度"] <= 45 or plan["角度"] != params["角度"]):
@@ -136,7 +160,9 @@ def validate_read(device, sample, result):
             raise ValueError("unsafe drive status")
     elif device == "車体":
         fixed = {**combined(sample["掲示板"]), **{k: sample[k] for k in ("試用中", "強制停止中", "映像確認", "出力上限")},
-                 "モード": MODES[sample["モード"]]}
+                 "走行連動": sample.get("走行連動", False), "モード": MODES[sample["モード"]],
+                 "オウム返し": sample.get("オウム返し", "未接続"),
+                 "再生レベル": sample["掲示板"].get("スピーカー", {}).get("レベル") if sample.get("オウム返し") == "再生中" else None}
         if any(result[k] != v for k, v in fixed.items()):
             raise ValueError("unsafe vehicle status")
 
@@ -146,9 +172,10 @@ class FixedDevices:
 
     def __init__(self, control, mode):
         import piecar_parts
+        from piecar_stream import LIVE_WIDTH, LIVE_HEIGHT
         self.parts, self.control, self.mode = piecar_parts, control, mode
         self.board = state_board(control.clock)
-        self.camera = piecar_parts.車載カメラ("映像仕様を取得", {}, {"毎秒枚数": 6, "幅": 160, "高さ": 100})
+        self.camera = piecar_parts.車載カメラ("映像仕様を取得", {}, {"毎秒枚数": 6, "幅": LIVE_WIDTH, "高さ": LIVE_HEIGHT})
         self.screen = piecar_parts.液晶("表示仕様を取得", {}, {})
         check(self.screen, COMMANDS["液晶"]["表示仕様を取得"]["returns"])
         self.acquire()
@@ -182,9 +209,6 @@ class FixedDevices:
     def display(self):
         return self.parts.描画(self.acquire()["掲示板"], self.mode, self.parts.monitor)
 
-    def drive(self, direction, percent, seconds):
-        left, right = MOTION[direction]
-        params = dict(左輪推力=left * percent / MAX_PWM_PERCENT, 右輪推力=right * percent / MAX_PWM_PERCENT,
-                      走行秒数=seconds if seconds is not None else HOLD_SECONDS)
+    def drive(self, params):
         plan = self.parts.走行部("走行", params.copy(), self.acquire())
         return check_plan("走行部", "走行", params, plan)

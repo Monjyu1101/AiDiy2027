@@ -14,4 +14,6 @@ def 描画(掲示板, モード, monitor):
     数値 = "--" if 距離 is None else f"{距離:.2f}"
     点列 = "".join("-" if 点 is None else str(点) for 点 in ライン)
     通信 = 掲示板.get("車体", {}).get("通信")
-    return monitor(f"S{数値},{点列}#", 向き, 走行["出力率"], モード, 通信)
+    入力 = 掲示板.get("マイク", {}).get("レベル")
+    出力 = 掲示板.get("スピーカー", {}).get("レベル")
+    return monitor(f"S{数値},{点列}#", 向き, 走行["出力率"], モード, 通信, 入力, 出力)

@@ -50,17 +50,18 @@ def start_radio(args):
     with log_export(args.drive) as history:
         if args.drive:
             if history:
-                history.event("車体", "サービス再開" if BOOT_MARKER.exists() else "起動", 通信="Wi-Fi")
+                history.event("車体", "サービス再開" if BOOT_MARKER.exists() else "起動", 通信="BT/Wi-Fi")
             try:
                 moved = check_motors()
             except Exception:
                 if history:
                     history.event("走行部", "ブート確認失敗", level=logging.ERROR)
                 raise
+            args.announce_boot = moved
             if moved:
                 mark("boot motion stopped")
                 if history:
-                    history.event("車体", "ブート確認済み", 通信="Wi-Fi")
+                    history.event("車体", "ブート確認済み", 通信="BT/Wi-Fi")
         with managed_radio(args.radio, args.cert.parent, getattr(args, "runtime", None)) as radio:
             if args.drive:
                 dual_standby(args, radio)
@@ -138,8 +139,9 @@ def output(*args):
     return subprocess.check_output(args, text=True, encoding="utf-8", errors="replace", timeout=5)
 
 
-def network_log(stream):
+def network_log(stream, report=None):
     from direct_radio import mark
+    mark = report or mark
     # 同じ要求が連続しても、1 グループで各段階 1 回だけ記録する。
     # Never copy client names, addresses, or arbitrary subprocess output to the boot partition.
     seen = set()
@@ -165,7 +167,9 @@ def service_log(stream):
                b"waiting for control expired", b"hardware ready", b"hardware initialization failed",
                b"sensor initialization failed", b"motor initialization failed", b"program verified",
                b"program confirmed", b"program rollback", b"program rejected",
-               b"sonar sweep", b"sonar centered", b"sonar failed"}
+               b"sonar sweep", b"sonar centered", b"sonar failed", b"program loading", b"program timeout",
+               b"control hello invalid", b"control hello timeout", b"protocol rejected", b"control busy",
+               b"runtime checking", b"runtime rejected"}
     with stream:
         for line in stream:
             prefix, _, stage = line.strip().partition(b" ")
@@ -174,11 +178,11 @@ def service_log(stream):
 
 
 @contextmanager
-def child(*args, monitor=False):
+def child(*args, monitor=False, report=None):
     process = subprocess.Popen(args, stderr=subprocess.PIPE if monitor == "network" else None,
                                stdout=subprocess.PIPE if monitor == "service" else None)
     if monitor == "network":
-        Thread(target=network_log, args=(process.stderr,), daemon=True).start()
+        Thread(target=network_log, args=(process.stderr, report), daemon=True).start()
     elif monitor == "service":
         Thread(target=service_log, args=(process.stdout,), daemon=True).start()
     try:
@@ -244,7 +248,19 @@ def standby_lcd():
 def supervise(args, managed=None, bridge=None):
     install_dir = getattr(args, "install_dir", HERE)
     if managed:
-        from direct_radio import mark
+        from direct_radio import DISCOVERY_SECONDS, LinkStatus
+        discovery_seconds = DISCOVERY_SECONDS
+        mark = managed.report
+    else:
+        discovery_seconds = 45
+
+    def check_network(network):
+        try:
+            need_running(network, "P2P IP/DHCP")
+        except RuntimeError:
+            if managed:
+                mark("IP setup failed")
+            raise
 
     def group():
         if managed:
@@ -262,6 +278,7 @@ def supervise(args, managed=None, bridge=None):
 
     deadline = 0
     listening = False
+    discovery_stage = None
     failures = 0
     standby = ExitStack()
     waiting = False
@@ -279,7 +296,7 @@ def supervise(args, managed=None, bridge=None):
                 iface = group()
                 if iface:
                     release_group(iface, group, wpa)
-                    managed.group = None
+                managed.release_wait()
                 bridge.stopping.wait(.25)
                 continue
             if record and not waiting:
@@ -295,9 +312,13 @@ def supervise(args, managed=None, bridge=None):
             if not iface:
                 if managed:
                     managed.serving = False
+                    managed.no_interface()
+                    if managed.needs_discovery:
+                        discovery_stage = None
+                        deadline = 0  # 交渉で探索が終了。交渉中は discover() 自体が送信を保留する。
                 if monotonic() >= deadline:
                     try:
-                        ready = managed.discover() if managed else wpa("p2p_listen", "45") == "OK"
+                        ready = managed.discover() if managed else wpa("p2p_listen", str(discovery_seconds)) == "OK"
                         if ready is None:  # 招待や登録の交渉が続く間は探索を更新しない。
                             sleep(.2)
                             continue
@@ -305,44 +326,77 @@ def supervise(args, managed=None, bridge=None):
                         ready = False
                     if not ready:
                         failures += 1
-                        if failures >= 6:
+                        if managed:
+                            # 無線サービスの生存は poll() で確認。待機コマンドの拒否で BT まで落とさない。
+                            if failures == 1:
+                                mark("discovery unavailable")
+                                discovery_stage = None
+                            now = monotonic()
+                            deadline = now + (2 if failures < 6 else discovery_seconds)
+                            if managed.retry_find_at is not None and managed.retry_find_at > now:
+                                deadline = min(deadline, managed.retry_find_at)
+                        elif failures >= 6:
                             raise RuntimeError("Wi-Fi Direct待機を開始できません。Piのwpa_supplicantを確認してください。")
-                        sleep(2)
+                        else:
+                            sleep(2)
                         continue
                     failures = 0
                     if not listening:
                         print("[INFO] Wi-Fi Direct待機中。Windowsから「接続」を押してください。", flush=True)
-                        if managed:
-                            mark("p2p scanning" if managed.find_supported else "p2p listening")
+                    if managed:
+                        # 交渉終了と受信待機の切替時は液晶・ログも待機に戻す。同じ状態の更新は省く。
+                        stage = "p2p listening" if managed.passive else "p2p scanning"
+                        if not listening or stage != discovery_stage:
+                            mark(stage)
+                            discovery_stage = stage
                     listening = True
-                    # Give invitations time to complete before renewing the listen window.
-                    deadline = monotonic() + 45
+                    # 45 秒は探索の更新間隔。交渉中は discover() が送信を保留する。
+                    deadline = monotonic() + discovery_seconds
                 sleep(.2 if managed else .5)
                 continue
             listening = False
             deadline = 0
             if managed:
-                # iw reports the new GO interface during WPS, before the group is ready.
+                # STARTED 通知より先に iw で新しい GO が見えた場合も前回の参加状態を捨てる。
+                if managed.group != iface:
+                    managed.begin_group(iface)
+                managed.serving = True
+                link = LinkStatus(iface, mark)
                 until = monotonic() + 8
+                sample_at = 0
                 while managed.group != iface and monotonic() < until and not (bridge and bridge.inactive()):
+                    # STARTED より前に解消するグループも記録する。IP の開始条件は変えない。
+                    if monotonic() >= sample_at:
+                        link.poll()
+                        managed.note_station(link)
+                        sample_at = monotonic() + 1
                     sleep(.1)
                     if group() != iface:
                         break
                 if group() != iface or bridge and bridge.inactive():
+                    if not (bridge and bridge.inactive()):
+                        managed.lost_before_service()
                     continue
-                managed.serving = True
                 mark("group ready" if managed.group == iface else "GO detected without event")
             options = {"monitor": "network"} if managed else {}
+            if managed:
+                mark("IP preparing")
+                if bridge:
+                    options["report"] = mark
             with child("sh", str(install_dir / "direct-ip.sh"), iface, **options) as network:
                 until = monotonic() + 8
                 while group() == iface and not (bridge and bridge.inactive()):
-                    need_running(network, "P2P IP/DHCP")
+                    check_network(network)
                     if has_address(iface):
                         break
                     if monotonic() >= until:
+                        if managed:
+                            mark("IP setup timeout")
                         raise RuntimeError("P2P用のIPアドレスが準備できませんでした。")
                     sleep(.2)
                 else:
+                    if managed and not (bridge and bridge.inactive()):
+                        managed.lost_before_service("IP group lost")
                     continue
                 command = [sys.executable, str(HERE / "serve.py"), "--interface", iface,
                            "--cert", str(args.cert), "--key", str(args.key),
@@ -362,15 +416,13 @@ def supervise(args, managed=None, bridge=None):
                 service = bridge.service(iface) if bridge else child(*command, **({"monitor": "service"} if managed else {}))
                 with service as server:
                     if managed:
-                        from direct_radio import LinkStatus
-                        link = LinkStatus(iface)
                         link.poll()
                         managed.note_station(link)
                     address_check = monotonic() + 1
                     while group() == iface and not (bridge and bridge.inactive()):
                         if not need_running(server, "PieCar Wi-Fi", allow_finish=bool(managed)):
                             break
-                        need_running(network, "P2P IP/DHCP")
+                        check_network(network)
                         if managed and monotonic() >= address_check:
                             if not has_address(iface):
                                 mark("GO address lost")
@@ -387,7 +439,7 @@ def supervise(args, managed=None, bridge=None):
             if managed:
                 release_group(iface, group, wpa)
                 managed.serving = False
-                managed.group = None
+                managed.release_wait()
             print("[INFO] P2P切断。車体停止後、次の接続を待ちます。", flush=True)
     finally:
         standby.close()

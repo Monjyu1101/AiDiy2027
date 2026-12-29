@@ -14,9 +14,9 @@
         "additionalProperties": false
       },
       "returns": {"type":"object","properties":{},"required":[],"additionalProperties":false},
-      "uses": ["左右車輪"],
-      "conditions": "両輪0には停止を使用。正面の測距姿勢、新しい映像とラインの測定、停止後の休止が必要です。距離未取得またはラインに1があると推力上限0.2。renewActionは同じ推力・秒数で期限を更新します。",
-      "onStop": "両輪の駆動を止め、停止後の指令を予約しません。",
+      "uses": ["左右車輪","測距サーボ"],
+      "conditions": "両輪0には停止を使用。正面または走行連動中の測距姿勢、新しい映像とラインの測定、停止後の休止が必要です。前方20cm以内・距離未取得・ラインに1がある場合は指令の左右比を保ち推力上限0.05。前方2cm以内は後退のみ。renewActionは同じ推力・秒数で期限を更新します。",
+      "onStop": "両輪の駆動を直ちに止めます。左右の推力差に応じて最大45度まで向けた距離計は最後の停止から2秒後に正面へ戻します。全体停止・強制停止と切断時は復帰を取り消します。",
       "renewable": true,
       "autoStopMs": 2000
     },
@@ -76,7 +76,7 @@
       "params": {"type":"object","properties":{"角度":{"type":"integer","minimum":-45,"maximum":45,"x-unit":"deg"}},"required":["角度"],"additionalProperties":false},
       "returns": {"type":"object","properties":{"角度":{"type":"integer","minimum":-45,"maximum":45,"x-unit":"deg"}},"required":["角度"],"additionalProperties":false},
       "uses": ["測距サーボ"],
-      "conditions": "車輪が停止中のみ。中断後は0度を指定してください。正面に戻すまで走行できません。",
+      "conditions": "車輪とサーボが停止中のみ。手動指定は走行連動の復帰予約を取り消します。手動で横向きにした場合と移動中断後は0度を指定してから走行してください。",
       "onStop": "サーボのパルスを切り、移動途中なら角度と距離を未取得にします。",
       "renewable": false,
       "autoStopMs": 650
@@ -148,6 +148,9 @@
           "左輪出力率": {"type":"number","minimum":-100,"maximum":100,"x-unit":"%"},
           "右輪出力率": {"type":"number","minimum":-100,"maximum":100,"x-unit":"%"},
           "停止理由": {"type":"string","minLength":0,"maxLength":40},
+          "走行連動": {"type":"boolean","description":"距離計が走行に連動する間は真。停止後の正面復帰完了までを含みます。"},
+          "オウム返し": {"type":"string","enum":["未接続","オフ","準備中","待機中","録音中","再生中","利用不可"]},
+          "再生レベル": {"type":["array","null"],"items":{"type":"integer","minimum":0,"maximum":255,"x-unit":"1"},"minItems":64,"maxItems":64},
           "距離": {"type":["number","null"],"minimum":0,"maximum":515,"x-unit":"cm"},
           "角度": {"type":["integer","null"],"minimum":-45,"maximum":45,"x-unit":"deg","description":"移動完了後の指令角度。変更中・中断時はnull。実測角度ではありません。"},
           "角度変更中": {"type":"boolean"},
@@ -167,7 +170,7 @@
           "通知": {"type":"string","minLength":0,"maxLength":20},
           "モード": {"type":"string","enum":["模擬","実車"]}
         },
-        "required": ["方向","出力率","左輪出力率","右輪出力率","停止理由","距離","角度","角度変更中","近接","経過時間","ライン","映像確認","試用中","強制停止中","出力上限","通知","モード"],
+        "required": ["方向","出力率","左輪出力率","右輪出力率","停止理由","距離","角度","角度変更中","走行連動","オウム返し","再生レベル","近接","経過時間","ライン","映像確認","試用中","強制停止中","出力上限","通知","モード"],
         "additionalProperties": false
       },
       "uses": [],
@@ -192,6 +195,96 @@
       },
       "uses": [],
       "conditions": "毎秒枚数は設定値です。表示を完了した番号だけを通信確認時に返します。"
+    }
+  },
+  "マイク": {
+    "音声仕様を取得": {
+      "kind": "read",
+      "summary": "USB マイクの送信形式と、送信を始める音量・継続時間を返します。",
+      "params": {"type":"object","properties":{},"required":[],"additionalProperties":false},
+      "returns": {
+        "type": "object",
+        "properties": {
+          "形式": {"type":"string","enum":["PCM_S16LE"]},
+          "サンプリング周波数": {"type":"integer","minimum":16000,"maximum":16000,"x-unit":"Hz"},
+          "チャンネル数": {"type":"integer","minimum":1,"maximum":1,"x-unit":"1"},
+          "音量しきい値": {"type":"integer","minimum":1,"maximum":32767,"x-unit":"1","description":"16ビットPCMの待機時50区間のピーク平均に加える値。"},
+          "送信継続時間": {"type":"integer","minimum":40,"maximum":5000,"x-unit":"ms"}
+        },
+        "required": ["形式","サンプリング周波数","チャンネル数","音量しきい値","送信継続時間"],
+        "additionalProperties": false
+      },
+      "uses": [],
+      "conditions": "しきい値以上の音が出るたびに継続時間を更新します。車体内では両方式で使用し、Wi-Fi Direct でのみ40 ms単位で送ります。"
+    }
+  },
+  "スピーカー": {
+    "音声仕様を取得": {
+      "kind": "read",
+      "summary": "USB スピーカーに送る非圧縮 WAV の仕様を返します。",
+      "params": {"type":"object","properties":{},"required":[],"additionalProperties":false},
+      "returns": {
+        "type": "object",
+        "properties": {
+          "形式": {"type":"string","enum":["WAV"]},
+          "サンプリング周波数": {"type":"integer","minimum":16000,"maximum":16000,"x-unit":"Hz"},
+          "チャンネル数": {"type":"integer","minimum":1,"maximum":1,"x-unit":"1"},
+          "量子化ビット数": {"type":"integer","minimum":16,"maximum":16,"x-unit":"bit"},
+          "最大秒数": {"type":"integer","minimum":12,"maximum":12,"x-unit":"s"}
+        },
+        "required": ["形式","サンプリング周波数","チャンネル数","量子化ビット数","最大秒数"],
+        "additionalProperties": false
+      },
+      "uses": [],
+      "conditions": "Wi-Fi Direct の音声接続で WAV を受け取ります。"
+    },
+    "オウム返しを設定": {
+      "kind": "set",
+      "summary": "車体のUSBマイクで検出した発話を、車体のUSBスピーカーで一度だけ再生します。",
+      "params": {"type":"object","properties":{"有効":{"type":"boolean"}},"required":["有効"],"additionalProperties":false},
+      "returns": {"type":"object","properties":{"有効":{"type":"boolean"}},"required":["有効"],"additionalProperties":false},
+      "uses": ["車体オウム返し"],
+      "conditions": "マイクとスピーカーの両方が必要です。初期値は無効。解除・全体停止・切断で音声を破棄します。AI用WAV再生と重ねません。"
+    },
+    "試験再生": {
+      "kind": "action",
+      "summary": "指定の USB スピーカーを照合し、再生音量を設定して車体の試験音声を一度再生します。",
+      "params": {
+        "type":"object",
+        "properties":{"USB識別子":{"type":"string","enum":["1233:1719"]},"再生音量":{"type":"integer","minimum":30,"maximum":30,"x-unit":"%"}},
+        "required":["USB識別子","再生音量"],"additionalProperties":false
+      },
+      "returns":{"type":"object","properties":{},"required":[],"additionalProperties":false},
+      "uses":["USBスピーカー","車体オウム返し","左右車輪"],
+      "conditions":"停止中の Q5+ のみ。マイク、ミュートは変更しません。",
+      "onStop":"試験再生を中止します。",
+      "renewable":false,
+      "autoStopMs":10000
+    },
+    "再生": {
+      "kind": "action",
+      "summary": "指定番号の WAV を音声接続から受け取り、一度だけ再生します。",
+      "params": {
+        "type": "object",
+        "properties": {"音声番号":{"type":"integer","minimum":1,"maximum":4294967295,"x-unit":"1"}},
+        "required": ["音声番号"], "additionalProperties": false
+      },
+      "returns": {"type":"object","properties":{},"required":[],"additionalProperties":false},
+      "uses": ["USBスピーカー"],
+      "conditions": "同じ制御セッションで音声番号を増やし、受理後2秒以内に最大12秒のWAVを送信します。",
+      "onStop": "受信待ちと再生を中止し、残りの音声を破棄します。",
+      "renewable": false,
+      "autoStopMs": 15000
+    },
+    "停止": {
+      "kind": "stop",
+      "summary": "スピーカーの再生を止めます。",
+      "params": {"type":"object","properties":{},"required":[],"additionalProperties":false},
+      "returns": {"type":"object","properties":{},"required":[],"additionalProperties":false},
+      "uses": ["USBスピーカー","車体オウム返し"],
+      "scope": "device",
+      "lock": false,
+      "conditions": "受信待ちでも停止できます。"
     }
   },
   "液晶": {

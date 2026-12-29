@@ -72,6 +72,12 @@ class TransferTests(unittest.TestCase):
             with self.assertRaises(usb.Problem):
                 usb.load_package(invalid)
 
+    def test_app_requires_log_characteristic_and_gatt_revision(self):
+        address, app = self.parts[-1]
+        for marker in (b"84f434a0-7a7d-4bcf-b5b4-fd0d1d55d604", b"gattRevision"):
+            with self.subTest(marker=marker), self.assertRaisesRegex(usb.Problem, "ログ特性"):
+                usb.verify_parts([*self.parts[:-1], (address, app.replace(marker, bytes(len(marker))))])
+
     def test_boot_assets_must_be_in_the_app(self):
         address, app = self.parts[-1]
         for asset in (usb.BOOT_LOGO, usb.UI_FONT, usb.FACE_MODEL):

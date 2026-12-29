@@ -70,7 +70,14 @@ class 顔追従:
         今 = self.今 = 観測["時刻ms"]
         顔, 距離, 角度 = 画像["顔"], 前["距離"], 前["角度"]
         力 = min(.30, 観測["推力上限"])
-        self.指差し(画像["指差し"], 今)
+        if 画像["ジェスチャー操作"]:
+            self.指差し(画像["指差し"], 今)
+        else:
+            self.合図回数 = self.保留期限 = 0
+            self.実行済み = False
+        if not 画像["顔追従"] and not 画像["ジェスチャー操作"]:
+            self.探索初期化()
+            return 待機("顔追従・ジェスチャー操作オフ")
         if 板["走行部"]["方向"] != "停止" or 前["角度変更中"]:
             return 待機("動作完了待ち")
         初回, self.初回 = self.初回, False
@@ -100,8 +107,11 @@ class 顔追従:
                 return self.測距(-15 if self.合図 == "左" else 15)
             if self.合図 == "下" and 距離 <= 停止距離:
                 return 待機("目標距離で停止")
-            微速 = min(.20, 力) * (-1 if self.合図 == "上" else 1)
+            微速 = min(.05, 力) * (-1 if self.合図 == "上" else 1)
             return self.走行("指差し・微速後退" if 微速 < 0 else "指差し・微速前進", 微速, 微速, .1)
+        if not 画像["顔追従"]:
+            self.探索初期化()
+            return 待機("指差し待ち")
         if 顔:
             self.見失い = None
             self.探索 = self.巡回 = 0

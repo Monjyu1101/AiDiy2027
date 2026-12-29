@@ -12,6 +12,7 @@ import wave
 ここ = Path(__file__).resolve().parent
 周波数 = 4800
 定型周波数 = 11000
+案内話速 = 1.2
 定型 = ("起動しました。", "接続しました。", "切断しました。", "おっと！")
 
 
@@ -68,11 +69,18 @@ def 圧縮(波形):
     return base64.b64encode(出力).decode("ascii")
 
 
+def 定型音声(語):
+    # 起動・接続・切断は AiDiy の Edge TTS の既定話速。再生レートは固定。
+    return 変換(合成(語, 0.72 if 語 == "おっと！" else 案内話速), "mp3", 定型周波数)
+
+
 def 定型作成():
-    # PC で試聴した長文版と同じ話速。退避時の短い声だけさらにゆっくりにする。
-    全音 = [変換(合成(語, 0.72 if 語 == "おっと！" else 0.80), "mp3", 定型周波数) for 語 in 定型]
-    行 = [f"// 音声合成.py --生成 で作成。AiDiy Edge 男性 Keita / 8 bit モノラル", f"let voiceRate = {定型周波数}"]
-    for i, (語, 音) in enumerate(zip(定型, 全音), 1):
+    return 定型保存([定型音声(語) for 語 in 定型])
+
+
+def 定型保存(全音):
+    行 = [f"// 音声合成.py --生成 で作成。AiDiy Edge 男性 Keita / 案内 {案内話速} 倍 / 8 bit モノラル", f"let voiceRate = {定型周波数}"]
+    for i, (語, 音) in enumerate(zip(定型, 全音, strict=True), 1):
         行.append(f"let voice{i} = hex`{音.hex()}` // {語}")
     (ここ / "firmware/voice.ts").write_text("\n".join(行) + "\n", encoding="utf-8", newline="\n")
     with wave.open(str(ここ / "男性音声サンプル.wav"), "wb") as f:

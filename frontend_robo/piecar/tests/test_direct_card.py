@@ -53,6 +53,45 @@ class Card(unittest.TestCase):
         for file in folder.glob("*.py"):
             compile(file.read_bytes(), file.name, "exec")
 
+    def test_refresh_radio_is_opt_in_and_checks_registered_card_before_merging(self):
+        from unittest.mock import patch
+        import os
+        public = b"-----BEGIN CERTIFICATE-----\ntest\n"
+        old = "02:10:22:33:44:52"
+        cfg = self.pc / "cfg"
+        cfg.mkdir()
+        (cfg / "cert.pem").write_bytes(public)
+        (cfg / "peers.txt").write_text(old + "\n", encoding="ascii")
+        with patch.object(card, "current_wifi_channel", return_value=36):
+            data = card.registration_update({PEER}, public)
+            for invalid in (set(), {"00:00:00:00:00:00"}, {"ff:ff:ff:ff:ff:ff"}):
+                with self.assertRaises(ValueError):
+                    card.registration_update(invalid, public)
+        script = (card.SD / "update.sh").read_text(encoding="utf-8")
+        region = script[script.index('if "PC-RADIO.JSON" in checked:'):script.index("# 登録と鍵だけ")]
+        request = self.boot / "PC-RADIO.JSON"
+        request.write_bytes(data)
+        # SD 起動時の登録部分を一時ディレクトリ内で実行。実機やOS設定を変更しない。
+        import re
+        env = {"cfg": cfg, "Path": Path, "json": json, "re": re, "checked": set()}
+        cwd = Path.cwd()
+        try:
+            os.chdir(self.boot)
+            exec(region, env)
+            self.assertFalse((cfg / "peers.txt.new").exists())
+            env["checked"].add("PC-RADIO.JSON")
+            for entry in ({"車体":"bad"}, {"開始候補":True}, {"無線":["unknown"]}):
+                request.write_text(json.dumps(json.loads(data) | entry), encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    exec(region, env)
+            request.write_bytes(data)
+            exec(region, env)
+        finally:
+            os.chdir(cwd)
+        self.assertEqual((cfg / "peers.txt").read_text(encoding="ascii").splitlines(), [old])
+        self.assertEqual((cfg / "peers.txt.new").read_text(encoding="ascii").splitlines(), [old, PEER])
+        self.assertEqual((cfg / "first-channel.new").read_bytes(), b"36\n")
+
     def test_setup_and_connection_update_keep_the_original_identity(self):
         card.prepare(self.boot, self.pc, {PEER}, "JP")
         first = self.boot / "AIDIYDIR"
@@ -546,6 +585,67 @@ class Radio(unittest.TestCase):
             self.assertEqual(fresh().candidates, ["", ""])
             self.assertEqual(fresh().pool_choices, [True, True])
 
+    def test_formation_failure_after_transient_station_skips_ip_retry_until_next_group(self):
+        unit = radio.Radio(Mock(), "wlan0", {PEER}, Mock())
+        unit.command = Mock(return_value="OK")
+        with patch.object(radio, "mark") as marks:
+            unit.prepare_wait()
+            unit.begin_group()  # iw で GO が見えたが STARTED が来なかった場合。
+            unit.serving = True
+            unit.note_station(Mock(channel="11", connected=True))
+            unit.command.reset_mock()
+            unit.formation_failed()
+            unit.formation_failed()
+            self.assertFalse(unit.failed)
+            unit.finish_group(authenticated=False, contacted=False)
+            unit.prefer()
+            unit.command.assert_not_called()
+            self.assertEqual(unit.candidates, ["81:6", ""])
+            self.assertEqual(unit.unjoined, [1, 0])
+            self.assertFalse(unit.joinable[0])
+            self.assertFalse(unit.pool_retried[0])
+            self.assertIn(("formation failed after station",), [c.args for c in marks.call_args_list])
+            unit.serving = False
+            unit.prefer()
+            self.assertEqual(unit.choice, "81:6")
+            unit.begin_group()
+            unit.note_station(Mock(channel="6", connected=True))
+            unit.finish_group(authenticated=False, contacted=False)
+            self.assertTrue(unit.pool_retried[0])
+
+    def test_repeated_transient_station_on_same_actual_channel_advances_preferences(self):
+        # 36ch で未参加の後、優先候補と違っても実際は 6ch に一瞬参加して形成失敗が続く例。
+        unit = radio.Radio(Mock(), "wlan0", {PEER}, Mock())
+        unit.process.poll.return_value = None
+        unit.command = Mock(return_value="OK")
+        with patch.object(radio, "mark"):
+            for channel, joined, expected in (("36", False, "81:6"), ("6", True, "81:11"),
+                                              ("6", True, "81:1"), ("6", True, "115:44")):
+                unit.begin_group()
+                unit.serving = True
+                unit.note_station(Mock(channel=channel, connected=joined))
+                unit.monitor.recv.side_effect = [
+                    b"<3>P2P-GROUP-FORMATION-FAILURE",
+                    b"<3>P2P-GROUP-REMOVED p2p-wlan0-0 GO", BlockingIOError()]
+                unit.poll()
+                unit.finish_group(authenticated=False, contacted=False)
+                unit.serving = False
+                unit.prefer()
+                self.assertEqual(unit.choice, expected)
+                self.assertFalse(unit.pool_retried[0])
+                self.assertFalse(unit.joinable[0])
+
+    def test_formation_error_after_tls_preserves_working_channel(self):
+        for authenticated in (False, True):
+            unit = radio.Radio(Mock(), "wlan0", {PEER}, Mock())
+            unit.note_station(Mock(channel="11", connected=True))
+            unit.formation_failed()
+            unit.finish_group(authenticated=authenticated, contacted=True)
+            self.assertTrue(unit.joined)
+            self.assertEqual(unit.tried[0], set())
+            self.assertFalse(unit.pool_retried[0])
+            self.assertEqual(unit.joinable[0], ["81:11"])
+
     def test_revisit_real_joins_without_losing_scan_progress_or_changing_active_group(self):
         other = "02:aa:bb:cc:dd:11"
         unit = radio.Radio(Mock(), "wlan0", {PEER, other}, Mock(), second={"無線": [other]})
@@ -629,6 +729,169 @@ class Radio(unittest.TestCase):
             unit.begin_group()
             self.assertFalse(unit.abandoned())
 
+    def test_idle_renewal_and_late_negotiation_success_protect_group_formation(self):
+        # 45秒の巡回期限直前に登録、さらに20秒の期限直前にGO交渉が成功したケース。
+        other = "02:aa:bb:cc:dd:11"
+        unit = radio.Radio(Mock(), "wlan0", {PEER, other}, Mock(), second={"無線": [other]})
+        unit.process.poll.return_value = None
+        unit.command = Mock(return_value="OK")
+        unit.candidates = ["81:6", "115:36"]
+        def deliver(text):
+            unit.monitor.recv.side_effect = [("<3>" + text).encode(), BlockingIOError()]
+            unit.poll()
+
+        with patch.object(radio, "monotonic", return_value=0) as now, patch.object(radio, "mark") as log:
+            self.assertTrue(unit.discover())
+            now.return_value = 44.9
+            deliver(f"P2P-PROV-DISC-PBC-REQ {PEER}")
+            unit.command.reset_mock()
+            now.return_value = 45.1
+            self.assertIsNone(unit.discover())
+            now.return_value = 63.9
+            deliver(f"P2P-GO-NEG-SUCCESS role=GO freq=2437 peer_dev={other}")
+            self.assertAlmostEqual(unit.negotiating_until, 64.9)
+            now.return_value = 64.8
+            success = f"P2P-GO-NEG-SUCCESS role=GO freq=2437 ht40=0 peer_dev={PEER}"
+            deliver(success)
+            self.assertAlmostEqual(unit.negotiating_until, 84.8)
+            for instant in (64.9, 72.7, 79.0, 84.7):
+                now.return_value = instant
+                deliver(success)
+                deliver(f"P2P-INVITATION-RECEIVED sa={other} persistent=0")
+                unit.prefer(other)
+                self.assertIsNone(unit.discover())
+                self.assertEqual(unit.choice, "81:6")
+                self.assertAlmostEqual(unit.negotiating_until, 84.8)
+            unit.command.assert_not_called()
+            now.return_value = 84.8
+            self.assertTrue(unit.discover())
+            log.assert_any_call("formation expired")
+            unit.command.assert_called_once_with("p2p_find", "45", "type=progressive", "delay=250")
+
+    def test_ranked_preferences_rotate_on_real_failure_only_and_return_to_winner(self):
+        other = "02:aa:bb:cc:dd:11"
+        unit = radio.Radio(Mock(), "wlan0", {PEER, other}, Mock(), second={"無線": [other]})
+        unit.command = Mock(return_value="OK")
+        with patch.object(radio, "mark") as records:
+            unit.begin_group()
+            unit.note_station(Mock(channel="11", connected=False))
+            unit.formation_failed()
+            unit.finish_group(authenticated=False, contacted=False)
+            unit.discover()
+            args = unit.command.call_args_list[0].args
+            self.assertEqual(args[:2], ("set", "p2p_pref_chan"))
+            order = args[2].split(",")
+            self.assertEqual(order[:6], ["81:6","115:36","81:1","115:44","115:40","115:48"])
+            self.assertEqual(len(order), 14)
+            self.assertNotIn("81:11", order)
+            self.assertEqual(len(set(order)), len(order))
+            unit.command.reset_mock()
+            for _ in range(3):
+                unit.discover()
+            self.assertEqual([call.args[0] for call in unit.command.call_args_list], ["p2p_find"] * 3)
+            unit.prefer(other)
+            self.assertEqual(unit.command.call_args.args, ("set", "p2p_pref_chan", ""))
+            unit.prefer(PEER)
+            self.assertEqual(unit.command.call_args.args, args)
+            # 別候補で認証したときは実測を単独で再利用する。液晶は実測値だけ。
+            unit.begin_group("p2p-wlan0-0")
+            unit.on_stage = Mock()
+            unit.report("GO channel 36")
+            unit.on_stage.assert_called_once_with("GO channel 36")
+            records.assert_any_call("GO channel 36 pref 6 rank 2")
+            unit.note_station(Mock(channel="36", connected=True, authorized=True))
+            unit.finish_group(authenticated=True, contacted=True)
+            unit.release_wait()
+            unit.prefer()
+            self.assertEqual(unit.command.call_args.args, ("set", "p2p_pref_chan", "115:36"))
+            self.assertFalse(unit.tried[0])
+            self.assertFalse(unit.tried[1])
+
+    def test_formation_lock_cannot_be_extended_without_an_active_registered_peer(self):
+        unit = radio.Radio(Mock(), "wlan0", {PEER}, Mock())
+        unit.process.poll.return_value = None
+        unit.command = Mock(return_value="OK")
+        def success(extra):
+            unit.monitor.recv.side_effect = [f"<3>P2P-GO-NEG-SUCCESS {extra}".encode(), BlockingIOError()]
+            unit.poll()
+        with patch.object(radio, "mark"), patch.object(radio, "monotonic", return_value=10) as now:
+            ok = f"role=GO freq=2437 peer_dev={PEER}"
+            success(ok)
+            self.assertEqual(unit.negotiating_until, 0)
+            unit.reserve_step(PEER, "auth")
+            now.return_value = 15
+            for detail in ("", "role=GO", f"role=client peer_dev={PEER}", ok+"ff"):
+                success(detail)
+                self.assertEqual(unit.negotiating_until, 30)
+            now.return_value = 30
+            success(ok)
+            self.assertTrue(unit.discover())
+
+    def test_negotiation_phase_sweep_and_recovery_with_no_airtime(self):
+        # 45秒の更新に対して要求が届く位置を0.1秒ずつ動かす。GO成立直前も検査する。
+        from types import SimpleNamespace
+        now = [0.]
+        process = SimpleNamespace(poll=lambda: None)
+        def recv(_):
+            if queue:
+                return queue.pop(0)
+            raise BlockingIOError
+        def command(*args):
+            commands.append(args)
+            return "OK"
+        with patch.object(radio, "monotonic", lambda: now[0]), patch.object(radio, "mark", lambda stage: None):
+            for index in range(450):
+                for delay in (1., 19.9):
+                    commands = []
+                    queue = []
+                    unit = radio.Radio(process, "wlan0", {PEER}, SimpleNamespace(recv=recv))
+                    unit.command = command
+                    now[0] = 0.
+                    self.assertTrue(unit.discover())
+                    first = now[0] = index / 10.
+                    queue.append(f"<3>P2P-PROV-DISC-PBC-REQ {PEER}".encode())
+                    unit.poll()
+                    go = first + delay
+                    if go >= 45:
+                        now[0] = 45.
+                        self.assertIsNone(unit.discover())
+                    now[0] = go
+                    queue.append(f"<3>P2P-GO-NEG-SUCCESS role=GO freq=2462 peer_dev={PEER}".encode())
+                    unit.poll()
+                    now[0] += 16.8
+                    self.assertIsNone(unit.discover())
+                    unit.begin_group("p2p-wlan0-0")
+                    now[0] += 60.
+                    self.assertIsNone(unit.discover())
+                    unit.release_wait()
+                    self.assertTrue(unit.discover())
+                    self.assertEqual([c[0] for c in commands], ["p2p_find", "p2p_connect", "p2p_find"])
+                    self.assertFalse(any(arg.startswith("freq=") for call in commands for arg in call))
+
+    def test_failed_preference_does_not_reuse_another_pc_hint_and_status7_is_specific(self):
+        other = "02:aa:bb:cc:dd:11"
+        unit = radio.Radio(Mock(), "wlan0", {PEER, other}, Mock(), second={"無線": [other]})
+        unit.process.poll.return_value = None
+        unit.command = Mock(return_value="OK")
+        unit.candidates = ["81:11", "115:44"]
+        with patch.object(radio, "mark") as records:
+            unit.prefer(PEER)
+            unit.command.return_value = "FAIL"
+            unit.prefer(other)
+            records.assert_any_call("channel preference unavailable")
+            unit.report("GO channel 36")
+            records.assert_called_with("GO channel 36")
+            unit.command.return_value = "OK"
+            unit.prefer(other)
+            unit.report("GO channel 36")
+            records.assert_called_with("GO channel 36 pref 44 rank 0")
+            unit.monitor.recv.side_effect = [b"<3>P2P-GO-NEG-FAILURE status=7", BlockingIOError()]
+            unit.poll()
+            records.assert_called_with("no common channel")
+            unit.monitor.recv.side_effect = [b"<3>P2P-GO-NEG-FAILURE status=70", BlockingIOError()]
+            unit.poll()
+            records.assert_called_with("P2P-GO-NEG-FAILURE")
+
     def test_standby_search_is_suspended_during_negotiation_and_control(self):
         unit = radio.Radio(Mock(), "wlan0", {PEER}, Mock())
         unit.command = Mock(return_value="OK")
@@ -647,9 +910,59 @@ class Radio(unittest.TestCase):
         unit.command.side_effect = ["FAIL", "OK", "OK"]
         with patch.object(radio, "mark"):
             self.assertTrue(unit.discover())
-            self.assertFalse(unit.find_supported)
+            self.assertTrue(unit.passive)
             self.assertTrue(unit.discover())
         self.assertEqual([c.args[0] for c in unit.command.call_args_list], ["p2p_find","p2p_listen","p2p_listen"])
+
+    def test_scan_recovery_keeps_a_45_second_cadence_until_success(self):
+        find = ("p2p_find", "45", "type=progressive", "delay=250")
+        listen = ("p2p_listen", "45")
+        for failure in ("FAIL", "FAIL-BUSY", "UNKNOWN COMMAND", subprocess.TimeoutExpired("wpa_cli", 5)):
+            with self.subTest(failure=type(failure).__name__), patch.object(radio, "mark") as log, \
+                 patch.object(radio, "monotonic", return_value=0.) as now:
+                unit = radio.Radio(Mock(), "wlan0", {PEER}, Mock())
+                def command(*args):
+                    if args == find and now.return_value < 45 * 100:
+                        if isinstance(failure, Exception):
+                            raise failure
+                        return failure
+                    return "OK"
+                unit.command = Mock(side_effect=command)
+                for n in range(100):
+                    now.return_value = n * 45.
+                    self.assertTrue(unit.discover())
+                    self.assertTrue(unit.passive)
+                    self.assertEqual([c.args for c in unit.command.call_args_list], [find, listen])
+                    unit.command.reset_mock()
+                log.assert_called_once_with("discovery retry deferred")
+                now.return_value = 45 * 100 - .1
+                self.assertTrue(unit.discover())
+                self.assertEqual(unit.command.call_args.args, listen)
+                unit.reserve_step(PEER, "auth")
+                now.return_value = 45 * 100
+                self.assertIsNone(unit.discover())
+                unit.begin_group("p2p-wlan0-0")
+                now.return_value += 20
+                self.assertIsNone(unit.discover())
+                self.assertEqual(unit.command.call_count, 1)
+                unit.release_wait()
+                self.assertTrue(unit.discover())
+                self.assertFalse(unit.passive)
+                self.assertEqual(unit.command.call_args.args, find)
+                self.assertIsNone(unit.retry_find_at)
+
+    def test_retrying_passive_wait_does_not_resend_a_rejected_scan(self):
+        unit = radio.Radio(Mock(), "wlan0", {PEER}, Mock())
+        unit.command = Mock(side_effect=["FAIL", "OK", "FAIL", "FAIL", "OK"])
+        with patch.object(radio, "mark"), patch.object(radio, "monotonic", return_value=0.) as now:
+            self.assertTrue(unit.discover())
+            now.return_value = 45.
+            self.assertFalse(unit.discover())
+            now.return_value = 47.
+            self.assertTrue(unit.discover())
+            self.assertTrue(unit.passive)
+            self.assertEqual([c.args[0] for c in unit.command.call_args_list],
+                             ["p2p_find", "p2p_listen", "p2p_find", "p2p_listen", "p2p_listen"])
 
     def test_switch_preference_only_after_unjoined_group_fails_then_keep_working_channel(self):
         other = "02:aa:bb:cc:dd:11"
@@ -674,11 +987,14 @@ class Radio(unittest.TestCase):
             unit.note_station(Mock(channel="36", connected=False))
             unit.command.reset_mock()
             unit.poll()
+            self.assertEqual(unit.candidates[0], "115:36")
+            unit.finish_group(authenticated=False, contacted=False)
             self.assertIn(("next channel 6",), [c.args for c in events.call_args_list])
             unit.command.assert_not_called()
             unit.serving = False
             self.assertTrue(unit.discover())
-            self.assertEqual(unit.command.call_args_list[0].args, ("set", "p2p_pref_chan", "81:6"))
+            self.assertEqual(unit.command.call_args_list[0].args, ("set", "p2p_pref_chan",
+                "81:6,81:11,81:1,115:44,115:40,115:48,81:2,81:3,81:4,81:5,81:7,81:8,81:9,81:10"))
             unit.poll()
             unit.note_station(Mock(channel="1", connected=True))
             unit.note_station(Mock(channel="1", connected=False))
@@ -711,7 +1027,7 @@ class Radio(unittest.TestCase):
             unit.command.assert_called_once_with("set", "p2p_pref_chan", "81:11")
             self.assertIsNone(unit.discover())
 
-    def test_pc_switch_only_after_group_removed(self):
+    def test_pc_switch_only_after_group_removed_and_previous_negotiation_ends(self):
         other = "02:aa:bb:cc:dd:11"
         process, monitor = Mock(), Mock()
         process.poll.return_value = None
@@ -730,6 +1046,11 @@ class Radio(unittest.TestCase):
             device.poll()
             self.assertEqual(device.command.call_args_list[0].args, ("set", "p2p_pref_chan", "81:6"))
             self.assertEqual(device.command.call_args.args[1], other)
+            device.poll()
+            self.assertEqual(device.command.call_count, 2)
+            self.assertEqual(device.selected, 1)
+            monitor.recv.side_effect = [b"<3>P2P-GO-NEG-FAILURE", request.replace(other.encode(), PEER.encode()),
+                                        BlockingIOError()]
             device.poll()
             self.assertEqual(device.command.call_args_list[2].args, ("set", "p2p_pref_chan", "115:36"))
             self.assertEqual(device.command.call_args.args[1], PEER)
@@ -756,6 +1077,244 @@ class Radio(unittest.TestCase):
                 radio.mark("station connected")
             self.assertEqual(path.read_bytes(), content)
             self.assertEqual(len(list(path.parent.iterdir())), 2)
+
+    def test_negotiation_interleavings_never_switch_peer_or_repeat_a_step(self):
+        # 2台の登録PC × 3種類の要求と、未登録の招待。長さ4の7^4通りを実際のpollに通す。
+        from itertools import product
+        from types import SimpleNamespace
+        peers = [PEER, "02:aa:bb:cc:dd:11", "02:00:00:00:00:00"]
+        alphabet = [(pc, step) for pc in range(2) for step in range(3)] + [(2, 0)]
+        process = SimpleNamespace(poll=lambda: None)
+        def event(pc, step):
+            peer = peers[pc]
+            prefix = "IFNAME=wlan0 <3>"
+            return (prefix + (f"P2P-INVITATION-RECEIVED sa={peer} persistent=0",
+                              f"P2P-PROV-DISC-PBC-REQ {peer} name='WPS-FAIL'",
+                              f"P2P-GO-NEG-REQUEST {peer} dev_passwd_id=4 go_intent=0")[step]).encode()
+        def recv(_):
+            return next(pending, None) or exhausted()
+        def exhausted():
+            raise BlockingIOError
+        def command(*args):
+            self.assertEqual(args[0], "p2p_connect")
+            actual.append((peers.index(args[1]), 1 if "auth" in args else 2))
+            return "OK"
+        with patch.object(radio, "monotonic", lambda: 10), patch.object(radio, "mark", lambda stage: None):
+            for seq in product(alphabet, repeat=4):
+                pending = iter(event(*item) for item in seq)
+                unit = radio.Radio(process, "wlan0", set(peers[:2]), SimpleNamespace(recv=recv),
+                                   second={"無線": [peers[1]]})
+                actual = []
+                unit.command = command
+                unit.poll()
+                # 独立の判定規則。先着した登録済みPCだけ、過去の最大段階より先の手順だけ。
+                owner = next((pc for pc, _ in seq if pc < 2), None)
+                steps = [s for pc, s in seq if pc == owner]
+                expected = [(owner, s) for i, s in enumerate(steps) if s > max([0] + steps[:i])]
+                self.assertEqual(actual, expected, seq)
+                self.assertEqual(unit.selected, int(owner == 1), seq)
+                self.assertEqual(unit.negotiating_until, 30 if steps else 0, seq)
+
+    def test_negotiation_expiry_and_missing_go_cannot_leave_discovery_blocked(self):
+        now = [100]
+        process, monitor = Mock(), Mock()
+        process.poll.return_value = None
+        unit = radio.Radio(process, "wlan0", {PEER}, monitor)
+        unit.command = Mock(return_value="OK")
+        def deliver(*messages):
+            monitor.recv.side_effect = [*(f"<3>{x}".encode() for x in messages), BlockingIOError()]
+            unit.poll()
+        request = f"P2P-PROV-DISC-PBC-REQ {PEER}"
+        start = "P2P-GROUP-STARTED p2p-wlan0-0 GO"
+        with patch.object(radio, "monotonic", lambda: now[0]), patch.object(radio, "mark") as log:
+            deliver(request)
+            now[0] += 19
+            deliver(request)
+            self.assertTrue(unit.needs_discovery)
+            self.assertIsNone(unit.discover())
+            now[0] += 1
+            self.assertTrue(unit.discover())
+            self.assertFalse(unit.needs_discovery)
+            deliver(request, "P2P-GO-NEG-FAILURE")
+            self.assertTrue(unit.needs_discovery)
+            self.assertTrue(unit.discover())
+            deliver(start)
+            unit.no_interface()
+            now[0] += 7.9
+            deliver(start, request)
+            unit.no_interface()
+            self.assertIsNone(unit.discover())
+            now[0] += .2
+            unit.no_interface()
+            self.assertTrue(unit.discover())
+            log.assert_any_call("GO interface missing")
+            self.assertEqual([c.args[0] for c in unit.command.call_args_list],
+                             ["p2p_connect", "p2p_find", "p2p_connect", "p2p_find", "p2p_find"])
+
+    def test_group_formation_orders_and_terminal_outcomes(self):
+        # 実測と STARTED の前後、遅延した失敗と REMOVED の順、TLS 到達・制御認証を直積で検証。
+        from itertools import product
+        start = b"<3>P2P-GROUP-STARTED p2p-wlan0-0 GO"
+        removed = b"<3>P2P-GROUP-REMOVED p2p-wlan0-0 GO"
+        failure = b"<3>P2P-GROUP-FORMATION-FAILURE"
+        request = f"<3>P2P-PROV-DISC-PBC-REQ {PEER}".encode()
+        with patch.object(radio, "mark", lambda stage: None):
+            for early, terminal, flag, result in product((False, True),
+                    [(failure, removed), (removed, failure), (removed,)], [None, False, True],
+                    ["no-tls", "tls", "authenticated"]):
+                unit = radio.Radio(Mock(), "wlan0", {PEER}, Mock())
+                unit.process.poll.return_value = None
+                unit.command = Mock(return_value="OK")
+                def deliver(*messages):
+                    unit.monitor.recv.side_effect = [*messages, BlockingIOError()]
+                    unit.poll()
+                if early:
+                    unit.begin_group("p2p-wlan0-0")
+                    deliver(request)
+                    self.assertIsNone(unit.discover())
+                else:
+                    deliver(start)
+                unit.serving = True
+                unit.note_station(Mock(channel="6", connected=True, authorized=flag))
+                deliver(start, start, request, *terminal, request)
+                self.assertEqual(unit.used, "81:6")
+                self.assertTrue(unit.joined)
+                unit.command.assert_not_called()
+                unit.finish_group(authenticated=result == "authenticated", contacted=result != "no-tls")
+                unit.finish_group(authenticated=False, contacted=False)  # 二重終了でも判定を変えない。
+                partial = result == "no-tls" and (failure in terminal or flag is False)
+                self.assertEqual(unit.unjoined[0], int(partial))
+                self.assertEqual(unit.listen_once, partial)
+                self.assertEqual(unit.pool_retried[0], result == "no-tls" and not partial)
+                self.assertEqual(unit.candidates[0], "81:11" if partial else "" if result == "tls" else "81:6")
+                self.assertFalse(unit.tried[1])
+                unit.serving = False
+                self.assertTrue(unit.discover())
+
+    def test_iw_distinguishes_station_from_port_authorization_and_omitted_fields(self):
+        unit = radio.LinkStatus("p2p-wlan0-2")
+        station = f"Station {PEER} (on p2p-wlan0-2)\n\tauthenticated:\tyes\n"
+        pending = station + "\tauthorized:\tno\n"
+        allowed = station + "\tauthorized:\tyes\n"
+        samples = ["channel 11 (2462 MHz)", station, pending, pending, allowed, allowed, "", allowed + pending]
+        events = []
+        with patch.object(radio.subprocess, "check_output", side_effect=samples), patch.object(radio, "mark", events.append):
+            for expected in (None, False, False, True, True, None, None):
+                unit.poll()
+                self.assertIs(unit.authorized, expected)
+        self.assertEqual(events, ["GO channel 11", "station connected", "station pending",
+                                  "station authorized", "station left", "station connected"])
+
+    def test_unapproved_station_does_not_end_wps_or_select_dhcp_before_auth(self):
+        with patch.object(radio, "monotonic", return_value=0) as clock, patch.object(radio, "mark") as log:
+            unit = radio.Radio(Mock(), "wlan0", {PEER}, Mock())
+            unit.command = Mock(return_value="OK")
+            unit.prepare_wait()
+            unit.note_station(Mock(channel="6", connected=True, authorized=False))
+            clock.return_value = 8
+            unit.note_station(Mock(channel="6", connected=False, authorized=None))
+            clock.return_value = 15
+            self.assertFalse(unit.abandoned())
+            unit.finish_group(authenticated=False, contacted=False)
+            self.assertEqual(unit.candidates, ["81:11", ""])
+            self.assertFalse(unit.joinable[0] or unit.pool_retried[0])
+            log.assert_any_call("station never authorized")
+            # 待機に戻るだけで車体からの接続要求を開始しない。
+            unit.command.reset_mock()
+            unit.serving = True
+            self.assertIsNone(unit.discover())
+            unit.command.assert_not_called()
+            unit.serving = False
+            self.assertTrue(unit.discover())
+            self.assertTrue(unit.passive)
+            self.assertTrue(unit.discover())
+            self.assertFalse(unit.passive)
+            self.assertEqual([m.args for m in unit.command.call_args_list], [
+                ("set", "p2p_pref_chan",
+                 "81:11,81:1,115:36,115:44,115:40,115:48,81:2,81:3,81:4,81:5,81:7,81:8,81:9,81:10"),
+                ("p2p_listen", "45"),
+                ("p2p_find", "45", "type=progressive", "delay=250")])
+
+    def test_explicit_wps_failure_without_port_fields_does_not_change_ip_allocation(self):
+        for recovered in (False, True):
+            unit = radio.Radio(Mock(), "wlan0", {PEER}, Mock())
+            unit.process.poll.return_value = None
+            unit.begin_group("p2p-wlan0-0")
+            unit.note_station(Mock(channel="6", connected=True, authorized=None))
+            unit.monitor.recv.side_effect = [b"<3>WPS-TIMEOUT detail=private",
+                                             *([b"<3>WPS-SUCCESS"] if recovered else []), BlockingIOError()]
+            with patch.object(radio, "mark") as log:
+                unit.poll()
+                unit.finish_group(authenticated=False, contacted=False)
+                log.assert_any_call("WPS-TIMEOUT")
+                self.assertNotIn("private", str(log.mock_calls))
+                self.assertNotIn("station never authorized", str(log.mock_calls))
+                self.assertEqual(unit.pool_retried[0], recovered)
+                self.assertEqual(unit.listen_once, not recovered)
+
+    def test_no_station_requires_real_empty_sample(self):
+        for state in (False, None):
+            unit = radio.Radio(Mock(), "wlan0", {PEER}, Mock())
+            unit.note_station(Mock(channel="11", connected=state, authorized=None))
+            with patch.object(radio, "mark") as log:
+                unit.finish_group(authenticated=False, contacted=False)
+                self.assertEqual("station absent" in str(log.mock_calls), state is False)
+
+    def test_pending_then_authorized_uses_normal_ip_and_only_new_groups_change_preferences(self):
+        unit = radio.Radio(Mock(), "wlan0", {PEER}, Mock())
+        unit.command = Mock(return_value="OK")
+        unit.process.poll.return_value = None
+        iface = "p2p-wlan0-0"
+        with patch.object(radio, "mark") as log:
+            unit.begin_group(iface)
+            unit.note_station(Mock(channel="11", connected=True, authorized=False))
+            unit.monitor.recv.side_effect = [b"<3>WPS-SUCCESS", b"<3>P2P-GROUP-FORMATION-SUCCESS",
+                                             f"<3>P2P-GROUP-STARTED {iface} GO ssid=private".encode(), BlockingIOError()]
+            unit.poll()
+            log.assert_any_call("GO start confirmed")
+            self.assertTrue(unit.joined)
+            self.assertIs(unit.authorized, False)
+            self.assertEqual(unit.used, "81:11")
+            unit.note_station(Mock(channel="11", connected=True, authorized=True))
+            unit.note_station(Mock(channel="11", connected=False, authorized=None))
+            unit.finish_group(authenticated=False, contacted=False)
+            self.assertEqual(unit.candidates, ["81:11", ""])
+            self.assertTrue(unit.pool_retried[0])
+            self.assertFalse(unit.listen_once)
+            unit.command.assert_not_called()
+            self.assertNotIn("private", str(log.mock_calls))
+
+    def test_early_failure_prefers_reachable_band_for_that_pc_with_bounded_passive_wait(self):
+        other = "02:aa:bb:cc:dd:11"
+        unit = radio.Radio(Mock(), "wlan0", {PEER, other}, Mock(), second={"無線": [other]})
+        unit.command = Mock(return_value="OK")
+        with patch.object(radio, "mark"):
+            unit.begin_group("p2p-wlan0-0")
+            unit.note_station(Mock(channel="6", connected=True, authorized=False))
+            unit.formation_failed()
+            unit.lost_before_service()
+            unit.lost_before_service()
+            self.assertEqual(unit.unjoined, [1, 0])
+            self.assertEqual(unit.seen_band, ["81", ""])
+            self.assertEqual(unit.candidates, ["81:11", ""])
+            unit.command.side_effect = ["OK", "FAIL", "OK"]
+            self.assertTrue(unit.discover())
+            self.assertEqual(unit.command.call_args.args[0], "p2p_find")
+            self.assertFalse(unit.passive)
+            unit.command.side_effect = None
+            unit.prefer(other)
+            unit.begin_group()
+            unit.note_station(Mock(channel="36", connected=True, authorized=False))
+            unit.formation_failed()
+            unit.finish_group(authenticated=False, contacted=False)
+            self.assertEqual(unit.candidates, ["81:11", "115:44"])
+            self.assertEqual(unit.seen_band, ["81", "115"])
+            unit.prefer(PEER)
+            unit.begin_group()
+            unit.note_station(Mock(channel="11", connected=True, authorized=True))
+            unit.finish_group(authenticated=True, contacted=True)
+            self.assertEqual(unit.seen_band, ["", "115"])
+            self.assertEqual(unit.tried[0], set())
 
     def test_counters_mark_activity_only_when_it_changes(self):
         device = radio.LinkStatus("p2p-wlan0-2")
@@ -790,6 +1349,32 @@ class Radio(unittest.TestCase):
             device.command.return_value = "FAIL"
             device.address_pool()
             self.assertEqual(mark.call_args.args, ("DHCP only",))
+
+    def test_one_time_preference_and_no_unregistered_peer(self):
+        unit = radio.Radio(Mock(), "wlan0", {PEER}, Mock())
+        unit.command = Mock(return_value="OK")
+        with tempfile.TemporaryDirectory() as d, patch.object(radio, "mark") as record:
+            seed = Path(d) / "first-channel"
+            seed.write_bytes(b"36\n")
+            unit.first_choice(seed)
+            self.assertFalse(seed.exists())
+            self.assertEqual(unit.choice, "115:36")
+            unit.begin_group()
+            unit.next_channel()
+            unit.prefer()
+            self.assertNotEqual(unit.choice, "115:36")
+            unit.first_choice(seed)
+            self.assertNotEqual(unit.choice, "115:36")
+            unit.process.poll.return_value = None
+            unit.monitor.recv.side_effect = [
+                b"<3>P2P-PROV-DISC-PBC-REQ 02:11:22:33:44:00",
+                f"<3>P2P-GO-NEG-REQUEST {PEER} dev_passwd_id=1 go_intent=0".encode(), BlockingIOError()]
+            unit.command.reset_mock()
+            unit.poll()
+            unit.command.assert_not_called()
+            record.assert_any_call("unknown peer")
+            record.assert_any_call("unsupported pairing method")
+            self.assertNotIn(PEER, str(record.mock_calls))
 
     def test_only_pbc_from_registered_pc(self):
         go = f"<3>P2P-GO-NEG-REQUEST {PEER} dev_passwd_id=4 go_intent=0"

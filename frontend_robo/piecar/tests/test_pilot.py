@@ -31,11 +31,12 @@ class Policy(unittest.TestCase):
 
     setUp = reset
 
-    def step(self, face=CENTER, sign="なし", distance=110, angle=0, moving=False, lines=None, ms=200, power=.30):
+    def step(self, face=CENTER, sign="なし", distance=110, angle=0, moving=False, lines=None, ms=200, power=.30,
+             follow=True, gestures=True):
         self.time += ms
         board = {"前方距離計": dict(距離=distance, 角度=angle, 角度変更中=moving, 近接=False, 経過時間=10),
                  "走行部": {"方向": "停止"}, "床面センサー": {"ライン": lines or [0] * 5},
-                 "車載カメラ": dict(顔=face, 指差し=sign, 映像番号=self.time)}
+                 "車載カメラ": dict(顔=face, 顔追従=follow, ジェスチャー操作=gestures, 指差し=sign, 映像番号=self.time)}
         return self.policy(dict(掲示板=board, 時刻ms=self.time, 推力上限=power))["要求"]
 
     def test_faces_need_two_matching_frames_and_keep_target_distance(self):
@@ -62,7 +63,7 @@ class Policy(unittest.TestCase):
         self.assertIsNone(self.step(None, ms=700))
 
     def test_held_or_unknown_gesture_never_repeats(self):
-        for sign, result in (("上", drive(-.2, -.2, .1)), ("下", drive(.2, .2, .1)),
+        for sign, result in (("上", drive(-.05, -.05, .1)), ("下", drive(.05, .05, .1)),
                              ("左", point(-15)), ("右", point(15))):
             self.reset()
             self.assertEqual([self.step(sign=sign) for _ in range(3)], [None, None, result])
@@ -78,6 +79,16 @@ class Policy(unittest.TestCase):
         self.reset()
         for _ in range(10):
             self.assertIsNone(self.step(sign="下", distance=50))
+
+    def test_follow_and_gesture_are_independent(self):
+        for face in (RIGHT, CENTER, None):
+            for _ in range(16):
+                self.assertIsNone(self.step(face, ms=800, follow=False))
+        self.assertEqual([self.step(sign="左", follow=False) for _ in range(3)], [None, None, point(-15)])
+        self.reset()
+        for _ in range(12):
+            self.assertIsNone(self.step(RIGHT, sign="下", follow=False, gestures=False))
+        self.assertEqual([self.step(RIGHT, sign="左", gestures=False) for _ in range(2)], [None, drive(.3,-.3,.1)])
 
     def test_sonar_recenters_and_requires_fresh_measurement(self):
         self.assertEqual(self.step(angle=30), point(0))
@@ -125,14 +136,29 @@ class Onboard(ModuleConnection, Fixture, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.motor.motion, (0, 0))
         return result
 
-    async def notify(self, sync, sign="なし"):
-        params = dict(映像番号=self.session.shown, 指差し=sign, 推力上限=.30)
+    async def notify(self, sync, sign="なし", follow=True, gestures=True):
+        params = dict(映像番号=self.session.shown, 指差し=sign, 顔追従=follow, ジェスチャー操作=gestures, 推力上限=.30)
         await self.ok("executeCommand", device=NAME, command=INPUT, params=params, sync=sync)
         await self.pilot.advance(sync)
         return self.pilot.status()
 
     async def observe(self, sign="なし", face=CENTER, advance=.2):
         return await self.notify(await self.frame(face, advance=advance), sign)
+
+    async def test_unchecked_options_never_move_or_reuse_an_old_gesture(self):
+        await self.on()
+        for _ in range(5):
+            await self.notify(await self.frame(), "下", follow=False, gestures=False)
+            self.assertEqual(self.motor.motion, (0, 0))
+        for _ in range(2):
+            await self.notify(await self.frame(), "下", follow=False)
+            self.assertEqual(self.motor.motion, (0, 0))
+        await self.notify(await self.frame(), "下", follow=False, gestures=False)
+        for _ in range(2):
+            await self.notify(await self.frame(), "下", follow=False)
+            self.assertEqual(self.motor.motion, (0, 0))
+        await self.notify(await self.frame(), "下", follow=False)
+        self.assertEqual(self.motor.motion, (1, 1))
 
     async def test_install_start_stop_remove_no_automatic_restart(self):
         await self.reject("PRECONDITION", "start", device=NAME, sync=await self.sync())
@@ -244,7 +270,7 @@ def 操縦を開始():
         for _ in range(3):
             await self.observe(sign="上")
         self.assertEqual(self.motor.motion, (-1, -1))
-        self.assertEqual(self.session.control.thrust, (-.2, -.2))
+        self.assertEqual(self.session.control.thrust, (-.05, -.05))
         self.assertEqual(self.session.control.duration, .1)
         for _ in range(6):
             await self.observe(sign="上", advance=.4)
@@ -260,7 +286,7 @@ def 操縦を開始():
         self.assertEqual(self.motor.motion, (0, 0))
         sync = await self.frame(advance=.1, age=.66)
         await self.reject("PRECONDITION", "executeCommand", device=NAME, command=INPUT, sync=sync,
-                          params=dict(映像番号=self.session.shown, 指差し="なし", 推力上限=.30))
+                          params=dict(映像番号=self.session.shown, 顔追従=True, ジェスチャー操作=True, 指差し="なし", 推力上限=.30))
         self.assertEqual(self.motor.motion, (0, 0))
 
     async def test_stop_preempts_delayed_module_and_late_servo_translation(self):
@@ -342,7 +368,7 @@ def 操縦を開始():
         self.assertEqual(self.motor.motion, (0, 0))
 
     async def test_trial_rejects_hardware_or_unapproved_destination_and_unbounded_power(self):
-        for command in (dict(point(15), device="液晶"), drive(.31, .3, .1), drive(.2, .2, .17), point(46),
+        for command in (dict(point(15), device="液晶"), drive(.31, .3, .1), drive(.2, .2, .17), drive(-.06, -.06, .1), point(46),
                         dict(point(0), params=dict(角度=0, device="走行部"))):
             bad = ('def 操縦を開始():\n    return lambda x: {"表示":"検査", "要求":'+repr(command)+'}\n').encode()
             await self.stage(bad, device=NAME, expected="failed")
@@ -350,7 +376,7 @@ def 操縦を開始():
         self.assertFalse(self.sonar.moving)
 
     async def test_untrusted_policy_cannot_back_up_or_use_stale_observations(self):
-        bad = ('def 操縦を開始():\n    return lambda x: {"表示":"検査", "要求":'+repr(drive(-.2,-.2,.1))+'}\n').encode()
+        bad = ('def 操縦を開始():\n    return lambda x: {"表示":"検査", "要求":'+repr(drive(-.05,-.05,.1))+'}\n').encode()
         await self.on(bad)
         await self.observe()
         self.assertFalse(self.pilot.running)

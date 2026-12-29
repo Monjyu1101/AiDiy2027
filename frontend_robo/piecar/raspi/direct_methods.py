@@ -13,6 +13,7 @@ def snapshot(session):
                 試用中=session.trial, 強制停止中=bool(session.robot and session.robot.locked),
                 映像確認=session.fresh(), 毎秒枚数=session.fps, モード=session.mode,
                 通信=getattr(session, "owner", None) or "Wi-Fi",
+                オウム返し=session.audio.echo_state if session.audio else "未接続",
                 出力上限=session.policy["pwm"] if session.policy else MAX_PWM_PERCENT,
                 通知=session.policy["note"] if session.policy else "")
 
@@ -47,6 +48,23 @@ async def validate_translations(worker, *, only=None):
                     check(value, spec["returns"])
                 except Fault as exc:
                     raise ValueError("invalid device output") from exc
+                if device == "マイク":
+                    # 音声処理からフレームごとに翻訳プロセスを呼ばず、検証済みの設定を使う。
+                    worker.microphone_spec = value
+                continue
+            if device == "スピーカー" and command == "試験再生":
+                params = {"USB識別子": "1233:1719", "再生音量": 30}
+                check_plan(device, command, params, await worker.translate(device, command, params, sample))
+                continue
+            if device == "スピーカー" and command == "オウム返しを設定":
+                for enabled in (True, False):
+                    params = {"有効": enabled}
+                    check_plan(device, command, params, await worker.translate(device, command, params, sample))
+                continue
+            if device == "スピーカー":
+                params = {"音声番号": 1}
+                plan = await worker.translate(device, command, params, sample)
+                check_plan(device, command, params, plan)
                 continue
             if device == "前方距離計":
                 for angle in (-45, 0, 17, 45):
@@ -62,8 +80,12 @@ async def validate_translations(worker, *, only=None):
 
 
 def available_devices(session):
-    return {key: ("ja", commands) for key, commands in COMMANDS.items()
-            if (key != "車載カメラ" or session.require_video or getattr(session, "owner", None) == "BT") and (key != "液晶" or session.lcd)}
+    bt = getattr(session, "owner", None) == "BT"
+    audio = session.audio.devices if session.audio else {}
+    return {key: ("ja", {cmd: spec for cmd, spec in commands.items() if not (bt and cmd == "再生")})
+            for key, commands in COMMANDS.items()
+            if (key != "車載カメラ" or session.require_video or getattr(session, "owner", None) == "BT")
+            and (key != "液晶" or session.lcd) and (key not in ("マイク", "スピーカー") or key in audio)}
 
 
 def create_robot(session, ident, worker, *, modules=None, allow_updates=False, bt_camera=None):
@@ -79,7 +101,8 @@ def create_robot(session, ident, worker, *, modules=None, allow_updates=False, b
         session.synchronize(ident, seen.get("車載カメラ", 0))
 
     def stop(device):
-        if pilot and pilot.running:
+        stop_audio = device in (None, "スピーカー", "マイク")
+        if pilot and pilot.running and device != "スピーカー":
             pilot.pause()
             # 操縦権を失った場合は、車輪と距離計のどちらの指令も残さない。
             device = None
@@ -87,6 +110,11 @@ def create_robot(session, ident, worker, *, modules=None, allow_updates=False, b
             session.stop(ident)
         if device in (None, "前方距離計") and session.control.sonar:
             session.control.sonar.cancel()
+        # 自動操縦の休止に伴う走行停止では、独立した音声の選択を変更しない。
+        if stop_audio and session.audio:
+            session.audio.set_echo(False)
+            if device != "マイク":
+                session.audio.stop()
 
     async def translate(device, command, params):
         if pilot:
@@ -111,6 +139,23 @@ def create_robot(session, ident, worker, *, modules=None, allow_updates=False, b
             return pilot.accept(params)
         if device in session.suspended:
             raise Fault("PRECONDITION", "休止中の機器は start で再開してください")
+        if device == "スピーカー" and command == "試験再生":
+            target = check_plan(device, command, params, plan)
+            if (session.trial or session.init_failed or session.control.direction is not None
+                    or not session.audio or not session.audio.speaker_test(*target)):
+                raise Fault("PRECONDITION", "停止して試験対象の USB スピーカーを確認してください")
+            return Operation(session.audio.stop, session.audio.poll)
+        if device == "スピーカー" and command == "オウム返しを設定":
+            enabled = check_plan(device, command, params, plan)
+            if (not session.audio or enabled and (session.trial or session.init_failed)
+                    or not session.audio.set_echo(enabled)):
+                raise Fault("PRECONDITION", "車載マイクとスピーカーを確認してください")
+            return {"有効": enabled}
+        if device == "スピーカー":
+            number = check_plan(device, command, params, plan)
+            if session.trial or session.init_failed or not session.audio or not session.audio.request(number):
+                raise Fault("PRECONDITION", "音声接続と音声番号を確認してください")
+            return Operation(session.audio.stop, session.audio.poll)
         sonar = session.control.sonar
         if device == "前方距離計":
             angle = check_plan(device, command, params, plan)
@@ -122,16 +167,22 @@ def create_robot(session, ident, worker, *, modules=None, allow_updates=False, b
             if modules:
                 modules.board.clear()
             sonar.start(angle)
+            if session.audio:
+                session.audio.motion_started()
             session.history.event(device, command, 角度=angle)
             return Operation(sonar.cancel, sonar.poll)
         thrust, seconds, limit = check_plan(device, command, params, plan)
-        if sonar and sonar.angle != 0:
+        if not session.control.can_steer:
             raise Fault("PRECONDITION", "センサーを0度に戻してから走行してください")
         if ((session.require_video and (not session.fresh() or session.shown <= session.last_step))
                 or not measured(session.read_sensors())):
             raise Fault("PRECONDITION", "走行には新しい映像とラインの測定が必要です")
         if not session.drive(ident, thrust, seconds, limit=limit):
             raise Fault("PRECONDITION", "映像・測定値・休止時間・車体の制限を確認してください")
+        if session.audio:
+            session.audio.motion_started()
+        if modules and sonar and sonar.following:
+            modules.board.clear()
         control = session.control
         session.last_step = session.shown
 
@@ -166,6 +217,10 @@ def create_robot(session, ident, worker, *, modules=None, allow_updates=False, b
         resets["床面センサー"] = session.reset_line_sensor
     if session.lcd:
         resets["液晶"] = session.reset_lcd
+    if "マイク" in devices:
+        resets["マイク"] = session.audio.reconfigure.set
+    if "スピーカー" in devices:
+        resets["スピーカー"] = session.audio.stop
 
     def initialize(names):
         if session.trial:
@@ -187,7 +242,13 @@ def create_robot(session, ident, worker, *, modules=None, allow_updates=False, b
         return dict(devices=results)
 
     initializers = {name: (lambda name=name: initialize((name,))) for name in resets}
-    initializers["車体"] = lambda: initialize(resets)
+    def initialize_body():
+        # BT のマイクをオフにしたままでも他の部品を初期化できる。
+        if getattr(session, "owner", None) == "BT" and "マイク" in session.suspended:
+            return initialize(tuple(k for k in resets if k != "マイク"))
+        return initialize(resets)
+
+    initializers["車体"] = initialize_body
 
     def lifecycle(device, starting):
         if session.id != ident:
@@ -216,6 +277,8 @@ def create_robot(session, ident, worker, *, modules=None, allow_updates=False, b
                 bt_camera()
         if "液晶" in changed and not starting:
             session.lcd.submit(STANDBY)
+        if "マイク" in changed:
+            session.audio.switch_microphone()
         if changed:
             session.history.event(device, "稼働開始" if starting else "休止", 機器=sorted(changed))
         return dict(devices={name: dict(result="OK", message="") for name in names})

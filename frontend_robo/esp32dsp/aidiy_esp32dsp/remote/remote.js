@@ -2,20 +2,23 @@
 const api=window.リモコン, protocol=esp32dsp_protocol
 const $=id=>document.getElementById(id)
 const chooseDevice=setupRoboPicker(document,api)
+const recovery=createRoboBluetoothReconnect()
+const record=(stage,value)=>api.BT記録?.(stage,value)
 const source=document.createElement('canvas'),mask=source.getContext('2d',{willReadFrequently:true})
 const imageSource=document.createElement('canvas'),photoCtx=imageSource.getContext('2d',{willReadFrequently:true})
-let bitmap=null,imageData=null,filename='',imageRun=0,imageLoading=false,imagePending,draft,device,writer,status,connecting=false,sending,restoring=true
+let bitmap=null,imageData=null,filename='',imageRun=0,imageLoading=false,imagePending,draft,connection,writer,status,connecting=false,sending,restoring=true
 let deviceLogs,readingLog=false
 const logPanel=setupRoboLogPanel({
   get:$,
   canRead:()=>!!writer && !!deviceLogs && !sending && !connecting && !usbBusy && !readingLog,
   request:async()=>{
-    const session=deviceLogs
+    const session=deviceLogs,link=connection
     readingLog=true;labels()
     const limit='ログの読取りが時間切れになりました。'
-    try {return await withDeadline(session.getLogs(),12000,limit)}
+    try {return await withDeadline(()=>session.getLogs(),12000,limit,link.abort.signal)}
     catch(error) {
-      if(error.message===limit && deviceLogs===session)disconnect(limit)
+      if(link===connection && error.message===limit)failed(link,limit,'log_timeout',true)
+      else if(link===connection)handleGattError(link,'logs',error,'ログの取得中に通信が途切れました。')
       throw error
     } finally {
       if(deviceLogs===session){readingLog=false;labels()}
@@ -24,22 +27,44 @@ const logPanel=setupRoboLogPanel({
   cancel:()=>deviceLogs?.cancelLogs(),
   save:rows=>api.ログ保存(rows),
   busy:()=>labels(),
-  description:()=>'Bluetooth　起動と直近の履歴'
+  description:()=>'Bluetooth　起動と直近の履歴',
+  unsupported:'本体のログ機能が見つかりません。「再取得」で確認できます。旧版の場合は「接続を切る」を押し、USBの「プログラム転送」で更新してください。'
 })
-let fonts,shownFrame=null,updateRequired=false
+let fonts,shownFrame=null
 const updateHint='本体の更新が必要です。USBでつないで「プログラム転送」を押してください。'
 const report=text=>{$('detail').textContent=text}
 let usbBusy=false,usbChecking=false,usbReady=false,usbTimer
 const graphemes=new Intl.Segmenter('ja',{granularity:'grapheme'})
-function withDeadline(promise,ms,message){
-  let timer
-  return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(message)),ms)})]).finally(()=>clearTimeout(timer))
+async function withDeadline(run,ms,message,signal){
+  const until=performance.now()+ms
+  const timeout=()=>new DOMException(message,'TimeoutError')
+  const aborted=()=>new DOMException('中止しました。','AbortError')
+  // タイマーより先に完了が通知されても、次の書き込みや結果の採用前に必ず期限を調べる。
+  function check(){
+    if(signal.aborted)throw aborted()
+    if(performance.now()>=until)throw timeout()
+  }
+  check()
+  let timer,cancel
+  const limit=new Promise((_,reject)=>{
+    timer=setTimeout(()=>reject(timeout()),ms)
+    cancel=()=>reject(aborted())
+    signal.addEventListener('abort',cancel,{once:true})
+  })
+  try{
+    const result=await Promise.race([run(check),limit])
+    check()
+    return result
+  }finally{
+    clearTimeout(timer)
+    signal.removeEventListener('abort',cancel)
+  }
 }
 function labels(){
-  $('status').textContent=sending?'送信中':writer?'接続中':connecting?'接続処理中':'未接続'
+  $('status').textContent=sending?'送信中':readingLog?'ログ取得中':writer?'接続中':recovery.pending?'再接続待ち':connecting?'接続処理中':'未接続'
   $('status').hidden=!sending&&!writer&&!connecting
-  $('connect').textContent=writer?'接続を切る':'Bluetooth で接続'
-  $('connect').disabled=usbBusy||connecting||restoring||(!writer&&(!fonts||!!sending))
+  $('connect').textContent=writer?'接続を切る':connecting?'中止':'Bluetooth で接続'
+  $('connect').disabled=usbBusy||restoring||(!writer&&!connecting&&(!fonts||!!sending))
   $('transfer').disabled=!usbReady||usbBusy||usbChecking||connecting||!!writer||!!sending
   $('usb-refresh').disabled=$('usb-port').disabled=usbBusy||usbChecking
   $('transfer').title=writer?'先にBluetooth接続を切ってください。':'USBでAiDiy版を本体に転送します。'
@@ -220,64 +245,226 @@ async function restore(){
     update()
   }
 }
-function disconnect(message='Bluetooth 接続を切りました。'){
-  sending?.abort()
+function finishPairing(link){
+  if(!link?.pairing)return
+  link.pairing=false
+  api.接続確認終了?.()
+}
+function disconnect(message='Bluetooth 接続を切りました。',waiting=false){
+  const old=connection
+  connection=null
+  if(!waiting)recovery.cancel()
+  connecting=waiting
+  old?.request?.cancel?.()
+  finishPairing(old)
+  if(old?.lost)old.selected.removeEventListener('gattserverdisconnected',old.lost)
+  old?.abort.abort()
+  sending?.abort();sending=null;$('progress').hidden=true
   logPanel.disconnect();deviceLogs?.cancelLogs();deviceLogs=null;readingLog=false
-  const current=device;device=null;writer=status=null
+  writer=status=null
   showSent(null)
-  current?.gatt?.disconnect()
+  if(old?.selected?.gatt.connected)old.selected.gatt.disconnect()
+  record('end')
   labels();report(message)
 }
-$('connect').onclick=async()=>{
-  if(writer){disconnect();return}
-  if(usbBusy||connecting||restoring||sending||!fonts)return
-  if(!navigator.bluetooth){report('このPCで Bluetooth LE が利用できません。');return}
-  connecting=true;updateRequired=false;labels()
-  try{
-    const selected=await chooseDevice(navigator.bluetooth,{filters:[{services:[protocol.SERVICE]}]})
-    device=selected
-    selected.addEventListener('gattserverdisconnected',()=>{if(device===selected)disconnect('Bluetooth 接続が切れました。')},{once:true})
-    const {w,s,logs}=await withDeadline((async()=>{
-      const server=await selected.gatt.connect()
-      if(device!==selected){server.disconnect();throw Error('接続を取り消しました。')}
-      const service=await server.getPrimaryService(protocol.SERVICE)
-      const w=await service.getCharacteristic(protocol.WRITE),s=await service.getCharacteristic(protocol.STATUS)
-      const version=await s.readValue()
-      if(device!==selected||!server.connected)throw Error('本体との接続が切れました。')
-      if(version.byteLength!==4||version.getUint8(0)!==protocol.VERSION){updateRequired=true;throw Error(updateHint)}
-      const logs=await protocol.logSession(service,()=>device===selected && server.connected && !sending)
-      return {w,s,logs}
-    })(),45000,'接続の確認が時間切れになりました。')
-    while(imageLoading)await imagePending
-    if(device!==selected||!selected.gatt.connected)throw Error('本体との接続が切れました。')
-    writer=w;status=s;deviceLogs=logs;connecting=false;$('sent-size').textContent='表示確認中'
-    await sendDisplay(false)
-  }catch(error){disconnect(updateRequired?updateHint:error.name==='NotFoundError'?'機器選択をキャンセルしました。':'接続できません。'+(error.message||'ESP32の起動とペアリングを確認してください。'))}
-  finally{api.接続確認終了?.();connecting=false;labels()}
+function failed(link,message,reason,retry=false){
+  if(link!==connection)return
+  record(reason==='gatt_disconnected'?'disconnect':'error',reason)
+  // 暗号化した状態特性を照合中の切断は、登録・認証の失敗と区別できない。
+  if(retry && !link.verifying){
+    const plan=recovery.schedule(link.selected,
+      selected=>connectDisplay(selected,link.initialDisplay),cancelConnect)
+    if(plan){
+      record('retry',String(plan.seconds))
+      return disconnect(message+' '+plan.seconds+'秒後に再接続（'+plan.attempt+'/'+plan.limit+'）',true)
+    }
+    message+=' 自動復旧を終了しました。'
+  }
+  disconnect(message)
 }
+function handleGattError(link,operation,error,message){
+  const reason=roboBluetoothError(error)
+  if(roboTransientBluetooth(error))failed(link,message,operation+' '+reason,true)
+  else if(['authentication','not_permitted'].includes(reason))
+    failed(link,'Bluetooth の登録とアクセス許可を確認してください。',operation+' '+reason)
+  else return false
+  return true
+}
+function cancelConnect(){
+  if(connecting)disconnect('接続処理を中止しました。')
+}
+function stage(link,value){
+  link.stage=value
+  record('connect',value)
+}
+// Windows では暗号化が必要な状態を読んでも、ペアリング要求が届かないことがある。
+// 手動で選んだ本体だけ OS の登録を先に完了し、復旧時に再登録や再承認は求めない。
+async function registerDisplay(link){
+  report('Bluetooth 登録を確認しています。Windows の確認画面が出たら「AiDiy ESP32 Display」を確認してください。')
+  record('pairing','checking')
+  let result
+  try{
+    result=await withDeadline(()=>api.本体登録(),85000,'登録が時間切れになりました。',link.abort.signal)
+  }catch(error){
+    result=error.name==='TimeoutError'?'timeout':'failed'
+  }
+  if(link!==connection)return false
+  finishPairing(link)
+  if(result==='paired' || result==='registered'){
+    record('pairing',result)
+    return true
+  }
+  const {reason,message}=roboBluetoothPairingFailure(result)
+  record('pairing',reason)
+  disconnect(message)
+  return false
+}
+async function discoverDisplay(link,check){
+  const {selected}=link
+  const server=await selected.gatt.connect()
+  if(link!==connection){
+    // 時間切れで古くなった要求の完了が、同じ機器の新しい接続を切らないようにする。
+    const next=connection?.selected
+    if(next!==selected && (!selected.id || next?.id!==selected.id))server.disconnect()
+    return
+  }
+  check()
+  link.lost=()=>failed(link,'Bluetooth 接続が切れました。','gatt_disconnected',true)
+  selected.addEventListener('gattserverdisconnected',link.lost,{once:true})
+  stage(link,'gatt_connected')
+  const service=await server.getPrimaryService(protocol.SERVICE)
+  check()
+  stage(link,'service_found')
+  const w=await service.getCharacteristic(protocol.WRITE)
+  check()
+  const s=await service.getCharacteristic(protocol.STATUS)
+  check()
+  if(!server.connected)return link.lost()
+  if(typeof w.writeValueWithResponse!=='function'||typeof s.readValue!=='function')
+    throw new DOMException('表示の読み書きに対応していません。','NotFoundError')
+  stage(link,'characteristics_found')
+  link.verifying=true
+  stage(link,'display_check')
+  const version=await s.readValue()
+  check()
+  if(!server.connected)return link.lost()
+  if(version.byteLength!==4||version.getUint8(0)!==protocol.VERSION)
+    return failed(link,updateHint,'protocol_mismatch')
+  link.verifying=false
+  finishPairing(link)
+  stage(link,'display_version')
+  const logs=await protocol.logSession(service,()=>{
+    if(link!==connection||!server.connected||sending)return false
+    if(connecting)check()
+    return true
+  })
+  check()
+  if(!server.connected)return link.lost()
+  return {w,s,logs}
+}
+
+async function connectDisplay(retryDevice,initialDisplay=true){
+  const link=connection={abort:new AbortController(),initialDisplay,pairing:!retryDevice}
+  connecting=true;labels()
+  try{
+    if(retryDevice)link.selected=retryDevice
+    else{
+      stage(link,'select')
+      link.request=chooseDevice(navigator.bluetooth,{filters:[{services:[protocol.SERVICE]}]})
+      link.selected=await link.request
+      link.request=null
+      if(link!==connection)return
+      recovery.select(link.selected)
+    }
+    if(document.hidden)return cancelConnect()
+    stage(link,'device_selected')
+    if(!retryDevice && api.本体登録){
+      if(!await registerDisplay(link) || link!==connection)return
+      if(document.hidden)return cancelConnect()
+    }
+    report(retryDevice?'同じ本体に再接続しています。':'Bluetooth で接続しています。')
+    const found=await withDeadline(check=>discoverDisplay(link,check),45000,'接続の確認が時間切れになりました。',link.abort.signal)
+    if(link!==connection)return
+    if(initialDisplay)while(imageLoading && link===connection)await imagePending
+    if(link!==connection)return
+    if(document.hidden)return cancelConnect()
+    if(!link.selected.gatt.connected)return link.lost()
+    writer=found.w;status=found.s;deviceLogs=found.logs
+    connecting=false
+    link.initialDisplay=false
+    recovery.connected()
+    stage(link,'ready')
+    labels()
+    // 手動の接続で行う最初の表示は一度限り。切れた転送や未送信の編集内容を復帰時に送らない。
+    if(initialDisplay){
+      $('sent-size').textContent='表示確認中'
+      await sendDisplay(false)
+    }else{
+      $('sent-size').textContent='表示未確認'
+      report('同じ本体に再接続しました。画面の送信は「本体に表示」で行えます。')
+      logPanel.reconnected()
+    }
+  }catch(error){
+    if(link!==connection)return
+    const missing=error.name==='NotFoundError',timeout=error.name==='TimeoutError'
+    const reason=timeout?'prepare_timeout':link.stage+' '+roboBluetoothError(error)
+    const message=missing?(link.selected?'本体の表示機能が見つかりません。Bluetoothを接続し直してください。':'機器選択をキャンセルしました。'):
+      timeout?error.message:roboBluetoothError(error)==='authentication'?'本体との認証に失敗しました。Windows と本体の登録状態を確認してください。':
+      roboBluetoothError(error)==='not_permitted'?'Bluetooth のアクセスが許可されていません。':
+      roboBluetoothError(error)==='busy'?'本体が別の Bluetooth 処理を実行中です。':
+      roboTransientBluetooth(error)?'Bluetooth 接続が切れました。':'本体に接続できません。電源と Bluetooth の状態を確認してください。'
+    failed(link,message,reason,!!link.selected && roboTransientBluetooth(error))
+  }
+}
+$('connect').onclick=()=>{
+  if(connecting)return cancelConnect()
+  if(writer)return disconnect()
+  if(usbBusy||restoring||sending||!fonts)return
+  if(!navigator.bluetooth)return report('このPCで Bluetooth LE が利用できません。')
+  return connectDisplay()
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelConnect()})
+window.addEventListener('keydown',event=>{
+  if(connecting && event.code==='Escape' && !event.isComposing && !$('select').open){
+    event.preventDefault()
+    cancelConnect()
+  }
+})
 $('send').onclick=()=>sendDisplay(true)
 async function sendDisplay(remember){
   if(!writer||sending||imageLoading||!draft||readingLog)return
-  const sent=draft,transaction=new AbortController()
+  const link=connection,sent=draft,transaction=new AbortController()
   const preview=transferPreview(sent)
   sending=transaction;labels();$('progress').hidden=false;$('progress').value=0
   report('転送を開始しました。')
   const deadline='送信が時間切れになりました。'
   try{
-    await withDeadline(protocol.send({writer,status,mode:sent.transfer.mode,bytes:sent.transfer.bytes,signal:transaction.signal,progress:preview.update}),180000,deadline)
+    const {signal}=transaction
+    const progress=(...data)=>{if(!signal.aborted)preview.update(...data)}
+    await withDeadline(()=>protocol.send({writer,status,mode:sent.transfer.mode,bytes:sent.transfer.bytes,signal,progress}),180000,deadline,signal)
+    if(link!==connection)return
     showSent(sent)
     if(remember){
       try{
         await api.表示保存({version:1,scene:sent.scene,frame:{mode:sent.mode,bytes:encode(sent.bytes)}})
-      }catch{report('ESP32に表示しましたが、次回用の設定を保存できませんでした。');return}
+      }catch{if(link===connection)report('ESP32に表示しましたが、次回用の設定を保存できませんでした。');return}
     }
-    if(writer)report('ESP32に表示しました。')
+    if(link===connection)report('ESP32に表示しました。')
   }catch(error){
-    if(error.message===deadline)disconnect(deadline)
-    else if(!transaction.signal.aborted){preview.restore();report('送信できませんでした。'+error.message)}
-  }finally{sending=null;$('progress').hidden=true;labels()}
+    if(link!==connection)return
+    if(error.message===deadline)failed(link,deadline,'display_timeout',true)
+    else if(!handleGattError(link,'display',error,'送信中に通信が途切れました。')){
+      preview.restore()
+      report('送信できませんでした。'+error.message)
+    }
+  }finally{
+    if(sending===transaction){sending=null;$('progress').hidden=true;labels()}
+  }
 }
-api.本体更新案内?.(()=>{updateRequired=true;report(updateHint)})
+api.本体更新案内?.(()=>{
+  if(!connection?.pairing)return
+  failed(connection,updateHint,'protocol_mismatch')
+})
 api.終了前(()=>disconnect())
 for(const button of document.querySelectorAll('[data-window]'))button.onclick=()=>api.窓(button.dataset.window)
 function usbState(state,label,note){

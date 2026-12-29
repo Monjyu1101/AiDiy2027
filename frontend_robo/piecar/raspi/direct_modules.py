@@ -21,6 +21,7 @@ FORMAT = "piecar-wifi-device-v1"
 # 公開した機器の関数だけを呼ぶ。通常の車体アプリや別の機器とは名前空間もプロセスも共有しない。
 RUNNER = """
 import json, sys
+print(json.dumps({"ready": True}), flush=True)
 for line in sys.stdin:
     request = json.loads(line)
     if "draw" in request:
@@ -36,6 +37,10 @@ class Component(Worker):
         # device は commands.json の既知のキー。受信したパスや式は解決しない。
         script = source + f"\ntranslate = globals()[{json.dumps(device)}]\n".encode() + RUNNER
         await self.spawn(script, installed=True)
+        # 停止中の起動を自動操縦と同様に確認する。以降は初回の検証から通常の応答期限を守る。
+        ready = await self.read(3)
+        if ready.keys() != {"ready"} or ready["ready"] is not True:
+            raise ValueError("invalid module startup")
         await validate_translations(self, only=device)
         # 走行命令を発行せず、実測入力、欠測、至近距離も確かめる。
         sample = snapshot(session)
@@ -157,7 +162,13 @@ class Target:
                 raise
             else:
                 self.worker = worker
-                return
+                break
+        self.configure()
+
+    def configure(self):
+        if self.device == "マイク" and self.owner.session.audio:
+            worker = self.worker or self.owner.app.worker
+            self.owner.session.audio.configure(worker.microphone_spec)
 
     async def rollback(self):
         self.owner.results[self.device] = "rollback"
@@ -234,6 +245,7 @@ class Target:
         if resume:
             session.suspended.remove(self.device)
             session.history.event(self.device, "稼働開始")
+        self.configure()
         self.owner.changed(self.device, "removed" if remove else "updated")
         if old:
             self.owner.retire(old)
@@ -247,7 +259,7 @@ class Devices(ModuleUpdates):
         self.app, self.session, self.ident = app, session, session.id
         self.closing = set()
         self.superseded = []
-        self.board = state_board(session.clock)
+        self.board = state_board(session.clock, session.audio.devices if session.audio else ())
         self.sampling = asyncio.Lock()
         super().__init__({k: Target(self, k) for k in available_devices(session)}, session.clock)
         self.pilot = None
@@ -326,6 +338,7 @@ class Devices(ModuleUpdates):
                     raise RuntimeError("closed control session")
                 ticket = self.board.begin()
                 sample = snapshot(self.session)
+                meters = self.session.audio.meters() if self.session.audio else {}
                 try:
                     values = {name: paused_read(name, sample) if name in self.session.suspended
                               else await self.one(name, command, {}, sample)
@@ -338,7 +351,7 @@ class Devices(ModuleUpdates):
                     raise RuntimeError("closed control session")
                 if ticket[0] != self.board.generation:
                     continue  # 翻訳中に休止や再開があれば、旧観測との照合より先に破棄する。
-                frame = publish(self.board, ticket, sample, values)
+                frame = publish(self.board, ticket, sample, {**values, **meters})
                 if frame:
                     # BT のカメラ仕様照会は計測開始より前。意図的な未取得を欠測として記録しない。
                     if self.session.session_ready.is_set():

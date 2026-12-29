@@ -8,7 +8,7 @@
 
 `frontend_robo` は、micro:bit V2 搭載の Yahboom Tiny:bit / Tiny:bit Plus を試す**実験的機能**です。`aidiy_tinybit` の PC リモコン、MakeCode 複合ファームウェアと日本語ガイドを同梱します。AiDiy の標準セットアップ・一括起動・業務用サービスとは独立していて、Core / Apps や業務 DB を必要としません。[PieCar](./piecar/README.md) も独立した実験的機能です。[esp32dsp](./esp32dsp/AGENTS.md) はBLE表示専用の独立した実験的機能です。
 
-主な構成は Electron（リモコン）、Node.js（起動・検証）、Python（準備・USB 転送・音声）、MakeCode TypeScript（車体側）です。手動操作は Bluetooth、車載映像は Wi-Fi、外部カメラ映像は PC で扱います。外部 AI への画像送信や、外部 AI からの自動運転は現行実装に含みません。
+主な構成は Electron（リモコン）、Node.js（起動・検証）、Python（準備・USB 転送・音声・PieCar 車体側）、MakeCode TypeScript（Tiny:bit 車体側）です。Tiny:bit では手動操作は Bluetooth、車載映像は Wi-Fi、外部カメラ映像は PC で扱い、外部 AI には画像を送りません。PieCar は共有 OAuth で発話またはテキストと利用可能な車載画像 1 枚、センサー値を OpenAI に渡します。「AI自律(OpenAI)」で自動操縦中は単発の車体操作、調査・変更には必要時だけ PC で `aidiy_codex` を使います。送信条件と操作内容は [PieCar の説明](./piecar/README.md) を参照してください。
 
 ## 機器に通じる言葉を選ぶ
 

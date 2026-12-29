@@ -19,15 +19,17 @@ sh -n pair-p2p.sh
 python3 -B - "$cfg" "$unit" "$app/vendor" <<'PY'
 from pathlib import Path
 import json, re, sys, subprocess, zipfile
+from robo_assets import read_assets
+read_assets(Path("assets.json").read_bytes())
 for name in ("commands.json", "runtime.json"):
     json.loads(Path(name).read_text(encoding="utf-8"))
 for name in ("start-direct.py", "core.py", "update.py", "direct_radio.py", "direct_runtime.py", "direct_program.py", "direct_app.py", "serve.py",
-             "robo_protocol.py", "robo_modules.py", "direct_methods.py", "direct_modules.py", "direct_pilot.py",
+             "robo_protocol.py", "robo_modules.py", "robo_assets.py", "direct_methods.py", "direct_modules.py", "direct_pilot.py",
              "piecar_control.py", "piecar_motor.py", "piecar_sensors.py", "piecar_lcd.py", "piecar_monitor.py", "piecar_devices.py", "piecar_history.py", "robo_log.py",
              "direct_dual.py", "direct_bluetooth.py", "piecar_gatt.py", "piecar_pairing.py", "piecar_camera.py", "piecar_stream.py"):
     compile(Path(name).read_bytes(), name, "exec")
 checked = {entry.split("  ", 1)[1] for entry in Path("FILES.SHA").read_text(encoding="ascii").splitlines()}
-for name in ("direct.conf", "update.pub"):
+for name in ("direct.conf", "update.pub", "PC-RADIO.JSON"):
     if Path(name).exists() != (name in checked):
         raise ValueError("invalid update manifest")
 cfg = Path(sys.argv[1])
@@ -43,6 +45,30 @@ if Path("direct.conf").is_file():
             or old not in (base + b"\n", base + b" --drive\n")
             or Path("direct.conf").read_bytes() != base + b" --drive\n"):
         raise ValueError("unexpected service changes")
+# 登録し直す場合も PC A の証明書、BT、既存の無線登録、PC B を変えない。
+if "PC-RADIO.JSON" in checked:
+    from hashlib import sha256
+    request = Path("PC-RADIO.JSON")
+    if request.is_symlink() or request.stat().st_size > 4096:
+        raise ValueError("invalid radio registration")
+    item = json.loads(request.read_text(encoding="utf-8"))
+    if (not isinstance(item, dict) or item.keys() != {"車体", "無線", "開始候補"}
+            or item["車体"] != sha256((cfg / "cert.pem").read_bytes()).hexdigest()
+            or not isinstance(item["無線"], list) or not 1 <= len(item["無線"]) <= 32):
+        raise ValueError("invalid radio registration")
+    candidate = item["開始候補"]
+    if candidate is not None and (type(candidate) is not int or candidate not in (*range(1, 12), 36, 40, 44, 48)):
+        raise ValueError("invalid initial channel")
+    addresses = (cfg / "peers.txt").read_text(encoding="ascii").lower().splitlines() + item["無線"]
+    if not all(type(addr) is str and re.fullmatch(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}", addr)
+               and not int(addr[:2], 16) & 1 and addr != "00:00:00:00:00:00" for addr in addresses):
+        raise ValueError("invalid PC radio address")
+    for target, text in (("peers.txt.new", "\n".join(sorted(set(addresses))) + "\n"),
+                         ("first-channel.new", str(candidate or 0) + "\n")):
+        out = cfg / target
+        out.write_bytes(text.encode("ascii"))
+        if out.read_bytes() != text.encode("ascii"):
+            raise OSError("radio registration")
 # 登録と鍵だけを維持する。旧 SD の固定チャンネル、優先候補、P2P IP 割当設定を消す。
 source = (cfg / "wpa.conf").read_bytes()
 keep = re.sub(rb"(?m)^(?:p2p_(?:(?:listen|oper)_(?:reg_class|channel)|pref_chan)|ip_addr_(?:go|start|end|mask))=[^\n]*\n?", b"", source)
@@ -62,7 +88,7 @@ for name in ("PIL", "dbus_next"):
     if not (vendor / "usr/lib/python3/dist-packages" / name / "__init__.py").is_file():
         raise OSError("missing Bluetooth package")
 PY
-set -- start-direct.py core.py update.py direct_radio.py direct_runtime.py runtime.json direct_program.py direct_app.py direct_methods.py direct_modules.py direct_pilot.py robo_protocol.py robo_modules.py commands.json direct-ip.sh pair-p2p.sh serve.py piecar_control.py piecar_motor.py piecar_sensors.py piecar_lcd.py piecar_monitor.py piecar_devices.py piecar_history.py robo_log.py direct_dual.py direct_bluetooth.py piecar_gatt.py piecar_pairing.py piecar_camera.py piecar_stream.py PIECAR.TXT
+set -- start-direct.py core.py update.py direct_radio.py direct_runtime.py runtime.json direct_program.py direct_app.py direct_methods.py direct_modules.py direct_pilot.py robo_protocol.py robo_modules.py robo_assets.py commands.json assets.json direct-ip.sh pair-p2p.sh serve.py piecar_control.py piecar_motor.py piecar_sensors.py piecar_lcd.py piecar_monitor.py piecar_devices.py piecar_history.py robo_log.py direct_dual.py direct_bluetooth.py piecar_gatt.py piecar_pairing.py piecar_camera.py piecar_stream.py PIECAR.TXT
 for file do
     install -m 644 "$file" "$app/$file.new"
     cmp -s "$file" "$app/$file.new"
@@ -90,12 +116,18 @@ if [ -f direct.conf ]; then
     printf 'Direct mode drive-v4\n' >>"$boot/PIECAR.LOG"
 fi
 mv -f "$cfg/wpa.conf.new" "$cfg/wpa.conf"
+if [ -f PC-RADIO.JSON ]; then
+    mv -f "$cfg/peers.txt.new" "$cfg/peers.txt"
+    mv -f "$cfg/first-channel.new" "$cfg/first-channel"
+    printf 'Direct PC radio refreshed\n' >>"$boot/PIECAR.LOG"
+fi
 rm -f "$cfg/preferred.txt"
 printf 'Direct channel automatic\n' >>"$boot/PIECAR.LOG"
 sync
 cp CMDLINE.BAK "$boot/cmdline.new"
 cmp -s CMDLINE.BAK "$boot/cmdline.new"
 mv -f "$boot/cmdline.new" "$boot/cmdline.txt"
+rm -f PC-RADIO.JSON
 printf 'Direct update complete\n' >>"$boot/PIECAR.LOG"
 trap - EXIT
 sync

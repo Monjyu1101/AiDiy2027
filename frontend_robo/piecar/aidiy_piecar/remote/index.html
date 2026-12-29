@@ -15,6 +15,7 @@
 <script defer src="../../../desktop/sd-dialog.js"></script>
 <script defer src="../../../desktop/device-picker.js"></script>
 <script defer src="../../../protocol/robo_time.js"></script>
+<script defer src="../../../protocol/robo_vehicle_bt.js"></script>
 <link rel="stylesheet" href="../../../desktop/log-panel.css">
 <script defer src="../../../protocol/robo_logs.js"></script>
 <script defer src="../../../desktop/log-panel.js"></script>
@@ -22,6 +23,7 @@
 <script defer src="wheels.js"></script>
 <script defer src="../../assets/piecar-bluetooth.js"></script>
 <script defer src="external-camera.js"></script>
+<script defer src="speaker.js"></script>
 <script defer src="page.js"></script>
 </head>
 <body class="piecar direct">
@@ -35,8 +37,21 @@
   <button data-window="終了" title="閉じる" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
 </header>
 <main>
-  <section class="view" aria-label="映像とセンサー">
+  <section class="view" aria-labelledby="vehicle-title">
     <div class="row cameraTop">
+      <h2 id="vehicle-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10l2-5a2 2 0 0 1 2-1h8a2 2 0 0 1 2 1l2 5M4 10h16l2 3v5H2v-5zM4 18v2h2v-2m12 0v2h2v-2M6 14h2m8 0h2"/></svg>車体状況</h2>
+      <div class="media-options" role="group" aria-label="車体の入力">
+        <label class="check-control" title="車載カメラを接続時から使用します。接続中も切り替えられます">
+          <input id="camera-enabled" type="checkbox" checked>カメラ
+        </label>
+        <label class="check-control" title="車載USBマイクを使います。オフの間は録音・音声解析・挨拶を止めます">
+          <input id="mic-enabled" type="checkbox" checked>マイク
+        </label>
+      </div>
+      <span id="photo-status" class="state camera-state" role="status">未接続</span>
+      <span id="pc-status" class="state camera-state" role="status" hidden>外部カメラ待機中</span>
+    </div>
+    <form id="camera">
       <div class="sources" role="group" aria-label="映像の入力元">
         <button type="button" id="camera-tab" aria-pressed="true" aria-controls="camera-panel">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h12v14H3z M15 10l6-4v12l-6-4"/></svg>車載カメラ
@@ -45,46 +60,51 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="10" r="7"/><circle cx="12" cy="10" r="2.5"/><path d="M9 16l-3 5h12l-3-5"/></svg>外部カメラ
         </button>
       </div>
-      <span id="photo-status" class="state camera-state" role="status">未接続</span>
-      <span id="pc-status" class="state camera-state" role="status" hidden>外部カメラ待機中</span>
-    </div>
-    <form id="camera">
-      <span id="onboard-label">車載カメラの接続</span>
-      <output id="onboard-source">Wi‑Fi Direct</output>
+      <span id="onboard-label" hidden>車載カメラの接続</span>
+      <output id="onboard-source" aria-labelledby="onboard-label">Wi‑Fi Direct</output>
+      <div id="bt-colors" role="group" aria-label="Bluetooth 車載映像の色" hidden>
+        <label title="白黒で受信（最大 320×200）"><input type="radio" name="bt-image" id="bt-mono" value="mono" checked>白黒</label>
+        <label title="カラーで受信（最大 160×100）"><input type="radio" name="bt-image" id="bt-color" value="color">カラー</label>
+      </div>
       <div id="tracking-tools" role="group" aria-label="車載カメラの画像機能">
-        <button type="button" id="track" aria-pressed="false" disabled title="Wi-Fi 接続中に顔の枠と指差し方向を表示します">トラッキング</button>
-        <button type="button" id="pilot" aria-pressed="false" disabled title="車体が動きます。顔へ約60 cmまで接近し、見失うと左右を探索して低速巡回します。左右の指差しで距離計が向きを変え、2 秒で正面に戻ります。上で微速後退、下で微速前進です。後方センサーはありません。停止で解除します">自動操縦</button>
+        <button type="button" id="track" aria-pressed="false" disabled title="Wi-Fi 接続中に車体が検出した顔に枠を表示します">画像認識</button>
       </div>
       <label for="pc-device" id="pc-label" hidden>外部カメラ</label>
       <select id="pc-device" hidden><option value="">既定のカメラ</option></select>
     </form>
     <div class="monitor">
-      <div id="camera-panel" class="camera-panel">
+      <figure id="camera-panel" class="camera-panel">
         <div id="photo-placeholder" class="camera-wait">
-          <figure class="kit-preview">
-            <div class="camera-product">
-              <img id="product-illustration" src="../../assets/piecar-product.svg" alt="カメラと黄色い車輪を備えた PieCar のイラスト">
-              <img id="product-photo" src="../../.piecar/assets/piecar-product.jpg" alt="OSOYOO Raspberry Pi Robot Car V4.0 の製品写真" hidden>
-            </div>
-            <figcaption>PieCar for OSOYOO V4.0<span>Model X ＋ PWM HAT V1.0 用</span>
-              <span class="raspi-model">＋ Raspberry Pi 4B 推奨・5 は検証前</span>
-              <button type="button" data-window="組み立て" title="OSOYOO V4.0 Lesson 1 をブラウザーで開く">組み立て・配線図（公式）<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4 10 14M10 5H5v14h14v-5"/></svg></button>
-            </figcaption>
-          </figure>
-          <div class="cameraHelp" id="connection-help">
-            <strong id="connection-tip">BT または Wi‑Fi Direct で接続</strong>
-            <p id="photo-hint">Windowsの「デバイスの追加」は閉じます。<br>車両ブート時に少し車輪が動きます。<br>止まってから接続してください。</p>
+          <div class="camera-product">
+            <img id="product-illustration" src="../../assets/piecar-product.svg" alt="カメラと黄色い車輪を備えた PieCar のイラスト">
+            <img id="product-photo" src="../../.piecar/assets/piecar-product.jpg" alt="OSOYOO Raspberry Pi Robot Car V4.0 の製品写真" hidden>
           </div>
         </div>
-        <img id="photo-image" class="camera-media" alt="PieCarのカメラで撮影した画像" hidden>
-        <div id="tracking-overlay" hidden>
-          <svg viewBox="0 0 640 400" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-            <rect id="tracking-box" rx="5" vector-effect="non-scaling-stroke" hidden/>
-          </svg>
-          <span id="tracking-state"></span>
+        <div class="onboard-media">
+          <img id="photo-image" class="camera-media" alt="PieCarのカメラで撮影した画像" hidden>
+          <div id="tracking-overlay" hidden>
+            <svg viewBox="0 0 640 400" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+              <rect id="tracking-box" rx="5" vector-effect="non-scaling-stroke" hidden/>
+            </svg>
+            <span id="tracking-state"></span>
+          </div>
+          <span id="inset-label" hidden>車載</span>
         </div>
-        <span id="inset-label" hidden>車載</span>
-      </div>
+        <figcaption id="kit-caption">
+          <div class="kit-details">
+            <strong>PieCar for OSOYOO V4.0</strong>
+            <span>Model X ＋ PWM HAT V1.0 用</span>
+            <span class="raspi-model">＋ Raspberry Pi 4B 推奨・5 は検証前</span>
+          </div>
+          <div class="kit-guide">
+            <div class="cameraHelp" id="connection-help">
+              <strong id="connection-tip">BT または Wi‑Fi Direct で接続</strong>
+              <p id="photo-hint">Windows の<span class="device-hint">「デバイスの追加」は閉じます。</span><span class="boot-note">起動時に少し車輪が動きます。<br>止まってから接続してください。</span></p>
+            </div>
+            <button type="button" data-window="組み立て" title="OSOYOO V4.0 Lesson 1 をブラウザーで開く">組み立て・配線図（公式）<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4 10 14M10 5H5v14h14v-5"/></svg></button>
+          </div>
+        </figcaption>
+      </figure>
       <div id="pc-panel" class="camera-panel" hidden>
         <div id="pc-placeholder" class="camera-wait">
           <div class="camera-examples">
@@ -111,7 +131,63 @@
       </div>
       <div title="左から右へ、1は黒、0は白、- は未取得"><dt>ライン（左→右）</dt><dd id="lines">-----</dd></div>
       <div><dt>走行応答</dt><dd id="motion">未接続</dd></div>
+      <div class="audio-panel" id="audio-panel">
+        <dt>
+          <label class="check-control" id="speaker-label">
+            <input type="checkbox" id="speaker" checked>
+            PC再生<span id="speaker-mode"></span>
+          </label>
+        </dt>
+        <dd title="赤は車載マイクの受信音、シアンは車体へ返した再生音">
+          <canvas id="audio-graph" width="256" height="54" role="img" aria-label="車載マイクは赤、車体への再生音はシアン"></canvas>
+        </dd>
+      </div>
     </dl>
+  </section>
+  <section class="pilot-options" id="pilot-options" aria-labelledby="pilot-title">
+    <div class="row">
+      <h2 id="pilot-title"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="2.5"/><path d="M2.5 11q3-1.6 7.5 0m4 0q4.5-1.6 7.5 0M12 14.5v7M3 14q6 0 6.5 7M21 14q-6 0-6.5 7"/></svg>自動操縦</h2>
+      <label class="check-control" id="pilot-label">
+        <input type="checkbox" id="pilot" aria-labelledby="pilot-title pilot-label" disabled title="画像認識もオンになり、車体が動きます。顔へ約60 cmまで接近し、見失うと左右を探索して低速巡回します。ジェスチャー操作中は左右の指差しで距離計が向きを変え、2 秒で正面に戻ります。上で微速後退、下で微速前進です。後方センサーはありません。停止で解除します">
+        有効にする
+      </label>
+      <span id="codex-busy" role="status" hidden>Codex 処理中</span>
+      <button type="button" id="codex-review" hidden>変更案を確認</button>
+      <span id="pilot-state" class="state" role="status" hidden></span>
+    </div>
+    <div class="pilot-settings">
+      <div class="image-options" role="group" aria-labelledby="image-mode-label">
+        <span id="image-mode-label">画像解析</span>
+        <label class="check-control" id="follow-label" title="顔の方向に車体を向け、距離を測りながら近づきます。顔を見失うと探索・巡回します">
+          <input type="checkbox" id="follow" checked>顔追従
+        </label>
+        <label class="check-control" id="gesture-label" title="PCで指差しを解析します。左右で距離計を向け、上で微速後退、下で微速前進します">
+          <input type="checkbox" id="gesture" checked>ジェスチャー操作
+        </label>
+      </div>
+      <div class="audio-options" role="group" aria-labelledby="audio-mode-label">
+        <span id="audio-mode-label">音声解析</span>
+        <label class="check-control" id="echo-label" title="自動操縦中に車体のマイクとスピーカーでオウム返しします。AIと一緒に使えます">
+          <input type="checkbox" id="audio-echo" checked>オウム返し
+        </label>
+        <label class="check-control" title="AIへの音声入力を止めます。オウム返しとPC再生は切り替わりません">
+          <input type="radio" id="audio-off" name="audio-mode" value="オフ" checked>オフ
+        </label>
+        <label class="check-control" id="audio-ai-label" title="Tools API の利用可否を確認中です">
+          <input type="radio" id="audio-ai" name="audio-mode" value="AIチャット" disabled>AIチャット(tools)
+        </label>
+        <label class="check-control" id="audio-autonomy-label" title="共有OAuthの利用可否を確認中です">
+          <input type="radio" id="audio-autonomy" name="audio-mode" value="AI自律" disabled>AI自律(OpenAI)
+        </label>
+      </div>
+    </div>
+    <div class="pilot-text">
+      <label for="pilot-input">OpenAI</label>
+      <input type="text" id="pilot-input" maxlength="200" autocomplete="off" spellcheck="false"
+        placeholder="右向いて ／ 3つの速度設定を調べて" disabled>
+      <button type="button" id="pilot-send" disabled>送信</button>
+    </div>
+    <output id="pilot-answer" for="pilot-input" aria-live="polite" hidden></output>
   </section>
   <section class="controller" aria-label="車体操作">
     <div class="row">
@@ -132,7 +208,7 @@
         <button type="button" id="initialize" hidden disabled>車体リセット</button>
       </div>
     </div>
-    <div class="speed" title="後退・左折・右折・左右回転は低速"><span>前進速度</span><div><button type="button" disabled data-speed="1" aria-pressed="true">低速</button><button type="button" disabled data-speed="2" aria-pressed="false">中速</button><button type="button" disabled data-speed="3" aria-pressed="false">高速</button></div></div>
+    <div class="speed" title="微速を選ぶと全方向が微速です。低速以上では前進以外は低速です。"><span>前進速度</span><div><button type="button" disabled data-speed="0" aria-pressed="false">微速</button><button type="button" disabled data-speed="1" aria-pressed="true">低速</button><button type="button" disabled data-speed="2" aria-pressed="false">中速</button><button type="button" disabled data-speed="3" aria-pressed="false">高速</button></div></div>
     <div class="pad" role="group" aria-label="方向と停止">
       <button type="button" data-dir="左回転" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a8 8 0 1 1 2 8M5 4v6h6"/></svg>左回転<small>Q</small></button>
       <button type="button" data-dir="前進" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg>前進<small>↑</small></button>
@@ -181,6 +257,7 @@
   <div id="log-rows" tabindex="0" aria-label="車体のログ"></div>
   <div class="log-tools">
     <label><input type="checkbox" id="log-debug">測定の詳細も表示</label>
+    <button type="button" id="speaker-test" hidden title="車体のQ5+だけ再生音量を30％に設定し、挨拶を2つ再生します">Q5+ 30％で試聴</button>
     <button type="button" id="log-reload">再取得</button>
     <button type="button" id="log-save" disabled>JSONL で保存</button>
   </div>
@@ -190,6 +267,20 @@
   <p>微動が止まってから接続してください。初回は機器を選ぶと Windows の認証に進みます。</p>
   <div id="devices">近くの PieCar を探しています…</div>
   <button id="cancel">キャンセル</button>
+</dialog>
+<dialog id="codex-dialog" aria-labelledby="codex-title">
+  <h2 id="codex-title">変更案</h2>
+  <p>選択した変更をPCのソースに保存します。車体には標準の機器更新または次回の接続で反映します。</p>
+  <div class="codex-diff">
+    <div><h3>変更前</h3><pre id="codex-before"></pre></div>
+    <div><h3>変更後</h3><pre id="codex-after"></pre></div>
+  </div>
+  <p id="codex-note" role="status"></p>
+  <div class="row">
+    <button type="button" id="codex-close" autofocus>閉じる</button>
+    <button type="button" id="codex-discard">破棄</button>
+    <button type="button" class="primary" id="codex-save">PC に保存</button>
+  </div>
 </dialog>
 </body>
 </html>

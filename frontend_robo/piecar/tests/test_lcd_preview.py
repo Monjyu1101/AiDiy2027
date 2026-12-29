@@ -11,7 +11,7 @@ from unittest.mock import patch
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "raspi"))
-from piecar_lcd import Display, PREVIEW_AGE, _thumbnail, render, validate
+from piecar_lcd import Display, MIC_BAR, PLAY_BAR, PREVIEW_AGE, _thumbnail, render, validate
 from piecar_monitor import STANDBY, monitor
 
 
@@ -41,8 +41,142 @@ class CameraPanel(unittest.TestCase):
     def panel(self):
         yield self.frames.put
 
+    def test_connection_stages_fit_the_panel_and_cannot_display_raw_details(self):
+        from piecar_history import CONNECTION_STEPS
+        from piecar_lcd import connection_frame
+        for code, (index, title) in CONNECTION_STEPS.items():
+            for transport in ("Wi-Fi", "BT"):
+                for failed in (False, True):
+                    draw = connection_frame(transport, code, failed, 196)
+                    validate(draw)
+                    words = [op[-1] for op in draw if op[0] == "t"]
+                    self.assertIn(code, words)
+                    self.assertIn(title, words)
+                    header = next(op for op in draw if op[0] == "t" and op[2] < 30 and op[-1] == transport)
+                    normal = monitor("S38.50,00000#", "stop", 0, "drive-v4", transport)
+                    self.assertIn(header[:4] + [header[5]], [op[:4] + [op[5]] for op in normal if op[0] == "t"])
+                    self.assertIn("接続失敗" if failed else "接続中", words)
+                    self.assertEqual("CH196" in words, transport == "Wi-Fi")
+                    self.assertEqual(draw[index - 6][-1], 5 if failed else 4)
+                    self.assertEqual(len(render(draw)), 240*240*2)
+        for args in (("Wi-Fi", "private"), ("private", "AUTH"), ("BT", "BT", 1)):
+            with self.assertRaises(ValueError):
+                connection_frame(*args)
+        for channel in (-1, 0, True, 197, "private"):
+            self.assertEqual(connection_frame("Wi-Fi", "GO", False, channel), connection_frame("Wi-Fi", "GO"))
+
+    def test_display_log_follows_completed_transfers_and_suppresses_repeated_headers(self):
+        from piecar_lcd import connection_frame
+        events = Queue()
+        lcd = Display(self.panel, on_display=lambda *args: events.put(args))
+        try:
+            for code in ("BT", "AUTH", "LOAD", "V4"):
+                lcd.connection("BT", code)
+                self.assertEqual(self.frames.get(timeout=2), render(connection_frame("BT", code)))
+            self.assertEqual(events.get(timeout=2), ("BT", True))
+            lcd.submit(monitor("S38.50,00000#", "stop", 0, "drive-v4", "BT"))
+            self.frames.get(timeout=2)
+            self.assertEqual(events.get(timeout=2), ("BT", False))
+            lcd.submit(STANDBY)
+            self.assertEqual(self.frames.get(timeout=2), render(STANDBY))
+            lcd.connection("Wi-Fi", "GO")
+            self.assertEqual(self.frames.get(timeout=2), render(connection_frame("Wi-Fi", "GO")))
+            self.assertEqual(events.get(timeout=2), ("Wi-Fi", True))
+            self.assertTrue(events.empty())
+        finally:
+            lcd.close()
+
+    def test_replaced_frame_is_not_reported_as_displayed(self):
+        from piecar_lcd import connection_frame
+        events, started, release = Queue(), Event(), Event()
+
+        def slow_render(draw, preview):
+            started.set()
+            release.wait(3)
+            return render(draw, preview)
+
+        with patch("piecar_lcd.render", side_effect=slow_render):
+            lcd = Display(self.panel, on_display=lambda *args: events.put(args))
+            try:
+                lcd.connection("Wi-Fi", "GO")
+                self.assertTrue(started.wait(2))
+                lcd.connection("BT", "BT")
+                release.set()
+                self.assertEqual(self.frames.get(timeout=2), render(connection_frame("BT", "BT")))
+                self.assertEqual(events.get(timeout=2), ("BT", True))
+                self.assertTrue(events.empty())
+            finally:
+                release.set()
+                lcd.close()
+
+    def test_connection_error_stays_six_seconds_but_yields_to_new_session(self):
+        from piecar_lcd import connection_frame
+        with patch("piecar_lcd.monotonic", return_value=10.) as clock:
+            lcd = Display(self.panel)
+            try:
+                lcd.connection("Wi-Fi", "WPS", True, 11)
+                lcd.submit(STANDBY)
+                self.assertEqual(self.frames.get(timeout=2), render(connection_frame("Wi-Fi", "WPS", True, 11)))
+                lcd.camera(colors())
+                self.assertIsNone(lcd.camera_frame)
+                clock.return_value = 15.99
+                lcd.submit(STANDBY)
+                with self.assertRaises(Empty):
+                    self.frames.get(timeout=.15)
+                clock.return_value = 16.
+                self.assertEqual(self.frames.get(timeout=2), render(STANDBY))
+                lcd.connection("BT", "V4", True)
+                self.assertEqual(self.frames.get(timeout=2), render(connection_frame("BT", "V4", True)))
+                lcd.submit(self.draw)
+                self.assertEqual(self.frames.get(timeout=2), self.plain)
+            finally:
+                lcd.close()
+
+    def test_bt_and_wifi_stack_identical_audio_bars_behind_footer_text(self):
+        levels = [255] * 64
+        def screen(mic, speaker, transport="Wi-Fi", mode="drive-v4"):
+            return render(monitor("S38.50,00000#", "stop", 0, mode, transport, mic, speaker))
+
+        both = screen(levels, levels)
+        self.assertEqual(both[:180 * 480], self.plain[:180 * 480])
+        # 文字のない中央部分で、赤が下、シアンが上。別々なら同じ下端から伸びる。
+        self.assertEqual(color(both, 122, 221), MIC_BAR)
+        self.assertEqual(color(both, 122, 190), PLAY_BAR)
+        self.assertEqual(color(screen(levels, None), 122, 221), MIC_BAR)
+        self.assertEqual(color(screen(None, levels), 122, 221), PLAY_BAR)
+        for y in range(180, 240):
+            for x in range(240):
+                if color(self.plain, x, y) != color(self.plain, 122, 190):
+                    self.assertEqual(color(both, x, y), color(self.plain, x, y))
+        for mic, speaker in ((levels, levels), (levels, None), (None, levels), (None, None)):
+            bt = screen(mic, speaker, "BT")
+            self.assertEqual(bt[:180*480], screen(None, None, "BT")[:180*480])
+            self.assertEqual(bt[180*480:], screen(mic, speaker)[180*480:])
+        for transport, mode in (("BT", "idle"), ("BT", "mock"), ("Wi-Fi", "mock"), ("Wi-Fi", "idle")):
+            self.assertEqual(screen(levels, levels, transport, mode), screen(None, None, transport, mode))
+        self.assertEqual(screen(None, None), self.plain)
+
+    def test_speed_label_and_command_value_on_both_transports(self):
+        for link in ("BT", "Wi-Fi"):
+            for power in (0, 5, 10, 40, 80, 100):
+                draw = monitor("S18.00,00000#", "F" if power else "stop", power, "drive-v4", link,
+                               [255] * 64, [180] * 64)
+                self.assertEqual([op[-1] for op in draw[-2:]], ["速度", f"{power}%"])
+                self.assertEqual(len(render(draw)), 240 * 240 * 2)
+
+    def test_meter_size_and_values_are_checked_before_rendering(self):
+        graph = ["a", 0, 180, [255] * 64, None, 1]
+        validate([graph])
+        for index, bad in ((1, 1), (2, 170), (3, []), (3, [True]*64), (4, [-1]*64), (4, [256]*64)):
+            op = graph.copy()
+            op[index] = bad
+            with self.assertRaises(ValueError):
+                validate([op])
+        with self.assertRaises(ValueError):
+            validate([graph, graph])
+
     def test_only_camera_is_mirrored_on_both_transports_without_red_blue_swap(self):
-        for size, label in (((640, 400), "Wi-Fi"), ((160, 100), "BT")):
+        for size, label in (((640, 400), "Wi-Fi"), ((320, 200), "BT")):
             jpeg = colors(size)
             pixels = _thumbnail(jpeg)
             with Image.open(BytesIO(jpeg)) as original:

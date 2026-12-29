@@ -2,10 +2,13 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; img-src 'self' blob:; connect-src 'none'">
 <title>AiDiy Tiny:bit Plus Control</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="../../../desktop/log-panel.css">
+<script defer src="../../../protocol/robo_time.js"></script>
+<script defer src="../../../protocol/robo_vehicle_bt.js"></script>
 <script defer src="../../../protocol/robo_logs.js"></script>
 <script defer src="../../../desktop/log-panel.js"></script>
 <script defer src="../../../desktop/drive-hold.js"></script><script defer src="../../../desktop/reconnect.js"></script>
@@ -28,52 +31,62 @@
   <button data-window="終了" title="閉じる" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
 </header>
 <main>
-  <section class="view" aria-label="映像とセンサー">
+  <section class="view" aria-labelledby="vehicle-title">
     <div class="row cameraTop">
+      <h2 id="vehicle-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10l2-5a2 2 0 0 1 2-1h8a2 2 0 0 1 2 1l2 5M4 10h16l2 3v5H2v-5zM4 18v2h2v-2m12 0v2h2v-2M6 14h2m8 0h2"/></svg>車体状況</h2>
+      <span class="state" id="videoState" role="status">未接続</span>
+    </div>
+    <form id="camera">
       <div class="sources" role="group" aria-label="映像の入力元">
         <button type="button" id="onboard" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h12v14H3z M15 10l6-4v12l-6-4"/></svg>車載カメラ</button>
         <button type="button" id="pc" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="10" r="7"/><circle cx="12" cy="10" r="2.5"/><path d="M9 16l-3 5h12l-3-5"/></svg>外部カメラ</button>
       </div>
-      <span class="state" id="videoState" role="status">未接続</span>
-    </div>
-    <form id="camera">
       <label for="ip" id="ipLabel">車載カメラの IP</label>
-      <input id="ip" value="192.168.4.1" maxlength="15" autocomplete="off" spellcheck="false">
+      <input id="ip" value="192.168.4.1" maxlength="15" autocomplete="off" spellcheck="false" title="車載カメラの IP アドレス" placeholder="車載カメラの IP">
       <label for="pcDevice" id="pcLabel" hidden>外部カメラ</label>
       <select id="pcDevice" hidden><option value="">既定のカメラ</option></select>
+      <button type="button" id="pauseVideo" class="preview-toggle">映像を停止</button>
     </form>
     <div class="monitor">
       <img id="feed" hidden alt="車載カメラの映像">
       <video id="pcFeed" hidden muted playsinline aria-label="外部カメラの映像"></video>
-      <span id="faceState" class="live" hidden></span>
       <div id="placeholder">
         <figure id="product" class="kit-preview">
           <div class="tinybit-product">
             <img src="../../0_hardware/Tinybit_TinybitPlus_Yahboom.jpg" alt="青と白のカメラを載せた Tiny:bit Plus">
           </div>
-          <figcaption>Yahboom Tiny:bit / Tiny:bit Plus<span>micro:bit V2 用</span></figcaption>
+          <figcaption>Yahboom Tiny:bit / Tiny:bit Plus<span>micro:bit V2 用</span><small>車載カメラは Plus に搭載</small></figcaption>
         </figure>
         <div id="pcExamples" hidden>
           <figure><img src="pc-built-in.svg" alt="ノートPCの画面上部にあるレンズ"><figcaption>PC内蔵カメラ</figcaption></figure>
           <figure><img src="usb-camera.svg" alt="USBケーブルの付いた外付けカメラ"><figcaption>USBカメラ</figcaption></figure>
         </div>
         <div class="cameraHelp">
-        <strong id="videoMessage">車載カメラは Wi-Fi で接続</strong>
-        <p id="videoHint">PC の Wi-Fi で <b>Yahboom_ESP32_WIFI</b> を選びます。<br>起動時は距離・黒線に関係なく左右に回転します。<br>映像受信中は自動で顔追跡。本体 A で停止。</p>
-        <p id="pcHint" hidden>Bluetooth 接続中、上の一覧で選んだカメラを自動表示します。<br>Wi-Fi は不要です。音声は取り込みません。</p>
+          <strong id="videoMessage">車体は Bluetooth、<wbr>映像は Wi-Fi</strong>
+          <p id="videoHint">PC の Wi-Fi は <b>Yahboom_ESP32_WIFI</b><span class="boot-note">起動時に少し車輪が動きます。<br>止まってから接続してください。</span></p>
+          <p id="pcHint" hidden>上の一覧でカメラを選びます。<br>Wi-Fi は不要です。<span>音声は取り込みません。</span></p>
+          <p id="pauseHint" hidden>Bluetooth だけで車体を操作できます。<br>上の「映像を再開」で受信に戻ります。</p>
         </div>
       </div>
       <span id="fps" hidden></span>
     </div>
     <dl class="sensors" aria-label="Bluetooth センサー">
       <div><dt>前方距離</dt><dd id="distance">—</dd></div>
-      <div><dt>左ライン</dt><dd id="leftLine">—</dd></div>
-      <div><dt>右ライン</dt><dd id="rightLine">—</dd></div>
+      <div class="lines"><dt>ライン（左・右）</dt><dd><span id="leftLine" aria-label="左ライン">—</span><span id="rightLine" aria-label="右ライン">—</span></dd></div>
+      <div><dt>走行応答</dt><dd id="motion">未接続</dd></div>
       <div><dt>本体温度</dt><dd id="temperature">—</dd></div>
     </dl>
   </section>
-  <section class="controller">
-    <div class="row"><h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6l13 11-6 5V2l6 5L5 18"/></svg> 車体操作</h2><span class="state" id="carState">未接続</span></div>
+  <section class="face-panel" aria-labelledby="face-title">
+    <div class="row">
+      <h2 id="face-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3m8 0h3a2 2 0 0 1 2 2v3m0 8v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M9 9v2m6-2v2m-7 3q4 5 8 0"/></svg>フェイストラッキング</h2>
+      <span class="state" id="faceState" role="status">未接続</span>
+      <button type="button" id="faceStop" disabled title="走行と顔追跡を停止します">追跡を停止</button>
+    </div>
+    <p id="faceHint"><b>車載カメラ</b>　<span id="faceHelp">映像の受信中、5 秒間操作がないと顔の方向へ短く旋回します。</span></p>
+  </section>
+  <section class="controller" aria-label="車体操作">
+    <div class="row"><h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6l13 11-6 5V2l6 5L5 18"/></svg>車体操作</h2><span class="state" id="carState" role="status">未接続</span></div>
     <div class="connection">
       <div class="connect-options">
         <label><input type="radio" name="transport" id="connect-bt" value="BT" checked disabled>Bluetooth</label>
@@ -84,23 +97,23 @@
         <button type="button" id="initialize" hidden disabled>車体リセット</button>
       </div>
     </div>
-    <div class="speed"><span>速度</span><div><button data-speed="1" aria-pressed="true">低速</button><button data-speed="2" aria-pressed="false">中速</button><button data-speed="3" aria-pressed="false">高速</button></div></div>
-    <div class="pad">
-      <button data-dir="E" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a8 8 0 1 1 2 8M5 4v6h6"/></svg>左回転<small>Q</small></button>
-      <button data-dir="A" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg>前進<small>↑</small></button>
-      <button data-dir="F" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 10a8 8 0 1 0-2 8M19 4v6h-6"/></svg>右回転<small>E</small></button>
-      <button data-dir="C" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4l7-7M4 12l7 7"/></svg>左折<small>←</small></button>
+    <div class="speed" title="微速を選ぶと全方向が微速です。低速以上では前進以外は低速です。"><span>前進速度</span><div><button data-speed="0" aria-pressed="false">微速</button><button data-speed="1" aria-pressed="true">低速</button><button data-speed="2" aria-pressed="false">中速</button><button data-speed="3" aria-pressed="false">高速</button></div></div>
+    <div class="pad" role="group" aria-label="方向と停止">
+      <button data-dir="SL" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a8 8 0 1 1 2 8M5 4v6h6"/></svg>左回転<small>Q</small></button>
+      <button data-dir="F" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg>前進<small>↑</small></button>
+      <button data-dir="SR" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 10a8 8 0 1 0-2 8M19 4v6h-6"/></svg>右回転<small>E</small></button>
+      <button data-dir="L" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4l7-7M4 12l7 7"/></svg>左折<small>←</small></button>
       <button data-dir="0" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg>停止</button>
-      <button data-dir="D" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16l-7-7M20 12l-7 7"/></svg>右折<small>→</small></button>
+      <button data-dir="R" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16l-7-7M20 12l-7 7"/></svg>右折<small>→</small></button>
       <button id="effectsOpen" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16M9 5v6M15 13v6"/></svg>光と音</button>
       <button data-dir="B" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16l-7-7M12 20l7-7"/></svg>後退<small>↓</small></button>
       <button id="hazard" disabled aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20ZM12 9v5m0 2v1"/></svg>ハザード</button>
     </div>
-    <div class="keys"><button type="button" id="pauseVideo" class="preview-toggle">映像を停止</button><br>押している間だけ走行・離すと停止　<kbd>Space</kbd> で停止</div>
+    <div class="keys"><span id="drive-hint" role="status">接続後、映像とセンサーを確認してください</span>離すと停止　<kbd>Esc</kbd> または <kbd>Space</kbd> で停止</div>
   </section>
 </main>
 <footer>
-  <span id="activity">待機中</span>
+  <span id="activity" role="status">待機中</span>
   <div id="message" role="status" data-pc>PC環境を確認しています…</div>
   <button type="button" id="log-open" aria-haspopup="dialog" disabled>ログを取得</button>
   <button type="button" id="transfer" hidden title="USB 書き込み画面を開きます。起動後 30 秒間、接続開始まで表示">
@@ -174,9 +187,9 @@
   </div>
 </dialog>
 <dialog id="select">
-  <h2>micro:bit を選択</h2>
-  <p>車輪を浮かせ、ほかのアプリとの接続を解除してください。</p>
-  <div id="devices">近くの micro:bit を探しています…</div>
+  <h2>AiDiy Tiny Bit を選択</h2>
+  <p>微動が止まってから機体を選んでください。Windows では初回に選んだ機体を自動登録します。</p>
+  <div id="devices">近くの AiDiy Tiny Bit を探しています…</div>
   <button id="cancel">キャンセル</button>
 </dialog>
 </body></html>

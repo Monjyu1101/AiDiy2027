@@ -1,9 +1,8 @@
 // 1 ステップは車体側でも約 200 ms に制限する。次の指令は停止を挟んでから送る。
 const 動作時間 = 200
 const 休止時間 = 200
-const 方向表 = new Map([
-  ['前進','A'], ['後退','B'], ['左折','C'], ['右折','D'], ['左回転','E'], ['右回転','F']
-])
+const 操作方向 = (typeof module === 'undefined' ? RoboVehicleBT : require('../../../protocol/robo_vehicle_bt.js')).labels
+const 方向表 = new Map(Object.entries(操作方向).map(([id,label])=>[label,id]))
 
 class ステップ操作 {
   constructor(送る, 状態変更, 時計 = () => performance.now()) {
@@ -22,13 +21,13 @@ class ステップ操作 {
     clearTimeout(this.タイマー)
     const 中断 = this.実行中
     this.実行中 = null
-    if (中断 || 強制) this.送る('0#', 正常終了)
+    if (中断 || 強制) this.送る('STOP#', 正常終了)
     if (中断) this.再開時刻 = this.時計() + 150
     this.状態変更(null)
   }
 
   境界で中断() {
-    // 基板がすでに停止・退避を制御しているので 0# は送らない。
+    // 基板がすでに停止・退避を制御しているので STOP# は送らない。
     this.実行中 = null
     this.停止()
   }
@@ -36,16 +35,17 @@ class ステップ操作 {
   実行(dir, 速度, 回数 = 1) {
     if (this.実行中 || this.時計() < this.再開時刻) return false
     if (!Number.isInteger(回数) || 回数 < 1 || 回数 > 5) return false
-    if (!['A','B','C','D','E','F'].includes(dir) || !['1','2','3'].includes(速度)) return false
+    if (!Object.hasOwn(操作方向,dir) || !['0','1','2','3'].includes(速度)) return false
     this.画像 = this.判断待ち = null
     const 計画 = {完了:0}
     this.実行中 = 計画
     const 動かす = () => {
       if (this.実行中 !== 計画) return false
-      if (!this.送る('P' + dir + 速度 + '#')) {
+      if (!this.送る({方向:dir,速度,単発:true})) {
         this.停止()
         return false
       }
+      if (this.実行中 !== 計画) return false
       計画.停止予定 = this.時計() + 動作時間
       this.タイマー = setTimeout(一区切り, 動作時間)
       this.状態変更(dir, 計画.完了 + 1, 回数, false)
@@ -56,7 +56,7 @@ class ステップ操作 {
       計画.完了++
       if (this.時計() - 計画.停止予定 > 150) return this.停止()
       if (計画.完了 === 回数) return this.停止(false, true)
-      if (!this.送る('0#', true)) return this.停止()
+      if (!this.送る('STOP#', true)) return this.停止()
       this.状態変更(dir, 計画.完了, 回数, true)
       const 再開予定 = this.時計() + 休止時間
       this.タイマー = setTimeout(() => {

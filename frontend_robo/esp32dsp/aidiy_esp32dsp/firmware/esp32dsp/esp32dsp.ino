@@ -8,6 +8,7 @@
 #endif
 #include <NimBLEDevice.h>
 #include <nimble/nimble/host/services/gap/include/services/gap/ble_svc_gap.h>
+#include <nimble/nimble/host/services/gatt/include/services/gatt/ble_svc_gatt.h>
 #include <TFT_eSPI.h>
 #include <Preferences.h>
 #include <esp_ota_ops.h>
@@ -142,6 +143,19 @@ class LogCallbacks : public NimBLECharacteristicCallbacks {
   }
 };
 static LogCallbacks logCallbacks;
+// 表示データの版とは別に、GATTのサービス・特性を増減したときだけ更新する。
+// 旧版でペアリング済みのPCは表示と状態の2特性を記憶している。広告前に
+// Service Changed を予約し、次の接続でログ特性も再検出してもらう。
+static void notifyGattChange(){
+  static constexpr uint8_t revision=1; // ログ特性を追加
+  Preferences prefs;
+  const bool opened=prefs.begin("aidiy-display",false);
+  if(!opened||prefs.getUChar("gattRevision",0)!=revision){
+    if(NimBLEDevice::getNumBonds()>0)ble_svc_gatt_changed(0x0001,0xffff);
+    if(opened)prefs.putUChar("gattRevision",revision);
+  }
+  if(opened)prefs.end();
+}
 class Characteristics : public NimBLECharacteristicCallbacks {
   void onWrite(NimBLECharacteristic *chr,NimBLEConnInfo &info) override {
     const auto value=chr->getValue();
@@ -270,7 +284,12 @@ void setup(){
   auto logs=service->createCharacteristic(LOG_UUID,NIMBLE_PROPERTY::READ|NIMBLE_PROPERTY::READ_ENC|
       NIMBLE_PROPERTY::WRITE|NIMBLE_PROPERTY::WRITE_ENC,DeviceLogs::limit);
   logs->setCallbacks(&logCallbacks);
-  input->setCallbacks(&callbacks);state->setCallbacks(&callbacks);service->start();
+  input->setCallbacks(&callbacks);state->setCallbacks(&callbacks);
+  if(!service->start()){
+    idleScreen("Bluetooth service failed");return;
+  }
+  server->start();
+  notifyGattChange();
   auto ads=NimBLEDevice::getAdvertising();
   NimBLEAdvertisementData scanResponse;
   ads->enableScanResponse(true);

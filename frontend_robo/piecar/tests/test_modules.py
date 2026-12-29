@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from test_program import Fixture, SIGNER, DIRECT
-from direct_methods import create_robot
+from direct_methods import COMMANDS, create_robot
 from direct_modules import Devices
 from direct_program import Worker, digest
 from piecar_control import Control, Reading, MockMotor
@@ -35,13 +35,16 @@ class ModuleConnection:
         self.app = SimpleNamespace(worker=self.worker, programs=self.store, sha=digest(self.store.factory))
         await self.connect()
 
-    async def connect(self, lcd=None):
+    async def connect(self, lcd=None, *, audio=None, wanted=None):
         clock = lambda: self.now
         self.session = Session(Control(self.motor, lambda: self.sample, clock), require_video=self.pilot_slot, clock=clock, lcd=lcd)
         ident = self.session.open("test")
+        if audio:
+            from piecar_stream import VehicleAudio
+            self.session.audio = VehicleAudio(self.session, audio)
         self.devices = Devices(self.app, self.session, pilot=self.pilot_slot)
         self.addAsyncCleanup(self.devices.close)
-        await self.devices.start()
+        await self.devices.start(wanted)
         self.robot = self.session.robot = create_robot(self.session, ident, self.devices, modules=self.devices,
                                                        allow_updates=True)
         self.seq = 0
@@ -115,6 +118,104 @@ class ModuleConnection:
 
 
 class LiveModules(ModuleConnection, Fixture, unittest.IsolatedAsyncioTestCase):
+    async def test_module_startup_wait_is_separate_from_command_timeout(self):
+        # 検証前の起動に時間がかかっても、命令の初回だけ期限を延ばしてはいけない。
+        await self.commit(await self.stage(b"import time\ntime.sleep(.4)\n" + CALIBRATED))
+        self.assertAlmostEqual((await self.car())["距離"], 16.5)
+        slow = SOURCE + """
+元の処理 = 前方距離計
+def 前方距離計(*args):
+    import time
+    time.sleep(.5)
+    return 元の処理(*args)
+""".encode()
+        await self.stage(slow, version=2, expected="failed")
+        self.assertAlmostEqual((await self.car())["距離"], 16.5)
+        self.assertEqual(self.motor.motion, (0, 0))
+
+    async def test_mic_patch_reconnect_remove_and_reconnect(self):
+        """署名付きの一時パッチ。再接続後に同じ版を外し、次の接続でも標準値に戻る。"""
+        name = "マイク"
+        source = (DIRECT / "raspi/機器/マイク.py").read_bytes().replace(b"\r\n", b"\n")
+        patch_source = source.replace(b"2000", b"800")
+
+        async def reconnect():
+            self.session.end()
+            await self.devices.close()
+            await self.connect(audio={name: "plughw:2,0"})
+            await self.ok("listDevices", includeModules=True)
+
+        async def check(version, duration):
+            current = await self.ok("getModuleStatus", device=name)
+            self.assertEqual(current["version"], version)
+            self.assertEqual(current["sha"], digest(patch_source) if version else self.app.sha)
+            spec = await self.ok("executeCommand", device=name, command="音声仕様を取得", params={})
+            self.assertEqual(spec["送信継続時間"], duration)
+            self.assertEqual(spec, self.session.audio.mic_spec)
+            self.assertEqual(self.motor.motion, (0, 0))
+
+        await reconnect()
+        await check(0, 2000)
+        await self.commit(await self.stage(patch_source, device=name))
+        await check(1, 800)
+        await reconnect()
+        await check(1, 800)
+        result = await self.commit(await self.remove(device=name))
+        self.assertEqual((result["state"], result["highestVersion"]), ("removed", 1))
+        await check(0, 2000)
+        await reconnect()
+        await check(0, 2000)
+
+    async def test_patch_superseded_only_after_pc_sync_confirmed(self):
+        """PC A が元のソースで再接続した場合。試用を中断しても確定済みの部品を失わない。"""
+        await self.commit(await self.stage(CALIBRATED))
+        # 他の機器には個別版がない。照合対象は前方距離計だけ。
+        wanted = dict.fromkeys(COMMANDS, "f" * 64)
+
+        async def reconnect(source):
+            self.session.end()
+            await self.devices.close()
+            wanted[FRONT] = digest(source)
+            await self.connect(wanted=wanted)
+            await self.ok("listDevices", includeModules=True)
+            return (await self.ok("getModuleStatus", device=FRONT))["version"]
+
+        self.assertEqual(await reconnect(CALIBRATED), 1)
+        self.assertAlmostEqual((await self.car())["距離"], 16.5)
+        self.assertEqual(await reconnect(SOURCE), 0)
+        self.assertAlmostEqual((await self.car())["距離"], 17.15)
+        # 映像確認前に切断。次に同じパッチの一覧を照合すると登録が残っている。
+        self.assertEqual(await reconnect(CALIBRATED), 1)
+        self.assertEqual(await reconnect(SOURCE), 0)
+        await self.devices.confirm()
+        self.assertEqual(await reconnect(CALIBRATED), 0)
+        self.assertEqual(self.devices.targets[FRONT].highest, 1)
+        self.assertAlmostEqual((await self.car())["距離"], 17.15)
+        self.assertEqual(self.motor.motion, (0, 0))
+
+    async def test_audio_uses_standard_signed_update_validation_and_rollback(self):
+        await self.connect(audio={"マイク": "plughw:2,0", "スピーカー": "plughw:3,0"})
+        audio = self.session.audio
+        source = DIRECT / "raspi/機器"
+        mic = (source / "マイク.py").read_bytes().replace(b"\r\n", b"\n")
+        self.assertEqual(audio.mic_spec["送信継続時間"], 2000)
+        await self.commit(await self.stage(mic.replace(b"2000", b"800"), device="マイク"))
+        self.assertEqual(audio.mic_spec["送信継続時間"], 800)
+        self.assertEqual(await self.ok("executeCommand", device="マイク", command="音声仕様を取得", params={}),
+                         audio.mic_spec)
+        await self.commit(await self.stage(mic.replace(b"2000", b"400"), device="マイク", version=2))
+        self.assertEqual(audio.mic_spec["送信継続時間"], 400)
+        await self.devices.targets["マイク"].worker.close()
+        restored = await self.ok("executeCommand", device="マイク", command="音声仕様を取得", params={})
+        self.assertEqual(restored["送信継続時間"], 800)
+        self.assertEqual(restored, audio.mic_spec)
+        await self.commit(await self.remove(device="マイク"))
+        self.assertEqual(audio.mic_spec["送信継続時間"], 2000)
+        speaker = (source / "スピーカー.py").read_bytes().replace(b"\r\n", b"\n")
+        invalid = speaker.replace('引数["音声番号"]'.encode(), '引数["音声番号"] + 1'.encode())
+        await self.stage(invalid, device="スピーカー", expected="failed")
+        self.assertFalse(audio.playing)
+
     async def test_opt_in_and_exact_device(self):
         self.assertFalse(any("module" in item for item in self.default["devices"].values()))
         await self.reject("UNKNOWN_METHOD", "getModuleStatus", device=FRONT)
@@ -378,9 +479,9 @@ def 描画(掲示板, モード, monitor):
         rx = receiver(SharedSession(self.session.control, clock=self.session.clock), self.cert)
         self.addAsyncCleanup(rx.close)
         await connect(rx)
-        rx.input(b"H#", {})
+        rx.input(b"PING#", {})
         await rx.pending
-        self.assertEqual(rx.frames[-1], b"S17.15,00110,+00#")
+        self.assertEqual(rx.frames[-1], b"S,17.15,00110,+00#")
         self.assertEqual(rx.modules.targets[FRONT].version, 0)
         self.assertEqual(rx.modules.targets[LINE].version, 1)
         self.assertEqual(self.motor.motion, (0, 0))
@@ -511,13 +612,14 @@ def 描画(掲示板, モード, monitor):
         rx = receiver(s, self.cert)
         self.addAsyncCleanup(rx.close)
         await connect(rx)
-        rx.input(b"H#", {})
+        rx.input(b"PING#", {})
         await rx.pending
-        self.assertEqual(rx.frames[-1], b"S16.50,00110,+00#")
+        self.assertEqual(rx.frames[-1], b"S,16.50,00110,+00#")
         self.assertEqual(rx.modules.targets[FRONT].sha, digest(CALIBRATED))
         self.assertEqual(self.motor.motion, (0, 0))
 
     async def test_live_drive_limit_preserves_the_two_thrust_values(self):
+        self.sample = Reading(42, "00000")  # 微速上限を掛けず機器側の上限を検証。
         drive = "走行部"
         source = (DIRECT.parent / "piecar/raspi/機器/走行部.py").read_bytes()
         tuned = source.replace('"出力上限": 100'.encode(), '"出力上限": 20'.encode())

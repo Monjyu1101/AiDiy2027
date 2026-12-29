@@ -15,7 +15,8 @@
   <nav aria-label="このページの目次">
     <a href="#boards">基板の見分け方</a>
     <a href="#sensors">センサーとカメラ</a>
-    <a href="#pins">端子一覧</a>
+    <a href="#pins">構成部品と端子一覧</a>
+    <a href="#usb-audio">Q5+ の音声確認</a>
     <a href="#lcd-v2">V2.0 液晶配線図</a>
     <a href="#next">次の準備</a>
   </nav>
@@ -43,18 +44,18 @@
     <h2>車体の前と下を確認する</h2>
     <dl>
       <dt>正面の銀色の筒が 2 つある部品</dt>
-      <dd><a href="https://osoyoo.com/2023/03/30/osoyoo-raspberry-pi-v4-0-car-lesson-3-obstacle-avoidance/">超音波センサー ↗</a> で正面の物までの距離を測ります。手動走行では正面を向けます。後方は測れません。</dd>
+      <dd><a href="https://osoyoo.com/2023/03/30/osoyoo-raspberry-pi-v4-0-car-lesson-3-obstacle-avoidance/">超音波センサー ↗</a> は接続時に左、右、中央の順に動きます。直進中は正面、旋回中は曲がる方向を最大 45° まで向きます。緩いカーブでは左右輪の推力差に応じて角度が小さくなります。停止から 2 秒後に正面へ戻り始めます。後方は測れません。</dd>
       <dt>前端の下に並ぶ 5 つの点</dt>
       <dd><a href="https://osoyoo.com/2023/03/30/osoyoo-raspberry-pi-v4-0-car-lesson-2-line-tracking-python/">ラインセンサー ↗</a> が床の黒と白を読みます。車体の後ろから進行方向を見て、左端がリモコンの 1 桁目です。</dd>
       <dt>レンズと薄い帯状のケーブル</dt>
-      <dd>車載カメラは Pi のカメラ端子（CSI）につなぎます。端子とケーブルの型番・向きを確認します。カメラは固定です。接続時に超音波センサーが左、右、中央の順に動きます。</dd>
+      <dd>車載カメラは Pi のカメラ端子（CSI）につなぎます。端子とケーブルの型番・向きを確認します。超音波センサーが横を向いてもカメラは正面を向いたままです。</dd>
     </dl>
     <div role="note">超音波の ECHO 信号は Pi の入力で 3.3 V 以下になることを確認します。5 V の信号を GPIO に直結すると Pi が故障するおそれがあります。<a href="https://gpiozero.readthedocs.io/en/stable/api_input.html#distancesensor-hc-sr04">GPIO Zero の電圧に関する注意 ↗</a></div>
   </section>
 
   <section id="pins">
     <div class="tag">配線の照合用</div>
-    <h2>端子一覧</h2>
+    <h2>構成部品と端子一覧</h2>
     <p>現行実装で使う番号です。GPIO は BCM 番号で、Pi の物理ピン番号や PWM HAT のチャンネル番号とは別です。</p>
     <table>
       <thead><tr><th scope="col">部品</th><th scope="col">Pi と HAT の接続先</th></tr></thead>
@@ -65,10 +66,33 @@
         <tr><th scope="row">超音波</th><td>TRIG（送信）は GPIO 20、ECHO（受信）は GPIO 21</td></tr>
         <tr><th scope="row">超音波の首振り</th><td>PWM HAT の 15 番</td></tr>
         <tr><th scope="row">カメラ</th><td>CSI 端子</td></tr>
-        <tr><th scope="row">追加の液晶</th><td>SPI0 と GPIO 17・25。<a href="#lcd-v2">V2.0 の配線図</a> ／ <a href="DIANN_ST7789.html#v1">V1.0 の配線図</a>（実機未確認）</td></tr>
+        <tr><th scope="row">液晶モニター</th><td><strong>DIANN 1.54 型 ST7789V</strong>（240 × 240 画素）。SPI0 CE0、RST は GPIO 17、DC は GPIO 25。<a href="#lcd-v2">V2.0 の配線図</a> ／ <a href="DIANN_ST7789.html#v1">V1.0 の配線図</a>（実機未確認）</td></tr>
+        <tr><th scope="row">マイク・スピーカー</th><td><a href="#usb-audio"><strong>Q5+</strong>（一体型）</a>。USB 端子 1 つで録音と再生。USB 識別子は <code>1233:1719</code>（VID:PID）</td></tr>
       </tbody>
     </table>
     <div class="links"><a href="https://osoyoo.com/2025/09/11/osoyoo-pwm-hat-v2-0/">PWM HAT V2.0 ↗</a><a href="https://osoyoo.com/2023/03/14/osoyoo-pwm-hat-v1-0/">V1.0 ↗</a><a href="../raspi/piecar_motor.py">モーターの実装</a><a href="../raspi/piecar_sensors.py">センサーの実装</a></div>
+  </section>
+
+  <section id="usb-audio">
+    <div class="tag">USB 音声　｜　マイクとスピーカー</div>
+    <h2>Q5+ をつないで音を確かめる</h2>
+    <p>Windows で確認した名前は「マイク (Q5+)」と「スピーカー (Q5+)」です。製造元欄に「汎用 USB オーディオ」と表示されます。ドライバーは <a href="https://learn.microsoft.com/ja-jp/windows-hardware/drivers/usbcon/supported-usb-classes">Microsoft 標準の USB Audio ↗</a>（<code>usbaudio.sys</code>、<code>wdma_usb.inf</code>）です。</p>
+    <ol>
+      <li>Pi の USB 端子に Q5+ をつなぎます。初回はほかの USB 音声機器を外します。車体は Linux の ALSA で録音と再生を別々に選び、どちらも Q5+ を優先します。機器を入れ替えたらリモコンで再接続します。</li>
+      <li>音声だけを試すときは、リモコンの「車体状況」で<strong>カメラをオフ、マイクをオン</strong>にして接続します。「PC再生」をオフにすると、車体からの音を聞き分けやすくなります。</li>
+      <li>「オウム返し」にチェックを入れ、「自動操縦」を有効にします。最初の「おはようございます」が終わってから話しかけ、約 2 秒黙って車体の返事を待ちます。マイクがオフのときはオウム返しの挨拶も流れません。</li>
+    </ol>
+    <p><strong>Wi-Fi Direct</strong> では PC で車体の音を聞いたり、車体で PC から届いた WAV を再生したりできます。<strong>Bluetooth</strong> では録音からオウム返しまでを車体で行い、音声は PC へ送りません。音声機器がなくても映像と走行は使えます。</p>
+    <h3>起動・接続・切断の案内</h3>
+    <p>起動ごとに Q5+ の再生音量だけを 30％に設定します。車体の男性音声は「起動しました」「接続しました」「切断しました」の 3 種類です。PC の「PC再生」、マイク、オウム返しがオフでも鳴ります。USB スピーカーがない場合は案内を省略し、起動や接続を続けます。</p>
+    <p>「Pi ログを取得」で「起動音量確認」と「基本音声完了」を確認できます。機器が対応していないときや音量を確認できないときも走行や通信は継続します。マイク音量とミュートは変更しません。</p>
+    <h3>車体だけでスピーカーを試す</h3>
+    <p>自動操縦をオフにして停止中に「Pi ログを取得」を開きます。スピーカーの USB 識別子が <code>1233:1719</code> なら、<strong>Q5+ 30％で試聴</strong> が表示されます。押すと車体で機器を再確認し、Q5+ の再生音量だけを 30％に設定して「おはようございます」「こんにちは」を再生します。設定した音量はそのまま残ります。</p>
+    <p>マイク音量、ミュート、PC の音量は変更しません。「再取得」で「試験音量確認」と「試験再生完了」を確認できます。</p>
+    <h3>音が聞こえないとき</h3>
+    <p>車輪と首振りサーボの動作中はマイク入力が休止します。停止後に液晶下段の赤い棒（マイク）とシアンの棒（車体での再生）を確認します。</p>
+    <p>停止中に「Pi ログを取得」を開きます。マイクとスピーカーそれぞれの「USB機器確認」「USB未接続」を見て、取得できた場合は音量とミュートも確認します。「入力集計」の入力ピークで録音を、「再生要求」と完了・失敗の記録で再生を確認できます。再生完了の記録だけでは、実際に音が出たかまでは分かりません。</p>
+    <div class="links"><a href="DIANN_ST7789.html#display">液晶の見方</a><a href="../aidiy_piecar/_index.html">リモコンの操作</a></div>
   </section>
 
   <section id="lcd-v2">

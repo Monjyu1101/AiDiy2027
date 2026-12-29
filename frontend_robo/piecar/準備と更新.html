@@ -91,6 +91,12 @@ python _build.py --target piecar</code></pre>
       <li><b>frontend_robo/piecar</b> を開き、下の <b>E</b> を確認済みのドライブ文字に置き換えます。</li>
     </ol>
     <pre><code>python sd/prepare_card.py --drive-letter E --update-connection</code></pre>
+    <details id="refresh-pc-radio">
+      <summary>同じ PC で無線アダプターが変わった場合</summary>
+      <p>車体ログに「未登録の無線アダプター」が出るときは、初回設定した PC で次のコマンドを使います。上の通常更新とどちらか一方を実行し、<b>E</b> は確認済みの bootfs のドライブ文字に置き換えます。</p>
+      <pre><code>python sd/prepare_card.py --drive-letter E --update-connection --refresh-pc-radio</code></pre>
+      <p>車体の証明書を照合し、現在の無線アダプター情報を既存の登録に追加します。鍵と Bluetooth 登録は維持します。対応するチャンネルを一つに特定できた場合だけ、次の接続でそのチャンネルを最初に試します。通常の Wi-Fi の接続先やパスワードは転送しません。<a href="#second-pc">別の PC を追加する場合はこちら</a>。</p>
+    </details>
     <p>通常の更新では走行設定を維持します。実車制御が無効なカードで実センサーと手動走行を有効にするときだけ、対応基板と配線を確認して <code>--drive</code> を追加します。</p>
     <p>完了後は安全に取り外して車体へ戻します。次の起動で更新され、1 回再起動します。更新結果は <code>bootfs/PIECAR.LOG</code> で確認できます。</p>
     <a href="aidiy_piecar/_index.html#app">接続時に送る車体アプリとの違い →</a>

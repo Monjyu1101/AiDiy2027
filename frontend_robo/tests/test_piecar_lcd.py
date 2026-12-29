@@ -72,19 +72,19 @@ class Monitor(unittest.TestCase):
         control = Control(MockMotor(), lambda: Reading(12.5, "00100"), lambda: clock[0])
         screen = Display(stalled)
         try:
-            for cmd in (b"?#", b"V3#", b"GA25#"):
+            for cmd in (b"?#", b"V4#", b"F,25,25#"):
                 control.receive(cmd)
             self.assertEqual(control.pwm_percent, 20)
             screen.submit(monitor("S12.50,00100#", "F", 20, "drive-v4"))
             self.assertTrue(started.wait(1))
             clock[0] = 1.
-            control.receive(b"H#")
+            self.assertEqual(control.receive(b"PING#"), b"S,12.50,00100,---#")
             for _ in range(20):
                 screen.submit(monitor("S12.50,00100#", "F", 20, "drive-v4"))
             clock[0] = HOLD_SECONDS
             self.assertEqual(control.tick(), b"XT#")
             self.assertEqual((control.direction, control.pwm_percent, control.motor.motion), (None, 0, (0, 0)))
-            self.assertEqual(control.receive(b"R#"), b"XB#")
+            self.assertEqual(control.receive(b"KEEP#"), b"XB#")
             screen.submit(None)
             self.assertEqual(len(received), 1)
         finally:

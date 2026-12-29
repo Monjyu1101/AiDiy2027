@@ -15,7 +15,7 @@ from dbus_next.errors import DBusError
 from dbus_next.service import ServiceInterface, dbus_property, method
 from dbus_next.constants import PropertyAccess
 
-from piecar_control import Control, MockMotor, Reading
+from piecar_control import Control, MockMotor, Reading, motion_request
 from piecar_camera import Snapshot, capture_jpeg
 from piecar_stream import LiveStream, camera_frames
 from piecar_motor import CameraPan, SonarPan, camera_pan, connect_sonar
@@ -257,27 +257,26 @@ class Rx(Characteristic):
             if value == b"\xf1":
                 self.live.stop()
                 return
-            if len(value) == 17 and value[0] == 0xf0:
+            # 0xf0、白黒 0 / カラー 1、従来の一時鍵 16 バイト。ATT の最小 20 バイト以内。
+            if value[:1] == b"\xf0":
                 self.control.tick()
-                if (not self.control.standard or self.control.session is None
+                if (len(value) != 18 or value[1] not in (0, 1) or not getattr(self, "image_authorized", True)
+                        or not self.control.standard or self.control.session is None
                         or (self.snapshot is not None and self.snapshot.busy)):
                     self.tx.send(b"XJ#")
                     return
                 mtu = options["mtu"].value if "mtu" in options else 23
-                try:
-                    self.live.start(value[1:], mtu)
-                except ImportError:
-                    self.tx.send(b"XJ#")
+                self.live.start(value[2:], mtu, color=value[1] == 1)
                 return
-            if self.live.active:
-                if len(value) in (6, 9, 10) and value[-1:] == b"#" and (
-                        (len(value) == 6 and value[:1] in (b"H", b"R")) or
-                        (len(value) in (9, 10) and value[:1] in (b"P", b"G"))):
+            if self.live.active and len(value) >= 6 and value.endswith(b"#"):
+                # 走行・継続・通信確認のみ、区切りの直前に表示済み画像番号を付けられる。
+                command = value[:-5] + b"#"
+                if command in (b"PING#", b"KEEP#") or motion_request(command):
                     self.live.confirm(unpack("<I", value[-5:-1])[0])
-                    value = value[:-5] + b"#"
+                    value = command
         if value == b"?#":
             self.tx.log("rx", "hello_received")
-        if value[:1] in (b"P", b"G", b"R") and self.pan and self.pan.moving:
+        if self.pan and self.pan.moving and (value == b"KEEP#" or motion_request(value)):
             self.tx.send(b"XB#")
         else:
             reply = self.receive(value)
@@ -285,6 +284,7 @@ class Rx(Characteristic):
                 self.tx.send(b"C3#")
                 self.tx.send(b"C4#")
                 self.tx.send(b"C5#")  # PCから数値のモーター出力率を受け取れる。
+                self.tx.send(b"C6#")  # F/B/L/R/SL/SR、STEP、KEEP。
                 if self.snapshot:
                     self.tx.send(b"CI#")
                 if self.live:
@@ -307,12 +307,12 @@ class LogPages(Characteristic):
         super().__init__(4, ["read", "encrypt-read", "write", "encrypt-write"])
         self.rx = rx
         self.page = b""
-        self.session_id = None
+        self.session_id = self.ticket = self.next_page = None
 
     def rejection(self, options):
         peer = options.get("device")
-        if (not peer or not peer.value or peer.value != self.rx.peer_path or not self.rx.image_authorized
-                or self.rx.session.bt_stop.is_set() or self.rx.control.direction is not None):
+        if (not peer or not peer.value or peer.value != self.rx.peer_path or not self.rx.control_authorized
+                or self.rx.control.direction is not None):
             return "org.bluez.Error.NotAuthorized", "Active controller required"
         return None
 
@@ -323,16 +323,21 @@ class LogPages(Characteristic):
         rejection = self.rejection(options) or self.rx.rejection(options)
         if rejection:
             raise DBusError(*rejection)
-        if len(value) != 1 or not 1 <= value[0] <= 64:
-            raise DBusError("org.bluez.Error.InvalidValueLength", "Page number required")
+        match = re.fullmatch(rb"LOG,([0-9]{2}),([0-9]{2})#", value)
+        if not match or match[1] == b"00" or not 1 <= int(match[2]) <= 64:
+            raise DBusError("org.bluez.Error.InvalidValueLength", "LOG request required")
+        ticket, number = match[1], int(match[2])
+        if number != 1 and (self.rx.ident != self.session_id or ticket != self.ticket or number != self.next_page):
+            raise DBusError("org.bluez.Error.NotPermitted", "Unexpected log page")
         try:
-            result = self.rx.log_page(value[0])
+            result = self.rx.log_page(number)
             page = json.dumps(result, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode()
             if len(page) > 480:
                 raise ValueError
         except (Fault, ValueError, TypeError) as exc:
             raise DBusError("org.bluez.Error.Failed", "Log unavailable") from exc
         self.session_id, self.page = self.rx.ident, page
+        self.ticket, self.next_page = ticket, result["next"]
 
     def read(self, options):
         rejection = self.rejection(options)

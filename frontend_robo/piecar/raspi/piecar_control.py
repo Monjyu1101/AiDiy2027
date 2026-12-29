@@ -1,19 +1,24 @@
 """小型 PieCar の手動操作。入出力と時刻を注入して実機なしで検証できる。"""
 from dataclasses import dataclass
-from math import ceil, isfinite
+from math import ceil, isfinite, nextafter
+import re
 from time import monotonic
 from piecar_history import History
 
 # 左右の車輪。既存の L/R はその場回転、T/U は内輪停止の左折・右折。
 MOTION = {"F": (1, 1), "B": (-1, -1), "L": (-1, 1), "R": (1, -1),
           "T": (0, 1), "U": (1, 0)}
-STANDARD = dict(zip("ABCDEF", ("F", "B", "T", "U", "L", "R")))
+BT_DIRECTION = {b"B": "B", b"L": "T", b"R": "U", b"SL": "L", b"SR": "R"}
+BT_PERCENT = rb"(0[1-9]|[1-9][0-9]|100)"
+BT_MOTION = re.compile(rb"(STEP,)?(?:F," + BT_PERCENT + rb"|(S[LR]|[BLR]))," + BT_PERCENT + rb"#")
 STEP_SECONDS = 0.20
 SESSION_SECONDS = 1.5
 REST_SECONDS = 0.15
 HOLD_SECONDS = 1.95  # Allow time for the independent Pi watchdog tick.
-MAX_PWM_PERCENT = 100  # 推力 1.0 で PWM を連続オン。
-CRAWL_PERCENT = 20
+MAX_PWM_PERCENT = 100  # 車体内・通信上の推力指令の上限。
+CRAWL_PERCENT = 5  # 推力指令。PWM への変換はハードウェア出力時だけ。
+CRAWL_DISTANCE_CM = 20
+MAX_TURN_ANGLE = 45
 SENSOR_STOP = {"O": "前方2cm以内"}
 BT_REPORT = {"通信期限切れ": b"XC#", "走行期限切れ": b"XT#", "走行中または休止中": b"XB#",
              "測定値の欠落": b"XB#", "前方2cm以内": b"XO#"}
@@ -27,11 +32,33 @@ def sonar_request(data):
     return None
 
 
-def pwm_request(data):
-    """BLE の方向に続く出力率は 01～99 または 100。"""
-    return (len(data) in (5, 6) and data[:1] in (b"G", b"P") and chr(data[1]) in STANDARD
-            and data[-1:] == b"#"
-            and (data[2:-1] == b"100" or len(data) == 5 and data[2:4].isdigit() and int(data[2:4]) > 0))
+def motion_request(data):
+    """BT の前進は右、左の順。両 BT 経路で共通の走行パラメーターに戻す。"""
+    match = BT_MOTION.fullmatch(data)
+    if not match:
+        return None
+    step, forward_right, direction, power = match.groups()
+    if forward_right is not None:
+        left, right = int(power), int(forward_right)
+    else:
+        left, right = (sign * int(power) for sign in MOTION[BT_DIRECTION[direction]])
+    params = dict(左輪推力=left / 100, 右輪推力=right / 100, 走行秒数=STEP_SECONDS if step else HOLD_SECONDS)
+    return params, step is None
+
+
+def peak_percent(left, right):
+    # 0.28 * 100 などで整数を 1 ULP だけ超えた値を切り上げない。車輪出力は変えない。
+    return ceil(nextafter(max(abs(left), abs(right)), 0.0))
+
+
+def steering_angle(left, right):
+    """直進は正面、片輪停止・逆回転は最大角。緩いカーブは内外輪の推力比に比例。"""
+    if left == right:
+        return 0
+    difference = min(1., abs(left - right) / max(abs(left), abs(right)))
+    # 推力を小数に変換したときの丸め誤差を除いて、0.5度を切り上げる。
+    degrees = max(1, int(round(MAX_TURN_ANGLE * difference, 10) + .5))
+    return -degrees if left < right else degrees
 
 
 def thrust_direction(thrust):
@@ -57,8 +84,18 @@ class Reading:
     echoes: tuple[float | None, ...] = ()  # 完了順の直近5回。欠測は None。
 
     @property
+    def slow_reason(self):
+        if not self.valid_distance:
+            return "距離未取得"
+        if "1" in self.lines:
+            return "ライン検出"
+        if self.distance <= CRAWL_DISTANCE_CM:
+            return "前方接近"
+        return None
+
+    @property
     def slow(self):
-        return not self.valid_distance or "1" in self.lines
+        return self.slow_reason is not None
 
     def block(self, direction):
         if direction != "B" and self.valid_distance and self.distance <= 2.0:
@@ -70,8 +107,13 @@ class Reading:
         return self.distance is not None and isfinite(self.distance) and self.distance > 0
 
     def frame(self):
+        # 液晶・部品の内部形式は変更しない。
         distance = f"{self.distance:.2f}" if self.valid_distance else "--"
         return f"S{distance},{self.lines}#".encode("ascii")
+
+    def bluetooth_frame(self, angle="---"):
+        distance = f"{self.distance:.2f}" if self.valid_distance else "--"
+        return f"S,{distance},{self.lines},{angle}#".encode("ascii")
 
 
 class Control:
@@ -107,7 +149,20 @@ class Control:
             self.thrust = None
             self.duration = None
             self.rest = now + REST_SECONDS
+            if self.sonar:
+                self.sonar.stopped(now)
             self.history.event("走行部", "停止", 理由=reason)
+
+    @property
+    def can_steer(self):
+        return not self.sonar or self.sonar.angle == 0 or self.sonar.following
+
+    def _steer(self, angle):
+        pan = self.sonar
+        previous = pan.target if pan.moving else pan.angle
+        pan.start(angle, follow=True)
+        if previous != angle:
+            self.history.event("前方距離計", "走行連動", 角度=angle)
 
     def monitor(self):
         """車体の停止判定。Direct と Bluetooth はそれぞれの通信側で応答を組み立てる。"""
@@ -119,8 +174,15 @@ class Control:
                 self.sonar.cancel()
             self.halt(now, "通信期限切れ")
             return "通信期限切れ"
-        if self.devices and self.sonar and self.sonar.moving:
-            self.sonar.poll()  # BT 専用版。Wi-Fi 版の両経路では共通 Robot が監視する。
+        pan = self.sonar
+        if pan and pan.following:
+            # 走行連動は車体の時計で監視する。端末側のタイマーや停止後の再送に頼らない。
+            if pan.moving:
+                pan.poll()
+            if self.direction is None and pan.return_at is not None and now >= pan.return_at:
+                self._steer(0)
+        elif self.devices and pan and pan.moving:
+            pan.poll()  # BT 専用版の手動操作。共通版の手動操作は Robot の動作として監視。
         if self.direction is not None:
             reading = self.read()
             reason = reading.block(self.direction)
@@ -129,17 +191,19 @@ class Control:
                 self.halt(now, cause)
                 return cause
             # 同じ動作の期限と左右比は変えない。押し直すまで上げない。
-            if reading.slow and self.pwm_percent > CRAWL_PERCENT:
-                pair = self.slow_pair(self.wheel_outputs)
-                try:
+            try:
+                if reading.slow and self.pwm_percent > CRAWL_PERCENT:
+                    pair = self.slow_pair(self.wheel_outputs)
                     self.motor.drive_pair(*pair)
-                except Exception:
-                    self.reset()
-                    raise
-                self.wheel_outputs = pair
-                self.pwm_percent = CRAWL_PERCENT
-                self.history.event("走行部", "減速", 左輪出力率=pair[0], 右輪出力率=pair[1],
-                                   理由="距離未取得" if not reading.valid_distance else "ライン検出")
+                    self.wheel_outputs = pair
+                    self.pwm_percent = CRAWL_PERCENT
+                    self.history.event("走行部", "減速", 左輪出力率=pair[0], 右輪出力率=pair[1],
+                                       理由=reading.slow_reason)
+                else:
+                    self.motor.poll()
+            except Exception:
+                self.reset()
+                raise
         return None
 
     @staticmethod
@@ -160,7 +224,7 @@ class Control:
         if self.direction is not None or (self.rest is not None and now < self.rest):
             return "走行中または休止中"
         reading = self.read()
-        if self.sonar and self.sonar.angle != 0:
+        if not self.can_steer:
             return "走行中または休止中"
         reason = reading.block(direction)
         if reason is not None:
@@ -170,22 +234,27 @@ class Control:
         self.duration = HOLD_SECONDS if self.holding else seconds
         self.until = now + self.duration
         try:
+            angle = steering_angle(*(thrust or MOTION[direction]))
+            # 正面への復帰待ちでも次の操作を受け付ける。横向きの距離で高速発進しない。
+            crawl = reading.slow or bool(self.sonar and self.sonar.angle != 0)
             if thrust is None:
                 wheels = MOTION[direction]
-                if reading.slow:
+                if crawl:
                     pwm_percent = min(pwm_percent, CRAWL_PERCENT)
                 self.motor.drive(*wheels, pwm_percent=pwm_percent)
                 self.wheel_outputs = tuple(sign * pwm_percent for sign in wheels)
             else:
                 # 共通の上限を掛けることで、アプリの制限下でも両輪の比を保つ。
                 self.wheel_outputs = tuple(value * pwm_percent for value in thrust)
-                if reading.slow:
+                if crawl:
                     self.wheel_outputs = self.slow_pair(self.wheel_outputs)
                 self.motor.drive_pair(*self.wheel_outputs)
                 self.thrust = thrust
-            self.pwm_percent = ceil(max(map(abs, self.wheel_outputs)))
+            self.pwm_percent = peak_percent(*self.wheel_outputs)
             self.history.event("走行部", "走行開始", 左輪出力率=self.wheel_outputs[0], 右輪出力率=self.wheel_outputs[1],
                                走行秒数=self.duration)
+            if self.sonar and (angle or self.sonar.following):
+                self._steer(angle)
         except Exception:
             self.reset()
             raise
@@ -207,9 +276,9 @@ class Control:
         report = self.tick()
         if report is not None and notify is not None:
             notify(report)
-        if data == b"0#" or (self.standard and data == b"N#"):
+        if data == b"STOP#" or (self.standard and data == b"END#"):
             self.halt(now)
-            if self.sonar:
+            if self.sonar and (data == b"END#" or not self.sonar.following):
                 self.sonar.cancel()
             return b"OK#"
         if data == b"?#":
@@ -219,35 +288,35 @@ class Control:
             return b"PC1#"
         if self.session is None:
             return b"XC#"
-        if data == b"H#":
+        if data == b"PING#":
             self.session = now + SESSION_SECONDS
-            return self.devices.telemetry() if self.devices else self.read().frame()
-        if data == b"R#" and self.standard:
+            return self.devices.telemetry() if self.devices else self.read().bluetooth_frame()
+        if data == b"KEEP#" and self.standard:
             return b"OK#" if self.holding and self.renew_motion() else b"XB#"
-        if data == b"V3#":
+        if data == b"V4#":
             if self.direction is not None:
                 return b"XB#"
             self.standard = True
-            return b"V3#"
+            return b"V4#"
         angle = sonar_request(data)
         if angle is not None and self.standard and self.devices and self.sonar:
             if self.direction is not None or self.sonar.moving or self.sonar.angle is None and angle:
                 return b"XB#"
             self.devices.point(angle)
             return b"OK#"
-        if not self.standard or not pwm_request(data):
+        request = motion_request(data)
+        if not self.standard or request is None:
             self.reset()
             return b"XE#"
-        direction = STANDARD[chr(data[1])]
-        seconds = None if data[:1] == b"G" else STEP_SECONDS
-        percent = int(data[2:-1])
+        params, hold = request
         if self.devices:
-            thrust, duration, limit = self.devices.drive(direction, percent, seconds)
-            reason = self.start_motion(direction, pwm_percent=limit, seconds=duration, thrust=thrust)
-            if reason is None:
-                self.holding = seconds is None
+            thrust, duration, limit = self.devices.drive(params)
         else:
-            reason = self.start_motion(direction, pwm_percent=percent, seconds=seconds)
+            thrust = params["左輪推力"], params["右輪推力"]
+            duration, limit = params["走行秒数"], MAX_PWM_PERCENT
+        reason = self.start_motion(thrust_direction(thrust), pwm_percent=limit, seconds=duration, thrust=thrust)
+        if reason is None:
+            self.holding = hold
         return BT_REPORT[reason] if reason else b"OK#"
 
 
@@ -262,8 +331,11 @@ class MockMotor:
 
     def drive_pair(self, left, right):
         self.motion = tuple((v > 0) - (v < 0) for v in (left, right))
-        self.pwm_percent = ceil(max(abs(left), abs(right)))
+        self.pwm_percent = peak_percent(left, right)
         self.speed = None
+
+    def poll(self):
+        pass
 
     def stop(self):
         self.motion = (0, 0)

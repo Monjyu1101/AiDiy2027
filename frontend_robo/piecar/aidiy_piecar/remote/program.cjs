@@ -108,10 +108,20 @@ async function application(read,root=path.dirname(monitor),hashes={}) {
 
 const syncFormat="piecar-wifi-sync-v1";
 const bootstrapNames=["start-direct.py","direct_program.py","direct_runtime.py",
-  "runtime.json","direct-ip.sh","pair-p2p.sh"];
+  "runtime.json","direct-ip.sh","pair-p2p.sh","robo_assets.py"];
 const digestOK=v=>typeof v==="string" && /^[0-9a-f]{64}$/.test(v);
 const packed=values=>Buffer.from(JSON.stringify(values,Object.keys(values).sort()));
 const needsCard="この車体は現在の自動更新に未対応です。登録済み SD の差分更新が必要です。";
+
+// SD 作成時の device_bundle.runtime_source と同一の処理。固定の起動部は対象外。
+// 複数行の文字列や行継続の可能性があるファイルは原文を保つ。改行は消さない。
+function runtimeSource(name,source) {
+  if(!name.endsWith(".py") || /copyright|SPDX-|licen[cs]e|著作権|利用条件/i.test(source)) return source;
+  const lines=source.split("\n");
+  if(lines.some(s=>s.endsWith("\\") || /'''|"""/.test(s) && !/^ *"""[^"\\]*""" *$/.test(s)))
+    return source;
+  return lines.map((s,i)=>i>=2 && /^ *# [^!]/.test(s) ? "" : s).join("\n");
+}
 
 // PC B は署名鍵を持たない。車体で確定済みの版を読み出し、更新を要求しない。
 async function latest(ca,dir=base,root=path.dirname(monitor)) {
@@ -138,17 +148,18 @@ async function latest(ca,dir=base,root=path.dirname(monitor)) {
     if(!(await fs.lstat(folder)).isDirectory()) throw Error("車体プログラムの配置を確認してください。");
   }
   const loader={}, drivers={}, parts={};
-  for(const name of bootstrapNames) loader[name]=await read(path.join(root,name));
+  for(const name of bootstrapNames) loader[name]=await read(path.join(name==="robo_assets.py" ? protocol : root,name));
   const manifest=JSON.parse(loader["runtime.json"]);
   for(const [group,folder] of [["wifi",root],["common",root],["protocol",protocol]]) {
     for(const name of manifest[group]) {
-      if(typeof name!=="string" || !/^(?:[a-z_]+\.py|commands\.json)$/.test(name) ||
+      if(typeof name!=="string" || !/^(?:[a-z_]+\.py|commands\.json|assets\.json)$/.test(name) ||
          name==="direct_app.py" || Object.hasOwn(loader,name) || Object.hasOwn(drivers,name)) {
         throw Error("車体プログラムのファイル一覧が不正です。");
       }
-      drivers[name]=await read(path.join(folder,name));
+      drivers[name]=runtimeSource(name,await read(path.join(folder,name)));
     }
   }
+  require("../../../protocol/robo_assets.cjs").readAssets(Buffer.from(drivers["assets.json"]));
   const source=Buffer.from(await application(read,root,parts));
   const body=packed(drivers);
   if(source.length>32768 || body.length>524288) throw Error("車体プログラムの上限を超えています。");

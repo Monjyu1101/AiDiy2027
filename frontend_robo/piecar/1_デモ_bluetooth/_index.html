@@ -25,7 +25,7 @@ aidiy_piecar --diagnostics</code></pre>
     <h2>リモコンから接続する</h2>
     <ol>
       <li>この PC を登録した <a href="../準備と更新.html#start">専用 SD</a> で起動します。<b>車両ブート時に少し車輪が動きます。</b> 動きが止まると接続待機になります。</li>
-      <li><code>aidiy_piecar</code> を開き、右上で「Bluetooth」を選び「接続」を押します。初回に Windows の確認が出たら、名前が <b>AiDiy PieCar BT</b> であることを確認します。</li>
+      <li><code>aidiy_piecar</code> を開き、右上で「Bluetooth」を選び「接続」を押します。一覧から <b>AiDiy PieCar BT</b> を選びます。Windows への事前登録は不要です。初回に確認画面が出た場合は機器名を確認します。</li>
       <li>認証後、前方距離計が左、右、中央に動きます。車体は前回確定した部品を読み込みます。</li>
     </ol>
     <p>すでに別の PC または Wi-Fi Direct で接続中なら、そちらで停止して切断します。<a href="../準備と更新.html#second-pc">追加登録した PC</a> との交代にも同じ操作を使います。</p>
@@ -33,7 +33,7 @@ aidiy_piecar --diagnostics</code></pre>
   <section id="demo">
     <h2>車体を止めたまま確かめる</h2>
     <p>リモコンに車載映像、センサーの角度、距離、ライン 5 点が表示されることを確認します。左下の「0°」は距離計を正面に戻します。</p>
-    <p>Bluetooth では走行指令の送信を優先し、操作中は車載映像の更新を休みます。停止後に映像の更新を再開します。</p>
+    <p><a href="../2_デモ_camera/_index.html#stream">車載カメラ</a>は白黒（初期値）とカラーを停止中に切り替えられます。ボタンを押している間も映像が更新され、指を離すと停止指令を優先して送ります。</p>
     <div class="links next"><a class="primary" href="../2_デモ_camera/_index.html">2　カメラを試す →</a><a href="../aidiy_piecar/_index.html#remote">運転と停止</a></div>
   </section>
   <section id="log">
@@ -47,12 +47,16 @@ aidiy_piecar --diagnostics</code></pre>
     <table>
       <thead><tr><th scope="col">通信の例</th><th scope="col">意味</th></tr></thead>
       <tbody>
-        <tr><th scope="row"><code>?1798190100000+540#</code></th><td>PC の時計と日本時間の時差を送ります。認証後の識別応答と <code>V3#</code> で通信形式を確認します。</td></tr>
-        <tr><th scope="row"><code>R#</code> ／ <code>0#</code></th><td>長押し中の更新と停止です。通信確認 <code>H#</code> だけでは走行は延長されません。</td></tr>
+        <tr><th scope="row"><code>?1798190100000+540#</code></th><td>PC の時計と日本時間の時差を送ります。認証後の識別応答と <code>V4#</code> で通信形式を確認します。</td></tr>
+        <tr><th scope="row"><code>F,30,60#</code></th><td>右輪 30％、左輪 60％で緩やかに右へ曲がります。左右を同じ値にすると直進します。</td></tr>
+        <tr><th scope="row"><code>KEEP#</code> ／ <code>STOP#</code></th><td>長押し中の更新と停止です。通信確認 <code>PING#</code> だけでは走行は延長されません。</td></tr>
         <tr><th scope="row"><code>J+15#</code></th><td>停止中に前方距離計を右 15 度に向けます。左は負の角度です。</td></tr>
-        <tr><th scope="row"><code>I#</code></th><td>停止して機器を初期化します。結果は <code>I1#</code> または <code>I0#</code> です。</td></tr>
+        <tr><th scope="row"><code>INIT#</code></th><td>停止して機器を初期化します。結果は <code>INIT,OK#</code> または <code>INIT,NG#</code> です。</td></tr>
+        <tr><th scope="row"><code>LOG,01,01#</code></th><td>停止中にログを取得します。取得番号 01 の 1 ページ目です。</td></tr>
+        <tr><th scope="row"><code>S,37.00,10000,+00#</code></th><td>車体からの通知です。前方 37 cm、ラインは左端のみ黒、距離計は正面です。</td></tr>
       </tbody>
     </table>
+    <p><a href="../../protocol/Bluetooth走行コマンド.md">Tiny:bit と共通の走行コマンド一覧と減速条件</a></p>
   </section>
   <footer><a href="../_index.html">← PieCar 総合ガイド</a><a href="../1_デモ_wifi/_index.html">1B　Wi-Fi Direct</a><a href="#top">ページ上部へ ↑</a></footer>
 </main>

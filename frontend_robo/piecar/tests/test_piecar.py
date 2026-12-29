@@ -75,9 +75,9 @@ class CarDisplay(unittest.TestCase):
         sample = [Reading(34.5, "01000")]
         control = Control(MockMotor(), lambda: sample[0])
         self.assertEqual(lcd_frame(control, "drive-v4"), monitor("S34.50,01000#", "stop", 0, "idle"))
-        for value in (b"?#", b"V3#", b"GA25#"):
+        for value in (b"?#", b"V4#", b"F,25,25#"):
             control.receive(value)
-        expected = monitor("S34.50,01000#", "F", 20, "drive-v4", "BT")
+        expected = monitor("S34.50,01000#", "F", 5, "drive-v4", "BT")
         self.assertEqual(render(lcd_frame(control, "drive-v4")), render(expected))
         sample[0] = Reading(1.5, "00100")
         self.assertEqual(control.tick(), b"XO#")
@@ -127,56 +127,80 @@ class Motion(unittest.TestCase):
 
     def test_numeric_power_only_after_negotiation_and_within_limits(self):
         self.control.receive(b"?#")
-        self.assertEqual(self.control.receive(b"PA25#"), b"XE#")
-        for frame in (b"GA00#", b"GB101#", b"GA099#", b"PA+1#", b"GA2 #", b"GA025#"):
+        self.assertEqual(self.control.receive(b"STEP,F,25,25#"), b"XE#")
+        for frame in (b"F,00,00#", b"B,101#", b"F,099,099#", b"STEP,F+1#", b"F2 #", b"F,025,025#"):
             self.control.receive(b"?#")
-            self.control.receive(b"V3#")
+            self.control.receive(b"V4#")
             self.assertEqual(self.control.receive(frame), b"XE#")
             self.assertEqual(self.motor.motion, (0,0))
         self.control.receive(b"?#")
-        self.control.receive(b"V3#")
+        self.control.receive(b"V4#")
         self.sample = Reading(1)
-        self.assertEqual(self.control.receive(b"GA25#"), b"XO#")
+        self.assertEqual(self.control.receive(b"F,25,25#"), b"XO#")
         self.sample = Reading(45)
-        self.assertEqual(self.control.receive(b"GA25#"), b"OK#")
+        self.assertEqual(self.control.receive(b"F,25,25#"), b"OK#")
         self.assertEqual(self.motor.pwm_percent,25)
-        self.assertEqual(self.control.receive(b"R#"), b"OK#")
-        self.assertEqual(self.control.receive(b"0#"), b"OK#")
+        self.assertEqual(self.control.receive(b"KEEP#"), b"OK#")
+        self.assertEqual(self.control.receive(b"STOP#"), b"OK#")
         self.assertIsNone(self.motor.pwm_percent)
         self.now += .25
-        self.assertEqual(self.control.receive(b"PE31#"), b"OK#")
+        self.assertEqual(self.control.receive(b"STEP,SL,31#"), b"OK#")
         self.assertEqual(self.motor.pwm_percent,31)
         self.now += .21
         self.assertEqual(self.control.tick(), b"XT#")
         self.assertEqual(self.motor.motion, (0,0))
 
+    def test_forward_right_then_left_latches_crawl_without_changing_deadline(self):
+        for frame, full, slow in [(b"F,30,60#", (60, 30), (5, 2.5)),
+                                  (b"F,60,30#", (30, 60), (2.5, 5)),
+                                  (b"STEP,F,10,05#", (5, 10), (2.5, 5))]:
+            for sensor in [Reading(20, "00000"), Reading(35, "10000"), Reading(35, "00001"), Reading()]:
+                with self.subTest(frame=frame, sensor=sensor):
+                    self.sample = Reading(20.01, "00000")
+                    self.control.reset()
+                    self.control.receive(b"?#")
+                    self.control.receive(b"V4#")
+                    self.assertEqual(self.control.receive(frame), b"OK#")
+                    self.assertEqual(self.control.wheel_outputs, full)
+                    deadline = self.control.until
+                    self.now += .04
+                    self.sample = sensor
+                    self.control.tick()
+                    self.assertEqual(self.control.wheel_outputs, slow)
+                    self.assertEqual(self.control.until, deadline)
+                    self.sample = Reading(44, "00000")
+                    self.control.tick()
+                    self.assertEqual(self.control.wheel_outputs, slow)
+                    self.assertEqual(self.control.receive(b"STOP#"), b"OK#")
+                    self.assertEqual(self.motor.motion, (0, 0))
+
     def test_six_manual_directions_match_both_wheels(self):
         for frame, expected in [
-            (b"PA25#", (1, 1)), (b"PB25#", (-1, -1)),
-            (b"PC25#", (0, 1)), (b"PD25#", (1, 0)),
-            (b"PE25#", (-1, 1)), (b"PF25#", (1, -1)),
+            (b"STEP,F,25,25#", (1, 1)), (b"STEP,B,25#", (-1, -1)),
+            (b"STEP,L,25#", (0, 1)), (b"STEP,R,25#", (1, 0)),
+            (b"STEP,SL,25#", (-1, 1)), (b"STEP,SR,25#", (1, -1)),
         ]:
             with self.subTest(frame=frame):
                 self.control.reset()
                 self.control.receive(b"?#")
-                self.control.receive(b"V3#")
+                self.control.receive(b"V4#")
                 self.assertEqual(self.control.receive(frame), b"OK#")
                 self.assertEqual(self.motor.motion, expected)
-                self.assertEqual(self.control.receive(b"0#"), b"OK#")
+                self.assertEqual(self.control.receive(b"STOP#"), b"OK#")
                 self.assertEqual(self.motor.motion, (0, 0))
 
     def test_turns_and_spins_keep_the_same_obstacle_guards(self):
-        for frame in (b"PC25#", b"PD25#", b"PE25#", b"PF25#"):
+        for frame in (b"STEP,L,25#", b"STEP,R,25#", b"STEP,SL,25#", b"STEP,SR,25#"):
             with self.subTest(frame=frame):
                 self.control.reset()
                 self.control.receive(b"?#")
-                self.control.receive(b"V3#")
+                self.control.receive(b"V4#")
                 self.sample = Reading(2)
                 self.assertEqual(self.control.receive(frame), b"XO#")
                 self.sample = Reading(None, "11111")
                 self.assertEqual(self.control.receive(frame), b"OK#")
-                self.assertEqual(self.motor.pwm_percent, 20)
-                self.control.receive(b"0#")
+                self.assertEqual(self.motor.pwm_percent, 5)
+                self.control.receive(b"STOP#")
                 self.now += .2
                 self.sample = Reading(None, "-----")
                 self.assertEqual(self.control.receive(frame), b"OK#")
@@ -185,70 +209,75 @@ class Motion(unittest.TestCase):
                 self.assertEqual(self.motor.motion, (0, 0))
 
     def test_negotiated_directions_and_power(self):
-        for direction, wheels in zip("ABCDEF", [(1, 1), (-1, -1), (0, 1), (1, 0), (-1, 1), (1, -1)]):
-            for speed in (1, 25, 30, 60, 90, 99, 100):
+        for direction, wheels in zip(("F", "B", "L", "R", "SL", "SR"), [(1, 1), (-1, -1), (0, 1), (1, 0), (-1, 1), (1, -1)]):
+            for speed in range(1, 101):
                 with self.subTest(direction=direction, speed=speed):
                     self.control.reset()
                     self.control.receive(b"?#")
-                    self.assertEqual(self.control.receive(b"V3#"), b"V3#")
-                    self.assertEqual(self.control.receive(f"P{direction}{speed:02d}#".encode()), b"OK#")
+                    self.assertEqual(self.control.receive(b"V4#"), b"V4#")
+                    args = f"{speed:02d},{speed:02d}" if direction == "F" else f"{speed:02d}"
+                    self.assertEqual(self.control.receive(f"STEP,{direction},{args}#".encode()), b"OK#")
                     self.assertEqual(self.motor.motion, wheels)
+                    self.assertEqual(self.control.pwm_percent, speed)
                     self.assertEqual(self.motor.pwm_percent, speed)
-                    self.assertEqual(self.control.receive(b"N#"), b"OK#")
+                    self.assertEqual(self.control.receive(b"END#"), b"OK#")
                     self.assertEqual(self.motor.motion, (0, 0))
 
     def test_no_motion_with_missing_negotiation_or_one_digit_speed(self):
-        for frame in (b"PF1#", b"GA1#", b"PA25#", b"GA25#"):
+        for frame in (b"PF1#", b"GA1#", b"STEP,F,25,25#", b"F,25,25#"):
             self.control.receive(b"?#")
             self.assertEqual(self.control.receive(frame), b"XE#")
             self.assertEqual(self.motor.motion, (0, 0))
-        for frame in (b"PF1#", b"GA1#", b"PT1#"):
+        for frame in (b"F1#", b"STEP,SR1#", b"GA90#", b"PA30#", b"R#", b"V3#", b"R30#", b"R,3#",
+                      b"F,30#", b"STEP,F,30#", b"F,25,00#", b"F,101,25#", b"F,01,5#", b"B,25,25#", b"L,30,30#"):
             self.control.receive(b"?#")
-            self.control.receive(b"V3#")
+            self.control.receive(b"V4#")
             self.assertEqual(self.control.receive(frame), b"XE#")
             self.assertEqual(self.motor.motion, (0, 0))
 
     def test_heartbeat_delivers_stop_even_when_it_arrives_on_step_deadline(self):
         self.control.receive(b"?#")
-        self.control.receive(b"V3#")
-        self.control.receive(b"PA31#")
+        self.control.receive(b"V4#")
+        self.control.receive(b"STEP,F,31,31#")
         self.now += .198
         self.assertIsNone(self.control.tick())
         self.now += .004
         reports = []
-        self.assertTrue(self.control.receive(b"H#", reports.append).startswith(b"S"))
+        self.assertTrue(self.control.receive(b"PING#", reports.append).startswith(b"S"))
         self.assertEqual(reports, [b"XT#"])
         self.assertEqual(self.motor.motion, (0, 0))
-        self.assertEqual(self.control.receive(b"PA31#"), b"XB#")
+        self.assertEqual(self.control.receive(b"STEP,F,31,31#"), b"XB#")
 
     def test_continuous_on_lease_not_renewed_by_normal_heartbeat(self):
         self.control.receive(b"?#")
-        self.control.receive(b"V3#")
-        self.assertEqual(self.control.receive(b"GA28#"), b"OK#")
+        self.control.receive(b"V4#")
+        self.assertEqual(self.control.receive(b"F,28,28#"), b"OK#")
         self.now += 1
-        self.control.receive(b"H#")
-        self.assertEqual(self.control.receive(b"R#"), b"OK#")
+        self.control.receive(b"PING#")
+        self.assertEqual(self.control.receive(b"KEEP#"), b"OK#")
         self.now += 1
-        self.control.receive(b"H#")
+        self.control.receive(b"PING#")
         self.assertEqual(self.motor.motion, (1,1))
         self.now += HOLD_SECONDS - 1 + .01
         self.assertEqual(self.control.tick(), b"XT#")
-        self.assertEqual(self.control.receive(b"R#"), b"XB#")
+        self.assertEqual(self.control.receive(b"KEEP#"), b"XB#")
         self.assertEqual(self.motor.motion, (0,0))
         self.now += .2
-        self.assertEqual(self.control.receive(b"GF25#"), b"OK#")
-        self.control.receive(b"0#")
-        self.assertEqual(self.control.receive(b"R#"), b"XB#")
+        self.assertEqual(self.control.receive(b"SR,25#"), b"OK#")
+        self.control.receive(b"STOP#")
+        self.assertEqual(self.control.receive(b"KEEP#"), b"XB#")
         self.assertEqual(self.motor.motion, (0,0))
 
     def test_pwm_levels_and_direction_with_mock_outputs(self):
         motor = object.__new__(OsoyooV4)
+        motor.clock = lambda: self.now
         motor.pwm = SimpleNamespace(channels=[SimpleNamespace(duty_cycle=-1) for _ in range(2)])
         values = [False] * 4
         def pin(i):
             return SimpleNamespace(on=lambda: values.__setitem__(i, True), off=lambda: values.__setitem__(i, False))
         motor.pins = [pin(i) for i in range(4)]
-        for speed, duty in [(1, 19660), (2, 39321), (3, 58982)]:
+        motor.stop()
+        for speed, duty in [(1, 19660), (2, 30146), (3, 53739)]:
             motor.drive(1, -1, speed=speed)
             self.assertEqual(values, [False, True, True, False])
             self.assertEqual([x.duty_cycle for x in motor.pwm.channels], [duty, duty])
@@ -256,7 +285,7 @@ class Motion(unittest.TestCase):
             self.assertEqual(values, [False]*4)
             self.assertEqual([x.duty_cycle for x in motor.pwm.channels], [0, 0])
         motor.drive(1,0,pwm_percent=25)
-        self.assertEqual([x.duty_cycle for x in motor.pwm.channels], [16384,0])
+        self.assertEqual([x.duty_cycle for x in motor.pwm.channels], [19660,0])
         for value in (False, 0, 1.2, 101, 999):
             with self.assertRaises(ValueError):
                 motor.drive(1,1,pwm_percent=value)
@@ -264,30 +293,30 @@ class Motion(unittest.TestCase):
 
     def test_hold_and_heartbeat_do_not_extend_and_no_reverse(self):
         self.control.receive(b"?#")
-        self.control.receive(b"V3#")
-        self.assertEqual(self.control.receive(b"PA25#"), b"OK#")
+        self.control.receive(b"V4#")
+        self.assertEqual(self.control.receive(b"STEP,F,25,25#"), b"OK#")
         self.now += 0.1
-        self.assertEqual(self.control.receive(b"PB25#"), b"XB#")
-        self.assertTrue(self.control.receive(b"H#").startswith(b"S"))
+        self.assertEqual(self.control.receive(b"STEP,B,25#"), b"XB#")
+        self.assertTrue(self.control.receive(b"PING#").startswith(b"S"))
         self.assertEqual(self.motor.motion, (1, 1))
         self.now += 0.15
         self.assertEqual(self.control.tick(), b"XT#")
         self.assertEqual(self.motor.motion, (0, 0))
-        self.assertEqual(self.control.receive(b"PA25#"), b"XB#")
+        self.assertEqual(self.control.receive(b"STEP,F,25,25#"), b"XB#")
 
     def test_expired_session_and_manual_stop(self):
         self.control.receive(b"?#")
-        self.control.receive(b"V3#")
-        self.control.receive(b"PF25#")
-        self.assertEqual(self.control.receive(b"0#"), b"OK#")
+        self.control.receive(b"V4#")
+        self.control.receive(b"STEP,SR,25#")
+        self.assertEqual(self.control.receive(b"STOP#"), b"OK#")
         self.assertEqual(self.motor.motion, (0, 0))
         self.now += 2
-        self.assertEqual(self.control.receive(b"PB25#"), b"XC#")
+        self.assertEqual(self.control.receive(b"STEP,B,25#"), b"XC#")
 
     def test_disconnect_and_reconnect_no_auto_resume(self):
         self.control.receive(b"?#")
-        self.control.receive(b"V3#")
-        self.control.receive(b"PF25#")
+        self.control.receive(b"V4#")
+        self.control.receive(b"STEP,SR,25#")
         self.control.reset()
         self.assertEqual(self.motor.motion, (0, 0))
         self.assertEqual(self.control.receive(b"?#"), b"PC1#")
@@ -312,22 +341,24 @@ class Motion(unittest.TestCase):
 
     def test_stop_on_sensor_change_during_motion(self):
         self.control.receive(b"?#")
-        self.control.receive(b"V3#")
-        self.control.receive(b"PA25#")
+        self.control.receive(b"V4#")
+        self.control.receive(b"STEP,F,25,25#")
         self.sample = Reading(2.0)
         self.assertEqual(self.control.tick(), b"XO#")
         self.assertEqual(self.motor.motion, (0, 0))
 
     def test_reject_partial_combined_or_unsupported_packets(self):
-        for frame in (b"P", b"PA25#PB25#", b"PF2#", b"foo"):
+        for frame in (b"P", b"STEP,F25#STEP,B25#", b"PF2#", b"foo"):
             self.control.receive(b"?#")
-            self.control.receive(b"V3#")
+            self.control.receive(b"V4#")
             self.assertEqual(self.control.receive(frame), b"XE#")
             self.assertEqual(self.motor.motion, (0, 0))
 
     def test_distance_frame_is_bounded_with_unavailable_values(self):
         self.assertEqual(Reading().frame(), b"S--,-----#")
         self.assertEqual(Reading(2, "01000").frame(), b"S2.00,01000#")
+        self.assertEqual(Reading().bluetooth_frame(), b"S,--,-----,---#")
+        self.assertEqual(Reading(2, "01000").bluetooth_frame(), b"S,2.00,01000,---#")
         self.assertIsNone(cm_from_pulse(0))
         self.assertIsNone(cm_from_pulse(.1))
 
@@ -402,8 +433,8 @@ class Bluetooth(unittest.TestCase):
         self.tx.active = True
         self.rx.update_peer(self.peer)
         self.control.receive(b"?#")
-        self.control.receive(b"V3#")
-        self.control.receive(b"PA25#")
+        self.control.receive(b"V4#")
+        self.control.receive(b"STEP,F,25,25#")
         self.rx.update_peer(None)
         self.assertEqual(self.motor.motion, (0, 0))
 
@@ -447,7 +478,7 @@ class Bluetooth(unittest.TestCase):
                 proxy = client.get_proxy_object(service, char, await client.introspect(service, char))
                 api = proxy.get_interface("org.bluez.GattCharacteristic1")
                 with self.assertRaisesRegex(DBusError, "Paired and trusted"):
-                    await api.call_write_value(b"PA25#", self.options)
+                    await api.call_write_value(b"STEP,F,25,25#", self.options)
                 notify = SERVICE + "/tx"
                 proxy_tx = client.get_proxy_object(service, notify, await client.introspect(service, notify))
                 notify_api = proxy_tx.get_interface("org.bluez.GattCharacteristic1")
@@ -472,17 +503,17 @@ class Bluetooth(unittest.TestCase):
                 notify_obj.get_interface("org.freedesktop.DBus.Properties").on_properties_changed(record)
                 await api.call_write_value(b"?#", self.options)
                 self.assertEqual(self.tx.value, b"PC1#")
-                self.assertEqual(advertised, [b"C3#", b"C4#", b"C5#", b"CI#", b"PC1#"])
-                await api.call_write_value(b"V3#", self.options)
-                self.assertEqual(self.tx.value, b"V3#")
-                await api.call_write_value(b"PF31#", self.options)
+                self.assertEqual(advertised, [b"C3#", b"C4#", b"C5#", b"C6#", b"CI#", b"PC1#"])
+                await api.call_write_value(b"V4#", self.options)
+                self.assertEqual(self.tx.value, b"V4#")
+                await api.call_write_value(b"STEP,SR,31#", self.options)
                 self.assertEqual(self.motor.motion, (1, -1))
-                self.assertEqual(self.motor.pwm_percent, 20)
-                await api.call_write_value(b"0#", self.options)
+                self.assertEqual(self.motor.pwm_percent, 5)
+                await api.call_write_value(b"STOP#", self.options)
                 self.assertEqual(self.motor.motion, (0, 0))
                 await asyncio.sleep(.17)  # The stop-to-restart guard also covers a new handshake.
                 await api.call_write_value(b"?#", self.options)
-                await api.call_write_value(b"V3#", self.options)
+                await api.call_write_value(b"V4#", self.options)
                 def proxy(path):
                     async def cache():
                         interface = client.get_proxy_object(service, path, await client.introspect(service, path))
@@ -499,7 +530,7 @@ class Bluetooth(unittest.TestCase):
                         await pan.call_write_value(val, opts)
                 await pan.call_write_value(b"L", self.options)
                 self.assertEqual(self.rx.pan.position, 0)
-                await api.call_write_value(b"PA25#", self.options)
+                await api.call_write_value(b"STEP,F,25,25#", self.options)
                 self.assertEqual(self.motor.motion, (0, 0))
                 pan_clock[0] = 1
                 await pan.call_write_value(b"R", self.options)
@@ -509,9 +540,9 @@ class Bluetooth(unittest.TestCase):
                 await started.wait()
                 with self.assertRaisesRegex(DBusError, "wait for the camera"):
                     await pan.call_write_value(b"R", self.options)
-                await api.call_write_value(b"PA25#", self.options)
+                await api.call_write_value(b"STEP,F,25,25#", self.options)
                 self.assertEqual(self.motor.motion, (1, 1))
-                await api.call_write_value(b"0#", self.options)
+                await api.call_write_value(b"STOP#", self.options)
                 self.assertEqual(self.motor.motion, (0, 0))
                 finish.set()
                 await camera.task
@@ -523,7 +554,7 @@ class Bluetooth(unittest.TestCase):
                                  jpeg[14:])
                 await photo.call_write_value(b"\x03", self.options)
                 await asyncio.sleep(.16)
-                await api.call_write_value(b"PA25#", self.options)
+                await api.call_write_value(b"STEP,F,25,25#", self.options)
                 self.assertEqual(self.motor.motion, (1, 1))
                 with self.assertRaisesRegex(DBusError, "Stop the vehicle"):
                     await pan.call_write_value(b"R", self.options)
@@ -534,8 +565,12 @@ class Bluetooth(unittest.TestCase):
                 from piecar_gatt import LogPages
                 import json
                 session = SimpleNamespace(bt_stop=asyncio.Event())
-                receiver = SimpleNamespace(session=session, peer_path=self.peer, control=self.control,
-                    image_authorized=False, rejection=lambda opts: None, ident="session",
+                class Receiver(SimpleNamespace):
+                    @property
+                    def control_authorized(self):
+                        return self.owns and not self.session.bt_stop.is_set()
+                receiver = Receiver(session=session, peer_path=self.peer, control=self.control,
+                    owns=False, image_authorized=False, rejection=lambda opts: None, ident="session",
                     log_page=lambda n: dict(page=n, next=None, entries=[dict(イベント="起動")]))
                 server.unexport(LOG_CHAR)
                 server.export(LOG_CHAR, LogPages(receiver))
@@ -543,9 +578,11 @@ class Bluetooth(unittest.TestCase):
                 log = logs.get_interface("org.bluez.GattCharacteristic1")
                 self.assertIn("encrypt-write", await log.get_flags())
                 with self.assertRaisesRegex(DBusError, "Active controller required"):
+                    await log.call_write_value(b"LOG,01,01#", self.options)
+                receiver.owns = True
+                with self.assertRaises(DBusError):
                     await log.call_write_value(bytes([1]), self.options)
-                receiver.image_authorized = True
-                await log.call_write_value(bytes([1]), self.options)
+                await log.call_write_value(b"LOG,01,01#", self.options)
                 body = await log.call_read_value(self.options)
                 self.assertEqual(json.loads(body)["entries"][0]["イベント"], "起動")
                 self.assertEqual(await log.call_read_value({**self.options, "offset": Variant("q", 3)}), body[3:])

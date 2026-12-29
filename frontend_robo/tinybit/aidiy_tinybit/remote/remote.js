@@ -2,14 +2,14 @@ const api = window.リモコン
 const $ = id => document.getElementById(id)
 const 操作 = [...document.querySelectorAll('[data-dir]')]
 const 速度 = [...document.querySelectorAll('[data-speed]')]
-const 復旧 = createRoboReconnect()
-let 復旧中 = false, ログ取得中 = false
+const 復旧 = createRoboBluetoothReconnect()
+const 接続記録 = (段階,値) => api.BT記録?.(段階,値)
+let 復旧中 = false, ログ取得中 = false, 登録中止
 let 本体 = null, 速さ = '1', 選択中 = false, 走行 = null, 機器選択中
 let 無線の問題 = null, 無線確認中 = false
 let 映像番号 = 0, 映像中 = false, 受信中 = false, 枚数, 開始時刻, 最終表示
-const 名称 = { A:'前進', B:'後退', C:'左折', D:'右折', E:'左回転', F:'右回転' }
-const キー = { ArrowUp:'A', ArrowDown:'B', ArrowLeft:'C', ArrowRight:'D',
-  KeyW:'A', KeyS:'B', KeyA:'C', KeyD:'D', KeyQ:'E', KeyE:'F' }
+const 名称 = RoboVehicleBT.labels
+const キー = RoboVehicleBT.keys
 
 function 案内(text, error=false) {
   delete $('message').dataset.pc
@@ -48,23 +48,59 @@ $('transfer').onclick = async () => {
   }
 }
 
-const 顔表示 = ['顔追跡オフ','5秒後に顔確認','顔を確認中','顔は左側','顔は中央','顔は右側']
+const 顔表示 = ['追跡オフ','待機中','顔を確認中','顔は左側','顔は中央','顔は右側']
+// 状態表示の読み上げやレイアウト計算を、同じ受信値で繰り返さない。
+function 値を表示(id,値) {
+  const 欄 = $(id)
+  if (欄.textContent !== 値) 欄.textContent = 値
+}
+function 追跡表示(状態) {
+  const 接続済 = !!本体?.接続済
+  const 有効 = 接続済 && 状態 > 0
+  値を表示('faceState',接続済 ? 顔表示[状態] || '確認中' : '未接続')
+  $('faceState').classList.toggle('live',有効)
+  $('faceStop').disabled = !有効 || !!走行 || ログ取得中
+  値を表示('faceHelp',
+    接続済 && 状態 === 0 ? '車体の追跡はオフです。再接続すると顔の確認に戻ります。' :
+    外部選択 ? '外部カメラの映像は使いません。別の端末で車載映像を受信中は回転することがあります。' :
+    映像停止中 ? 'PC の映像は停止中です。別の端末で車載映像を受信中は回転することがあります。' :
+    '映像の受信中、5 秒間操作がないと顔の方向へ短く旋回します。本体 A で停止します。')
+}
+function 走行応答表示() {
+  const 欄 = $('motion')
+  const 結果 = 本体?.接続済 && 本体.走行応答
+  値を表示('motion',!本体?.接続済 ? '未接続' : !結果 ? (走行 ? '応答待ち' : '未取得') :
+    結果.停止結果 ? '停止異常' : 結果.駆動結果 ? '駆動異常' : '正常')
+  欄.classList.toggle('warn',!!結果 && !!(結果.停止結果 || 結果.駆動結果))
+  const 説明 = 結果 ? '直近のモーター出力（I²C）　駆動 '+結果.駆動結果+' ／ 停止 '+結果.停止結果+'　0 は正常。車輪の回転は測定していません。' :
+    '停止後に本体から届くモーター出力の結果です。'
+  if (欄.title !== 説明) 欄.title = 説明
+}
 function センサー表示() {
-  const 状態 = 本体?.接続済 ? 顔表示[本体.顔状態] : null
-  $('faceState').textContent = 状態 ? (外部選択 ? '車載・' : '') + 状態 : ''
-  $('faceState').hidden = !状態
-  $('activity').textContent = 走行 || (本体?.接続済 ? (本体.顔状態 >= 2 ? '顔追跡中' : '停止中') : '待機中')
+  追跡表示(本体?.顔状態)
+  走行応答表示()
+  値を表示('activity',走行 || (!本体?.接続済 ? '待機中' : 本体.顔状態 >= 3 ? '顔追跡中' : 本体.顔状態 === 2 ? '顔待機中' : '停止中'))
   const 値 = 本体?.センサー値()
-  $('distance').textContent = !値 ? (本体?.接続済 ? '未受信' : '—') :
-    値.前方距離cm === null ? '測定不可' : 値.前方距離cm + ' cm'
-  $('temperature').textContent = 値 ? 値.本体温度 + ' ℃' : '—'
+  const 微速 = 本体?.接続済 && 本体.微速条件?.(値)
+  const 制限中 = 微速 || (走行 && 本体?.微速保持)
+  値を表示('drive-hint',!本体?.接続済 ? '接続後、映像とセンサーを確認してください' :
+    値?.前方距離cm != null && 値.前方距離cm <= RoboVehicleBT.stopDistanceCm ? RoboVehicleBT.stopLabel :
+    制限中 ? RoboVehicleBT.crawlLabel :
+    'ボタンや方向キーを押している間だけ走行')
+  $('drive-hint').classList.toggle('warn',!!制限中)
+  値を表示('distance',!値 ? (本体?.接続済 ? '未受信' : '—') :
+    値.前方距離cm === null ? '測定不可' : 値.前方距離cm + ' cm')
+  $('distance').classList.toggle('warn',値?.前方距離cm != null && 値.前方距離cm <= RoboVehicleBT.crawlDistanceCm)
+  値を表示('temperature',値 ? 値.本体温度 + ' ℃' : '—')
   for (const [id, 色] of [['leftLine',値?.左ライン],['rightLine',値?.右ライン]]) {
-    $(id).textContent = 色 || '—'
-    if (色) $(id).dataset.color = 色
+    値を表示(id,色 || '—')
+    if (色) {
+      if ($(id).dataset.color !== 色) $(id).dataset.color = 色
+    }
     else delete $(id).dataset.color
   }
 }
-setInterval(センサー表示, 200)
+setInterval(()=>{ if (本体?.接続済) センサー表示() }, 200)
 const 初期照明 = {種類:'照明',モード:'連動',色:'FF6600',明るさ:45,間隔:200}
 let 現在照明 = 初期照明
 let 応答待ち = null
@@ -174,7 +210,8 @@ const ログ画面=setupRoboLogPanel({
   cancel:()=>本体?.cancelLogs(),
   save:rows=>api.ログ保存(rows),
   busy:value=>{ ログ取得中=value; 表示更新() },
-  description:()=>'Bluetooth　起動と直近の履歴'
+  description:()=>'Bluetooth　起動と直近の履歴',
+  unsupported:'この機体ではログを取得できません。接続を切り、同梱のリモコン複合版に更新してください。'
 })
 
 function 表示更新() {
@@ -191,7 +228,8 @@ function 表示更新() {
   $('initialize').hidden = !ready
   $('initialize').disabled = !ready || !!走行 || !!音声処理 || !!応答待ち || ログ取得中
   $('log-open').disabled = $('initialize').disabled
-  $('log-open').title = ready ? '停止中の機体からログを取得します' : '接続後にログを取得できます'
+  $('log-open').title = ready ? '停止中の機体からログを取得し、顔追跡を解除します' : '接続後にログを取得できます'
+  速度.forEach(b => b.disabled = !ready || ログ取得中)
   for (const id of ['effectsStop','pcStop']) $(id).disabled = !ready
   for (const id of ['effectsOpen','hazard']) $(id).disabled = !ready || !!走行
   操作.forEach(b => b.disabled = !ready)
@@ -240,7 +278,7 @@ $('voiceSend').onclick = () => 話す($('speech').value.trim())
 $('voiceFile').onclick = () => 話す(null)
 
 const 運転 = new ステップ操作((cmd, 正常終了) => {
-  if (cmd !== '0#') {
+  if (cmd !== 'STOP#') {
     画像世代++
     if ($('log-panel').open || ログ取得中 || 保持運転.active || !document.hasFocus() || document.hidden || !本体?.接続済) return false
     if (受信中 && (!映像中 || performance.now() - 最終表示 > 950)) {
@@ -256,11 +294,12 @@ const 運転 = new ステップ操作((cmd, 正常終了) => {
 })
 let 画像世代 = 0
 const 保持運転=createRoboMotionTimer({
+  directions:new Set(Object.keys(名称)),
   send: (dir,最初) => {
     if (!document.hasFocus() || document.hidden || document.querySelector('main')?.inert || !本体?.接続済) return false
     if (受信中 && (!映像中 || performance.now()-最終表示>950)) return false
-    if (本体.busy) return 'busy'
-    return 本体.送る(最初 ? 'G'+dir+速さ+'#' : 'R#')
+    if (本体.busy || (最初 && 本体.走行待機.resting())) return 'busy'
+    return 本体.送る(最初 ? {方向:dir,速度:速さ,単発:false} : 'KEEP#')
   },
   onFailure: () => 停止(true),
 })
@@ -275,7 +314,11 @@ function 停止(force=false) {
 function 開始(dir) {
   if (dir === '0') return 停止(true)
   if ($('log-panel').open || ログ取得中 || !本体?.接続済 || !document.hasFocus() || 走行 || document.querySelector('main')?.inert) return false
-  if (!保持運転.start(dir)) return false
+  if (受信中 && (!映像中 || performance.now()-最終表示>950)) {
+    案内('映像の更新を待っています。手動操作だけ行う場合は「映像を停止」を押してください。',true)
+    return false
+  }
+  if (!保持運転.start(dir) || !保持運転.active) return false
   画像世代++
   運転.画像=運転.判断待ち=null
   走行=名称[dir]
@@ -284,6 +327,9 @@ function 開始(dir) {
   return true
 }
 
+$('faceStop').onclick = () => {
+  if (!$('faceStop').disabled) 停止(true)
+}
 for (const btn of 操作) {
   if (btn.dataset.dir === '0') btn.onclick = () => 開始(btn.dataset.dir)
   else 押下.pointer(btn,btn.dataset.dir)
@@ -294,7 +340,7 @@ for (const btn of 速度) btn.onclick = () => {
   速度.forEach(b => b.setAttribute('aria-pressed',String(b===btn)))
 }
 function 復旧中止() {
-  if (!復旧中 && !本体?.初期化中) return false
+  if (!復旧中 && !(本体 && !本体.接続済)) return false
   切断('接続処理を中止しました。')
   return true
 }
@@ -332,7 +378,7 @@ document.addEventListener('visibilitychange',() => {
   else 映像開始()
 })
 api.停止(() => {
-  if (復旧中止()) return
+  if ((登録中止 || 復旧中 || 本体?.初期化中) && 復旧中止()) return
   if (音声処理 && 本体?.音声) 音声中止()
   else 停止(true)
 })
@@ -341,10 +387,20 @@ document.querySelectorAll('[data-window]').forEach(btn => btn.onclick = () => { 
 
 const 機器を選ぶ = setupRoboPicker(document,api)
 
+function 速度表示(設定) {
+  for (const b of 速度) {
+    const 段階 = Number(b.dataset.speed)
+    b.title = RoboVehicleBT.speedTitle(設定, 段階)
+    b.dataset.percent = RoboVehicleBT.buttonPower('前進',設定,段階) + '%'
+  }
+}
 function 初期速度() {
   速さ = '1'
   速度.forEach(b => b.setAttribute('aria-pressed',String(b.dataset.speed === 速さ)))
+  速度表示(本体.出力率)
 }
+// 起動時は表示用に参照する。接続時には設定を再読込し、異常なら走行を禁止する。
+api.Tinybit速度(true).then(設定 => { if (!本体) 速度表示(設定) }).catch(() => {})
 
 $('initialize').onclick = async e => {
   const 車 = 本体
@@ -367,7 +423,12 @@ $('initialize').onclick = async e => {
 }
 
 function 切断(text, error=false, 通常切断=false, 再試行待ち=false) {
+  if (登録中止) {
+    接続記録('pairing','cancelled')
+    登録中止()
+  }
   ログ画面.disconnect()
+  接続記録('end')
   復旧中 = 再試行待ち
   if (!再試行待ち) 復旧.cancel()
   clearTimeout(演出期限)
@@ -393,14 +454,15 @@ function 切断(text, error=false, 通常切断=false, 再試行待ち=false) {
   案内(再試行待ち ? '走行を取り消しました。復旧後も停止を維持します。' : '接続状態は車体操作欄で確認できます。')
 }
 
-function 通信失敗(車,device,msg,再試行) {
+function 通信失敗(車,device,msg,再試行,理由) {
   if (本体 !== 車) return
-  if (再試行 && device.id && !document.hidden && !車.初期化中) {
-    const 計画 = 復旧.schedule(() => {
-      if (document.hidden) return 復旧中止()
-      void 車体接続(device,true)
-    })
-    if (計画) return 切断(msg+' '+計画.seconds+'秒後に再接続（'+計画.attempt+'/'+計画.limit+'）',true,false,true)
+  接続記録(理由==='gatt_disconnected' ? 'disconnect' : 'error',理由)
+  if (再試行 && !車.初期化中 && !車.識別中) {
+    const 計画 = 復旧.schedule(device,同じ機体 => 車体接続(同じ機体,true),復旧中止)
+    if (計画) {
+      接続記録('retry',String(計画.seconds))
+      return 切断(msg+' '+計画.seconds+'秒後に再接続（'+計画.attempt+'/'+計画.limit+'）',true,false,true)
+    }
     msg += ' 自動復旧を終了しました。'
   }
   切断(msg,true)
@@ -415,16 +477,19 @@ $('connect').onclick = async () => {
   if (選択中) return 機器選択中?.cancel()
   if (!navigator.bluetooth) return 接続案内('この環境で Bluetooth を利用できません。Windows の Bluetooth 設定を確認してください。',true)
   選択中 = true
+  接続記録('connect','select')
   接続案内('接続する機体を選んでください。')
   表示更新()
   let device
   try {
     機器選択中 = 機器を選ぶ(navigator.bluetooth,{
-      filters:[{namePrefix:'BBC micro:bit'},{namePrefix:'micro:bit'},{services:[UART]}],
+      filters:[{name:TINYBIT_NAME}],
       optionalServices:[UART]
     })
     device = await 機器選択中
   } catch (e) {
+    接続記録('error','select '+通信エラー種別(e))
+    接続記録('end')
     接続案内(e.name === 'NotFoundError'
       ? '機器が選択されませんでした。機体の電源、複合版の書き込み、PC の Bluetooth 設定を確認してください。'
       : 'Bluetooth を使えません。PC の設定で Bluetooth をオンにしてください。',true)
@@ -438,35 +503,77 @@ $('connect').onclick = async () => {
   return 車体接続(device)
 }
 
+// 登録中は GATT を開かない。中止後の完了通知は次の機体に引き継がない。
+async function 車体登録(車) {
+  接続案内('Bluetooth 登録を確認しています。Windows の確認画面が出たら「'+TINYBIT_NAME+'」を確認してください。')
+  接続記録('pairing','checking')
+  const 結果 = await new Promise(resolve => {
+    let 完了済み = false
+    const 期限 = setTimeout(() => 完了('timeout'),85000)
+    function 完了(結果) {
+      if (完了済み) return
+      完了済み = true
+      clearTimeout(期限)
+      登録中止 = null
+      api.接続確認終了?.()
+      resolve(結果)
+    }
+    登録中止 = () => 完了('cancelled')
+    try { Promise.resolve(api.本体登録()).then(完了,() => 完了('failed')) }
+    catch { 完了('failed') }
+  })
+  if (本体 !== 車 || !車.有効) return false
+  if (結果 === 'paired' || 結果 === 'registered') {
+    接続記録('pairing',結果)
+    return true
+  }
+  const {reason,message} = roboBluetoothPairingFailure(結果)
+  接続記録('pairing',reason)
+  切断(message,reason !== 'cancelled')
+  return false
+}
+
 async function 車体接続(device,自動=false) {
-  const この車 = new 車体((msg,再試行) => 通信失敗(この車,device,msg,再試行), key => { if (本体 === この車) 演出確認(key) }, 原因 => {
+  if (!自動) 復旧.select(device)
+  接続記録('connect','device_selected')
+  const この車 = new 車体((msg,再試行,理由) => 通信失敗(この車,device,msg,再試行,理由), key => { if (本体 === この車) 演出確認(key) }, 原因 => {
     if (本体 !== この車) return
     押下.clear()
     保持運転.cancel()
     運転.境界で中断()
+    if (原因 === '保持期限') return 案内('走行の継続が途切れたので停止しました。',true)
+    if (原因 === '休止中') return 案内('走行中または停止直後です。ボタンを離してから操作してください。',true)
+    if (原因 === '前方接近') return 案内('前方 2 cm 以内です。後退できます。',true)
     const 検出 = 原因 === '前方接近' ? '前方 2 cm 以内に物を検出しました。' : '黒い境界を検出しました。'
     案内(検出+'残りの動作を取り消しました。車体と周囲を確認してください。',true)
-  }, () => {
-    if (本体 === この車 && 保持運転.active) 停止(true)
-  })
+  },接続記録)
   本体 = この車
   表示更新()
+  if (!自動 && api.本体登録) {
+    if (!await 車体登録(この車) || 本体 !== この車 || !この車.有効) return
+    if (document.hidden) return 切断('接続を中止しました。')
+  }
   接続案内('リモコン複合版からの応答を待っています。')
-  const timer = setTimeout(() => 通信失敗(この車,device,'接続がタイムアウトしました。',true),18500)
+  const timer = setTimeout(() => 通信失敗(この車,device,'接続がタイムアウトしました。',!!この車.device,'prepare_timeout'),18500)
   try {
+    try { この車.出力率 = await api.Tinybit速度() }
+    catch { return 通信失敗(この車,device,'tinybit_speed.json の低速・中速・高速を 1～100 の整数で昇順に設定してください。',false,'speed_invalid') }
+    if (本体 !== この車 || !この車.有効) return
+    if (document.hidden) return 切断('接続を中止しました。')
     await この車.接続(device, msg => { if (本体 === この車) 接続案内(msg) },自動)
     if (本体 !== この車 || !この車.接続済) return
     復旧中 = false
     復旧.connected()
+    接続記録('connect','ready')
+    if (自動) ログ画面.reconnected()
     $('swap').checked = true
-    if (自動) 初期速度()
-    案内(自動 ? '同じ機体に再接続しました。停止中・低速・顔追跡オフ。' :
-      '5秒間操作がないと顔を確認し、顔の方向に短く回ります。自動回転を止めるには「停止」を押します。')
+    初期速度()
+    案内(自動 ? '同じ機体に再接続しました。停止中・低速・顔追跡オフ。' : 'Bluetooth で接続しました。')
     表示更新()
     映像開始()
   } catch (e) {
     通信失敗(この車,device,/複合版|ウィンカー/.test(e.message) ? e.message :
-      'Bluetooth の接続準備に失敗しました。機体の電源と、ほかの端末が接続していないかを確認してください。',通信エラー(e))
+      'Bluetooth の接続準備に失敗しました。機体の電源と、ほかの端末が接続していないかを確認してください。',通信エラー(e),e.理由 || この車.段階+' '+通信エラー種別(e))
   } finally { clearTimeout(timer) }
 }
 
@@ -510,11 +617,13 @@ function プレビュー消去() {
 function 待機表示(msg, state=映像停止中 ? '停止中' : '未接続') {
   $('placeholder').hidden = false
   $('videoMessage').textContent = msg || (映像停止中 ? '映像を停止中' :
-    外部選択 ? 'Bluetooth 接続後に外部カメラを表示' : '車載カメラは Wi-Fi で接続')
+    外部選択 ? 'Bluetooth 接続後に外部カメラを表示' : '車体は Bluetooth、映像は Wi-Fi')
   $('videoState').textContent = state
   $('videoState').classList.remove('live')
   $('videoHint').hidden = 外部選択 || 映像停止中
-  $('pcHint').hidden = !外部選択
+  $('pcHint').hidden = !外部選択 || 映像停止中
+  $('pauseHint').hidden = !映像停止中
+  追跡表示(本体?.顔状態)
 }
 
 function 入力切替(source) {
@@ -541,6 +650,7 @@ $('pauseVideo').onclick = () => {
   映像解放()
   映像停止中 = !映像停止中
   $('pauseVideo').textContent = 映像停止中 ? '映像を再開' : '映像を停止'
+  $('pauseVideo').classList.toggle('paused',映像停止中)
   待機表示()
   映像開始()
 }

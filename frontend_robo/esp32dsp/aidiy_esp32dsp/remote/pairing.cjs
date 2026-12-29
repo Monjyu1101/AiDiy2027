@@ -1,6 +1,8 @@
 // COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors. See LICENSE.
-function install({win,web,ipcMain,send,trusted}){
-  if(!['win32','linux'].includes(process.platform)||!web.session.setBluetoothPairingHandler)return {}
+// Windows では desktop/bluetooth.cjs が本体選択直後に WinRT で登録する。
+// GATT の読み取りで二重に承認を始めない。
+function install({win,web,ipcMain,send,trusted},platform=process.platform){
+  if(platform!=='linux'||!web.session.setBluetoothPairingHandler)return {}
   let selected
   function clear(){selected=null}
   ipcMain.on('esp32dsp接続確認終了',event=>{if(trusted(event))clear()})

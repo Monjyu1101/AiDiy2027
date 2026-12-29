@@ -7,11 +7,12 @@ import signal
 import ssl
 import subprocess
 import sys
+import time
 import unittest
 from pathlib import Path
 
 from test_program import Fixture, SOURCE, TOKEN, ROOT
-from device_bundle import programs
+from device_bundle import program_paths, programs, runtime_source
 from direct_program import digest
 from direct_runtime import FORMAT, Runtime, packed, signed_message
 from piecar_control import Control, MockMotor, Reading
@@ -44,6 +45,23 @@ class Installed(Fixture):
 
 
 class RuntimeTests(Installed, unittest.TestCase):
+    def test_deployed_sources_keep_code_lines_assets_and_bootstrap_identical(self):
+        from direct_runtime import BOOTSTRAP, MAX_BYTES
+        original = {p.name: p.read_text(encoding="utf-8") for p in program_paths()}
+        files = {k: v.decode("utf-8") for k, v in programs().items()}
+        for name in (*BOOTSTRAP, "assets.json", "commands.json"):
+            self.assertEqual(files[name], original[name], name)
+        drivers = {name: files[name] for name in self.runtime.names}
+        self.assertLessEqual(len(packed(drivers)), MAX_BYTES)
+        for name, body in drivers.items():
+            if not name.endswith(".py"):
+                continue
+            self.assertEqual(original[name].count("\n"), body.count("\n"), name)
+            self.assertEqual(compile(original[name], name, "exec"), compile(body, name, "exec"), name)
+        for text in ('x = """\n# 保存\n"""\n', "# Copyright notice\n\n# 著作権者\n",
+                     "a = 1\nb = 2\n# SPDX-License-Identifier: MIT\n"):
+            self.assertEqual(runtime_source("test.py", text), text)
+
     def test_signed_trial_single_use_and_commit_across_processes(self):
         info, raw = self.sign_files(self.files)
         self.runtime.stage(info, raw, self.store)
@@ -149,6 +167,8 @@ launch(SimpleNamespace(cert=Path(sys.argv[1]), managed_radio=True, drive=True))
                               self.sign_files(dict(self.files, **{"direct_runtime.py": "x"})),
                               self.sign_files(dict(self.files, **{"start-direct.py": "x"})),
                               self.sign_files(dict(self.files, **{"runtime.json": "{}"})),
+                              self.sign_files(dict(self.files, **{"robo_assets.py": "pass"})),
+                              self.sign_files(dict(self.files, **{"assets.json": "{}"})),
                               self.sign_files(dict(self.files, **{"piecar_motor.py": "??\n"}))]:
             with self.assertRaises((ValueError, SyntaxError, subprocess.CalledProcessError)):
                 self.runtime.stage(changed, data, self.store)
@@ -165,6 +185,7 @@ launch(SimpleNamespace(cert=Path(sys.argv[1]), managed_radio=True, drive=True))
 
 class Connection(Installed, unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
+        self.use_realtime_loop()
         self.motor = MockMotor()
         self.session = Session(Control(self.motor, lambda: Reading(42, "00000", 5, 2450)))
         self.session.runtime = self.runtime
@@ -218,19 +239,35 @@ class Connection(Installed, unittest.IsolatedAsyncioTestCase):
         self.runtime = self.session.runtime = Runtime(self.cert, self.base)
         old = SOURCE + b"\n# old\n"
         self.store.confirm(self.store.stage(self.sign(old, 3), old))
+        # SD の確定保存が通信期限 (750 ms) を越えても、停止中の通信と観測は続く。
+        commits = []
         async def watch():
             while True:
                 self.session.tick()
                 self.assertEqual(self.motor.motion, (0, 0))
                 if not self.session.preparing:
                     self.session.publish(b"\xff\xd8test\xff\xd9")
-                if self.session.runtime.restart.is_set() and "control closed" in self.stages:
-                    rt = Runtime(self.cert, self.base)
-                    files = await asyncio.to_thread(rt.select)
+                if (self.session.runtime is self.runtime and self.runtime.restart.is_set()
+                        and "control closed" in self.stages):
+                    def restart():
+                        rt = Runtime(self.cert, self.base)
+                        return rt, rt.select()
+
+                    rt, files = await asyncio.to_thread(restart)
+                    self.assertIsNotNone(files, "更新後の制御プログラムを選択できませんでした")
                     self.assertEqual(files["piecar_sensors.py"], self.files["piecar_sensors.py"].split("\n# 検証用")[0])
-                    for name in ("core.py", "update.py", "direct_radio.py"):
-                        self.assertEqual(files[name], self.files[name])
+                    for name in self.runtime.names - {"piecar_sensors.py"}:
+                        self.assertEqual(files[name], self.files[name], name)
                     self.assertTrue(rt.trial)
+                    save = rt.confirm
+
+                    def slow_confirm(sha):
+                        before = self.session.received
+                        time.sleep(1.05)
+                        commits.append((self.session.trial, self.session.received > before))
+                        save(sha)
+
+                    rt.confirm = slow_confirm
                     self.session.runtime = rt
                 await asyncio.sleep(.02)
 
@@ -245,14 +282,17 @@ const pair={remote:"127.0.0.1",local:"127.0.0.1"};
  const cfg={ca,token:"a".repeat(43),port:Number(process.argv[3]),latest:await latest(ca,dir)};
  assert.ok(cfg.latest);
  const stages=[],job={abort:new AbortController()};
+ const eventsSeen=[];
+ cfg.trace={step:name=>eventsSeen.push(name),reset:()=>{}};
+ cfg.connectionLog=cfg.trace.step;
  let searches=0,retired=0;
+ // 実機と同じ再接続待ちを使い、模擬車体の旧プロセスへ接続しない。
  const t=await connectRegistered(job,cfg,msg=>stages.push(msg),()=>job.abort.abort(),{
    link:async()=>{
      searches++;
      const child=Object.assign(new events.EventEmitter(),{exitCode:null,signalCode:null});
      return {pair,child,close(){retired++;child.emit("exit");}};
-   },
-   pause:()=>wait(850)
+   }
  });
  try {
    assert.equal(searches,2);
@@ -267,7 +307,11 @@ const pair={remote:"127.0.0.1",local:"127.0.0.1"};
    assert.equal(t.status().program,"updated");
    assert.equal(t.status().motion,"停止");
    const logs=await t.getLogs();
-   assert.ok(logs.some(row=>row.イベント==="更新確定"));
+   const confirmed=logs.filter(row=>row.イベント==="更新確定");
+   assert.equal(confirmed.length,1);
+   assert.ok(confirmed[0].確定処理ms>=1000);
+   const expected=["制御接続","映像表示","更新確定確認"];
+   assert.deepEqual(eventsSeen.filter(name=>expected.includes(name)),expected);
    assert.ok(logs.some(row=>row.イベント==="接続初期化"));
    assert.equal(t.status().motion,"停止");
  } finally {t.close();}
@@ -290,6 +334,7 @@ const pair={remote:"127.0.0.1",local:"127.0.0.1"};
             if proc.returncode is None:
                 proc.kill()
                 await proc.wait()
+        self.assertEqual(commits, [(True, True)])
         self.assertEqual(self.stages.count("runtime confirmed"), 1)
         self.assertEqual(self.stages.count("program confirmed"), 1)
         self.assertEqual(self.stages.count("program verified"), 1)

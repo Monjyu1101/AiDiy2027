@@ -169,14 +169,29 @@ test('BLE広告と接続後の種別はGeneric Displayで、PCの検索用UUID�
   assert.match(check,/if\(idle&&!NimBLEDevice::getServer\(\)->getConnectedCount\(\)\)/)
   assert.ok(ino.includes('checkAdvertising(millis())'))
 })
+test('既存のペアリングを保ち、ログ特性の追加をGATT登録後、広告前に通知する',()=>{
+  const fs=require('node:fs'),path=require('node:path')
+  const ino=fs.readFileSync(path.join(__dirname,'../firmware/esp32dsp/esp32dsp.ino'),'utf8')
+  assert.ok(ino.includes('LOG_UUID[]="'+p.LOG+'"'))
+  const setup=ino.slice(ino.indexOf('void setup()'),ino.indexOf('void loop()'))
+  const order=['createCharacteristic(LOG_UUID','service->start()','server->start()','notifyGattChange()','ads->start()']
+  let before=-1
+  for(const step of order){
+    assert.ok(setup.indexOf(step)>before,step)
+    before=setup.indexOf(step)
+  }
+  assert.match(ino,/getUChar\("gattRevision",0\)!=revision/)
+  assert.match(ino,/getNumBonds\(\)>0\)ble_svc_gatt_changed\(0x0001,0xffff\)/)
+  assert.doesNotMatch(ino,/delete(All)?Bond|nvs_flash_erase/)
+})
 test('自分の一覧で選んだ機器に限りJust Worksを1回許可し、PIN要求は断る',t=>{
   const {install}=require('./pairing.cjs')
-  if(!['win32','linux'].includes(process.platform))return
+  assert.deepEqual(install({},'win32'),{})
   let handler,listener
   const sent=[],answers=[],frame={}
   const main={senderFrame:frame},device={deviceId:'chosen',deviceName:'AiDiy ESP32 Display'}
   const feature=install({win:{isDestroyed:()=>false},web:{mainFrame:frame,session:{setBluetoothPairingHandler(fn){handler=fn}}},
-    ipcMain:{on(_name,fn){listener=fn}},send:(...args)=>sent.push(args),trusted:event=>event.senderFrame===frame})
+    ipcMain:{on(_name,fn){listener=fn}},send:(...args)=>sent.push(args),trusted:event=>event.senderFrame===frame},'linux')
   const ask=(overrides,allowed=false)=>{
     handler({pairingKind:'confirm',frame,deviceId:device.deviceId,...overrides},answer=>answers.push(answer))
     assert.deepEqual(answers.pop(),{confirmed:allowed})
@@ -232,9 +247,9 @@ test('表示保存・復元 IPC は製品のメイン画面だけに許可',()=>
   assert.deepEqual(calls,['load','saved'])
 })
 
-test('縦表示の手動送信後も、再起動時は内容を復元して横表示でプレビュー・自動送信する',async()=>{
+test('表示リモコンの接続・復元・自動送信とログ操作',async t=>{
   const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path')
-  const renderer=['../../../protocol/robo_logs.js','../../../desktop/log-panel.js','remote.js']
+  const renderer=['../../../protocol/robo_logs.js','../../../desktop/log-panel.js','../../../desktop/reconnect.js','remote.js']
     .map(name=>fs.readFileSync(path.join(__dirname,name),'utf8')).join('\n')
   const fontData=await require('./fonts.cjs').load()
   const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVQIHWP4DwABBAEAIKgedQAAAABJRU5ErkJggg=='
@@ -259,32 +274,363 @@ test('縦表示の手動送信後も、再起動時は内容を復元して横�
     Object.assign(field('foreground'),{value:'#ffffff'})
     const font=field('font-size');Object.defineProperty(font,'valueAsNumber',{get(){return Number(font.value)}})
     font.value='28';field('sent').hidden=true
-    const document={fonts:new Set(),getElementById:field,querySelector:()=>input.find(item=>item.checked),
+    const document=Object.assign(new EventTarget(),{fonts:new Set(),hidden:false,getElementById:field,querySelector:()=>input.find(item=>item.checked),
       querySelectorAll:selector=>selector.includes('data-window')?[]:input,
-      createElement:()=>{const item=canvas();canvases.push(item);return item}}
-    const writes=[],saves=[],gatt={connected:false,async connect(){this.connected=true;return this},
-      disconnect(){this.connected=false},async getPrimaryService(){return {getCharacteristic:async uuid=>{
-        if(uuid===p.LOG && options.log)return options.log
-        return {readValue:async()=>new DataView(Uint8Array.of(p.VERSION,0,0,0).buffer)}
-      }}}}
-    const options={wait:null,fail:false}
-    const api={本体更新案内(){},終了前(){},内蔵フォント:async()=>fontData,表示復元:async()=>saved,表示保存:async value=>saves.push(value)}
+      createElement:()=>{const item=canvas();canvases.push(item);return item}})
+    const writes=[],saves=[],records=[]
+    const options={wait:null,fail:false,picks:0,connects:0,versions:0,pairingEnded:0}
+    const gatt={connected:false,async connect(){
+      options.connects++
+      if(options.connect)await options.connect()
+      this.connected=true;return this
+    },disconnect(){this.connected=false},async getPrimaryService(uuid){
+      assert.equal(uuid,p.SERVICE)
+      await options.discover?.()
+      return {getCharacteristic:async uuid=>{
+        if(uuid===p.LOG)return options.log||{}
+        if(uuid===p.WRITE)return {writeValueWithResponse:assert.fail}
+        assert.equal(uuid,p.STATUS)
+        return {readValue:async()=>{
+          options.versions++
+          await options.verify?.()
+          return new DataView(Uint8Array.of(options.version??p.VERSION,0,0,0).buffer)
+        }}
+      }}
+    }}
+    const selected=Object.assign(new EventTarget(),{id:'selected-device',gatt})
+    const api={本体更新案内(fn){options.update=fn},終了前(fn){options.close=fn},内蔵フォント:async()=>fontData,
+      接続確認終了(){options.pairingEnded++},BT記録(...args){records.push(args)},
+      表示復元:async()=>saved,表示保存:async value=>saves.push(value)}
+    const window=Object.assign(new EventTarget(),{リモコン:api})
+    const timers=new Map()
+    let now=0,seq=0
+    async function advance(ms){
+      const end=now+ms
+      for(;;){
+        const due=[...timers].sort((a,b)=>a[1].at-b[1].at)[0]
+        if(!due||due[1].at>end)break
+        now=due[1].at;timers.delete(due[0]);due[1].fn()
+        await flush()
+      }
+      now=end
+    }
+    function drop(){
+      gatt.connected=false
+      selected.dispatchEvent(new Event('gattserverdisconnected'))
+    }
     api.ログ保存=async rows=>{options.savedLog=rows;return 'saved'}
-    vm.runInNewContext(renderer,{document,window:{リモコン:api},navigator:{bluetooth:{}},
+    vm.runInNewContext(renderer,{document,window,navigator:{bluetooth:{}},performance:{now:()=>now},
       FontFace:class{async load(){return this}},esp32dsp_text:require('./text.js'),
       setupRoboPicker:()=>async(_,request)=>{
         options.search=structuredClone(request)
-        return {gatt,addEventListener(){}}
+        options.picks++
+        return selected
       },esp32dsp_protocol:{...p,send:async request=>{
         writes.push(request.mode)
         options.progress?.(request.progress)
         if(options.wait)await options.wait
+        if(options.denied)throw new DOMException('permission denied','NetworkError')
         if(options.fail)throw Error('fixture')
       }}, ImageData:class{constructor(data,w,h){Object.assign(this,{data,w,h})}},
-      setTimeout,clearTimeout,AbortController,Blob,atob,btoa,TextEncoder,TextDecoder,
+      setTimeout(fn,ms){const id=++seq;timers.set(id,{at:now+ms,fn});return id},
+      clearTimeout:id=>timers.delete(id),AbortController,DOMException,Blob,atob,btoa,TextEncoder,TextDecoder,
       createImageBitmap:async()=>({width:16,height:16,close(){}})})
-    return {field,landscape,portrait,writes,saves,options,bands}
+    return {field,landscape,portrait,writes,saves,options,bands,selected,gatt,advance,drop,document,window,records,api,
+      delayCallbacks:ms=>{now+=ms}}
   }
+  await t.test('Windows は選択済みの本体だけを先に登録し、復旧時は承認を繰り返さない',async()=>{
+    for(const result of ['paired','registered']){
+      const {api,field,options,writes,advance,drop,records}=boot(null)
+      await flush()
+      let accept,calls=0
+      api.本体登録=(...args)=>{
+        assert.deepEqual(args,[])
+        calls++
+        return new Promise(resolve=>{accept=resolve})
+      }
+      const task=field('connect').onclick()
+      await flush()
+      assert.match(field('detail').textContent,/登録を確認/)
+      assert.equal(options.connects,0)
+      assert.equal(options.versions,0)
+      assert.deepEqual(writes,[])
+      accept(result)
+      await task
+      assert.equal(options.versions,1)
+      assert.equal(options.pairingEnded,1)
+      assert.deepEqual(records.slice(0,5),[
+        ['connect','select'],['connect','device_selected'],['pairing','checking'],['pairing',result],['connect','gatt_connected']
+      ])
+      drop();await advance(4000)
+      assert.equal(options.versions,2)
+      assert.equal(options.picks,1)
+      assert.equal(calls,1)
+      assert.deepEqual(writes,[6])
+    }
+  })
+  await t.test('Windows の登録失敗・拒否・中止・時間切れのあとは接続も表示もせず、遅い成功を無視する',async()=>{
+    for(const result of ['mismatch','unavailable','failed','cancelled','timeout','unknown','busy','denied','rejected','authentication','other','abort','late','reject']){
+      const {api,field,options,writes,records,advance}=boot(null)
+      await flush()
+      let finish
+      api.本体登録=async()=>{
+        if(result==='reject')throw Error('登録を開始できません')
+        if(result==='late'||result==='abort')return new Promise(resolve=>{finish=resolve})
+        return result
+      }
+      const task=field('connect').onclick()
+      await flush()
+      if(result==='abort')field('connect').onclick()
+      await advance(90000)
+      finish?.('registered')
+      await task;await flush()
+      assert.equal(options.pairingEnded,1)
+      assert.equal(options.picks,1)
+      assert.equal(options.connects,0)
+      assert.equal(field('status').textContent,'未接続')
+      assert.deepEqual(writes,[])
+      assert.equal(records.some(([s])=>s==='retry'),false)
+      if(result!=='abort'){
+        const expected=result==='late'?'timeout':['reject','other'].includes(result)?'failed':result
+        assert.deepEqual(records.filter(([s])=>s==='pairing'),[['pairing','checking'],['pairing',expected]])
+      }
+    }
+  })
+  await t.test('機器選択は1回。探索中の切断と遅れた失敗は重複させず、初回表示も1回',async()=>{
+    const {field,options,writes,advance,drop,records}=boot(null)
+    await flush()
+    options.discover=async()=>{
+      if(options.connects===1){
+        drop()
+        throw new DOMException('GATT Server is disconnected','NetworkError')
+      }
+      if(options.connects===2)throw new DOMException('GATT disconnected','InvalidStateError')
+    }
+    await field('connect').onclick()
+    assert.match(field('detail').textContent,/4秒後.*1\/3/)
+    assert.equal(field('connect').textContent,'中止')
+    assert.equal(field('send').disabled,true)
+    await advance(3999);assert.equal(options.connects,1)
+    await advance(1);assert.match(field('detail').textContent,/8秒後.*2\/3/)
+    await advance(7999);assert.equal(options.connects,2)
+    await advance(1);assert.equal(options.connects,3)
+    assert.equal(options.picks,1)
+    assert.equal(options.pairingEnded,1)
+    assert.deepEqual(writes,[6])
+    assert.deepEqual(records.filter(([stage])=>stage==='retry'),[['retry','4'],['retry','8']])
+    drop()
+    assert.equal(field('status').textContent,'再接続待ち')
+    await advance(16000)
+    assert.equal(options.versions,2)
+    assert.equal(field('status').textContent,'接続中')
+    assert.deepEqual(writes,[6])
+  })
+  await t.test('探索は4、8、16秒の3回で終了。認証拒否・特性欠落・版不一致・状態読取失敗では繰り返さない',async()=>{
+    for(const [name,count] of [['NetworkError',4],['SecurityError',1],['NotFoundError',1],['read',1],['auth',1],['version',1]]){
+      const {field,gatt,options,writes,advance,records}=boot(null)
+      await flush()
+      if(name==='read')options.verify=async()=>{throw new DOMException('read','NetworkError')}
+      else if(name==='version')options.version=p.VERSION+1
+      else options.discover=async()=>{
+        if(name==='auth')throw new DOMException('authentication failed','NetworkError')
+        throw new DOMException('failed',name)
+      }
+      await field('connect').onclick()
+      await advance(90000)
+      assert.equal(options.connects,count,name)
+      assert.equal(options.picks,1)
+      assert.equal(options.pairingEnded,1)
+      assert.equal(gatt.connected,false)
+      assert.deepEqual(writes,[])
+      assert.equal(field('status').textContent,'未接続')
+      if(name==='NotFoundError')assert.match(field('detail').textContent,/表示機能/)
+      if(name==='NetworkError'){
+        assert.deepEqual(records.filter(([s])=>s==='retry').map(([,v])=>v),['4','8','16'])
+        assert.match(field('detail').textContent,/自動復旧を終了/)
+        await field('connect').onclick()
+        assert.match(field('detail').textContent,/4秒後.*1\/3/)
+      }
+    }
+  })
+  await t.test('待機中は終了・手動中止・Esc・画面非表示・機器変更のいずれでも復旧を打ち切る',async()=>{
+    for(const action of ['close','click','escape','hidden','different','unidentified']){
+      const {field,selected,options,writes,advance,drop,document,window}=boot(null)
+      await flush()
+      if(action==='unidentified')selected.id=''
+      await field('connect').onclick()
+      drop()
+      if(action==='close')options.close()
+      if(action==='click')field('connect').onclick()
+      if(action==='escape')window.dispatchEvent(Object.assign(new Event('keydown'),{code:'Escape'}))
+      if(action==='hidden'){
+        document.hidden=true
+        document.dispatchEvent(new Event('visibilitychange'))
+        document.hidden=false
+      }
+      if(action==='different')selected.id='changed'
+      await advance(60000)
+      assert.equal(options.connects,1,action)
+      assert.equal(options.picks,1)
+      assert.deepEqual(writes,[6])
+      assert.equal(field('status').textContent,'未接続')
+    }
+  })
+  await t.test('時間切れ後に遅れたGATT成功が、同じ機器への再接続を切断しない',async()=>{
+    const {field,gatt,options,writes,advance}=boot(null)
+    await flush()
+    let late
+    options.connect=()=>new Promise(resolve=>{late=resolve})
+    const first=field('connect').onclick()
+    await flush()
+    await advance(45000)
+    await first
+    assert.match(field('detail').textContent,/時間切れ.*4秒後/)
+    assert.deepEqual(writes,[])
+    options.connect=null
+    await advance(4000)
+    late()
+    await flush()
+    assert.equal(gatt.connected,true)
+    assert.deepEqual(writes,[6])
+    assert.equal(options.versions,1)
+    assert.equal(field('connect').textContent,'接続を切る')
+  })
+  await t.test('タイマーより先に45秒後の完了が届いても、表示を送信しない',async()=>{
+    const {field,options,writes,advance,delayCallbacks}=boot(null)
+    await flush()
+    let clocks=0
+    options.log={writeValueWithResponse:async()=>{clocks++},readValue:assert.fail}
+    options.verify=()=>delayCallbacks(45000)
+    await field('connect').onclick()
+    assert.deepEqual(writes,[])
+    assert.equal(clocks,0)
+    assert.match(field('detail').textContent,/時間切れ/)
+    await advance(90000)
+    assert.equal(options.connects,1)
+  })
+  await t.test('表示送信とログの日時同期に対する権限拒否で自動再接続しない',async()=>{
+    for(const op of ['send','clock']){
+      const {field,options,advance,writes,records}=boot(null)
+      await flush()
+      if(op==='send')options.denied=true
+      else options.log={
+        async writeValueWithResponse(){throw new DOMException('authentication required','NetworkError')},
+        readValue:assert.fail
+      }
+      await field('connect').onclick()
+      await advance(60000)
+      assert.equal(options.connects,1)
+      assert.equal(writes.length,op==='send'?1:0)
+      assert.equal(field('status').textContent,'未接続')
+      assert.equal(records.some(([s])=>s==='retry'),false)
+    }
+  })
+  await t.test('確認済み接続が15秒続いた後だけ、再試行の間隔を4秒に戻す',async()=>{
+    const {field,options,advance,drop,writes,records}=boot(null)
+    await flush()
+    await field('connect').onclick()
+    drop();await advance(4000)
+    await advance(14999);drop()
+    assert.match(field('detail').textContent,/8秒後.*2\/3/)
+    await advance(8000);await advance(15000);drop()
+    assert.match(field('detail').textContent,/4秒後.*1\/3/)
+    await advance(4000)
+    assert.deepEqual(records.filter(([s])=>s==='retry').map(([,v])=>v),['4','8','4'])
+    await field('connect').onclick();await advance(60000)
+    assert.equal(options.connects,4)
+    assert.equal(options.versions,4)
+    assert.equal(options.picks,1)
+    assert.deepEqual(writes,[6])
+    assert.equal(field('status').textContent,'未接続')
+  })
+  await t.test('転送が途切れたら旧データと編集中の画面を自動送信せず、古い完了も無視する',async()=>{
+    const {field,writes,saves,options,advance,drop}=boot(null)
+    await flush()
+    await field('connect').onclick()
+    let complete,progress
+    options.wait=new Promise(resolve=>{complete=resolve})
+    options.progress=fn=>{progress=fn}
+    const first=field('send').onclick()
+    await flush()
+    assert.equal(field('status').textContent,'送信中')
+    drop()
+    await first
+    options.wait=null;options.progress=null
+    field('message').value='未送信'
+    field('font-size').dispatchEvent(new Event('change'))
+    await advance(4000)
+    assert.equal(options.versions,2)
+    assert.equal(options.pairingEnded,1)
+    assert.equal(field('sent-size').textContent,'表示未確認')
+    assert.equal(field('progress').hidden,true)
+    assert.deepEqual(writes,[6,6])
+    assert.deepEqual(saves,[])
+    await field('send').onclick()
+    const after=field('sent-size').textContent
+    assert.equal(saves.length,1)
+    assert.equal(saves[0].scene.text,'未送信')
+    complete();progress(250,28802,2);await flush()
+    assert.equal(field('sent-size').textContent,after)
+    assert.equal(saves.length,1)
+    assert.equal(writes.length,3)
+  })
+  await t.test('ログの表示中と読取中に切断。承認済みの新しい接続でだけ再取得する',async()=>{
+    const {field,writes,options,advance,drop}=boot(null)
+    await flush()
+    let clocks=0,pages=0,late
+    const rows=()=>new TextEncoder().encode(JSON.stringify({page:1,next:null,entries:[
+      {時刻:pages,レベル:'INFO',機器名:'本体',イベント:'接続初期化'}]}))
+    options.log={
+      async writeValueWithResponse(data){if(data.length===20)clocks++;else pages++},
+      async readValue(){if(pages===2)return new Promise(resolve=>{late=resolve});return rows()}
+    }
+    await field('connect').onclick()
+    await field('log-open').onclick({isTrusted:true})
+    assert.equal(field('log-rows').children.length,1)
+    drop()
+    assert.equal(field('log-reload').disabled,true)
+    await advance(4000)
+    assert.match(field('log-info').textContent,/再接続.*前の接続/)
+    assert.equal(field('log-reload').disabled,false)
+    assert.equal(clocks,2);assert.equal(pages,1)
+    const pending=field('log-reload').onclick()
+    await flush()
+    drop()
+    await pending
+    await advance(8000)
+    assert.equal(clocks,3);assert.equal(pages,2)
+    assert.match(field('log-info').textContent,/再接続.*現在のログ/)
+    await field('log-reload').onclick()
+    const loaded=field('log-info').textContent
+    assert.equal(pages,3)
+    late(rows());await flush()
+    assert.match(loaded,/1 件/)
+    assert.equal(field('log-info').textContent,loaded)
+    assert.equal(field('status').textContent,'接続中')
+    assert.deepEqual(writes,[6])
+  })
+  await t.test('接続準備中の認証取り消しと状態照合中の切断では自動復帰しない',async()=>{
+    for(const how of ['version','update','cancel']){
+      const {field,options,writes,advance,drop}=boot(null)
+      await flush()
+      let resume
+      options.verify=()=>new Promise(resolve=>{resume=resolve})
+      const task=field('connect').onclick()
+      await flush()
+      if(how==='version')drop()
+      if(how==='update')options.update()
+      if(how==='cancel')field('connect').onclick()
+      await task
+      resume();await flush()
+      await advance(90000)
+      assert.equal(options.connects,1,how)
+      assert.equal(options.pairingEnded,1)
+      assert.deepEqual(writes,[])
+      assert.equal(field('status').textContent,'未接続')
+      if(how==='update')assert.match(field('detail').textContent,/更新が必要/)
+    }
+  })
+  // 縦表示の手動送信後も、再起動時は内容を復元して横表示でプレビュー・自動送信する。
   const app=boot(null)
   await flush()
   assert.equal(app.field('connect').disabled,false)
@@ -300,9 +646,11 @@ test('縦表示の手動送信後も、再起動時は内容を復元して横�
   await app.field('connect').onclick()
   assert.deepEqual(app.options.search,{filters:[{services:[p.SERVICE]}]})
   assert.deepEqual(app.writes,[6]);assert.deepEqual(app.saves,[])
+  assert.equal(app.field('status').textContent,'接続中')
   const click=id=>app.field(id).onclick({isTrusted:true})
   const load=click('log-open')
   assert.equal(app.field('send').disabled,true)
+  assert.equal(app.field('status').textContent,'ログ取得中')
   await click('send')
   await load
   assert.equal(app.field('log-rows').children.length,1)
@@ -367,6 +715,15 @@ test('縦表示の手動送信後も、再起動時は内容を復元して横�
   assert.deepEqual(firstFailed.saves,[])
   await restarted.field('connect').onclick()
   assert.deepEqual(restarted.writes,[4])
+  assert.equal(restarted.field('status').textContent,'接続中')
+  await restarted.field('log-open').onclick({isTrusted:true})
+  assert.match(restarted.field('log-info').textContent,/再取得.*接続を切る.*プログラム転送/)
+  restarted.options.log=app.options.log
+  await restarted.field('log-reload').onclick()
+  assert.equal(restarted.field('status').textContent,'接続中')
+  assert.equal(restarted.field('log-rows').children.length,1)
+  await restarted.field('log-close').onclick()
+  assert.deepEqual(restarted.writes,[4])
   assert.equal(restarted.field('sent-size').textContent,'横 · 320 × 240')
   assert.deepEqual(restarted.saves,[])
   assert.equal(app.saves[0].scene.orientation,'portrait')
@@ -374,6 +731,7 @@ test('縦表示の手動送信後も、再起動時は内容を復元して横�
   await restarted.field('connect').onclick()
   assert.equal(restarted.field('product-view').hidden,false)
   assert.equal(restarted.field('sent').hidden,true)
+  assert.equal(restarted.field('status').textContent,'未接続')
 })
 
 test('入力プレビューと本体表示が上段、編集欄は下段、送信ボタンは案内と進捗の右端',()=>{
@@ -447,4 +805,62 @@ test('旧表示ファームはログだけ未対応。取得の中止後は残�
   release()
   await assert.rejects(job,/中止/)
   assert.equal(reads,0)
+})
+
+test('ログの日時同期だけが失敗しても表示を妨げず、再取得で同じ接続に同期する',async()=>{
+  const writes=[]
+  let attempts=0
+  const c={
+    async writeValueWithResponse(bytes){
+      writes.push(bytes.length)
+      if(writes.length===1)throw new DOMException('一時的な通信エラー','NetworkError')
+    },
+    async readValue(){return new TextEncoder().encode('{"page":1,"entries":[],"next":null}')}
+  }
+  const service={async getCharacteristic(id){assert.equal(id,p.LOG);attempts++;return c}}
+  const session=await p.logSession(service,()=>true)
+  assert.deepEqual(writes,[20])
+  assert.deepEqual(await session.getLogs(),[])
+  assert.deepEqual(writes,[20,20,1])
+  assert.deepEqual(await session.getLogs(),[])
+  assert.deepEqual(writes,[20,20,1,1])
+  assert.equal(attempts,2)
+  await assert.rejects(p.logSession({getCharacteristic:async()=>{throw new DOMException('権限','SecurityError')}},()=>true),
+    {name:'SecurityError'})
+})
+
+test('ログの再探索中に画面を閉じた場合は遅れて特性が見つかっても日時やページを書かない',async()=>{
+  let release,attempt=0,writes=0
+  const session=await p.logSession({async getCharacteristic(){
+    if(!attempt++)throw new DOMException('未検出','NotFoundError')
+    return new Promise(resolve=>{release=resolve})
+  }},()=>true)
+  assert.equal(attempt,1)
+  const pending=session.getLogs()
+  session.cancelLogs()
+  release({async writeValueWithResponse(){writes++},async readValue(){}})
+  await assert.rejects(pending,/中止/)
+  assert.equal(writes,0)
+})
+
+test('読取り途中でログ特性が無効になったら、再取得で特性を取り直しページ1から読む',async()=>{
+  const calls=[]
+  let attempt=0
+  const service={async getCharacteristic(){
+    const version=++attempt
+    let page
+    return {
+      async writeValueWithResponse(data){page=data.length===1?data[0]:'LT';calls.push([version,page])},
+      async readValue(){
+        if(version===1&&page===2)throw new DOMException('無効','InvalidStateError')
+        const row={時刻:version,レベル:'INFO',機器名:'本体',イベント:'接続初期化'}
+        return new TextEncoder().encode(JSON.stringify({page,entries:[row],next:version===1?2:null}))
+      }
+    }
+  }}
+  const session=await p.logSession(service,()=>true)
+  await assert.rejects(session.getLogs(),{name:'InvalidStateError'})
+  assert.equal(attempt,1)
+  assert.deepEqual((await session.getLogs()).map(row=>row.時刻),[2])
+  assert.deepEqual(calls,[[1,'LT'],[1,1],[1,2],[2,'LT'],[2,1]])
 })

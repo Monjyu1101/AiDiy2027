@@ -43,6 +43,7 @@ class Startup(unittest.TestCase):
              patch.object(start, "supervise", side_effect=lambda *_: events.append("listen")), \
              patch.object(start, "dual_standby", side_effect=lambda *_: events.append("dual")):
             start.start_radio(args)
+            self.assertTrue(args.announce_boot)
             args.drive = False
             start.start_radio(args)
             args.managed_radio, args.drive = False, True
@@ -88,6 +89,63 @@ class Startup(unittest.TestCase):
         with self.assertRaises(ValueError):
             start.group_interface(GO + GO.replace("-0", "-1"), "wlan0")
 
+    def test_resuming_discovery_and_changing_mode_reset_progress_once(self):
+        args = argparse.Namespace(radio="wlan0", group_interface=None, drive=False)
+        managed = Mock(group=None, serving=False, needs_discovery=False, passive=False)
+        # 探索中に交渉を開始。解放後に探索を再開し、受信待機を一度挟んで探索へ。
+        moments = iter([0., 1., 21., 66., 111., 156.])
+        now = 0.
+
+        def poll():
+            nonlocal now
+            now = next(moments, None)
+            if now is None:
+                raise KeyboardInterrupt
+            if now == 1.:
+                managed.needs_discovery = True
+
+        def discover():
+            if now == 1.:
+                return None
+            managed.needs_discovery = False
+            managed.passive = now == 66.
+            return True
+
+        managed.poll.side_effect = poll
+        managed.discover.side_effect = discover
+        with patch.dict("sys.modules", direct_radio=Mock(DISCOVERY_SECONDS=45)), patch.object(start, "output", return_value=""), \
+             patch.object(start, "monotonic", lambda: now), patch.object(start, "sleep"), \
+             self.assertRaises(KeyboardInterrupt):
+            start.supervise(args, managed)
+        self.assertEqual(managed.report.call_args_list, [
+            call("p2p scanning"), call("p2p scanning"), call("p2p listening"), call("p2p scanning")])
+        managed.command.assert_called_once_with("p2p_stop_find")
+
+    def test_managed_discovery_recovers_after_both_modes_were_unavailable(self):
+        args = argparse.Namespace(radio="wlan0", group_interface=None, drive=False)
+        managed = Mock(group=None, serving=False, needs_discovery=False, passive=False)
+        now = 0.
+        attempts = []
+
+        def wait(seconds):
+            nonlocal now
+            now = round(now + seconds, 3)
+            if now > 91:
+                raise KeyboardInterrupt
+
+        def discover():
+            attempts.append(now)
+            managed.retry_find_at = 45. if now < 45 else 90.
+            return now >= 90
+
+        managed.discover.side_effect = discover
+        with patch.dict("sys.modules", direct_radio=Mock(DISCOVERY_SECONDS=45)), \
+             patch.object(start, "output", return_value=""), patch.object(start, "sleep", wait), \
+             patch.object(start, "monotonic", lambda: now), self.assertRaises(KeyboardInterrupt):
+            start.supervise(args, managed)
+        self.assertEqual(attempts, [0., 2., 4., 6., 8., 10., 45., 90.])
+        self.assertEqual(managed.report.call_args_list, [call("discovery unavailable"), call("p2p scanning")])
+
     def test_managed_disconnect_stops_server_then_ip_then_group_and_listens_again(self):
         iface = "p2p-wlan0-0"
         events = []
@@ -124,11 +182,25 @@ class Startup(unittest.TestCase):
         managed.command.side_effect = command
         args = argparse.Namespace(radio="wlan0", group_interface=None, cert="cert", key="key",
                                   token_file="token", drive=False, no_camera=False)
-        with patch.dict("sys.modules", direct_radio=Mock()), patch.object(start, "output", output), \
+        with patch.dict("sys.modules", direct_radio=Mock(DISCOVERY_SECONDS=45)), patch.object(start, "output", output), \
              patch.object(start, "child", child), patch.object(start, "sleep"), self.assertRaises(KeyboardInterrupt):
             start.supervise(args, managed)
         self.assertEqual(events, ["p2p_find", "start-network", "start-service", "stop-service",
                                   "stop-network", "p2p_group_remove", "p2p_find"])
+
+    def test_go_visible_before_started_discards_previous_station_state_once(self):
+        managed = Mock(group=None, serving=False)
+        args = argparse.Namespace(radio="wlan0", group_interface=None, drive=False)
+        # STARTED が来ず、WPS 中に iw からも消える場合。サービスは起動しない。
+        with patch.dict("sys.modules", direct_radio=Mock(DISCOVERY_SECONDS=45)), \
+             patch.object(start, "output", side_effect=[GO, "", "", KeyboardInterrupt]), \
+             patch.object(start, "sleep"), patch.object(start, "child") as launch, \
+             self.assertRaises(KeyboardInterrupt):
+            start.supervise(args, managed)
+        managed.begin_group.assert_called_once_with("p2p-wlan0-0")
+        managed.note_station.assert_called_once()
+        managed.lost_before_service.assert_called_once_with()
+        launch.assert_not_called()
 
     def test_release_never_selects_a_different_group_or_reuses_a_stuck_one(self):
         remove = Mock()

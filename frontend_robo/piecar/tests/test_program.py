@@ -28,6 +28,13 @@ MONITOR_SOURCE = (DIRECT.parent / "piecar/raspi/piecar_monitor.py").read_bytes()
 
 
 class Fixture:
+    def use_realtime_loop(self):
+        # TLS の結合試験は実機と同じ短い期限で映像表示・応答を検査する。
+        # unittest のタスクごとの生成元追跡はこのループに限り止める。期限は変更しない。
+        loop = asyncio.get_running_loop()
+        self.addCleanup(loop.set_debug, loop.get_debug())
+        loop.set_debug(False)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -175,6 +182,7 @@ class ApplicationProtocol(unittest.IsolatedAsyncioTestCase):
 
 class Transmission(Fixture, unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
+        self.use_realtime_loop()
         self.motor = MockMotor()
         self.state = Session(Control(self.motor, lambda: Reading(15.25, "00100")))
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -418,10 +426,10 @@ const pair={remote:"127.0.0.1",local:"127.0.0.1"};
    assert.equal(t.status().moduleDevices.includes("自動操縦"),false);
    await assert.rejects(t.updateModule("自動操縦"));
    await until(s=>s.telemetry?.映像確認,"camera");
-   assert.equal(await t.pilot(true),false);
-   assert.equal(await t.track(true),true);
-   await until(s=>s.faces.ready&&!s.faces.blocked,"detection");
+   assert.equal(t.status().faces.enabled,false);
    assert.equal(await t.pilot(true),true);
+   assert.equal(t.status().faces.enabled,true);
+   assert.equal(t.status().faces.ready,true);
    await until(s=>s.telemetry?.角度===-15,"loopback");
    sign=0;
    await until(s=>s.telemetry?.角度===0,"recentering");
@@ -430,6 +438,7 @@ const pair={remote:"127.0.0.1",local:"127.0.0.1"};
    await until(s=>s.faces.label==="顔に接近中","next drive");
    assert.equal(await t.pilot(false),true);
    assert.equal(t.status().faces.automatic,false);
+   assert.equal(t.status().faces.enabled,true);
    await until(s=>s.motion==="停止"&&!s.updating,"stop");
    const entries=await t.getLogs();
    assert.ok(entries.some(i=>i.機器名==="自動操縦" && i.イベント==="部品除去"));
@@ -506,7 +515,7 @@ const pair={remote:"127.0.0.1",local:"127.0.0.1"};
         self.assertIn("program confirmed", self.stages)
         self.assertEqual(self.state.control.direction, "F")
         # 最初のサンプルが走行直前の場合もある。接続中の実際の出力率を待つ。
-        expected = monitor("S15.25,00100#", "F", 20, "mock")
+        expected = monitor("S15.25,00100#", "F", 5, "mock")
         for _ in range(4):
             if await asyncio.wait_for(frames.get(), .6) == expected:
                 break
@@ -550,6 +559,45 @@ const pair={remote:"127.0.0.1",local:"127.0.0.1"};
         writer.close()
         await writer.wait_closed()
         self.assertFalse(self.store.state.exists())
+
+    async def test_confirm_failure_while_waiting_refuses_drive_and_closes_once(self):
+        from unittest.mock import patch
+        from direct_program import Application
+        started, release = asyncio.Event(), asyncio.Event()
+
+        async def fail_save(*_args, **_kwargs):
+            started.set()
+            await release.wait()
+            raise OSError("simulated write failure")
+
+        source = SOURCE + b"\n# failed save"
+        reader, writer = await self.dial(self.sign(source))
+        self.assertEqual(json.loads(await reader.readline())["upload"], FORMAT)
+        writer.write(source)
+        welcome = json.loads(await reader.readline())
+        self.assertEqual(welcome["program"], "testing")
+        with patch.object(Application, "confirm", side_effect=fail_save) as commit:
+            try:
+                self.state.publish(b"\xff\xd8test\xff\xd9")
+                self.state.sent_frame(welcome["session"], self.state.serial, self.state.clock())
+                rejected = await self.hold(reader, writer)
+                self.assertTrue(started.is_set(), (self.stages, self.state.trial, self.state.fresh(), rejected))
+                self.assertEqual(rejected["error"]["code"], "PRECONDITION")
+                for number in (4, 5):
+                    self.assertEqual((await self.command(reader, writer, number, "heartbeat"))["result"], "OK")
+                self.assertTrue(self.state.trial)
+                self.assertEqual(self.motor.motion, (0, 0))
+                commit.assert_awaited_once()
+            finally:
+                release.set()
+            self.assertEqual(await asyncio.wait_for(reader.read(), 2), b"")
+        self.assertIsNone(self.state.id)
+        self.assertNotIn("program confirmed", self.stages)
+        self.assertEqual(Programs(self.cert).source(), SOURCE)
+        events = [json.loads(row) for row in self.state.history.store.events]
+        self.assertTrue(any(event["イベント"] == "更新確定失敗" for event in events))
+        writer.close()
+        await writer.wait_closed()
 
     async def test_disconnect_before_display_keeps_old_version(self):
         source = SOURCE + b"\n"

@@ -1,5 +1,5 @@
 """PieCar の液晶表示プログラム。BT は直接使用し、Direct は PC で車載アプリに組み込む。
-ハードウェアや外部ライブラリには依存せず、240×240 の矩形・文字・カメラ枠だけを返す。
+ハードウェアや外部ライブラリには依存せず、240×240 の矩形・文字・カメラ枠・音声グラフを返す。
 """
 
 
@@ -27,7 +27,7 @@ STANDBY = [
 ]
 
 
-def monitor(sensor, motion, power, mode, transport=None):
+def monitor(sensor, motion, power, mode, transport=None, mic=None, speaker=None):
     if mode == "idle":
         return STANDBY
     distance, lines = sensor[1:-1].split(",")
@@ -47,7 +47,7 @@ def monitor(sensor, motion, power, mode, transport=None):
     bg, panel, muted, white, mint, orange, black = range(7)
     alert = lines == "11111" or (cm is not None and 0 < cm <= 2)
     accent = orange if alert else mint if motion != "stop" else white
-    pwm = f"{power}%"
+    command = f"{power}%"
     draw = [
         *_title(12, 14, mint, white),
         ["t", badge_x, badge_y, scale, orange if mode in ("mock", "unavailable") else mint, badge],
@@ -67,11 +67,14 @@ def monitor(sensor, motion, power, mode, transport=None):
             ["r", x + 2, 138, 36, 28, {"1": black, "0": white, "-": panel}[bit]],
             ["t", x + 13, 142, 3, bg if bit == "0" else white, bit],
         ])
+    background = ["r", 0, 180, 240, 60, panel]
+    if transport in ("BT", "Wi-Fi") and mode == "drive-v4" and (mic is not None or speaker is not None):
+        background = ["a", 0, 180, mic, speaker, panel]
     draw.extend([
-        ["r", 0, 180, 240, 60, panel],
+        background,
         ["r", 0, 180, 5, 60, accent],
         ["t", 16, 194, 3, accent, direction],
-        ["t", 171, 187, 2, muted, "PWM"],
-        ["t", 228 - 18 * len(pwm), 209, 3, white, pwm],
+        ["t", 180, 184, 2, muted, "速度"],
+        ["t", 228 - 18 * len(command), 209, 3, white, command],
     ])
     return draw

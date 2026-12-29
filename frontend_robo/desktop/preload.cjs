@@ -1,14 +1,50 @@
 const { contextBridge, ipcRenderer } = require('electron')
 const 受信 = key => fn => ipcRenderer.on(key, (_, ...args) => fn(...args))
 const piecar = process.argv.includes('--robo-product=piecar')
+if (piecar) ipcRenderer.on('wifi:decodeSpeech', async (event, bytes) => {
+  const [port] = event.ports
+  if (!port) return
+  try {
+    const audio = new OfflineAudioContext(1, 1, 16000)
+    const decoded = await audio.decodeAudioData(bytes)
+    if (decoded.sampleRate !== 16000 || !decoded.numberOfChannels) throw Error('音声形式エラー')
+    const count = Math.min(decoded.length, 12 * 16000)
+    const channels = Array.from({length:decoded.numberOfChannels}, (_,i) => decoded.getChannelData(i))
+    const pcm = new DataView(new ArrayBuffer(count * 2))
+    for (let i=0; i<count; i++) {
+      let sample = 0
+      for (const channel of channels) sample += channel[i]
+      const value = Math.round(sample / channels.length * 32768)
+      pcm.setInt16(i * 2, Math.max(-32768, Math.min(32767, value)), true)
+    }
+    // MessagePortMain では転送リストの ArrayBuffer を受け取れないので、構造化クローンで返す。
+    port.postMessage(pcm.buffer)
+  } catch { port.postMessage(null) }
+  finally { port.close() }
+})
 if (piecar) contextBridge.exposeInMainWorld('piecar', {
-  connect: (recover=false) => ipcRenderer.invoke('wifi:connect',recover===true), disconnect: () => ipcRenderer.invoke('wifi:disconnect'),
+  connect: (recover=false,camera=true,mic=true) => ipcRenderer.invoke('wifi:connect',recover===true,camera===true,mic===true),
+  media: (device,enabled) => ipcRenderer.invoke('wifi:media',device,enabled),
+  disconnect: () => ipcRenderer.invoke('wifi:disconnect'),
   接続進捗: 受信('wifi:progress'),
+  音声受信: 受信('wifi:audio'),
   btProof: challenge => ipcRenderer.invoke('wifi:btProof',challenge),
+  btLog: (stage,value) => ipcRenderer.send('piecar:btLog',stage,value),
   frame: after => ipcRenderer.invoke('wifi:frame', after), shown: id => ipcRenderer.invoke('wifi:shown', id),
   track: enabled => ipcRenderer.invoke('wifi:track',enabled),
-  pilot: enabled => ipcRenderer.invoke('wifi:pilot',enabled),
+  pilot: (enabled,holdOnly=false,gestures=true,audioMode,follow=true,echo=true) => ipcRenderer.invoke('wifi:pilot',enabled,holdOnly===true,gestures===true,audioMode,follow===true,echo===true),
+  echo: enabled => ipcRenderer.invoke('wifi:echo',enabled),
+  follow: enabled => ipcRenderer.invoke('wifi:follow',enabled),
+  gesture: enabled => ipcRenderer.invoke('wifi:gesture',enabled),
+  audioMode: mode => ipcRenderer.invoke('wifi:audioMode',mode),
+  toolsAvailable: () => ipcRenderer.invoke('wifi:toolsAvailable'),
+  autonomyAvailable: () => ipcRenderer.invoke('wifi:autonomyAvailable'),
+  ask: text => ipcRenderer.invoke('wifi:ask',text),
+  依頼結果: 受信('wifi:pilotReport'),
+  codexReview: () => ipcRenderer.invoke('wifi:codexReview'),
+  codexResolve: (id,accept) => ipcRenderer.invoke('wifi:codexResolve',id,accept),
   getLogs: () => ipcRenderer.invoke('wifi:getLogs'),
+  testSpeaker: () => ipcRenderer.invoke('wifi:testSpeaker'),
   saveLogs: rows => ipcRenderer.invoke('robo:saveLogs',rows),
   initialize: () => ipcRenderer.invoke('wifi:initialize'),
   moduleStatus: device => ipcRenderer.invoke('wifi:moduleStatus',device),
@@ -24,6 +60,11 @@ contextBridge.exposeInMainWorld('リモコン', {
     SD進捗: 受信('PieCarSD進捗'),
   } : {}),
   ...(process.argv.includes('--robo-product=tinybit') ? {
+    ...(process.platform==='win32'?{
+      本体登録: () => ipcRenderer.invoke('tinybit認証'),
+      接続確認終了: () => ipcRenderer.send('tinybit接続確認終了'),
+    }:{}),
+    Tinybit速度: 表示だけ => ipcRenderer.invoke('Tinybit速度',表示だけ===true),
     プログラム転送: () => ipcRenderer.invoke('プログラム転送'),
     PC環境: ip => ipcRenderer.invoke('PC環境',ip),
     音声準備: 文章 => ipcRenderer.invoke('音声準備',文章),
@@ -32,6 +73,7 @@ contextBridge.exposeInMainWorld('リモコン', {
   } : {}),
   ...(process.argv.includes('--robo-product=esp32dsp') ? {
     ...(process.platform==='win32'?{
+      本体登録: () => ipcRenderer.invoke('esp32dsp認証'),
       USB一覧: () => ipcRenderer.invoke('esp32dspUSB一覧'),
       プログラム転送: port => ipcRenderer.invoke('esp32dspUSB転送',port),
       USB進捗: 受信('esp32dspUSB進捗'),
@@ -44,10 +86,11 @@ contextBridge.exposeInMainWorld('リモコン', {
     表示保存: value => ipcRenderer.invoke('esp32dsp表示保存',value),
   } : {}),
   窓: action => ipcRenderer.send('窓',action),
+  ...(!piecar ? {BT記録: (stage,value) => ipcRenderer.send('BT記録',stage,value)} : {}),
   Bluetooth確認: () => ipcRenderer.invoke('Bluetooth確認'),
   ...(process.platform === 'win32' ? {Bluetooth設定: () => ipcRenderer.send('窓','Bluetooth設定')} : {}),
   ...(piecar ? {
-    PieCar速度: () => ipcRenderer.invoke('PieCar速度'),
+    PieCar速度: 表示だけ => ipcRenderer.invoke('PieCar速度',表示だけ===true),
     PieCar登録確認: () => ipcRenderer.invoke('PieCar登録確認'),
     ...(process.platform === 'win32' ? {
       PieCar認証: () => ipcRenderer.invoke('PieCar認証'),

@@ -43,8 +43,9 @@ class ManagementIntegrationTests(unittest.IsolatedAsyncioTestCase):
         source = Path(__file__).resolve().parents[1] / 'tools_main.py'
         functions = [node for node in ast.parse(source.read_text(encoding='utf-8')).body
                      if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-                     and node.name in {'_make_mcp', '_ensure_session_manager', '_mcp_lifespan'}]
-        self.assertEqual(len(functions), 3)
+                     and node.name in {'_make_mcp', '_ensure_session_manager', '_mcp_lifespan',
+                                       '_register_mcp_http_meta'}]
+        self.assertEqual(len(functions), 4)
         env = dict(asynccontextmanager=asynccontextmanager, AsyncIterator=AsyncIterator,
                    AsyncExitStack=AsyncExitStack, FastAPI=FastAPI, MCPServer=MCPServer,
                    StreamableHTTPSessionManager=StreamableHTTPSessionManager,
@@ -66,6 +67,8 @@ class ManagementIntegrationTests(unittest.IsolatedAsyncioTestCase):
             register(server, service)
             self.servers[name] = server
         self.app = FastAPI(lifespan=env['_mcp_lifespan'])
+        env['app'] = self.app
+        env['_register_mcp_http_meta']('aidiy_text_to_speech', self.servers['text_to_speech'])
         self.app.include_router(tools_media.create_router(self.fixture.ig, self.fixture.mg,
                                                         self.fixture.stt, self.fixture.tts))
         tools_management.register_management(self.app, self.manager)
@@ -136,6 +139,19 @@ class ManagementIntegrationTests(unittest.IsolatedAsyncioTestCase):
         response = await self.manage(origin='http://tools.test')
         self.assertEqual(response.status_code, 200)
         self.assertNotIn('private_fixture', response.text)
+
+    @running
+    async def test_ping_reports_active_only_when_requested_without_synthesizing(self):
+        name = 'aidiy_text_to_speech'
+        endpoint = f'/{name}/ping'
+        expected = {'status': 'ok', 'name': name}
+        for enabled, available in [(True, True), (False, True), (True, False)]:
+            self.manager.enabled[name] = enabled
+            self.manager.availability[name] = lambda: available
+            self.assertEqual((await self.client.get(endpoint)).json(), expected)
+            detailed = await self.client.get(endpoint, params={'include_availability': 'true'})
+            self.assertEqual(detailed.json(), {**expected, 'active': enabled and available})
+        self.fixture.synth.assert_not_called()
 
     @running
     async def test_disabled_and_unavailable_gate_real_rest_and_mcp_without_removing_schema(self):
