@@ -4,6 +4,7 @@ const {createConnectionJournal,btDiagnostic,localTimestamp}=require("../../../de
 
 // キーは固定イベント、値は次に待っている処理、イベント名、確認できたこと。
 const wifi={
+  prepared:["PC","接続準備完了"], prepareRadio:["PC","Windows無線準備開始"],
   search:["SCAN","車体検索"], settle:["RADIO","無線安定待ち","車体検出"], roaming:["RADIO","通常Wi-Fi変化"],
   radio:["RADIO","通常Wi-Fi確認"], pairing:["PAIR","Windows登録開始"], peer:["PAIR","登録照合済み","登録照合"],
   link:["GO","グループ参加開始"], ip:["IP","アドレス取得開始","グループ参加"],
@@ -25,14 +26,22 @@ const disconnectReasons=new Map([
   ["Wi-Fi Direct終了・停止","WFD_EXIT"],
 ]);
 const reasons=new Set([
-  "WFD_DISCOVERY_TIMEOUT","WFD_CONNECT_TIMEOUT","WFD_PAIRING_HANDLER","WFD_CHANNEL_UNSTABLE","WFD_NOT_PAIRABLE","WFD_LINK_TIMEOUT","WFD_LINK_EMPTY",
-  "WFD_NOT_FOUND","WFD_SCAN_TIMEOUT","WFD_PAIRING_TIMEOUT","WFD_PAIRING_BUSY","WFD_PAIRING_REJECTED",
+  "WFD_PREPARE_TIMEOUT","WFD_DISCOVERY_TIMEOUT","WFD_CONNECT_TIMEOUT","WFD_PAIRING_HANDLER","WFD_CHANNEL_UNSTABLE","WFD_NOT_PAIRABLE","WFD_LINK_TIMEOUT","WFD_LINK_EMPTY",
+  "WFD_NOT_FOUND","WFD_SCAN_TIMEOUT","WFD_WATCH_FAILED","WFD_PAIRING_TIMEOUT","WFD_PAIRING_BUSY","WFD_PAIRING_REJECTED",
   "WFD_PAIRING_CANCELED","WFD_MULTIPLE_MATCHES","WFD_NO_VIRTUAL_ADAPTER","WFD_PEER_CHANGED","WFD_NO_IP",
   "WFD_MULTIPLE_ENDPOINTS","WFD_REGISTRATION_FAILED","WFD_TIMEOUT","WFD_ORDER","WFD_EXIT",
   "WFD_AUTHENTICATION_TIMEOUT","WFD_AUTHENTICATION_FAILURE","ECONNREFUSED","EHOSTUNREACH","ENETUNREACH",
-  "ETIMEDOUT","EADDRNOTAVAIL","ECONNRESET","EPIPE","TLS_TIMEOUT","AUTH_CLOSED","CONTROL_TIMEOUT",
+  "ETIMEDOUT","EADDRNOTAVAIL","ECONNABORTED","ECONNRESET","EPIPE","TLS_TIMEOUT","AUTH_CLOSED","CONTROL_TIMEOUT",
   "SYNC_REJECTED","PROGRAM_REJECTED","PROTOCOL_REJECTED","LINK_LOST",
 ]);
+const repeatReasons=new Set([
+  "チェック解除","指令変更","音声指令","停止操作","手動操作","画面操作","画面離脱","切断","接続変更","操縦切替","解析切替","機器休止","初期化",
+  "判定失敗","無音","停止判定","実行未確認","実行条件","車体準備中","保護停止","自律操縦待ち","操作権限なし",
+  "観測待ちタイムアウト","認証未確認","探索準備待ち","対象外","指令不一致","応答期限切れ","車体応答未確認","確認待ち","処理失敗",
+]);
+const operations=new Set(["左回転","右回転","前進","停止","状態確認","Codex"]);
+const audioPhases=new Set(["音声認識中","音声指示を確認中","車体を確認中","音声合成中","車体再生"]);
+const duration=ms=>Number.isSafeInteger(ms) && ms>=0 && ms<=120000 ? ms : undefined;
 function failureCode(error) {
   const code=error?.diagnosis ?? error?.code;
   if(typeof code!=="string" || code.length>80) return "詳細不明";
@@ -58,14 +67,24 @@ function createConnectionLog({clock=()=>performance.now(),...options}={}) {
         ...(warning?{失敗箇所:code,直前確認:last,段階ms:Math.round(now-since)}:{}),...detail});
     }
     function step(key,data={}) {
+      if(!ended && (key==="linkRadio" && code==="GO" ||
+          key==="sessionRadio" && !["PC","SCAN","RADIO","PAIR","GO"].includes(code))) {
+        const n=data.channel;
+        if(Number.isInteger(n) && n>=-2 && n<=233)
+          record(key==="linkRadio"?"参加中の通常Wi-Fi変化":"IP応答後の通常Wi-Fi変化",n>0 ? {観測チャンネル:n} :
+            {観測状態:n===0?"未接続":n===-2?"変化中":"取得不可"});
+        return;
+      }
       if(!Object.hasOwn(wifi,key) || ended) return;
       const [next,event,confirmed]=wifi[key];
-      if(next!==code || key==="pairing") since=clock();
+      if(next!==code || key==="pairing" || key==="prepareRadio") since=clock();
       code=next;
       if(confirmed) last=confirmed;
       const fields={};
+      if(key==="link" && typeof data.saved==="boolean") fields.参加条件=data.saved?"Windows保存済み":"クライアント指定";
       if(key==="search") {
         channel=radioState=last=undefined;
+        if(typeof data.watch==="boolean") fields.検索方法=data.watch?"DeviceWatcher":"FindAllAsync";
         if(Number.isInteger(data.attempt) && data.attempt>=1 && data.attempt<=10) fields.検索回=data.attempt;
       }
       if(key==="radio" || key==="roaming") {
@@ -87,6 +106,38 @@ function createConnectionLog({clock=()=>performance.now(),...options}={}) {
       }
       record(event,fields);
       if(next==="READY") deadline=undefined;
+    }
+    // アプリ層の音声・制御・反復と通信断を同じ時系列で追う。
+    // 接続段階、直前確認、通信期限は変更しない。自由文・音声・画像は保存しない。
+    function pilot(event,data={}) {
+      if(ended || code!=="READY") return;
+      if(event==="判定" && (operations.has(data.操作) || ["無音","対象外","会話","見守り"].includes(data.操作)) &&
+          ["音声","テキスト","反復"].includes(data.入力方法)) {
+        record("AI判定",{操作:data.操作,入力方法:data.入力方法,所要ms:duration(data.所要ms),
+          ...(["high","persistent"].includes(data.推論レベル) ? {推論レベル:data.推論レベル} : {}),
+          画像添付:data.画像添付===true,履歴あり:data.履歴あり===true,...(data.途中依頼===true ? {途中依頼:true} : {})});
+      }
+      if(event==="音声合成" && typeof data.受理==="boolean") record(event,{受理:data.受理});
+      if(event==="表情" && typeof data.受理==="boolean" && typeof data.表情==="string" &&
+         /^[⭕Xxー➡⬅⬆⬇v^><]{2}$/u.test(data.表情)) record(event,{表情:data.表情,受理:data.受理});
+      if(event==="操作結果" && operations.has(data.操作) && typeof data.確認済み==="boolean")
+        record("AI操作結果",{操作:data.操作,確認済み:data.確認済み,理由:repeatReasons.has(data.理由)?data.理由:undefined});
+      if(event==="車体応答" && ["停止","前進","後退","左回転","右回転","左折","右折"].includes(data.方向))
+        record("AI操縦応答",{方向:data.方向});
+      const n=data.番号;
+      if(Number.isInteger(n) && n>0 && n<=0xffffffff) {
+        if((event==="音声解析開始" || event==="短音除外") && data.送信先==="OpenAI")
+          record(event,{発話番号:n,送信先:data.送信先,音声ms:duration(data.音声ms),...(data.途中依頼===true ? {途中依頼:true} : {})});
+        if(event==="音声解析終了" && ["応答なし","処理失敗","次の発話"].includes(data.理由))
+          record(event,{発話番号:n,処理:audioPhases.has(data.段階)?data.段階:"詳細不明",理由:data.理由});
+        if(event==="音声再生結果" && ["AI自律","通知","切替案内","音声合成"].includes(data.種別) && typeof data.完了==="boolean")
+          record(event,{音声番号:n,種別:data.種別,音声ms:duration(data.音声ms),完了:data.完了});
+      }
+      if(event==="反復継続" && typeof data.有効==="boolean") record(event,{有効:data.有効});
+      if(event==="反復開始") record(event);
+      if(event==="反復依頼" && ["左回転","右回転","前進","状態確認","Codex","会話","見守り"].includes(data.操作))
+        record(event,{操作:data.操作});
+      if(event==="反復待機") record(event,{理由:repeatReasons.has(data.理由)?data.理由:"詳細不明"});
     }
     function failure(error,waitMs) {
       const retry=[6000,17000].includes(waitMs);
@@ -120,7 +171,7 @@ function createConnectionLog({clock=()=>performance.now(),...options}={}) {
     function connectionDeadline(value) {
       if(deadline===undefined && Number.isFinite(value)) deadline=value;
     }
-    return {step,failure,end,reset,connectionDeadline};
+    return {step,pilot,failure,end,reset,connectionDeadline};
   }
   return {start,flush};
 }

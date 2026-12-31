@@ -1,4 +1,4 @@
-// Tiny:bit Plus / micro:bit V2。カメラの受信線から走行指令は読み取らない。
+// Tiny:bit Plus / micro:bit V2。カメラの受信線から操縦指令は読み取らない。
 // 起動と直近の接続初期化を優先し、最大 16 件を返す。UART は区切りを含め最大 20 バイト。
 // 記録はイベント番号・起動ミリ秒・時刻のみ。受信文字列や音声本文は残さない。
 let historyCodes: number[] = []
@@ -23,13 +23,13 @@ function historyHex(value: number, digits: number) {
     return out
 }
 
-// 走行中は数値だけを記録し、文字列化は停止中のページ取得時に行う。
+// 操縦中は数値だけを記録し、文字列化は停止中のページ取得時に行う。
 function historyEvent(code: number) {
     let at = input.runningTime()
     if (code == 3) {
         historySession = historyWrite
     } else if (historyWrite == historySession) {
-        // 一周したら直近の接続行だけを退避。走行中に文字列を生成しない。
+        // 一周したら直近の接続行だけを退避。操縦中に文字列を生成しない。
         historySession = 16
         historyCodes[16] = historyCodes[historyWrite]
         historyUptime[16] = historyUptime[historyWrite]
@@ -132,6 +132,8 @@ let motorCount = 0
 let driveStatus = 0
 let stopStatus = 0
 let reportMotor = false
+let wheelsEnabled = true
+let driveEnabled = false
 let offlineAt = -1200
 let faceEnabled = false
 let resumeAfterClose = false
@@ -368,7 +370,7 @@ function updateEffects() {
         if (now - offlineAt >= 1200) drawFace(now % 1400 < 700 ? 4096 : 0)
         return
     }
-    // 走行停止後も方向を短時間残し、0.2 秒の操作でも点滅を見せる。
+    // 操縦停止後も方向を短時間残し、0.2 秒の操作でも点滅を見せる。
     let age = now - signalStart
     let active = direction != "" && (moving || (age >= 0 && age < 800))
     let flash = Math.idiv(Math.max(0, age), intervalMs) % 2 == 0
@@ -420,7 +422,7 @@ function drivePercent(text: string) {
     return valueOfDigits(text, 0, 2, 10)
 }
 
-// 表示命令は走行処理に渡さない。全命令が区切りを含め 20 バイト以内。
+// 表示命令は操縦処理に渡さない。全命令が区切りを含め 20 バイト以内。
 function effectCommand(msg: string) {
     let op = msg.charAt(0)
     if (op == "I" && msg.length == 13) {
@@ -475,14 +477,21 @@ function showDirection(dir: string) {
 }
 
 // STM8S のモーター出力。左正転、左逆転、右正転、右逆転の順。
-function motor(left: number, right: number) {
+function writeMotor(left: number, right: number) {
     let out = pins.createBuffer(5)
     out[0] = 2
     out[1] = Math.max(0, left)
     out[2] = Math.max(0, -left)
     out[3] = Math.max(0, right)
     out[4] = Math.max(0, -right)
-    let status = pins.i2cWriteBuffer(1, out)
+    return pins.i2cWriteBuffer(1, out)
+}
+
+function motor(left: number, right: number) {
+    // 左右の指令・保持・顔検出は通常どおり。I²C へ出す瞬間だけ許可を判定する。
+    // 操縦中の再許可では、始動補正や減速を契機に駆動を再開しない。
+    if (!moving) driveEnabled = wheelsEnabled
+    let status = driveEnabled ? writeMotor(left, right) : writeMotor(0, 0)
     // 起動演出の左右回転だけは、黒線や接近で中断・後退しない。
     guardForward = startupStep < 0 && (left > 0 || right > 0)
     let wasMoving = moving
@@ -495,7 +504,7 @@ function motor(left: number, right: number) {
         reportMotor = true
     }
     if (status && (moving || wasMoving)) historyEvent(12)
-    else if (wasMoving != moving) historyEvent(moving ? 5 : 6)
+    else if (wasMoving != moving) historyEvent(moving ? (driveEnabled ? 5 : 23) : 6)
 }
 
 function stopCar() {
@@ -529,13 +538,6 @@ function hasDistance() {
     return distanceCm > 0 && age >= 0 && age < 250
 }
 
-function stopNear() {
-    cancelTracking()
-    stopCar()
-    historyEvent(8)
-    bluetooth.uartWriteString("XO#")
-}
-
 // 左右比を保って指令を制限し、各輪で始動値を判定。STM8S の 0～255 には最後に丸める。
 function wheelPwm(command: number, peak: number) {
     if (command == 0 || manualPower == 0 || peak == 0) return 0
@@ -543,20 +545,21 @@ function wheelPwm(command: number, peak: number) {
     if (manualStarting && value <= motorStartPercent * peak) {
         return Math.idiv(motorStartPercent * 255 + 50, 100)
     }
-    // 走行時は 20 + 0.8 × 速度（％）。途中で端数を捨てない。
+    // 操縦時は 20 + 0.8 × 速度（％）。途中で端数を捨てない。
     let scaled = 20 * 100 * peak + 80 * value
     return Math.idiv(scaled * 255 + 5000 * peak, 10000 * peak)
 }
 
-// 同じ走行のまま減速する。継続期限を延ばさず、次に押し直すまで出力を戻さない。
-function manualOutput(start: boolean) {
+// 同じ操縦のまま減速する。継続期限を延ばさず、次に押し直すまで出力を戻さない。
+function manualOutput(start: boolean, limit: number) {
     let reason = !hasDistance() ? 17 : lineLeft || lineRight ? 18 : distanceSlow ? 20 : 0
-    let reduced = reason != 0 && manualPower > crawlPercent
+    if (reason) limit = crawlPercent
+    let reduced = manualPower > limit
     if (reduced) {
-        manualPower = crawlPercent
-        historyEvent(reason)
+        manualPower = limit
+        if (reason) historyEvent(reason)
     }
-    // 全方向で始動補正は最初の 0.1 秒だけ。KEEP や走行中の減速では再始動しない。
+    // 全方向で始動補正は最初の 0.1 秒だけ。KEEP や操縦中の減速では再始動しない。
     let peak = Math.max(manualLeft, manualRight)
     if (start) manualStarting = Math.min(manualLeft, manualRight) * manualPower <= motorStartPercent * peak
     else if (reduced || (manualStarting && input.runningTime() - lastDrive >= motorStartMs)) manualStarting = false
@@ -573,7 +576,7 @@ function checkLine() {
     if (!moving || edgeStage != 0) return
     if (manualPower) {
         readLine()
-        manualOutput(false)
+        manualOutput(false, 100)
         return
     }
     if (!guardForward) return
@@ -585,7 +588,7 @@ function checkLine() {
     retreat(false)
 }
 
-// 顔追跡の停止／退避処理。手動走行では自動後退させない。
+// 顔追跡の停止／退避処理。手動操縦では自動後退させない。
 function retreat(front: boolean) {
     if (!moving || !guardForward || edgeStage != 0) return
     let repeated = front ? nearLatched : backedAway
@@ -895,7 +898,7 @@ bluetooth.onBluetoothConnected(function () {
 })
 bluetooth.onBluetoothDisconnected(function () {
     // 正常な切断を明示した場合に限り、停止・消灯後に未接続の待機へ戻す。
-    let resume = resumeAfterClose && input.runningTime() - lastCommand < 2000
+    let resume = wheelsEnabled && resumeAfterClose && input.runningTime() - lastCommand < 2000
     linkUp = false
     historyEvent(4)
     historyTicket = ""
@@ -968,6 +971,30 @@ bluetooth.onUartDataReceived("#", function () {
         return
     }
     if (!armed) return
+    if (msg == "WHEEL,ON" || msg == "WHEEL,OFF") {
+        lastContact = input.runningTime()
+        lastCommand = lastContact
+        // タイヤを切り替える前の検出結果や退避予約を持ち越さない。
+        sampleAt = -1
+        if (edgeStage || autoTurning) stopCar()
+        if (msg == "WHEEL,OFF") {
+            wheelsEnabled = false
+            driveEnabled = false
+            stopStatus = writeMotor(0, 0)
+        }
+        if (stopStatus != 0) {
+            wheelsEnabled = false
+            driveEnabled = false
+            historyEvent(12)
+            stopCar()
+            bluetooth.uartWriteString("WHEEL,NG#")
+            return
+        }
+        wheelsEnabled = msg == "WHEEL,ON"
+        historyEvent(wheelsEnabled ? 21 : 22)
+        bluetooth.uartWriteString(msg + "#")
+        return
+    }
     if (msg == "INIT") {
         // 停止と消灯を確認して同じ接続を初期化。起動演出や顔追跡は再開しない。
         let status = lightsOff()
@@ -996,11 +1023,15 @@ bluetooth.onUartDataReceived("#", function () {
         lastContact = input.runningTime()
         return
     }
-    if (msg == "KEEP") {
+    if (msg == "KEEP" || msg == "KEEP,05" || msg == "KEEP,10") {
         // 継続信号はモーターを起動しない。切れた保持期限を後から延ばさない。
         let now = input.runningTime()
         let age = now - holdAt
         if (holding && moving && edgeStage == 0 && age >= 0 && age < 1950) {
+            if (msg != "KEEP") {
+                manualOutput(false, msg == "KEEP,05" ? crawlPercent : 10)
+                if (!moving) return
+            }
             holdAt = now
             lastCommand = now
             bluetooth.uartWriteString("OK#")
@@ -1061,17 +1092,13 @@ bluetooth.onUartDataReceived("#", function () {
             bluetooth.uartWriteString("XB#")
             return
         }
-        if (dir != "B" && hasDistance() && distanceNear) {
-            stopNear()
-            return
-        }
         lastDrive = input.runningTime()
         readLine()
         manualDir = dir
         manualRight = right
         manualLeft = left
         manualPower = Math.max(left, right)
-        manualOutput(true)
+        manualOutput(true, 100)
         if (!moving) return
         holding = !step
         holdAt = lastDrive
@@ -1158,10 +1185,9 @@ pins.onPulsed(DigitalPin.P15, PulseValue.High, function () {
     distanceSlow = us <= crawlDistanceCm * 58
     // cm 表示への切り捨て前に判定し、2.9 cm を 2 cm として扱わない。
     if (us >= (nearLimitCm + 1) * 58) nearLatched = false
-    if (echoDrive == motorCount && distanceNear && guardForward) {
-        if (manualPower) stopNear()
-        else retreat(true)
-    } else if (manualPower && distanceSlow) checkLine()
+    if (manualPower) {
+        if (distanceSlow) checkLine()
+    } else if (echoDrive == motorCount && distanceNear && guardForward) retreat(true)
 })
 // BLE の通知周期（約 250 ms）とは独立。短い自動旋回中も車体側で測る。
 basic.forever(function () {

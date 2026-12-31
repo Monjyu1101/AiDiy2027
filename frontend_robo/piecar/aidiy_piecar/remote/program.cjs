@@ -47,7 +47,7 @@ async function staged(ca,dir=base) {
 // 画面からは公開済みの機器名のみ受ける。パス、ソース、署名内容は指定させない。
 async function moduleKey(ca,name,current,dir) {
   const names=Object.keys(require("../../raspi/commands.json"));
-  const allowed=name==="自動操縦" ? current.format===pilotFormat : names.includes(name) && current.format===moduleFormat;
+  const allowed=name==="自律操縦" ? current.format===pilotFormat : names.includes(name) && current.format===moduleFormat;
   if(!allowed || !/^\p{ID_Start}\p{ID_Continue}*$/u.test(name)) {
     throw Error("未対応の機器です。");
   }
@@ -74,8 +74,8 @@ async function prepareRemoval(ca,name,current,dir=base) {
 async function prepareModule(ca,name,current,dir=base) {
   const key=await moduleKey(ca,name,current,dir);
   // 操縦方針はアプリ一式に含めない。利用者がオンにした接続だけに送る。
-  const pilot=name==="自動操縦";
-  const folder=path.join(path.dirname(monitor),pilot ? "自動操縦" : "機器");
+  const pilot=name==="自律操縦";
+  const folder=path.join(path.dirname(monitor),pilot ? "自律操縦" : "機器");
   if(!(await fs.lstat(folder)).isDirectory()) throw Error("機器の配置を確認してください。");
   const input=await file(path.join(folder,pilot ? "顔追従.py" : name+".py"),Math.min(current.maxBytes,32768));
   const decode=data=>new TextDecoder("utf-8",{fatal:true}).decode(data).replace(/\r\n/g,"\n");
@@ -96,13 +96,19 @@ async function application(read,root=path.dirname(monitor),hashes={}) {
       names.some(name=>!/^\p{ID_Start}\p{ID_Continue}*$/u.test(name) || !files.includes(name+".py"))) {
     throw Error("機器名と命令定義が一致しません。");
   }
-  const parts=[await read(path.join(root,"piecar_monitor.py"))];
-  for(const name of names) {
-    const source=await read(path.join(folder,name+".py"));
+  // 読み込み順には依存しない。署名する本体は命令定義と同じ順番に組み立てる。
+  const [monitorSource,devices,entry]=await Promise.all([
+    read(path.join(root,"piecar_monitor.py")),
+    Promise.all(names.map(name=>read(path.join(folder,name+".py")))),
+    read(path.join(root,"direct_app.py")),
+  ]);
+  const parts=[monitorSource];
+  for(const [index,name] of names.entries()) {
+    const source=devices[index];
     hashes[name]=hash((name==="液晶" ? parts[0]+"\n" : "")+source);
     parts.push("# "+name+".py\n"+source);
   }
-  parts.push(await read(path.join(root,"direct_app.py")));
+  parts.push(entry);
   return parts.join("\n");
 }
 
@@ -116,11 +122,26 @@ const needsCard="この車体は現在の自動更新に未対応です。登録
 // SD 作成時の device_bundle.runtime_source と同一の処理。固定の起動部は対象外。
 // 複数行の文字列や行継続の可能性があるファイルは原文を保つ。改行は消さない。
 function runtimeSource(name,source) {
+  if(name==="commands.json")
+    return source.replace(/"(?:\\.|[^"\\])*"|[ \t\r\n]+/g,s=>s[0]==='"' ? s : "");
   if(!name.endsWith(".py") || /copyright|SPDX-|licen[cs]e|著作権|利用条件/i.test(source)) return source;
   const lines=source.split("\n");
-  if(lines.some(s=>s.endsWith("\\") || /'''|"""/.test(s) && !/^ *"""[^"\\]*""" *$/.test(s)))
-    return source;
-  return lines.map((s,i)=>i>=2 && /^ *# [^!]/.test(s) ? "" : s).join("\n");
+  let runner=false;
+  for(const [i,s] of lines.entries()) {
+    if(runner) {runner=s!=='""".encode("utf-8")'; continue;}
+    if(s==='RUNNER = """' && ["direct_modules.py","direct_pilot.py"].includes(name)) {
+      runner=true; continue;
+    }
+    if(s.endsWith("\\") || /'''|"""/.test(s) && !/^ *"""[^"\\]*""" *$/.test(s)) return source;
+    if(i<2) continue;
+    if(/^ *# [^!]/.test(s)) lines[i]="";
+    else {
+      const pos=s.indexOf("  # ");
+      if(pos>=0 && s.length>pos+4 && s[pos+4]!=="!" && !/['"\\#]/.test(s.slice(0,pos)))
+        lines[i]=s.slice(0,pos).replace(/ +$/,"");
+    }
+  }
+  return runner ? source : lines.join("\n");
 }
 
 // PC B は署名鍵を持たない。車体で確定済みの版を読み出し、更新を要求しない。
@@ -148,7 +169,9 @@ async function latest(ca,dir=base,root=path.dirname(monitor)) {
     if(!(await fs.lstat(folder)).isDirectory()) throw Error("車体プログラムの配置を確認してください。");
   }
   const loader={}, drivers={}, parts={};
-  for(const name of bootstrapNames) loader[name]=await read(path.join(name==="robo_assets.py" ? protocol : root,name));
+  await Promise.all(bootstrapNames.map(async name=>{
+    loader[name]=await read(path.join(name==="robo_assets.py" ? protocol : root,name));
+  }));
   const manifest=JSON.parse(loader["runtime.json"]);
   for(const [group,folder] of [["wifi",root],["common",root],["protocol",protocol]]) {
     for(const name of manifest[group]) {
@@ -156,9 +179,13 @@ async function latest(ca,dir=base,root=path.dirname(monitor)) {
          name==="direct_app.py" || Object.hasOwn(loader,name) || Object.hasOwn(drivers,name)) {
         throw Error("車体プログラムのファイル一覧が不正です。");
       }
-      drivers[name]=runtimeSource(name,await read(path.join(folder,name)));
+      drivers[name]=path.join(folder,name);
     }
   }
+  // 一覧と重複をすべて検査してから、同じ接続内の独立したファイルを並行して読む。
+  await Promise.all(Object.entries(drivers).map(async ([name,filename])=>{
+    drivers[name]=runtimeSource(name,await read(filename));
+  }));
   require("../../../protocol/robo_assets.cjs").readAssets(Buffer.from(drivers["assets.json"]));
   const source=Buffer.from(await application(read,root,parts));
   const body=packed(drivers);

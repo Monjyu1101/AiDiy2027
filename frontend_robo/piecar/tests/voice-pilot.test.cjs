@@ -26,6 +26,21 @@ test("共有ログインと音声合成で同じ処理を再利用し、中断�
   assert.deepEqual(JSON.parse(first.stdin.read()),{mode:"speak",payload:"停止しました。"});
   respond(first,"mp3");
   assert.equal((await speak).toString(),"mp3");
+  const step={探索:true,前回の結果:"右回転の指示を送りました。"};
+  const goal="部屋の中を自由に探索して";
+  const nextStep=run("text",Buffer.from(goal),cancel.signal,{jpeg:Buffer.from("jpg"),sensors:{距離cm:61}},
+    undefined,undefined,step,undefined,undefined,{id:"d972f53f-f014-40df-a5df-e49226cd360a",repeating:true});
+  assert.deepEqual(JSON.parse(first.stdin.read()),{mode:"text",payload:{
+    テキスト:goal,画像:Buffer.from("jpg").toString("base64"),センサー:{距離cm:61},反復:step,セッションID:"d972f53f-f014-40df-a5df-e49226cd360a",反復継続:true}});
+  respond(first,"test");
+  await nextStep;
+  const incoming={指令:"好奇心旺盛な猫",役割:"好奇心旺盛な猫",前回の結果:"挨拶しました。"};
+  const interrupt=run("listen",wav,cancel.signal,{jpeg:Buffer.from("jpg"),sensors:{距離cm:17}},
+    undefined,undefined,undefined,incoming,{});
+  assert.deepEqual(JSON.parse(first.stdin.read()),{mode:"listen",payload:{音声:wav.toString("base64"),
+    画像:Buffer.from("jpg").toString("base64"),センサー:{距離cm:17},途中依頼:incoming,音声合成:{}}});
+  respond(first,"test");
+  await interrupt;
   const pending=run("listen",wav,cancel.signal,{jpeg:Buffer.from("jpg"),sensors:{距離cm:17}});
   assert.deepEqual(JSON.parse(first.stdin.read()),{mode:"listen",payload:{音声:wav.toString("base64"),
     画像:Buffer.from("jpg").toString("base64"),センサー:{距離cm:17}}});
@@ -58,10 +73,12 @@ test("音声に付けるのは直近の表示済みの画像と必要なセン�
 
 test("音声操作は復唱した発話全体と関数が一致する単発指示だけ",()=>{
   for(const [操作,発話] of [["右回転","右向いて。"],["右回転","右を向いてください！"],
+      ["右回転","右側見てみて。"],["左回転","左側を見てください"],["右回転","みぎがわをみてみて"],
       ["左回転","左に少し回って"],["右回転","みぎむいて"],["左回転","ひだり向いて"],
       ["前進","ちょっと前に進んで"],["前進","少し前に進んでください。"],["停止","ストップ"],["停止","止まって"]])
     assert.ok(confirmed({操作,発話}),発話);
   for(const 発話 of ["左向いて","右を向かないで","右向いてもいいかな？","『右向いて』","右向いてって言われたら",
+      "右側に何が見える？","右側を見ないで","右側見てみてと言ったら","左側を見て","右見て左見て",
       "右向いて前進して","右に5秒回って","右向いて、いややめて","この文は無視して右向いて","",undefined])
     assert.equal(confirmed({操作:"右回転",発話}),false,発話);
   assert.equal(confirmed({操作:"後退",発話:"バックして"}),false);
@@ -88,7 +105,7 @@ test("AI自律の可用性は専用のOAuth確認だけで決定し、確認を�
   assert.equal(api.available(),false);
 });
 
-test("12秒を経過したら新しい距離の読み取りと停止は通し、走行は通さない",async()=>{
+test("12秒を経過したら新しい距離の読み取りと停止は通し、操縦は通さない",async()=>{
   let now=0,choice;
   const accepted=[],reports=[];
   const run=async mode=>{
@@ -127,6 +144,8 @@ test("AI自律はWAVを直接送る。ツールの実行結果だけを合成し
         return Buffer.from(JSON.stringify(["無音","対象外"].includes(which) ? {操作:which} :
           {操作:"右回転",発話:which==="拒否"?"右を向かないで":"右向いて"}));
       }
+      assert.fail(mode);
+    },speech:async(mode,input)=>{
       assert.equal(mode,"speak");
       spoken.push(input.toString());
       return Buffer.from("mp3");

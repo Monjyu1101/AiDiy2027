@@ -1,6 +1,6 @@
 # 3. プログラムガイド
 
-車体がなくても [ブラウザーで距離とラインを変える練習](./運転と停止.html#sensors) と [Python で停止条件を調べる練習](./_index.html) ができます。どちらの接続方式も [共通の停止判定](../raspi/piecar_control.py) を使います。
+車体がなくても [ブラウザーで距離とラインを変える練習](./操縦と停止.html#sensors) と [Python で停止条件を調べる練習](./_index.html) ができます。どちらの接続方式も [共通の停止判定](../raspi/piecar_control.py) を使います。
 
 ## 準備と検証の順番
 
@@ -11,13 +11,13 @@
 
 | 対象 | 準備と実装 | 動作確認 |
 | --- | --- | --- |
-| 共通 | [起動用 SD の作成](../README.md#起動用sdの作成) | [キー配置と停止操作](./運転と停止.html) |
+| 共通 | [起動用 SD の作成](../README.md#起動用sdの作成) | [キー配置と停止操作](./操縦と停止.html) |
 | Bluetooth | [導入と操作](../aidiy_piecar/_index.html#bluetooth)、[GATT](../raspi/piecar_gatt.py) | [セルフテスト](../../../docs/セルフテスト、操作ガイド/セルフテスト,aidiy_piecar,実験的機能編.md) |
 | Wi-Fi Direct | [起動用 SD と車体アプリ](../README.md)、[通信仕様](../プロトコル.md) | [接続・映像の確認](../aidiy_piecar/_index.html#camera) |
 
 ## メーカー公式プログラムを優先
 
-- 基本走行は、現物の版に合う公式サンプルを使用します。[V2.1 Lesson 1（GPIO/PCA9685）](https://osoyoo.com/2022/07/21/osoyoo-raspberry-pi-car-v2-1-lesson-1-basic-install-and-coding-gpio-pca9685-python/) または [V4.0 Lesson 1（基本走行）](https://osoyoo.com/2023/03/09/raspberry-pi-robot-car-v4-0-lesson-1-basic-installation-and-movement/) から確認します。V4.0の配布プログラムは `picar-basic4.py` です。
+- 基本操縦は、現物の版に合う公式サンプルを使用します。[V2.1 Lesson 1（GPIO/PCA9685）](https://osoyoo.com/2022/07/21/osoyoo-raspberry-pi-car-v2-1-lesson-1-basic-install-and-coding-gpio-pca9685-python/) または [V4.0 Lesson 1（基本操縦）](https://osoyoo.com/2023/03/09/raspberry-pi-robot-car-v4-0-lesson-1-basic-installation-and-movement/) から確認します。V4.0の配布プログラムは `picar-basic4.py` です。
 - V2.1とV4.0の資料はどちらもモデル番号2020005500を掲げているため、番号だけでは判断せず、車体基板の型番・版・部品構成を現物と照合します。
 - 上流サンプルは書き換えずに使い、資料から公式配布元へ案内します。Gitへの同梱はライセンスと再配布条件を確認してから判断します。
 

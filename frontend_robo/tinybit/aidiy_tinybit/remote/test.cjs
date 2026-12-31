@@ -75,8 +75,9 @@ test('応答が分割されても接続し、滞留している移動指令よ�
       car.受信(Buffer.from('9#VO'))
       car.受信(Buffer.from('1#OK#'))
     } else if (sent.length === 2) car.受信(Buffer.from('V4#'))
-    else if (sent.length === 3) car.受信(Buffer.from('XK#'))
-    else if (sent.length === 4) await new Promise(done => { unblock = done })
+    else if (sent.length === 3) car.受信(Buffer.from('WHEEL,ON#'))
+    else if (sent.length === 4) car.受信(Buffer.from('XK#'))
+    else if (sent.length === 5) await new Promise(done => { unblock = done })
   }}
   const gatt = {async connect(){return this},async getPrimaryService(){return this},async getCharacteristics(){return [rx,tx]}}
   try {
@@ -90,7 +91,7 @@ test('応答が分割されても接続し、滞留している移動指令よ�
     car.送る('STOP#')
     unblock()
     await new Promise(done => setImmediate(done))
-    assert.deepEqual(sent,['?#','V4#','K1#','STEP,F,05,05#','STOP#'])
+    assert.deepEqual(sent,['?#','V4#','WHEEL,ON#','K1#','STEP,F,05,05#','STOP#'])
   } finally { car.終了() }
 })
 
@@ -193,11 +194,11 @@ test('右回転 1 回と停止の I²C 書き込み結果を通知する', () =>
   assert.ok(b.response.includes('M,1,0,0#'))
   const car=new 車体(msg=>assert.fail(msg))
   for(const byte of b.response.join('')) car.受信(Buffer.from(byte))
-  assert.deepEqual(car.走行応答,{駆動番号:1,駆動結果:0,停止結果:0})
+  assert.deepEqual(car.操縦応答,{駆動番号:1,駆動結果:0,停止結果:0})
   car.受信(Buffer.from('M,1000,1,0#M,5,1#M,0,x,3#'))
-  assert.equal(car.走行応答.駆動番号,1)
+  assert.equal(car.操縦応答.駆動番号,1)
   car.終了()
-  assert.equal(car.走行応答,null)
+  assert.equal(car.操縦応答,null)
 })
 
 test('車体は旧命令を拒否し、移動中の連打で期限を延ばさず、切断・本体 A でも停止する', () => {
@@ -341,7 +342,7 @@ test('画像は最新の 1 枚だけ。古い判断・同じ判断の再利用�
   assert.deepEqual(sent,['STEP,SL,30#','STOP#','STOP#'])
 })
 
-test('Bluetooth 未接続時と切断後はリモコンで走行できず、再接続後も識別応答まで待つ',()=>{
+test('Bluetooth 未接続時と切断後はリモコンで操縦できず、再接続後も識別応答まで待つ',()=>{
   const b=基板()
   const stop=[0,0,0,0]
   assert.deepEqual(Object.keys(b.event).sort(),['15high','A','connect','disconnect','rx'])
@@ -410,7 +411,7 @@ test('方向表示と左右の点滅、停止後の赤表示。接続を維持�
   assert.ok(b.response.includes('M,6,0,0#'))
 })
 
-test('手描きと文字スクロール、ブザーの再生中も走行時間は延びない',()=>{
+test('手描きと文字スクロール、ブザーの再生中も操縦時間は延びない',()=>{
   const b=基板()
   b.event.connect(); b.握手()
   b.send('D1000001'); b.wait(50)
@@ -429,7 +430,7 @@ test('手描きと文字スクロール、ブザーの再生中も走行時間�
   assert.equal(b.表示(),0x739c0)
 })
 
-test('停止中の距離警告、解除、左右反転、リセットは走行しない',()=>{
+test('停止中の距離警告、解除、左右反転、リセットは操縦しない',()=>{
   const b=基板()
   b.event.connect(); b.握手()
   b.send('ILFF000010010')
@@ -451,12 +452,12 @@ test('停止中の距離警告、解除、左右反転、リセットは走行�
   assert.ok(b.response.filter(x=>x.startsWith('M,')).every(x=>x==='M,0,0,0#'))
 })
 
-test('AI 用の演出は許可した形式だけ。文字入力に走行指令を混ぜられない',()=>{
+test('AI 用の演出は許可した形式だけ。文字入力に操縦指令を混ぜられない',()=>{
   const {演出命令}=require('./ble.js')
   const b=基板()
   b.event.connect(); b.握手()
   for(const x of [null,{種類:'文字',文字:'A#PF3#'},{種類:'文字',文字:'車'},{種類:'絵',点:0x2000000},
-    {種類:'効果音',番号:4},{種類:'照明',モード:'右',色:'00#PA1'},{種類:'距離警告',cm:-1,音:false},{種類:'走行'}])
+    {種類:'効果音',番号:4},{種類:'照明',モード:'右',色:'00#PA1'},{種類:'距離警告',cm:-1,音:false},{種類:'操縦'}])
     assert.equal(演出命令(x),null)
   for (const x of [{種類:'照明',モード:'右点滅'},{種類:'絵',点:1},{種類:'文字',文字:'Hello-'},{種類:'効果音',番号:1},
     {種類:'左右反転',有効:true},{種類:'表示連動'},{種類:'距離警告',cm:12,音:false},{種類:'連動に戻す'}]){
@@ -473,7 +474,7 @@ test('AI 用の演出は許可した形式だけ。文字入力に走行指令�
   }
 })
 
-test('TB9 の接続時に左右を確認し、設定応答を受けるまで走行を許可しない',async()=>{
+test('TB9 の接続時に左右を確認し、設定応答を受けるまで操縦を許可しない',async()=>{
   const car=new 車体(assert.fail)
   const sent=[]
   const rx={properties:{indicate:true},addEventListener(){},async startNotifications(){}}
@@ -481,7 +482,7 @@ test('TB9 の接続時に左右を確認し、設定応答を受けるまで走�
     const cmd=送信文(data)
     sent.push(cmd)
     if (cmd==='?#') car.受信(Buffer.from('C3#C4#C5#C6#HG#TB9#VO1#OK#'))
-    if (cmd==='V4#') car.受信(Buffer.from('V4#'))
+    if (cmd==='V4#'||cmd==='WHEEL,ON#') car.受信(Buffer.from(cmd))
     if (cmd==='K1#') {
       assert.equal(car.送る({方向:'SR',速度:'1',単発:true}),false)
       car.受信(Buffer.from('X'))
@@ -491,7 +492,7 @@ test('TB9 の接続時に左右を確認し、設定応答を受けるまで走�
   const gatt={async connect(){return this},async getPrimaryService(){return this},async getCharacteristics(){return [tx,rx]}}
   try {
     await car.接続({gatt,addEventListener(){}})
-    assert.deepEqual(sent,['?#','V4#','K1#'])
+    assert.deepEqual(sent,['?#','V4#','WHEEL,ON#','K1#'])
     assert.equal(car.接続済,true)
   } finally { car.終了() }
 })
@@ -559,7 +560,7 @@ test('TB9 は消灯の応答を受けてから GATT を切断する',async()=>{
     const cmd=送信文(bytes)
     sent.push(cmd)
     if(cmd==='?#') car.受信(Buffer.from('C3#C4#C5#C6#HG#TB9#VO1#OK#'))
-    if (cmd==='V4#') car.受信(Buffer.from('V4#'))
+    if (cmd==='V4#'||cmd==='WHEEL,ON#') car.受信(Buffer.from(cmd))
     if(cmd==='K1#') car.受信(Buffer.from('XK#'))
     if(cmd==='!#') setImmediate(()=>car.受信(Buffer.from('OFF#')))
   }}
@@ -573,7 +574,7 @@ test('TB9 は消灯の応答を受けてから GATT を切断する',async()=>{
   const end=car.切断する()
   assert.equal(car.送る({方向:'SL',速度:'1',単発:true}),false)
   assert.equal(await end,true)
-  assert.deepEqual(sent,['?#','V4#','K1#','END#','STOP#','!#','切断'])
+  assert.deepEqual(sent,['?#','V4#','WHEEL,ON#','K1#','END#','STOP#','!#','切断'])
 })
 
 const 左枠 = '$020,050,080,130,#', 右枠 = '$210,050,290,130,#', 中央枠 = '$120,040,200,150,#'
@@ -858,7 +859,7 @@ test('起動時は黒線・接近に関係なく低速で左右に回り、後�
     assert.deepEqual(b.色(),[0,0,0,0,0,0])
     b.event.connect();b.握手();b.反射(us)
     b.send('STEP,SL,30');b.wait(25)
-    assert.deepEqual(b.motor(),us ? 静止 : [0,77,77,0])
+    assert.deepEqual(b.motor(),[0,77,77,0])
     b.wait(175);assert.deepEqual(b.motor(),静止)
     assert.equal(b.drives().length,3)
   }
@@ -998,7 +999,8 @@ test('通常切断では追跡を継続し、明示停止の送信中は予約�
     car.tx={properties:{write:true},async writeValueWithResponse(bytes){
       const s=new TextDecoder().decode(bytes)
       sent.push(s)
-      if (s.startsWith('!')) setImmediate(()=>car.受信(Buffer.from('OFF#')))
+      // 実時間の遅延は使わず、書き込みと同じターンに非同期の消灯応答を返す。
+      if (s.startsWith('!')) queueMicrotask(()=>car.受信(Buffer.from('OFF#')))
     }}
     if(mode==='busy') car.送る('STOP#')
     assert.equal(await car.切断する(true),true)
@@ -1016,7 +1018,7 @@ test('サービス取得中に切れたら選択した機体に4秒後だけ再�
     const tx={properties:{write:true},async writeValueWithResponse(data){
       const cmd=new TextDecoder().decode(data)
       write(cmd)
-      const reply=cmd.startsWith('?')?'C3#C4#C5#C6#HG#TB9#VO1#':cmd==='V4#'?'V4#':cmd==='STOP#'?'OK#':'XK#'
+      const reply=cmd.startsWith('?')?'C3#C4#C5#C6#HG#TB9#VO1#':cmd==='V4#'||cmd.startsWith('WHEEL,')?cmd:cmd==='STOP#'?'OK#':'XK#'
       通知({target:{value:new TextEncoder().encode(reply)}})
     }}
     const gatt={
@@ -1043,7 +1045,7 @@ test('サービス取得中に切れたら選択した機体に4秒後だけ再�
     filters:[{name:TINYBIT_NAME}],optionalServices:['6e400001-b5a3-f393-e0a9-e50e24dcca9e']
   })
   assert.equal(m.el('carState').textContent,'接続済み')
-  assert.deepEqual(m.送信.map(cmd=>cmd.startsWith('?')?'?#':cmd),['?#','V4#','STOP#','K1#'])
+  assert.deepEqual(m.送信.map(cmd=>cmd.startsWith('?')?'?#':cmd),['?#','V4#','STOP#','WHEEL,ON#','K1#'])
   assert.deepEqual(m.記録.filter(([stage])=>stage==='retry'),[['retry','4']])
 })
 
@@ -1078,30 +1080,30 @@ test('消灯通知が先に来ても、最後の GATT 書き込みの完了ま�
   assert.deepEqual(順序,['消灯通知','書込完了','切断'])
 })
 
-test('前方 2 cm 以内では走行を取り消す。警告音の設定にかかわらず手動では一度も自動後退しない',()=>{
-  for(const dir of ['F','L','R','SL','SR']) for(const us of [58,115,116]){
+const 微速出力={F:[61,0,61,0], B:[0,61,0,61], L:[0,0,61,0], R:[61,0,0,0], SL:[0,61,61,0], SR:[61,0,0,61]}
+test('単発指令の途中で 2 cm 以内になっても微速で同じ向きを保ち、期限は延ばさない',()=>{
+  for(const [dir,出力] of Object.entries(微速出力)) for(const us of [58,115,116]){
     const b=標準基板()
     b.send('W000')
     b.send('STEP,'+dir+(dir==='F' ? ',90,90' : ',90')); b.反射(us); b.wait(20)
+    assert.deepEqual(b.motor(),出力)
+    b.wait(179)
+    assert.deepEqual(b.motor(),出力)
+    b.wait(1)
     assert.deepEqual(b.motor(),静止)
-    assert.ok(b.response.includes('XO#'))
-    b.wait(60);b.wait(120)
-    assert.deepEqual(b.motor(),静止)
-    b.send('F,90,90')
-    assert.equal(b.response.at(-1),'XO#')
-    assert.equal(b.drives().length,1)
+    assert.ok(!b.response.includes('XO#'))
   }
 })
-test('20 cm 超は設定出力、2 cm 超～20 cm と無効な反射は微速で操作できる',()=>{
-  for(const us of [0,57,117,150,173,174,1160,1161,29000,29001]){
+test('20 cm 超は設定出力、20 cm 以内と無効な反射は微速で操作できる',()=>{
+  for(const us of [0,57,58,116,117,150,173,174,1160,1161,29000,29001]){
     const b=標準基板(116)
     b.反射(us); b.wait(50)
-    b.send('STEP,F,30,30'); b.wait(35)
-    const pwm=us>1160 && us<=29000 ? 77 : 77
+    b.send('STEP,F,30,30'); b.wait(100)
+    const pwm=us>1160 && us<=29000 ? 112 : 61
     assert.deepEqual(b.motor(),[pwm,0,pwm,0])
-    b.wait(165)
+    b.wait(100)
     assert.deepEqual(b.motor(),静止)
-    assert.equal(b.drives().length,1)
+    assert.equal(b.drives().length,2)
   }
 })
 test('停止中に測り始めた超音波では直後の出力を取り消さず、後退での近接も自動退避しない',()=>{
@@ -1232,7 +1234,7 @@ test('音声の欠落・順序違い・時間切れ・過大データでは再�
   assert.deepEqual(b.drives(),[])
 })
 
-test('転送中の停止・切断は残りを破棄し走行命令を通さない',async()=>{
+test('転送中の停止・切断は残りを破棄し操縦命令を通さない',async()=>{
   for(const disconnect of [false,true]){
     const {b,c,sent}=音声接続()
     let end
@@ -1325,20 +1327,20 @@ test('外部カメラの切断と許可拒否を区別して再選択できる',
 })
 
 test('判断用画像は視点とセンサーをセットにし、入力切替前の判断では動かない',()=>{
-  const 運転=new ステップ操作(assert.fail,()=>{},()=>100)
-  運転.受信([1],90)
-  const 車載=運転.最新画像()
+  const 単発操縦=new ステップ操作(assert.fail,()=>{},()=>100)
+  単発操縦.受信([1],90)
+  const 車載=単発操縦.最新画像()
   assert.equal(車載.入力元,'車載カメラ')
-  運転.停止()
-  運転.受信([2],99,{受信時刻:95,前方距離cm:13},'外部カメラ')
-  assert.equal(運転.判断を反映(車載.番号,'前進'),false)
-  const 外部=運転.最新画像()
+  単発操縦.停止()
+  単発操縦.受信([2],99,{受信時刻:95,前方距離cm:13},'外部カメラ')
+  assert.equal(単発操縦.判断を反映(車載.番号,'前進'),false)
+  const 外部=単発操縦.最新画像()
   assert.equal(外部.入力元,'外部カメラ')
   assert.equal(外部.受信時刻,99)
   assert.equal(外部.センサー.前方距離cm,13)
   assert.deepEqual([...外部.jpeg],[2])
-  運転.停止()
-  assert.equal(運転.判断を反映(外部.番号,'後退'),false)
+  単発操縦.停止()
+  assert.equal(単発操縦.判断を反映(外部.番号,'後退'),false)
 })
 
 test('配布用の複合版と公式デモは、同梱された SHA-256 と一致する', () => {
@@ -1446,8 +1448,14 @@ function 模擬リモコン(転送対応, 機体あり=true) {
 const 進める = () => new Promise(resolve=>setImmediate(resolve))
 
 // 模擬 GATT の下で複合版そのものを実行。リモコンの要求と応答の順も検証する。
-async function 模擬接続({ログ通知なし=false,出力率,登録結果}={}) {
+async function 模擬接続({ログ通知なし=false,出力率,登録結果,タイヤ=true}={}) {
   const m=模擬リモコン(false,false)
+  const wheel=m.el('wheels-enabled')
+  assert.equal(wheel.checked,true)
+  if(!タイヤ) {
+    wheel.checked=false
+    await wheel.onchange({isTrusted:true})
+  }
   if (登録結果) m.evaluate(`
     let 登録回数=0, 確認終了=0
     api.本体登録=async(...args)=>{if(args.length)throw Error('機器IDを渡さない');登録回数++;return ${JSON.stringify(登録結果)}}
@@ -1478,7 +1486,7 @@ async function 模擬接続({ログ通知なし=false,出力率,登録結果}={}
   m.evaluate('映像停止中=true')
   await m.接続({id:'車体1',gatt,addEventListener(_,fn){切断=fn},removeEventListener(){切断=null}})
   assert.equal(m.el('carState').textContent,'接続済み')
-  assert.deepEqual(m.送信,['?#','V4#','K1#'])
+  assert.deepEqual(m.送信,['?#','V4#',タイヤ?'WHEEL,ON#':'WHEEL,OFF#','K1#'])
   m.送信.length=0
   return Object.assign(m,{gatt,回数:()=>回数})
 }
@@ -1490,6 +1498,75 @@ function 標準基板(us=58*40) {
   b.反射(us); b.wait(150)
   return b
 }
+
+test('タイヤ設定は接続前と再接続時に確認し、オフでも前進ボタンは同じ指令を送る',async()=>{
+  const m=await 模擬接続({タイヤ:false})
+  const wheel=m.el('wheels-enabled')
+  assert.equal(wheel.checked,false)
+  m.b.wait(350)
+  m.b.反射(58*40)
+  m.b.wait(200)
+  assert.ok(m.evaluate('開始("F")'))
+  await 進める()
+  assert.ok(m.送信.some(x=>x.startsWith('F,')))
+  assert.deepEqual(m.b.motor(),静止)
+  m.evaluate('停止(true)')
+  await 進める()
+  wheel.checked=true
+  await wheel.onchange({isTrusted:true})
+  assert.equal(m.送信.at(-1),'WHEEL,ON#')
+  assert.deepEqual(m.b.motor(),静止)
+  wheel.checked=false
+  await wheel.onchange({isTrusted:true})
+  m.送信.length=0
+  m.gatt.disconnect()
+  m.時間(4000)
+  await 進める()
+  assert.deepEqual(m.送信,['?#','V4#','STOP#','WHEEL,OFF#','K1#'])
+  assert.equal(wheel.checked,false)
+  assert.equal(m.b.drives().length,0)
+})
+
+test('タイヤオフは全方向と始動補正・センサー減速・保持を基板で遮断。再許可は押し直しから',()=>{
+  for (const cmd of ['F,40,40','F,10,05','B,10','L,10','R,10','SL,10','SR,10']) {
+    const b=標準基板()
+    b.send('WHEEL,OFF')
+    assert.equal(b.response.at(-1),'WHEEL,OFF#')
+    b.send(cmd)
+    assert.equal(b.response.at(-1),'OK#')
+    b.wait(40)
+    b.send('WHEEL,ON')
+    b.wait(60)
+    b.send('KEEP')
+    assert.equal(b.response.at(-1),'OK#')
+    b.line(1,0)
+    b.wait(100)
+    assert.deepEqual(b.drives(),[])
+    b.send('STOP')
+    b.wait(180)
+    b.send(cmd)
+    assert.notDeepEqual(b.motor(),静止)
+    b.send('WHEEL,OFF')
+    assert.deepEqual(b.motor(),静止)
+    b.send('INIT')
+    b.wait(280)
+    b.send(cmd)
+    assert.equal(b.response.at(-1),'OK#')
+    assert.deepEqual(b.motor(),静止)
+  }
+})
+
+test('タイヤオフでは顔追跡の旋回も黒線による後退もI²Cに出さず、切断後も発進しない',()=>{
+  const b=標準基板()
+  b.send('WHEEL,OFF')
+  for(let i=0;i<17;i++){ b.send('PING'); b.wait(1000) }
+  b.frame(左枠);b.frame(左枠)
+  assert.ok(b.response.includes('F3#'))
+  b.line(0,1);b.wait(30);b.wait(75);b.wait(200)
+  b.send('!F');b.event.disconnect()
+  b.wait(5500);b.frame(右枠);b.frame(右枠)
+  assert.deepEqual(b.drives(),[])
+})
 
 test('各輪の指令30％以下は最初の100 msだけ出力30％。31％以上は定常補正から始める',()=>{
   for(const [cmd,start,run] of [
@@ -1545,14 +1622,13 @@ test('微速発進は100 msだけ30％。KEEPで延長せず、以後は左右�
   }
 })
 
-test('微速で発進中にSTOP・切断・近接停止・期限切れが来たら後から出力しない',()=>{
-  for(const reason of ['STOP','切断','近接','期限']) {
+test('微速で発進中にSTOP・切断・期限切れが来たら後から出力しない',()=>{
+  for(const reason of ['STOP','切断','期限']) {
     const b=標準基板()
     b.send('STEP,F,05,05')
     b.wait(40)
     if(reason==='STOP') b.send('STOP')
     if(reason==='切断') b.event.disconnect()
-    if(reason==='近接') { b.反射(116); b.wait(10) }
     b.wait(200)
     assert.deepEqual(b.motor(),静止)
     assert.deepEqual(b.drives(),[[77,0,77,0]])
@@ -1637,6 +1713,51 @@ test('V4 の速度は 01～99 または 100。旧版の 1 桁・桁あふれ・�
   assert.deepEqual(b.motor(),静止)
 })
 
+test('KEEPの映像上限はカーブの左右比を保ち、一度落とした速度を戻さず停止後は再開しない',()=>{
+  const b=標準基板()
+  b.send('F,40,80')
+  b.send('KEEP,10')
+  assert.deepEqual(b.motor(),[71,0,61,0])
+  b.send('KEEP,05')
+  assert.deepEqual(b.motor(),[61,0,56,0])
+  for (const msg of ['KEEP','KEEP,10']) {
+    b.send(msg)
+    assert.deepEqual(b.motor(),[61,0,56,0])
+  }
+  b.send('STOP')
+  b.send('KEEP,05')
+  assert.equal(b.response.at(-1),'XB#')
+  assert.deepEqual(b.motor(),静止)
+})
+
+test('映像遅延時の手動操縦は、開始時と継続時に上限を送る。再受信で勝手に加速しない',async()=>{
+  const m=await 模擬接続()
+  m.evaluate('映像停止中=false;受信中=true;描画通知(performance.now())')
+  m.時間(650)
+  m.evaluate('本体.受信(new TextEncoder().encode("S,60.00,00,---,24#"))')
+  m.b.反射(58*60)
+  m.el('speed3').onclick()
+  m.キー('ArrowUp');await 進める()
+  assert.equal(m.送信.at(-1),'F,10,10#')
+  m.b.wait(100)  // 基板の始動補正を終える。PCと基板の模擬時計は独立。
+  m.時間(1000);await 進める()
+  assert.equal(m.送信.at(-1),'KEEP,05#')
+  assert.deepEqual(m.b.motor(),[61,0,61,0])
+  m.evaluate('センサー表示()')
+  assert.match(m.el('videoState').textContent,/微速/)
+  m.時間(1000);await 進める()
+  m.時間(1000);await 進める()
+  assert.equal(m.送信.at(-1),'KEEP,05#')
+  m.evaluate('描画通知(performance.now())')
+  m.時間(500);m.evaluate('描画通知(performance.now())')
+  m.時間(500);await 進める()
+  assert.equal(m.送信.at(-1),'KEEP#')
+  assert.deepEqual(m.b.motor(),[61,0,61,0])
+  m.離す('ArrowUp');await 進める()
+  assert.equal(m.送信.at(-1),'STOP#')
+  assert.deepEqual(m.b.motor(),静止)
+})
+
 test('F は右輪、左輪の順でカーブ。接近・黒線・欠測では左右比を保ち、停止するまで再加速しない',()=>{
   const {btForward,btMotion}=require('../../../protocol/robo_vehicle_bt.js')
   for(const [right,left,start,slow] of [
@@ -1687,7 +1808,7 @@ test('距離未取得・黒線では全方向で指令上限 5％。停止時も
   }
 })
 
-test('長押し中の黒線・反射途絶は同じ走行のまま減速。KEEP は継続だけで、PING で走行期限は延びない',()=>{
+test('長押し中の黒線・反射途絶は同じ操縦のまま減速。KEEP は継続だけで、PING で操縦期限は延びない',()=>{
   for (const reason of ['黒','反射なし']) {
     const b=標準基板()
     b.send('SR,90')
@@ -1713,28 +1834,18 @@ test('長押し中の黒線・反射途絶は同じ走行のまま減速。KEEP 
   }
 })
 
-test('V4 は前方 2 cm 以下のみ後退以外を止める。切り捨て前に判定し勝手に後退しない',()=>{
-  const b=標準基板(116)
-  for (const d of ['F','L','R','SL','SR']) {
+test('V4 は前方 2 cm 以内でも全方向を受け付け、KEEP 中も微速を維持して STOP に従う',()=>{
+  for (const [d,出力] of Object.entries(微速出力)) {
+    const b=標準基板(116)
     b.send(d+(d==='F' ? ',60,60' : ',60'))
-    assert.equal(b.response.at(-1),'XO#')
+    assert.equal(b.response.at(-1),'OK#')
+    b.wait(100)
+    assert.deepEqual(b.motor(),出力)
+    b.send('KEEP'); b.反射(58*40); b.wait(150)
+    assert.deepEqual(b.motor(),出力)
+    b.send('STOP')
     assert.deepEqual(b.motor(),静止)
   }
-  assert.equal(b.drives().length,0)
-  b.send('B,30')
-  b.wait(100)
-  assert.deepEqual(b.motor(),[0,61,0,61])
-  b.send('STOP'); b.反射(117); b.wait(150)
-  b.send('L,30')
-  assert.deepEqual(b.motor(),[0,0,77,0])
-  b.反射(116); b.wait(20)
-  assert.ok(b.response.includes('XO#'))
-  b.wait(90)
-  assert.deepEqual(b.motor(),静止)
-  assert.equal(b.drives().length,3)
-  b.send('KEEP'); assert.equal(b.response.at(-1),'XB#')
-  b.wait(60); b.send('B,30')
-  assert.deepEqual(b.motor(),[0,77,0,77])
 })
 
 test('V4 の STEP は 200 ms。END と STOP は即停止し、休止・切断・駆動失敗で再開しない',()=>{
@@ -1762,18 +1873,19 @@ test('V4 の STEP は 200 ms。END と STOP は即停止し、休止・切断・
   assert.deepEqual(lost.motor(),静止)
 })
 
-test('PC は未取得時に微速を送り、近接拒否後には保持を解除して後退できる',async()=>{
+test('PC は未取得時に微速を送り、近接時も押下を維持して微速と表示する',async()=>{
   const m=await 模擬接続()
   m.b.反射(116); m.b.wait(150)
   m.el('speed3').onclick()
   m.キー('ArrowUp'); await 進める()
   assert.deepEqual(m.送信,['F,05,05#'])
-  assert.equal(m.evaluate('走行'),null)
-  assert.match(m.el('message').textContent,/後退できます/)
+  assert.ok(m.evaluate('操縦'))
   m.evaluate('本体.受信(new TextEncoder().encode("S,2.00,01,---,24#")); センサー表示()')
-  assert.equal(m.el('drive-hint').textContent,'前方 2 cm 以内・後退以外を停止')
+  assert.equal(m.el('drive-hint').textContent,'微速・指令上限 5％')
   m.evaluate('本体.受信(new TextEncoder().encode("S,20.00,00,---,24#")); センサー表示()')
   assert.equal(m.el('drive-hint').textContent,'微速・指令上限 5％')
+  m.離す('ArrowUp'); await 進める()
+  m.b.wait(160); m.時間(160)
   m.キー('ArrowDown'); await 進める()
   assert.equal(m.送信.at(-1),'B,05#')
   assert.deepEqual(m.b.motor(),[0,77,0,77])
@@ -1840,7 +1952,7 @@ test('Windows では登録を先に確認。自動復旧は同じ機器で登録
     assert.equal(m.回数(),2)
     assert.equal(m.evaluate('登録回数'),1)
     assert.equal(m.evaluate('確認終了'),1)
-    assert.deepEqual(m.送信,['?#','V4#','STOP#','K1#'])
+    assert.deepEqual(m.送信,['?#','V4#','STOP#','WHEEL,ON#','K1#'])
     assert.equal(m.el('carState').textContent,'接続済み')
   }
 })
@@ -1884,7 +1996,7 @@ test('登録の拒否・不一致・時間切れ・手動中止では GATT と�
   }
 })
 
-test('走行中の通信断は同じ機体だけに復旧し、前の走行も顔追跡も再開しない',async()=>{
+test('操縦中の通信断は同じ機体だけに復旧し、前の操縦も顔追跡も再開しない',async()=>{
   const m=await 模擬接続()
   m.b.wait(500)
   m.キー('ArrowUp')
@@ -1902,10 +2014,10 @@ test('走行中の通信断は同じ機体だけに復旧し、前の走行も�
   m.時間(5000)
   m.受信で顔確認()
   assert.deepEqual(m.b.motor(),静止)
-  assert.deepEqual(m.送信,['F,05,05#','?#','V4#','STOP#','K1#'])
+  assert.deepEqual(m.送信,['F,05,05#','?#','V4#','STOP#','WHEEL,ON#','K1#'])
 })
 
-test('ログの連続読取が3.5秒を超えても、書き込みの合間に PING を通し、走行を継続しない',async()=>{
+test('ログの連続読取が3.5秒を超えても、書き込みの合間に PING を通し、操縦を継続しない',async()=>{
   const m=await 模擬接続()
   for(let n=0;n<20;n++)m.b.send('K1')
   m.遅延処理=cmd=>{
@@ -1932,7 +2044,7 @@ test('監視より先に届く2.2秒後の応答で通信期限を延長しな�
     assert.equal(m.el('carState').textContent,expected===2?'復旧中':expected?'接続済み':'未接続')
     m.時間(4000);await 進める()
     assert.equal(m.回数(),expected||1)
-    if(expected===2)assert.deepEqual(m.送信,['?#','V4#','STOP#','K1#'])
+    if(expected===2)assert.deepEqual(m.送信,['?#','V4#','STOP#','WHEEL,ON#','K1#'])
     else assert.deepEqual(m.送信,[])
     assert.deepEqual(m.b.motor(),静止)
   }
@@ -1959,7 +2071,7 @@ test('通信が不安定な間は1回ずつ4、8、16秒だけ待ち、権限エ
 
 test('タイマーが遅れていても復帰時の各期限に届いた応答で次の設定へ進まない',async()=>{
   for(const [cmd,ms,reason] of [['?#',4500,'hello_no_reply'],['V4#',2500,'V4_timeout'],
-    ['STOP#',2500,'stop_timeout'],['K1#',2500,'indicator_timeout']]){
+    ['STOP#',2500,'stop_timeout'],['WHEEL,ON#',2500,'wheel_timeout'],['K1#',2500,'indicator_timeout']]){
     const m=await 模擬接続()
     m.遅延処理=sent=>{if(sent===cmd)m.タイマー遅延(ms)}
     m.gatt.disconnect()
@@ -1974,7 +2086,7 @@ test('タイマーが遅れていても復帰時の各期限に届いた応答�
 })
 
 test('復帰時はV4と停止応答が必要。欠落なら操作を許可せず追加で再試行しない',async()=>{
-  for(const [cmd,理由] of [['V4#','V4_timeout'],['STOP#','stop_timeout'],['K1#','indicator_timeout']]){
+  for(const [cmd,理由] of [['V4#','V4_timeout'],['STOP#','stop_timeout'],['WHEEL,ON#','wheel_timeout'],['K1#','indicator_timeout']]){
     const m=await 模擬接続()
     m.応答なし=cmd
     m.gatt.disconnect()
@@ -2000,7 +2112,7 @@ test('復帰時に既存のログを残し、明示した再取得だけで新�
   assert.equal(m.el('log-reload').disabled,true)
   m.送信.length=0
   m.時間(4000);await 進める()
-  assert.deepEqual(m.送信,['?#','V4#','STOP#','K1#'])
+  assert.deepEqual(m.送信,['?#','V4#','STOP#','WHEEL,ON#','K1#'])
   assert.equal(m.el('log-rows').children,前)
   assert.match(m.el('log-info').textContent,/再接続.*前の接続/)
   assert.equal(m.el('log-reload').disabled,false)
@@ -2082,7 +2194,7 @@ test('USB 自動転送を利用できない環境ではボタンも転送要求�
   assert.equal(windows.el('transfer').hidden,true)
 })
 
-test('車載は初期選択・Bluetooth接続で自動表示し、最後の画像から3.5秒で初期表示に戻る',async()=>{
+test('車載は初期選択・Bluetooth接続で自動表示し、3.5秒後も表示済みの車載画像と遅延表示を維持する',async()=>{
   const m=模擬リモコン(false,false)
   m.el('ip').value='192.168.4.1'
   assert.deepEqual(m.映像要求,[])
@@ -2094,9 +2206,11 @@ test('車載は初期選択・Bluetooth接続で自動表示し、最後の画�
   m.時間(3499)
   assert.equal(m.el('feed').hidden,false)
   m.時間(1)
-  assert.equal(m.el('placeholder').hidden,false)
-  assert.equal(m.el('feed').hidden,true)
+  assert.equal(m.el('placeholder').hidden,true)
+  assert.equal(m.el('feed').hidden,false)
+  assert.match(m.el('videoState').textContent,/微速/)
   await m.画像(id)
+  assert.equal(m.el('videoState').textContent,'受信中')
   assert.equal(m.el('feed').hidden,false)
   m.el('pauseVideo').onclick()
   assert.equal(m.映像要求.at(-1)[1],null)
@@ -2108,7 +2222,7 @@ test('車載は初期選択・Bluetooth接続で自動表示し、最後の画�
   assert.equal(m.映像要求.at(-1)[1],'192.168.4.1')
 })
 
-test('外部入力も最後の有効画像から3.5秒、切替後の遅い画像は使わない',async()=>{
+test('外部入力の遅延も微速と表示し、切替後の遅い画像は使わない',async()=>{
   const m=模擬リモコン(false,false)
   m.evaluate(`本体={接続済:true,センサー値:()=>null};
     let cameraCallback, closeCount=0;
@@ -2122,7 +2236,8 @@ test('外部入力も最後の有効画像から3.5秒、切替後の遅い画�
   m.時間(3499)
   assert.equal(m.el('placeholder').hidden,true)
   m.時間(1)
-  assert.equal(m.el('placeholder').hidden,false)
+  assert.equal(m.el('placeholder').hidden,true)
+  assert.match(m.el('videoState').textContent,/微速/)
   m.el('pauseVideo').onclick()
   assert.equal(m.evaluate('closeCount'),2)
   await m.evaluate('cameraCallback(performance.now())')
@@ -2145,10 +2260,10 @@ test('起動画面は車載カメラ選択、映像入力元は車載・外部�
   assert.deepEqual([...sources.matchAll(/<button[^>]*id="([^"]+)"[^>]*aria-pressed="([^"]+)"/g)]
     .map(match=>match.slice(1)), [['onboard','true'],['pc','false']])
   assert.match(html, /<button[^>]*id="pauseVideo"/)
-  assert.doesNotMatch(html,/自動操縦/)
+  assert.doesNotMatch(html,/自律操縦/)
   assert.doesNotMatch(html,/id="logState"/)
   assert.match(html,/車体状況[\s\S]*<form id="camera">[\s\S]*id="pauseVideo"[\s\S]*<\/form>/)
-  assert.match(html,/前方距離[\s\S]*ライン（左・右）[\s\S]*走行応答[\s\S]*本体温度[\s\S]*フェイストラッキング[\s\S]*車体操作/)
+  assert.match(html,/前方距離[\s\S]*ライン（左・右）[\s\S]*操縦応答[\s\S]*本体温度[\s\S]*フェイストラッキング[\s\S]*車体操作/)
   const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1])
   assert.equal(new Set(ids).size,ids.length)
 })
@@ -2165,7 +2280,7 @@ test('ログ通知が欠けても通常の接続欄は共通で、取得でき�
   assert.deepEqual(m.送信,[])
 })
 
-test('車体状況は左右のラインと停止後の応答を表示し、次の走行・リセット・切断で切り替わる',async()=>{
+test('車体状況は左右のラインと停止後の応答を表示し、次の操縦・リセット・切断で切り替わる',async()=>{
   const m=await 模擬接続()
   const receive=s=>m.evaluate('本体.受信(new TextEncoder().encode('+JSON.stringify(s)+'));センサー表示()')
   assert.equal(m.el('carState').textContent,'接続済み')
@@ -2292,7 +2407,7 @@ test('BTの書き込みが継続時刻に重なってもボタンを保つ間は
   assert.deepEqual(m.b.motor(),静止)
 })
 
-test('Tiny:bitの矢印キー操作は走行開始、オン更新、離して停止の順',async()=>{
+test('Tiny:bitの矢印キー操作は操縦開始、オン更新、離して停止の順',async()=>{
   const m=模擬リモコン()
   m.キー('ArrowUp')
   await Promise.resolve()
@@ -2319,7 +2434,7 @@ test('Tiny:bit の実装を通して起動・接続時刻の保持・直近の�
   const saved=require('../../../protocol/robo_logs.js').jsonl(before)
   assert.equal(saved.trimEnd().split('\n').length,before.length)
   assert.ok(before.some(row=>row.イベント==='接続初期化'))
-  assert.equal(before.filter(row=>row.機器名==='BT' && row.イベント==='走行 V4 開始').length,1)
+  assert.equal(before.filter(row=>row.機器名==='BT' && row.イベント==='操縦 V4 開始').length,1)
   for(let i=0;i<23;i++){m.b.wait(20);m.b.send('STOP')}
   const after=await command()
   assert.equal(after.length,16)
@@ -2345,7 +2460,7 @@ test('Tiny:bit の実装を通して起動・接続時刻の保持・直近の�
   assert.equal(latest.length,16)
   assert.equal(latest[0].時刻,before[0].時刻)
   assert.equal(latest.at(-2).イベント,'接続初期化')
-  assert.equal(latest.at(-1).イベント,'走行 V4 開始')
+  assert.equal(latest.at(-1).イベント,'操縦 V4 開始')
   assert.equal(latest.at(-1).時刻,'2026-12-25T05:45:00.000-03:30')
   assert.equal(latest.filter(row=>row.イベント==='接続初期化').length,1)
 })

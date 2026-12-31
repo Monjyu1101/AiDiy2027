@@ -9,13 +9,13 @@ from piecar_control import Reading
 from direct_pilot import NAME, INPUT, DESTINATIONS
 from robo_protocol import Fault
 
-SOURCE = (DIRECT / "raspi/自動操縦/顔追従.py").read_bytes().replace(b"\r\n", b"\n")
+SOURCE = (DIRECT / "raspi/自律操縦/顔追従.py").read_bytes().replace(b"\r\n", b"\n")
 CENTER = dict(x=.4, y=.3, w=.2, h=.32)
 LEFT, RIGHT = dict(CENTER, x=.08), dict(CENTER, x=.72)
 
 
 def drive(left, right, seconds):
-    return dict(device="走行部", command="走行", params=dict(左輪推力=left, 右輪推力=right, 走行秒数=seconds))
+    return dict(device="操縦部", command="操縦", params=dict(左輪推力=left, 右輪推力=right, 操縦秒数=seconds))
 
 
 def point(angle):
@@ -35,7 +35,7 @@ class Policy(unittest.TestCase):
              follow=True, gestures=True):
         self.time += ms
         board = {"前方距離計": dict(距離=distance, 角度=angle, 角度変更中=moving, 近接=False, 経過時間=10),
-                 "走行部": {"方向": "停止"}, "床面センサー": {"ライン": lines or [0] * 5},
+                 "操縦部": {"方向": "停止"}, "床面センサー": {"ライン": lines or [0] * 5},
                  "車載カメラ": dict(顔=face, 顔追従=follow, ジェスチャー操作=gestures, 指差し=sign, 映像番号=self.time)}
         return self.policy(dict(掲示板=board, 時刻ms=self.time, 推力上限=power))["要求"]
 
@@ -169,8 +169,8 @@ class Onboard(ModuleConnection, Fixture, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.motor.motion, (1, 1))
         self.assertEqual(self.session.control.thrust, (.3, .3))
         self.assertEqual(self.session.control.duration, .16)
-        action = self.robot._actions["走行部"]
-        await self.reject("NOT_RENEWABLE", "renewAction", device="走行部", action=action.ident, sync=await self.sync())
+        action = self.robot._actions["操縦部"]
+        await self.reject("NOT_RENEWABLE", "renewAction", device="操縦部", action=action.ident, sync=await self.sync())
         await self.ok("stop", device=NAME)
         self.assertFalse(self.pilot.running)
         self.assertEqual(self.motor.motion, (0, 0))
@@ -369,7 +369,7 @@ def 操縦を開始():
 
     async def test_trial_rejects_hardware_or_unapproved_destination_and_unbounded_power(self):
         for command in (dict(point(15), device="液晶"), drive(.31, .3, .1), drive(.2, .2, .17), drive(-.06, -.06, .1), point(46),
-                        dict(point(0), params=dict(角度=0, device="走行部"))):
+                        dict(point(0), params=dict(角度=0, device="操縦部"))):
             bad = ('def 操縦を開始():\n    return lambda x: {"表示":"検査", "要求":'+repr(command)+'}\n').encode()
             await self.stage(bad, device=NAME, expected="failed")
         self.assertEqual((self.pilot.version, self.motor.motion), (0,(0, 0)))

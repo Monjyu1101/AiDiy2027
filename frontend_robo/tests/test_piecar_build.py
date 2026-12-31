@@ -131,7 +131,7 @@ print(json.dumps([value, files]))
             inputs[product] = set(files)
         self.assertEqual(set(inputs), {"piecar"})
         payload = inputs["piecar"]
-        self.assertTrue({"protocol/robo_protocol.py", "protocol/robo_log.py", "piecar/raspi/機器/走行部.py",
+        self.assertTrue({"protocol/robo_protocol.py", "protocol/robo_log.py", "piecar/raspi/機器/操縦部.py",
                          "piecar/raspi/commands.json", "piecar/raspi/piecar_monitor.py", "piecar/raspi/piecar_devices.py",
                          "piecar/raspi/機器/液晶.py", "piecar/raspi/piecar_history.py", "piecar/raspi/bluetooth.sha256",
                          "piecar/raspi/piecar_gatt.py", "piecar/raspi/piecar_pairing.py",

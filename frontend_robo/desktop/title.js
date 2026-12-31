@@ -33,7 +33,7 @@ function setupRoboTitle({api,stop,report}) {
   async function パネル切替() {
     const 世代 = ++変更番号
     const 閉じる = fold.getAttribute('aria-expanded') === 'true'
-    // 操作部が見えない間の走行と自動回転を止め、接続・映像は維持する。
+    // 操作部が見えない間の操縦と自動回転を止め、接続・映像は維持する。
     if (閉じる) stop()
     折り畳み表示(閉じる,true)
     let ok = false

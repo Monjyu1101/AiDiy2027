@@ -27,7 +27,8 @@ class Monitor(unittest.TestCase):
             power = 0 if motion == "stop" else 25
             draw = monitor("S12.34,10-01#", motion, power, "drive-v4")
             words = labels(draw)
-            self.assertEqual(words[-8:], list("10-01") + [label, "PWM", f"{power}%"])
+            self.assertEqual(words[-8:], list("10-01") + [label, "速度", f"{power}%"])
+            self.assertNotIn("PWM", words)
             self.assertIn("実車", words)
             self.assertIn("12.3", words)
             self.assertEqual(len(render(draw)), 240 * 240 * 2)
@@ -43,7 +44,7 @@ class Monitor(unittest.TestCase):
             draw = monitor(frame, "F", 30, "idle")
             self.assertIs(draw, STANDBY)
             self.assertIn("待機", labels(draw))
-            self.assertNotIn("PWM", labels(draw))
+            self.assertNotIn("速度", labels(draw))
             self.assertNotIn("12.3", labels(draw))
             self.assertTrue(all(item[5 if item[0] == "r" else 4] in (7, 8, 9) for item in draw))
             self.assertEqual(len(render(draw)), SIDE * SIDE * 2)
@@ -74,13 +75,13 @@ class Monitor(unittest.TestCase):
         try:
             for cmd in (b"?#", b"V4#", b"F,25,25#"):
                 control.receive(cmd)
-            self.assertEqual(control.pwm_percent, 20)
-            screen.submit(monitor("S12.50,00100#", "F", 20, "drive-v4"))
+            self.assertEqual(control.pwm_percent, 5)
+            screen.submit(monitor("S12.50,00100#", "F", control.pwm_percent, "drive-v4"))
             self.assertTrue(started.wait(1))
             clock[0] = 1.
             self.assertEqual(control.receive(b"PING#"), b"S,12.50,00100,---#")
             for _ in range(20):
-                screen.submit(monitor("S12.50,00100#", "F", 20, "drive-v4"))
+                screen.submit(monitor("S12.50,00100#", "F", control.pwm_percent, "drive-v4"))
             clock[0] = HOLD_SECONDS
             self.assertEqual(control.tick(), b"XT#")
             self.assertEqual((control.direction, control.pwm_percent, control.motor.motion), (None, 0, (0, 0)))

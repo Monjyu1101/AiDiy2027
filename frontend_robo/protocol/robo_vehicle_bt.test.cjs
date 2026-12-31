@@ -59,7 +59,7 @@ test("前進だけが選択速度を使い、後退・左右折・左右回転�
   assert.equal(btCommand("B",[5,10,17],3,true), "B,05#");
 });
 
-test("前進の右輪と左輪は独立し、旧形式と範囲外を走行指令として扱わない", () => {
+test("前進の右輪と左輪は独立し、旧形式と範囲外を操縦指令として扱わない", () => {
   assert.equal(btForward(30,60), "F,30,60#");
   assert.equal(btForward(60,30,true), "STEP,F,60,30#");
   assert.equal(btForward(1,100), "F,01,100#");
@@ -67,10 +67,10 @@ test("前進の右輪と左輪は独立し、旧形式と範囲外を走行指�
     assert.throws(() => btForward(bad,30));
     assert.throws(() => btForward(30,bad));
   }
-  for (const command of ["F,30,60#", "STEP,F,100,100#", "B,01#", "R,30#", "STEP,SL,20#", "KEEP#"])
+  for (const command of ["F,30,60#", "STEP,F,100,100#", "B,01#", "R,30#", "STEP,SL,20#", "KEEP#", "KEEP,05#", "KEEP,10#"])
     assert.equal(btMotion(command), true, command);
   for (const command of ["R30#", "GA90#", "F,30#", "F,0,90#", "F,00,90#", "F,90,101#", "R,30,30#",
-    "PING#", "STOP#", "END#", "INIT#", "LOG,01,01#", null, ["F,30,60#"]])
+    "PING#", "STOP#", "END#", "KEEP,00#", "KEEP,40#", "KEEP,5#", "INIT#", "LOG,01,01#", null, ["F,30,60#"]])
     assert.equal(btMotion(command), false, String(command));
 });
 

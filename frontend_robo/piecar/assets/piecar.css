@@ -3,8 +3,17 @@
 .piecar .controller h2,.piecar .sources button{white-space:nowrap}
 .piecar .sources{flex-wrap:wrap}
 .piecar.direct .camera-state{margin-left:auto;min-width:0}
-.piecar.direct .media-options{display:flex;align-items:center;gap:15px;margin-left:8px;font-size:14px;flex-shrink:0}
+.piecar.direct .media-options{display:flex;align-items:center;gap:11px;margin-left:4px;font-size:14px;flex-shrink:0}
+.piecar.direct .wheel-option{margin:0}
+.piecar.direct .wheel-option:has(input:not(:checked)){color:#ffc36b}
 .piecar.direct .media-options .check-control{gap:5px}
+.piecar.direct #echo-state{font-size:12px;white-space:nowrap;color:var(--cyan);margin-left:-5px}
+.piecar.direct #echo-state.warn{color:#ffbe7a}
+@media(max-width:1100px){
+  .piecar.direct .cameraTop:has(#echo-state:not([hidden])) .camera-state{display:none}
+  .piecar.direct .cameraTop:has(#echo-state:not([hidden])){justify-content:flex-start}
+  .piecar.direct #echo-state{margin-left:1px}
+}
 @media(max-width:940px){.piecar.direct .media-options{gap:7px;margin-left:2px;font-size:12px}}
 .piecar.direct .check-control{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;cursor:pointer;line-height:1.4}
 .piecar.direct .check-control input{width:16px;height:16px;padding:0;margin:0;flex:none;cursor:inherit;accent-color:var(--cyan)}
@@ -12,25 +21,37 @@
 .piecar.direct .check-control:has(:disabled){color:var(--dim);cursor:default}
 .piecar.direct #speaker-label:has(.warn){color:#ffbe7a}
 #speaker-mode:empty{display:none}
-.piecar.direct main{grid-template-rows:minmax(0,1fr) auto;row-gap:14px}
-.piecar.direct .controller{grid-area:1 / 2 / -1 / 3}
-.piecar.direct .pilot-options{container-type:inline-size;gap:8px;padding-block:12px}
+.piecar.direct main{
+  grid-template-areas:"view controls" "pilot text";
+  grid-template-columns:minmax(0,1fr) clamp(320px,37vw,540px);
+  grid-template-rows:minmax(0,1fr) auto;
+  gap:clamp(12px,1.3vw,18px)
+}
+.piecar.direct .view{grid-area:view}
+.piecar.direct .controller{grid-area:controls;gap:clamp(8px,1.35vh,16px)}
+.piecar.direct .pilot-options{grid-area:pilot;container-type:inline-size;grid-template-rows:auto 1fr;gap:10px;padding-block:12px}
 .piecar.direct .pilot-options>.row{justify-content:flex-start;gap:16px}
-.piecar.direct .pilot-settings{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+.piecar.direct .pilot-settings{display:grid;grid-template-columns:minmax(0,1fr);align-items:center;gap:6px}
 .piecar.direct :is(.image-options,.audio-options){display:flex;align-items:center;gap:12px}
-.piecar.direct #pilot-state{margin-left:auto;color:#ffd071;font-weight:600}
-.piecar.direct #pilot-state:before{background:currentColor}
-.piecar.direct .pilot-text{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px}
-.piecar.direct .pilot-text label{font-size:13px;color:var(--dim);font-weight:600}
+.piecar.direct #pilot-state{display:block;margin-left:auto;color:#ffd071;font-weight:600;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.piecar.direct #pilot-state:before{display:inline-block;background:currentColor;margin-right:6px}
+/* 返答の表示や送信先の変更で、上の操作ボタンを移動させない。 */
+.piecar.direct .text-panel{grid-area:text;container-type:inline-size;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(38px,1fr);gap:8px;padding-block:12px}
+.piecar.direct .pilot-text{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px}
+.piecar.direct #pilot-target{color:var(--cyan);font-size:14px;font-weight:600;cursor:text}
+.piecar.direct .text-panel:has(#pilot-input:disabled) #pilot-target{color:var(--dim);cursor:default}
 .piecar.direct #pilot-input{font:inherit;font-size:14px;user-select:text;min-width:0;background:#0a1220;color:inherit;border:1px solid #40556d;border-radius:7px;height:32px;padding:0 10px}
 .piecar.direct #pilot-input::placeholder{color:#94a8bd}
 .piecar.direct #pilot-input:disabled{opacity:.56}
 .piecar.direct #pilot-input:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
 .piecar.direct #pilot-send,.piecar.direct #codex-review{height:32px;min-height:0;font-size:13px;padding:0 14px;white-space:nowrap}
+.piecar.direct #pilot-send{width:64px;padding-inline:8px}
 .piecar.direct #pilot-send:enabled{background:#69ddd7;color:#071926;border-color:transparent;font-weight:700}
-.piecar.direct #pilot-answer{display:block;color:#bceeea;font-size:13px;line-height:1.45;max-height:2.9em;overflow:auto;overflow-wrap:anywhere;user-select:text}
-.piecar.direct #codex-busy{font-size:13px;color:var(--cyan)}
-.piecar.direct #codex-review{height:25px;color:var(--cyan);padding:0 8px}
+.piecar.direct .pilot-feedback{display:flex;gap:6px;contain:size;min-width:0;min-height:0}
+.piecar.direct .codex-actions{display:flex;flex-direction:column;justify-content:center;align-items:end;flex:none;margin-left:auto;line-height:14px}
+.piecar.direct #pilot-answer{display:block;min-width:0;color:#bceeea;font-size:13px;line-height:1.45;min-height:0;overflow:auto;overflow-wrap:anywhere;user-select:text;scrollbar-width:thin}
+.piecar.direct #codex-busy{font-size:12px;color:var(--cyan)}
+.piecar.direct #codex-review{height:24px;color:var(--cyan);padding:0 8px}
 .piecar.direct #codex-dialog{width:min(1020px,92vw);max-height:90vh;color:inherit;background:#151f30;border:1px solid #435673;border-radius:14px;padding:22px}
 .piecar.direct #codex-dialog::backdrop{background:#060d19bc}
 .piecar.direct #codex-dialog p{color:var(--dim);font-size:14px}
@@ -42,7 +63,18 @@
 .piecar.direct #codex-dialog #codex-close{margin-right:auto}
 .piecar.direct #pilot-answer[hidden],.piecar.direct #codex-review[hidden],.piecar.direct #codex-busy[hidden]{display:none}
 .piecar.direct .pilot-options label{font-size:15px;padding-block:4px}
-.piecar.direct #pilot{accent-color:#ffd071}
+.piecar.direct :is(#pilot,#pilot-repeat){accent-color:#ffd071}
+.piecar.direct :is(#pilot-label,#repeat-label){padding-block:1px}
+.piecar.direct #repeat-label[hidden]{display:none}
+.piecar.direct .text-panel>.row{gap:6px}
+.piecar.direct #text-title{flex-shrink:0;white-space:nowrap}
+.piecar.direct #prompt-shortcut{font-size:12px;color:var(--cyan);white-space:nowrap}
+.piecar.direct #prompt-shortcut kbd{font:inherit;padding:1px 5px;border:1px solid #477a86;border-radius:4px}
+.piecar.direct #pilot-input[aria-keyshortcuts="Tab"]::placeholder{color:#bacddb;font-size:min(14px,3.8cqi)}
+.piecar.direct #repeat-note{font-size:12px;color:#ffd071;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
+@container (min-width:330px) {
+  .piecar.direct #repeat-note::after{content:" · 停止はEsc"}
+}
 .piecar.direct :is(#image-mode-label,#audio-mode-label){color:var(--dim);font-size:14px;white-space:nowrap}
 .piecar.direct .audio-options input{width:16px;height:16px}
 .piecar.direct .audio-options label{font-size:14px;gap:5px}
@@ -54,20 +86,22 @@
   .piecar.direct :is(#image-mode-label,#audio-mode-label){font-size:13px}
 }
 @container (max-width:470px) {
-  .piecar.direct .pilot-options>.row{gap:6px;flex-wrap:wrap}
+  .piecar.direct .pilot-options>.row{gap:6px}
   .piecar.direct .pilot-text{gap:6px}
-  .piecar.direct #pilot-send{padding:0 8px}
-  .piecar.direct .pilot-options .audio-options{display:grid;grid-template-columns:auto 1fr 1fr;gap:4px 12px}
-  .piecar.direct #audio-mode-label{grid-row:span 2;align-self:start;padding-top:2px}
+  .piecar.direct #pilot-send{width:56px}
+  .piecar.direct .pilot-options .audio-options{gap:7px}
+  .piecar.direct .pilot-options .audio-options label{gap:3px;font-size:12px}
 }
-.piecar.direct #pilot-label:has(:checked){color:#ffd071}
+.piecar.direct :is(#pilot-label,#repeat-label):has(:checked){color:#ffd071}
 @media(max-width:960px),(max-height:710px){
-  .piecar.direct main{row-gap:10px}
+  .piecar.direct main{gap:12px}
+  .piecar.direct .text-panel{gap:6px;padding-block:12px 8px}
   .piecar.direct .pilot-options{padding-block:12px;gap:9px}
   .piecar.direct .pilot-options label{padding-block:2px}
 }
 @media(max-height:650px){
-  .piecar.direct .view{gap:6px;padding-block:10px}
+  .piecar.direct :is(.view,.controller){gap:6px;padding-block:10px}
+  .piecar.direct .text-panel{padding-block:8px;gap:5px}
   .piecar.direct .pilot-options{padding-block:8px;gap:5px}
   .piecar.direct .pilot-settings{row-gap:3px}
 }
@@ -78,6 +112,15 @@
 }
 @media(max-width:880px){
   .piecar.direct .sources button{padding-inline:6px}
+}
+@media(max-width:845px){
+  /* 最小幅でも「タイヤ」から「オウム返し」までを一行に収める。 */
+  .piecar.direct #vehicle-title{font-size:16px;white-space:nowrap;flex:none}
+  .piecar.direct #vehicle-title svg{display:none}
+  .piecar.direct .media-options{gap:6px;margin-left:0}
+  .piecar.direct .media-options .check-control{font-size:inherit;gap:3px}
+  .piecar.direct .camera-state{line-height:1.1;overflow-wrap:anywhere}
+  .piecar.direct .camera-state::before{display:none}
 }
 @media(max-width:800px){.piecar.direct .sources svg{display:none}}
 .piecar .sensors{grid-template-columns:minmax(166px,1.3fr) 1fr;align-items:center;padding:6px 0}
@@ -99,7 +142,7 @@
 .piecar .sonar button:active:enabled{background:var(--cyan);color:#081220}
 .piecar .sonar button:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
 .piecar .sonar button:disabled{opacity:.52}
-@media(max-width:960px),(max-height:710px){
+@media(max-width:1000px),(max-height:710px){
   .piecar.direct .sensors{grid-template-columns:minmax(169px,1.5fr) minmax(99px,1fr) minmax(64px,.79fr) minmax(99px,1.2fr)}
   .piecar .sonar button{width:32px;height:26px;font-size:18px}
   .piecar .sonar #sonar-home{height:21px;width:32px;font-size:13px}
@@ -175,7 +218,18 @@
 .piecar.direct #session-state:before{display:inline-block;background:var(--cyan);margin-right:6px}
 .piecar.direct main>section>.row{height:26px;min-width:0}
 .piecar.direct .controller{min-width:0;grid-template-columns:minmax(0,1fr)}
-.piecar.direct .controller .keys{min-width:0;line-height:1.35}
+.piecar.direct .controller .keys{min-width:0;line-height:1.35;padding-bottom:3px}
+.piecar.direct .controller .pad{container:drive-pad / size;grid-template-rows:repeat(3,minmax(0,1fr));gap:clamp(5px,1vh,10px)}
+.piecar.direct .pad button{min-height:0;line-height:1.25}
+@container drive-pad (max-height:228px){
+  .piecar.direct .pad button{padding:2px;gap:2px}
+  .piecar.direct .pad svg{width:23px;height:23px}
+}
+@container drive-pad (max-height:170px){
+  .piecar.direct .pad button{flex-direction:row;gap:4px;font-size:13px}
+  .piecar.direct .pad svg{width:20px;height:20px}
+  .piecar.direct .pad small{top:3px;right:5px;font-size:10px}
+}
 .piecar.direct .controller #drive-hint{height:1.55em;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .piecar.direct .sonar #range{display:inline-block;width:5.9em;text-align:center;font-variant-numeric:tabular-nums}
 .piecar.direct .sonar #sonar-angle{width:3.25em}

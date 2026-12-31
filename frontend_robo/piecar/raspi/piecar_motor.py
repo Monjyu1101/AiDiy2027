@@ -20,7 +20,7 @@ async def connect_sonar(motor, sensors, sleep=asyncio.sleep):
     def pulse(us):
         channel.duty_cycle = round(us * 65535 / 20_000)
 
-    # 呼び出し側は完了まで測距と走行受付を休止。横向きの値や遅着エコーを持ち越さない。
+    # 呼び出し側は完了まで測距と操縦受付を休止。横向きの値や遅着エコーを持ち越さない。
     sensors.reset_distance()
     try:
         for us in (1650, 1350):  # 左、右
@@ -66,7 +66,7 @@ class SonarPan:
             self.return_at = now + self.RETURN_DELAY
 
     def start(self, angle, *, follow=False):
-        # 走行から次の走行への切替時だけ、移動中の指令角を変更できる。
+        # 操縦から次の操縦への切替時だけ、移動中の指令角を変更できる。
         redirect = follow and self.following
         if (type(angle) is not int or not -45 <= angle <= 45
                 or not redirect and (self.moving or self.angle is None and angle != 0)):
@@ -167,7 +167,7 @@ class OsoyooV4:
             raise error
 
     def drive(self, left, right, *, speed=1, pwm_percent=None):
-        # 起動確認は低速。通常の走行と同じ変換を通す。
+        # 起動確認は低速。通常の操縦と同じ変換を通す。
         value = self.SPEEDS.get(speed) if pwm_percent is None else pwm_percent
         if type(value) is not int or not 1 <= value <= MAX_PWM_PERCENT:
             self.stop()

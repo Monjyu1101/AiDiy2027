@@ -75,7 +75,7 @@ class Signal(unittest.TestCase):
             state.audio = VehicleAudio(state, connected) if connected else None
             state.owner = "Wi-Fi"
             self.assertEqual(set(available_devices(state)) & names, set(connected))
-            self.assertTrue({"車体", "車載カメラ", "走行部"} <= set(available_devices(state)))
+            self.assertTrue({"車体", "車載カメラ", "操縦部"} <= set(available_devices(state)))
             state.owner = "BT"
             bt = available_devices(state)
             self.assertEqual(set(bt) & names, set(connected))
@@ -106,6 +106,49 @@ class Signal(unittest.TestCase):
         self.assertIsNone(gate.feed(pcm(1499)))
         self.assertTrue(gate.feed(pcm(1600)))
         self.assertEqual([gate.feed(pcm(0)) for _ in range(3)], [False, False, None])
+
+    def test_noisy_room_after_quiet_usb_start_releases_and_accepts_next_voice(self):
+        gate = MicrophoneGate(マイク("音声仕様を取得", {}, {}))
+        self.assertIsNone(gate.feed(pcm(1800)))
+        self.assertIsNone(gate.feed(pcm(3500)))
+        self.assertEqual(gate.boundary, 4300)
+        for _ in range(50):
+            gate.feed(pcm(142))
+        self.assertTrue(gate.feed(pcm(3664)))
+        # 旧版は判定値が 2642 のまま、静かな 2 秒が永遠に得られない。
+        noise = [1850, 2700, 2120, 3500, 2460, 4100, 1800, 2960, 5200, 2330]
+        for level in noise * 20:
+            gate.feed(pcm(level))
+        self.assertEqual(gate.remaining, 0)
+        self.assertGreater(gate.boundary, max(noise))
+        self.assertTrue(gate.feed(pcm(8500)))
+        for level in noise * 5:
+            self.assertIs(gate.feed(pcm(level)), False)
+        self.assertEqual(gate.remaining, 0)
+
+    def test_steady_noise_above_old_threshold_cannot_latch_forever(self):
+        gate = MicrophoneGate(マイク("音声仕様を取得", {}, {}))
+        for _ in range((MAX_WAV - 44) // PCM_BYTES):
+            self.assertTrue(gate.feed(pcm(4000)))
+        for _ in range(100):
+            gate.feed(pcm(4000))
+        self.assertEqual(gate.remaining, 0)
+        self.assertTrue(gate.feed(pcm(8000)))
+
+    def test_playback_is_excluded_through_first_pause_and_never_trains_noise_floor(self):
+        gate = MicrophoneGate(マイク("音声仕様を取得", {}, {}))
+        gate.feed(pcm(2000))
+        self.assertTrue(gate.feed(pcm(6200)))
+        for level in [30000, 0, 3500] * 20:
+            gate.feed(pcm(level), playback=True)
+        self.assertEqual(list(gate.levels), [2000])
+        self.assertTrue(gate.feed(pcm(5200)))
+        self.assertTrue(gate.excluded)
+        self.assertIs(gate.feed(pcm(1700)), False)
+        self.assertTrue(gate.excluded)
+        self.assertEqual(gate.remaining, 0)
+        self.assertTrue(gate.feed(pcm(6500)))
+        self.assertFalse(gate.excluded)
 
     def test_attenuation_precedes_detection_and_does_not_reverse_polarity(self):
         self.assertEqual(speaker_level([0, 128]), .5)
@@ -287,7 +330,7 @@ class AudioLogs(unittest.IsolatedAsyncioTestCase):
         history.event("スピーカー", "試験再生完了", 音源="試験音声", カード番号=2, PCM番号=0,
                       終了コード=0, 出力ピーク=22150, 音声ms=2610, 実行ms=2790, 再生中入力ピーク=None)
         history.event("マイク", "入力開始", 継続ms=2000, しきい値=2500)
-        history.event("マイク", "入力集計", 入力ピーク=312, 抑制後ピーク=250, 判定値=2700, 区間ms=5000)
+        history.event("マイク", "入力集計", 入力ピーク=312, 抑制後ピーク=250, 環境音=200, 判定値=2700, 区間ms=5000)
         history.event("マイク", "発話検出", 発話番号=34, 再生除外=False, 入力ピーク=8123)
         history.event("スピーカー", "オウム返し再生完了", 音源="オウム返し", 発話番号=34, カード番号=3, PCM番号=1,
                       終了コード=0, 出力ピーク=8123, 音声ms=1270, 実行ms=1321, 再生中入力ピーク=321,
@@ -308,6 +351,7 @@ class AudioLogs(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(found["発話検出"]["発話番号"], 34)
             self.assertEqual(found["オウム返し再生完了"]["再生中入力ピーク"], 321)
             self.assertEqual(found["入力集計"]["判定値"], 2700)
+            self.assertEqual(found["入力集計"]["環境音"], 200)
             self.assertEqual(found["USB機器確認"]["カード番号"], 2)
             self.assertEqual(found["USB機器確認"]["USB識別子"], "1233:1719")
             self.assertEqual(found["USB機器確認"]["製品名"], "Q5+")
@@ -324,7 +368,7 @@ class AudioLogs(unittest.IsolatedAsyncioTestCase):
         played = asyncio.Event()
 
         async def frames(device):
-            for value in [200]*125 + [9200] + [0]*50:
+            for value in [200]*125 + [9200]*24 + [0]*50 + [9200]*25 + [0]*50:
                 yield pcm(value)
             await asyncio.Event().wait()
 
@@ -344,15 +388,19 @@ class AudioLogs(unittest.IsolatedAsyncioTestCase):
                 task = audio.capture
                 audio.close()
                 await asyncio.gather(task, return_exceptions=True)
-        found = {row["イベント"]: row for row in state.history._snapshot(False)}
-        self.assertEqual(found["入力集計"]["入力ピーク"], 200)
-        self.assertEqual(found["発話検出"]["判定値"], 2700)
+        rows = state.history._snapshot(False)
+        found = {row["イベント"]: row for row in rows}
+        self.assertEqual([r["入力ピーク"] for r in rows if r["イベント"] == "入力集計"], [200, 9200])
+        self.assertEqual([r["返送対象"] for r in rows if r["イベント"] == "発話終了"], [False, True])
+        self.assertEqual([r["判定値"] for r in rows if r["イベント"] == "発話検出"], [2700, 2500])
+        self.assertEqual(found["短音除外"]["音声ms"], 960)
+        self.assertNotEqual(found["短音除外"]["発話番号"], found["発話終了"]["発話番号"])
         self.assertTrue(found["発話終了"]["返送対象"])
         self.assertEqual(found["音声再生失敗"]["発話番号"], found["発話検出"]["発話番号"])
         self.assertEqual(found["音声再生失敗"]["終了コード"], 17)
         self.assertEqual(found["音声再生失敗"]["レベル"], "WARNING")
         self.assertEqual(found["再生要求"]["出力ピーク"], 9200)
-        self.assertEqual(found["再生要求"]["音声ms"], 160)
+        self.assertEqual(found["再生要求"]["音声ms"], 1120)
 
 
 class MotionAudio(unittest.IsolatedAsyncioTestCase):
@@ -379,6 +427,20 @@ class MotionAudio(unittest.IsolatedAsyncioTestCase):
                 "piecar_stream.usb_audio_devices", return_value={"マイク": MIC}):
             await self.audio._capture()
         return [unpack(">II", call.args[0][:8]) for call in self.audio.writer.write.call_args_list]
+
+    async def test_first_voice_after_playback_has_its_own_clean_number(self):
+        def samples():
+            self.audio.quiet_until = self.now + .4
+            yield 3104
+            self.now += .5
+            yield 2200
+            yield 8100
+            yield from [2000] * 50
+
+        packets = await self.stream(samples())
+        self.assertEqual(packets[:5], [(0, 1), (1, LOUD | NO_ECHO | PCM_BYTES),
+                                      (1, NO_ECHO | PCM_BYTES), (1, 0), (2, LOUD | PCM_BYTES)])
+        self.assertEqual(packets[5:], [(2, PCM_BYTES)] * 50 + [(2, 0)])
 
     async def test_wheels_interrupt_speech_without_sending_a_partial_command(self):
         def samples():
@@ -733,24 +795,28 @@ class AudioTLS(Fixture, unittest.IsolatedAsyncioTestCase):
         self.player.kill.assert_called_once_with()
 
     @unittest.skipUnless(shutil.which("node"), "requires Node.js")
-    async def test_node_monitor_and_pilot_echo_using_standard_commands_over_tls(self):
+    async def test_node_monitor_and_local_echo_without_pilot_over_tls(self):
         await self.pilot_audio("オウム返し")
 
     @unittest.skipUnless(shutil.which("node"), "requires Node.js")
-    async def test_node_pilot_chat_uses_the_same_wav_playback_commands_over_tls(self):
-        await self.pilot_audio("AIチャット")
+    async def test_node_pilot_conversation_uses_standard_wav_without_motion_over_tls(self):
+        await self.pilot_audio("AI自律", dialogue=True)
 
     @unittest.skipUnless(shutil.which("node"), "requires Node.js")
     async def test_node_voice_pilot_uses_one_standard_motion_and_speaker_over_tls(self):
         await self.pilot_audio("AI自律")
 
     @unittest.skipUnless(shutil.which("node"), "requires Node.js")
-    async def test_echo_then_chat_share_one_utterance_without_overlap(self):
-        await self.pilot_audio("AIチャット", together=True)
+    async def test_voice_interruption_and_final_speech_over_tls(self):
+        await self.pilot_audio("AI自律", interim=True)
+
+    @unittest.skipUnless(shutil.which("node"), "requires Node.js")
+    async def test_echo_then_autonomous_reply_share_one_utterance_without_overlap(self):
+        await self.pilot_audio("AI自律", together=True, dialogue=True)
 
     @unittest.skipUnless(shutil.which("node"), "requires Node.js")
     async def test_camera_and_microphone_off_start_and_toggle_over_tls(self):
-        """標準 stop/start で受信を選別。音声だけの操縦ではモーターを動かさない。"""
+        """標準 stop/start で受信を選別。オウム返しはカメラ・自律操縦ともオフで使える。"""
         script = """
 const assert=require("node:assert/strict"),fs=require("node:fs");
 const [root,dir,port]=process.argv.slice(1);
@@ -758,13 +824,13 @@ const {openTransport}=require(root+"/transport.cjs");
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 (async()=>{
  const input=[],guides=[];
- const synth=(source,sample)=>({available:()=>true,say:async(text,signal,voice)=>{
+ const autonomy={available:()=>true,say:async(text,signal)=>{
    assert.equal(signal.aborted,false);
-   guides.push([source,text,voice]);
-   return Buffer.alloc(1280,sample);
- }});
+   guides.push(text);
+   return Buffer.alloc(1280,3);
+ }};
  const cfg={camera:false,mic:false,ca:fs.readFileSync(dir+"/piecar-wifi-cert.pem"),
-     voice:synth("tools",2),autonomy:synth("自前",3),
+     autonomy,
      token:"a".repeat(43),port:Number(port),programDir:dir,focused:()=>true,lowPower:.25,
      onAudio:pcm=>input.push(pcm.readInt16LE())};
  const t=await openTransport({remote:"127.0.0.1",local:"127.0.0.1"},cfg,r=>{if(r)console.error(r);});
@@ -781,33 +847,36 @@ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
    assert.equal(t.status().micOn,false);
    assert.equal(t.status().video,null);
    assert.equal(t.frame(0),null);
-   assert.equal(await t.pilot(true,false,false,"オフ",false,true),false);
+   assert.equal(await t.echo(true),false);
+   assert.equal(await t.pilot(true,false,false,"オフ",false),false);
    assert.equal(await t.media("マイク",true),true);
    await until(s=>s.audio?.mic,"mic restart");
-   assert.equal(await t.pilot(true,false,false,"オフ",false,true),true);
+   assert.equal(await t.audioMode("AI自律",true),false);
+   assert.equal(await t.pilot(true,false,false,"AI自律",false),false);
+   assert.equal(await t.echo(true),true);
    await until(s=>s.audio.echo==="待機中","local echo");
-   assert.equal(t.status().faces.automatic,true);
+   assert.equal(t.status().faces.automatic,false);
+   assert.equal(t.status().faces.enabled,false);
    assert.equal(shown,0);
    assert.equal(await t.media("マイク",false),true);
    await until(s=>s.audio.echo==="オフ"&&!s.audio.mic,"mute");
-   assert.equal(t.status().faces.automatic,true);
+   assert.equal(t.status().faces.automatic,false);
    assert.equal(await t.media("マイク",true),true);
-   await until(s=>s.audio?.mic&&s.audio.echo==="待機中","unmute");
-   assert.equal(await t.pilot(false),true);
+   await until(s=>s.audio?.mic,"unmute");
+   assert.equal(await t.echo(true),true);
+   await until(s=>s.audio.echo==="待機中","echo restored");
+   assert.equal(await t.echo(false),true);
    assert.equal(await t.media("車載カメラ",true),true);
    await until(s=>shown>0&&s.telemetry?.映像確認,"image restart");
-   // 自動操縦を開始しなくても選択時の案内だけは標準の再生指令で車体へ送る。
+   // 自律操縦を開始しなくても選択時の案内だけは標準の再生指令で車体へ送る。
    assert.equal(t.status().faces.automatic,false);
-   for(const [idx,mode] of ["AIチャット","AI自律"].entries()) {
-     assert.equal(await t.audioMode(mode,true),true);
-     await until(s=>s.audio.playing||s.audio.failed,"guide start "+mode);
-     await until(s=>!s.audio.playing,"guide end "+mode);
-     assert.equal(guides.length,idx+1);
-     assert.equal(t.status().audio.failed,false);
-     assert.equal(t.status().faces.automatic,false);
-   }
-   assert.deepEqual(guides,[["tools","チャットへの応答が可能です。","female"],
-                            ["自前","音声で車体の制御が可能です。",undefined]]);
+   assert.equal(await t.audioMode("AIチャット",true),false);
+   assert.equal(await t.audioMode("AI自律",true),true);
+   await until(s=>s.audio.playing||s.audio.failed,"guide start");
+   await until(s=>!s.audio.playing,"guide end");
+   assert.equal(t.status().audio.failed,false);
+   assert.equal(t.status().faces.automatic,false);
+   assert.deepEqual(guides,["音声で車体の制御が可能です。"]);
    assert.equal(await t.audioMode("オフ",false),true);
    assert.equal(await t.media("車載カメラ",false),true);
    assert.equal(t.frame(0),null);
@@ -862,14 +931,14 @@ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
                              [(True, True), (False, True), (True, True), (False, True)])
             self.assertFalse(changes[0][2], "音声 TLS の接続前にマイクを休止する")
             self.assertTrue(changes[2][2], "接続後の再休止も確認する")
-            self.assertEqual(self.played, [greeting_wav(), wav(b"\x02" * 1280), wav(b"\x03" * 1280)])
+            self.assertEqual(self.played, [greeting_wav(), wav(b"\x03" * 1280)])
             drive.assert_not_called()
             drive_pair.assert_not_called()
         finally:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
 
-    async def pilot_audio(self, mode, *, together=False):
+    async def pilot_audio(self, mode, *, together=False, interim=False, dialogue=False):
         echo = together or mode == "オウム返し"
         # PC の制御・画像・音声は通常の通信。USB、画像認識、AIの合成結果を模擬する。
         self.frame_period = FRAME_MS / 1000
@@ -878,17 +947,27 @@ const assert=require("node:assert/strict"),fs=require("node:fs");
 const root=process.argv[1],dir=process.argv[2],wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const robo=require(root+"/../../../protocol/robo_protocol.cjs");
 const mode=process.argv[4],echo=process.argv[5]==="on",questions=[];
+const interim=process.argv[6]==="on",steps=[],spokenLines=[],session=new AbortController();
 const radio=mode==="オウム返し" ? "オフ" : mode;
-const voice={
-  available:()=>mode==="AIチャット",
-  reply:async wav=>{
-    questions.push(wav);
+const dialogue=process.argv[7]==="on";
+const autonomy=interim ? require(root+"/voice-pilot.cjs").voicePilot({
+  run:async(kind,wav,signal,observation,previous,history,step,incoming,speech)=>{
+    if(kind==="check")return Buffer.from("READY");
+    if(!steps.length)questions.push(wav);
+    steps.push({kind,incoming,speech,wav,observation});
+    const 発話="何が見える？";
+    return Buffer.from(JSON.stringify(steps.length===1 ?
+      {操作:"音声合成",発話,本文:"見てみるね。",呼出ID:"call_1"} :
+      {操作:"会話",発話,応答:"窓が明るいね。"}));
+  },
+  typed:async()=>Buffer.from(JSON.stringify({操作:"見守り",発話:"好奇心旺盛な猫"})),
+  speech:async(kind,text)=>{
+    spokenLines.push(text.toString());
     const pcm=Buffer.alloc(1280*4);
-    for(let i=0;i<pcm.length;i+=2)pcm.writeInt16LE(3100,i);
+    for(let i=0;i<pcm.length;i+=2)pcm.writeInt16LE(spokenLines.length===1 ? 2800 : 3100,i);
     return pcm;
-  }
-};
-const autonomy={
+  },decode:data=>data,
+}) : {
   available:()=>mode==="AI自律",
   reply:async (wav,signal,progress,execute,context)=>{
     assert.ok(Buffer.isBuffer(context.jpeg));
@@ -896,19 +975,24 @@ const autonomy={
     assert.deepEqual(context.sensors.ライン,[0,0,0,0,0]);
     assert.equal(context.sensors.方向,"停止");
     assert.ok(context.sensors.距離cm>0);
-    await wait(800); // 認識待ちの間に以前の同期番号が失効する。
-    const result=await execute("右回転");
-    assert.match(result,/右回転の指示/);
-    await wait(900); // 合成待ち。走行中と停止直後の疑似駆動音は PC に届かない。
-    return voice.reply(wav);
+    questions.push(wav);
+    if(!dialogue) {
+      await wait(800); // 認識待ちの間に以前の同期番号が失効する。
+      const result=await execute("右回転");
+      assert.match(result,/右回転の指示/);
+      await wait(900); // 合成待ち。操縦中と停止直後の疑似駆動音は PC に届かない。
+    }
+    const pcm=Buffer.alloc(1280*4);
+    for(let i=0;i<pcm.length;i+=2)pcm.writeInt16LE(3100,i);
+    return pcm;
   }
 };
-const calls=[],received=[],client=robo.client;
+const calls=[],received=[],monitored=[],client=robo.client;
 robo.client=(...args)=>{
   const rpc=client(...args),request=rpc.request;
   rpc.request=async(method,fields,priority)=>{
     const result=await request(method,fields,priority);
-    if(["マイク","スピーカー","走行部","自動操縦"].includes(fields?.device)) calls.push({method,...fields,result});
+    if(["マイク","スピーカー","操縦部","自律操縦"].includes(fields?.device)) calls.push({method,...fields,result});
     return result;
   };
   return rpc;
@@ -916,13 +1000,13 @@ robo.client=(...args)=>{
 require(root+"/hands.cjs").handWorker=()=>({state:"ready",detect:(_id,_jpeg,cb)=>cb(0),close(){}});
 const {openTransport}=require(root+"/transport.cjs");
 const cfg={ca:fs.readFileSync(dir+"/piecar-wifi-cert.pem"),token:"a".repeat(43),port:Number(process.argv[3]),
-  programDir:dir,focused:()=>true,lowPower:.25,voice,autonomy,onAudio:pcm=>received.push(pcm.readInt16LE())};
+  programDir:dir,focused:()=>true,lowPower:.25,autonomy,onAudio:pcm=>{received.push(pcm.readInt16LE());monitored.push(Buffer.from(pcm));}};
 (async()=>{
  const t=await openTransport({remote:"127.0.0.1",local:"127.0.0.1"},cfg,reason=>{if(reason)console.error(reason);});
  let n=0;
  const poll=setInterval(()=>{const f=t.frame(n); if(f)t.acknowledge(n=f.id);},15);
  const until=async(test,message)=>{
-   for(let i=0;i<250;i++){if(test(t.status()))return;await wait(20);}
+   for(let i=0;i<350;i++){if(test(t.status()))return;await wait(20);}
    throw Error(message+" "+JSON.stringify([t.status().audio,t.status().faces,received.length,
      calls.map(c=>[c.method,c.command,c.result.state,c.result.reason])]));
  };
@@ -931,47 +1015,95 @@ const cfg={ca:fs.readFileSync(dir+"/piecar-wifi-cert.pem"),token:"a".repeat(43),
    assert.equal(t.status().audio.speaker,true);
    assert.equal(received[0],5000);
    assert.equal(calls.filter(c=>c.command==="再生"&&c.method==="executeCommand").length,0);
-   assert.equal(await t.track(true),true);
-   await until(s=>s.faces.ready&&!s.faces.blocked,"detection");
-   assert.equal(await t.pilot(true,false,true,radio,true,echo),true);
+   if(interim){
+     assert.ok(await autonomy.probe());
+     autonomy.startConversation(session.signal);
+     assert.ok(autonomy.repeat(true));
+   }
+   if(radio!=="オフ") {
+     assert.equal(await t.track(true),true);
+     await until(s=>s.faces.ready&&!s.faces.blocked,"detection");
+     assert.equal(await t.pilot(true,false,true,radio,true),true);
+     if(interim){
+       await until(()=>t.prompt().observation,"visible observation");
+       const stoppedAt=performance.now();
+       assert.equal(t.prompt(stoppedAt).observation,null);
+       await until(()=>t.prompt(stoppedAt).observation,"fresh frame and range after stop");
+       assert.ok(await autonomy.ask("好奇心旺盛な猫",session.signal,t.prompt()));
+       assert.ok(autonomy.repeatActive());
+     }
+   }
+   if(echo) assert.equal(await t.echo(true),true);
    assert.equal(t.status().audio.mode,radio);
    if(echo) await until(()=>calls.some(c=>c.command==="オウム返しを設定" && c.result.有効===true),"echo start");
-   if(radio!=="オフ") await until(()=>calls.some(c=>c.method==="getActionStatus"&&c.result.state==="completed"),"playback");
-   // 右回転の停止2秒後にサーボが復帰する。再生音の無音末尾はその時点で中断される。
-   const minReceived=mode==="AI自律" ? 106 : 156;
-   await until(s=>received.length>=minReceived && !s.audio.receiving,"feedback");
+   if(radio!=="オフ") await until(()=>calls.filter(c=>c.method==="getActionStatus"&&c.result.state==="completed").length>=(interim?2:1),"playback");
+    // 通常音声は2秒ずつ継続。再生音の番号だけは抑制期間明けの最初の無音で閉じる。
+    const feedbackStart=51+25+50;
+    await until(s=>received.length>feedbackStart && !s.audio.receiving && !s.audio.closed,"feedback");
    await wait(250);
    assert.equal(t.status().audio.failed,false);
-   assert.ok(t.status().faces.automatic);
+   assert.equal(t.status().faces.automatic,radio!=="オフ");
+   if(radio==="オフ") {
+     assert.equal(t.status().faces.enabled,false);
+     assert.ok(!calls.some(c=>c.method!=="describeCommand" && (c.device==="自律操縦" || c.command==="操縦")));
+   }
    assert.deepEqual(received.slice(51,55),[6000,0,0,-7000]);
-   assert.ok(received.length>=minReceived && received.length<=156);
+    assert.ok(received.slice(54,76).every(x=>x===-7000));
+    assert.ok(received.slice(76,feedbackStart).every(x=>x===0));
+    assert.ok(received[feedbackStart]>0);
+    assert.ok(received.slice(feedbackStart+1).every(x=>x===0));
+    // AI自律では距離計の正面復帰でも入力を中断できる。
+    assert.ok(received.length>=feedbackStart+(mode==="AI自律"?1:2) && received.length<feedbackStart+51);
    assert.ok(!received.includes(18000));
    assert.equal(questions.length,mode==="オウム返し"?0:1);
-   if(mode==="AI自律") {
+   if(interim) {
+     assert.equal(steps.length,2);
+     assert.equal(steps[0].kind,"listen");
+     assert.equal(steps[0].incoming.役割,"好奇心旺盛な猫");
+     assert.ok(steps[0].observation.jpeg.length>0);
+     assert.equal(steps[1].speech.受理,true);
+     assert.deepEqual(steps[0].wav,steps[1].wav);
+     assert.deepEqual(spokenLines,["見てみるね。","窓が明るいね。"]);
+     assert.ok(autonomy.repeatActive());
+     assert.ok(!calls.some(c=>c.method==="executeCommand" && c.command==="操縦"));
+   } else if(dialogue) {
      assert.equal(t.status().faces.voiceOnly,true);
-     const moves=calls.filter(c=>c.method==="executeCommand"&&c.device==="走行部"&&c.command==="走行");
+     assert.ok(!calls.some(c=>c.method==="executeCommand" && c.command==="操縦"));
+   } else if(mode==="AI自律") {
+     assert.equal(t.status().faces.voiceOnly,true);
+     const moves=calls.filter(c=>c.method==="executeCommand"&&c.device==="操縦部"&&c.command==="操縦");
      assert.equal(moves.length,1);
       assert.ok(!received.includes(18000));
      assert.ok(moves[0].sync>0);
-     assert.deepEqual(moves[0].params,{左輪推力:.25,右輪推力:-.25,走行秒数:.16});
+     assert.deepEqual(moves[0].params,{左輪推力:.25,右輪推力:-.25,操縦秒数:.16});
      assert.ok(!calls.some(c=>c.method==="renewAction" || c.command==="観測を更新"&&c.method==="executeCommand"));
    }
+   // 2回目の発話は、途中の無音2区間と語尾の余白3区間までが認識用の音。
+   const spoken=Buffer.concat(monitored.slice(51,51+25+3));
    if(questions.length) {
      assert.equal(questions[0].toString("ascii",0,4),"RIFF");
-      const start=44+(mode==="AI自律" ? 5*1280 : 0);
+      const start=44+5*1280;
       assert.equal(questions[0].readInt16LE(start),6000);
       assert.equal(questions[0].readInt16LE(start+3*1280),-7000);
+     const tail=9*1280;
+     assert.deepEqual(questions[0].subarray(start,questions[0].length-tail),spoken);
    }
    const actions=calls.filter(c=>c.method==="executeCommand" && c.command==="再生");
-   assert.equal(actions.length,radio==="オフ" ? 0 : 1);
+   assert.equal(actions.length,radio==="オフ" ? 0 : interim ? 2 : 1);
+   if(interim) assert.deepEqual(actions.map(c=>c.params.音声番号),[2,3]);
    if(actions.length) {
      assert.equal(actions[0].params.音声番号,2);
      assert.ok(actions[0].sync>0);
      assert.equal(calls.find(c=>c.method==="getActionStatus").action,actions[0].result.action);
    }
-   assert.equal(await t.pilot(false),true);
-   if(echo) await until(s=>s.audio.echo==="オフ","echo stop");
- } finally {clearInterval(poll);t.close();}
+   if(echo) {
+     assert.equal(await t.echo(false),true);
+     await until(s=>s.audio.echo==="オフ","echo stop");
+     assert.equal(t.status().faces.automatic,radio!=="オフ");
+   }
+   if(radio!=="オフ") assert.equal(await t.pilot(false),true);
+   if(echo) process.stdout.write(spoken);
+ } finally {clearInterval(poll);session.abort();autonomy.close?.();t.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
 """
 
@@ -989,12 +1121,11 @@ const cfg={ca:fs.readFileSync(dir+"/piecar-wifi-cert.pem"),token:"a".repeat(43),
                         for n in [0, 5000] + [0] * 50:
                             self.samples.put_nowait(n)
                         step = 1
-                    if step == 1 and (self.state.robot.modules.pilot.frames if mode == "AI自律"
-                                      else self.state.robot.modules.pilot.running):
+                    if step == 1 and (self.state.audio.echo if echo else self.state.robot.modules.pilot.frames):
                         step = 2
                         voice_at = tick + (48 if echo else 20)
                     if step == 2 and tick >= voice_at:
-                        for n in [6000, 0, 0, -7000] + [0] * 50:
+                        for n in [6000, 0, 0] + [-7000] * 22 + [0] * 50:
                             self.samples.put_nowait(n)
                         step = 3
                     if step == 3 and not motor_sound and self.state.control.direction is not None:
@@ -1016,20 +1147,26 @@ const cfg={ca:fs.readFileSync(dir+"/piecar-wifi-cert.pem"),token:"a".repeat(43),
         try:
             with patch("piecar_camera.FaceFinder.find", return_value=(1, 4000, 3000, 2000, 3200)):
                 process = await asyncio.create_subprocess_exec("node", "-e", script, ROOT, self.pc, str(self.port), mode, "on" if echo else "off",
+                                                              "on" if interim else "off", "on" if dialogue else "off",
                                                               stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
                 try:
-                    _, err = await asyncio.wait_for(process.communicate(), 20)
+                    monitored, err = await asyncio.wait_for(process.communicate(), 20)
                     self.assertEqual(process.returncode, 0, err.decode("utf-8", "replace"))
                 finally:
                     if process.returncode is None:
                         process.kill()
                         await process.wait()
-            expected = [greeting_wav(), wav(pcm(6000) + pcm(0) * 2 + pcm(-7000) + pcm(0) * 3)] if echo else []
+            if echo:
+                # PC が受信して音声認識に使える PCM と、車体内でスピーカーに渡した PCM を丸ごと照合。
+                self.assertEqual(self.played[1], wav(monitored))
+            expected = [greeting_wav(), wav(pcm(6000) + pcm(0) * 2 + pcm(-7000) * 22 + pcm(0) * 3)] if echo else []
+            if interim:
+                expected.append(wav(pcm(2800) * 4))
             if mode != "オウム返し":
                 expected.append(wav(pcm(3100) * 4))
             self.assertEqual(list(map(len, self.played)), list(map(len, expected)))
             self.assertEqual(self.played, expected)
-            self.assertEqual(motor_sound, mode == "AI自律")
+            self.assertEqual(motor_sound, mode == "AI自律" and not interim and not dialogue)
             self.assertTrue(any(draw and any(op[0] == "a" for op in draw)
                                 for (draw,), _ in self.state.lcd.submit.call_args_list))
         finally:

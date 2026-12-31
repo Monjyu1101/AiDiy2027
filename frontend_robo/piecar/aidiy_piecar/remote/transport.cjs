@@ -7,13 +7,14 @@ const {setTimeout:delay} = require("node:timers/promises");
 const {format,prepareModule,prepareRemoval,syncFormat,needsCard} = require("./program.cjs");
 const robo = require("../../../protocol/robo_protocol.cjs");
 const {roboLocalTime}=require("../../../protocol/robo_time.js");
-const {controller} = require("./controller.cjs");
+const {controller,eyePair} = require("./controller.cjs");
 const faces=require("./face-control.cjs");
 const sound=require("./audio.cjs");
 const {voiceObservation}=require("./voice-pilot.cjs");
 const {handWorker}=require("./hands.cjs");
 
-const DISCOVERY_MS=90_000, CONNECTION_MS=180_000;
+const PREPARE_MS=90_000, DISCOVERY_MS=90_000, CONNECTION_MS=180_000;
+const RETRY_JOIN=/^WFD_LINK_(?:EMPTY|TIMEOUT|FAILED_(?:8007001F|80070288|80004005|80070490|800704CF|80070079|800705B4|80070102))$/;
 const RETRYABLE = new Set(["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "ETIMEDOUT"]);
 const TCP_DELAYS=[600,750,900,1050,1200]; // 起動待ちの合計上限は従来の 4.5 秒。
 
@@ -33,7 +34,7 @@ async function currentRadioHint() {
   if (process.platform!=="win32") return "";
   const exe=path.join(process.env.SystemRoot || "C:\\Windows","System32","netsh.exe");
   const show=what=>new Promise(resolve=>{
-    // 登録失敗直後の無線子機では照会だけで 3 秒を超えることがある。走行中には呼ばない。
+    // 登録失敗直後の無線子機では照会だけで 3 秒を超えることがある。操縦中には呼ばない。
     execFile(exe,["wlan","show",what],{windowsHide:true,timeout:6000,encoding:"buffer"},(err,out)=>{
       if(err) return resolve("");
       const text=out.toString("utf8");
@@ -56,6 +57,7 @@ async function connectionMessage(error, readHint=currentRadioHint) {
     return Error(error.message+hint+"BTでPiログの「到達点」を確認してください。");
   }
   if (error?.code==="EADDRNOTAVAIL") return Error("ペアリング済み。Wi-Fi Direct のアドレスが失われました。約1分後に再接続してください。");
+  if (error?.code==="ECONNABORTED") return Error("ペアリング済み。IP取得後、車体への通信が確立する前に接続が途切れました。BT で Pi ログを確認できます。");
   if (!RETRYABLE.has(error?.code)) return error;
   if (error.code==="ECONNREFUSED") return Error("ペアリング済み。車体のIP取得済み。Pi側の待ち受けを確認してください。");
   const hint=await readHint();
@@ -106,14 +108,14 @@ function endpoint(pairs, expected) {
 }
 
 // PowerShell は検索中の段階を1行ずつ、最後に両端のアドレスを配列で返す。
-// 画面やログに渡す無線情報は登録・参加直前のチャンネル番号か定型の状態だけ。
+// 無線情報は登録・参加直前と参加中のチャンネル番号か定型の状態だけ。
 const discoverySteps={
   start:["search"], search:["search","settle"], settle:["roaming","radio"],
-  roaming:["search"], radio:["pairing","peer"], pairing:["peer"], peer:["link"], link:["ip"], ip:["end"], end:[],
+  roaming:["search"], radio:["pairing","peer"], pairing:["peer"], peer:["link"], link:["ip","linkFailed"], linkFailed:[], ip:["end"], end:[],
 };
 
 function discoveryMessages(progress,identify=()=>{},onRadio=()=>{},onStep=()=>{}) {
-  let channel=0, attempt=0, limit=0, step="start", buffer="", rechecked=false;
+  let channel=0, attempt=0, limit=0, step="start", buffer="", rechecked=false, radioChanges=0;
   function advance(next) {
     if (!discoverySteps[step].includes(next)) throw Error("Wi-Fi Direct の接続段階の順序が不正です。");
     if(step==="roaming") {
@@ -125,7 +127,7 @@ function discoveryMessages(progress,identify=()=>{},onRadio=()=>{},onStep=()=>{}
   return chunk=>{
     buffer+=chunk;
     if (buffer.length>8192) throw Error("Wi-Fi Direct の応答が長すぎます。");
-    let end;
+    let end, pairs;
     while ((end=buffer.indexOf("\n"))>=0) {
       const line=buffer.slice(0,end);
       buffer=buffer.slice(end+1);
@@ -134,10 +136,24 @@ function discoveryMessages(progress,identify=()=>{},onRadio=()=>{},onStep=()=>{}
       catch { throw Error("Wi-Fi Direct の応答を確認できません。"); }
       if (Array.isArray(state)) {
         advance("end");
-        if (buffer.trim()) throw Error("Wi-Fi Direct の最終応答が重複しています。");
-        return state;
+        pairs=state;
+        continue;
+      }
+      // 参加中と IP 応答後の観測は診断専用。段階と期限を更新しない。
+      if (state?.stage==="linkRadio" || state?.stage==="sessionRadio") {
+        const joining=state.stage==="linkRadio";
+        if (step!==(joining?"link":"end") || !Number.isInteger(state.channel) || state.channel < -2 || state.channel>233 ||
+            state.channel===channel || (joining && ++radioChanges>60)) throw Error("Wi-Fi Direct の接続段階を確認できません。");
+        channel=state.channel;
+        onStep(state.stage,{channel});
+        continue;
       }
       advance(state?.stage);
+      if (step==="linkFailed") {
+        if(buffer || typeof state.reason!=="string" || !/^WFD_LINK_(?:EMPTY|TIMEOUT|FAILED_[0-9A-F]{8})$/.test(state.reason))
+          throw Error("Wi-Fi Direct の参加結果を確認できません。");
+        return windowsFailure(state.reason);
+      }
       if (step==="peer" && typeof state.peer==="string" && /^[0-9A-F]{64}$/.test(state.peer) &&
           state.registered===true) {
         identify(state.peer,true);
@@ -159,6 +175,7 @@ function discoveryMessages(progress,identify=()=>{},onRadio=()=>{},onStep=()=>{}
       else throw Error("Wi-Fi Direct の接続段階を確認できません。");
       onStep(step,{attempt,channel:state.channel});
     }
+    return pairs;
   };
 }
 
@@ -191,6 +208,8 @@ function windowsError(message) {
     return Error("車体が見つかりません。車体の待機表示と PC の Wi-Fi を確認してください。");
   } else if (message === "WFD_SCAN_TIMEOUT") {
     return Error("Windowsの機器検索が時間切れです。PCのWi-Fiとアダプターを確認してください。");
+  } else if (message === "WFD_WATCH_FAILED") {
+    return Object.assign(Error("Windowsの再検出を正常に終了できず、参加要求を中止しました。"),{code:message});
   } else if (message === "WFD_AUTHENTICATION_TIMEOUT") {
     return Object.assign(Error("車体を検出。Windowsの無線認証が時間切れです。"),{code:"WFD_REGISTRATION_FAILED"});
   } else if (message === "WFD_AUTHENTICATION_FAILURE") {
@@ -213,13 +232,17 @@ function windowsError(message) {
   return Error("Windows の Wi-Fi Direct 接続を確認してください。");
 }
 
-async function windowsLink(name, expected, signal, progress=()=>{}, {peer="",saved=false,identify,detected,connectionLog,trace}={}) {
+async function windowsLink(name, expected, signal, progress=()=>{}, {peer="",saved=false,identify,detected,searchStarted,connectionLog,trace,beforeSearch,retryJoin}={}) {
   if ((peer && !/^[0-9A-F]{64}$/.test(peer)) || (saved && !peer)) throw Error("再接続先を確認できません。");
   if (process.platform !== "win32") throw Error("Windows Wi-Fi Direct is required");
   // PS 5.1 の既定の文字コードと Windows のコマンド長制限を避け、固定のスクリプトだけを UTF-8 で読む。
   const script = "& ([scriptblock]::Create([IO.File]::ReadAllText((Join-Path $PWD 'connect.ps1'),[Text.Encoding]::UTF8)))";
   const exe = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
   signal?.throwIfAborted();
+  if(!peer) {
+    progress("Windows の Wi-Fi Direct を準備中…");
+    trace?.step("prepareRadio");
+  }
   const child = spawn(exe, ["-NoLogo","-NoProfile","-NonInteractive","-Command",script], {cwd:__dirname, windowsHide: true});
   let received=false,closing=false,ended=false,force;
   const closed=new Promise(resolve=>child.once("close",()=>{
@@ -244,43 +267,76 @@ async function windowsLink(name, expected, signal, progress=()=>{}, {peer="",sav
   child.on("error", () => {});
   child.stdin.on("error", () => {});
   child.stderr.setEncoding("utf8");
-  child.stdin.write([name,expected,peer,saved ? "saved" : "client",""].join("\n"));
   let done = false;
   try {
     const pairs = await new Promise((resolve, reject) => {
       let stderr = "";
       // 接続操作全体の期限は親が監視。単独でこの関数を使う場合も検出前後で一度だけ切り替える。
-      let timer, started=false;
+      let timer, searching=false, started=false;
       const timeout=ms=>setTimeout(()=>finish(Object.assign(Error("Wi-Fi Direct 接続がタイムアウトしました"),
-        {diagnosis:started?"WFD_CONNECT_TIMEOUT":"WFD_DISCOVERY_TIMEOUT"})),ms);
-      if(!detected) timer=timeout(DISCOVERY_MS);
-      const parse=discoveryMessages(progress,identify,data=>connectionLog?.("登録・参加直前の通常Wi-Fi",data),(step,data)=>{
+        {diagnosis:started?"WFD_CONNECT_TIMEOUT":searching?"WFD_DISCOVERY_TIMEOUT":"WFD_PREPARE_TIMEOUT"})),ms);
+      if(!detected) timer=timeout(PREPARE_MS);
+      const newParser=()=>discoveryMessages(progress,identify,data=>connectionLog?.("登録・参加直前の通常Wi-Fi",data),(step,data)=>{
+        if(step==="search" && !searching) {
+          searching=true;
+          searchStarted?.();
+          if(!detected) { clearTimeout(timer);timer=timeout(DISCOVERY_MS); }
+        }
         if(step==="settle" && !started) {
           started=true;
           if(detected) detected();
           else { clearTimeout(timer); timer=timeout(CONNECTION_MS); }
         }
-        trace?.step(step,data);
+        trace?.step(step,step==="link" ? {saved} : step==="search" ? {...data,watch:!!peer} : data);
       });
+      let parse=newParser(),waiting=false;
       const onError = error => finish(error);
       const onExit = () => finish(windowsFailure(stderr));
       function finish(error, value) {
         clearTimeout(timer);
-        child.stdout.off("data", onData);
+        if(!received) child.stdout.off("data", onData);
         child.off("error", onError);
         child.off("close", onExit);
         if (error) reject(error); else resolve(value);
       }
       function onData(chunk) {
+        if (closing || ended) return;
         try {
+          if(waiting) throw Error("再検索の待機中に応答を受信しました。");
           const rows=parse(chunk);
+          if(rows instanceof Error) {
+            if(!retryJoin || peer || saved || !RETRY_JOIN.test(rows.code)) return finish(rows);
+            // 登録照合済み・参加処理終了済みの1回目だけ。親の期限と解放待ちを共用する。
+            waiting=true;
+            retryJoin(rows).then(id=>{
+              if(closing || ended || signal?.aborted) return;
+              if(!/^[0-9A-F]{64}$/.test(id)) throw Error("再接続先を確認できません。");
+              peer=id;
+              saved=true;
+              parse=newParser();
+              waiting=false;
+              child.stdin.write("saved "+peer+"\n");
+            }).catch(finish);
+            return;
+          }
           if (rows) { received=true; finish(null,rows); }
-        } catch (e) { finish(e===signal?.reason ? e : Object.assign(e,{diagnosis:"WFD_ORDER"})); }
+        } catch (e) {
+          // 取得済みの IP と通信を、後続の診断メッセージの異常で破棄しない。
+          if(received) { child.stdout.off("data",onData);child.stdout.resume();return; }
+          finish(e===signal?.reason ? e : Object.assign(e,{diagnosis:"WFD_ORDER"}));
+        }
       }
       child.stderr.on("data", b => { if (stderr.length < 4096) stderr += b; });
       child.stdout.on("data", onData);
       child.once("error", onError);
       child.once("close", onExit);
+      // 無線の解放待ち中は PowerShell と型の準備だけ行う。検索は入力を渡すまで始まらない。
+      const search=()=>{
+        if(!closing && !ended && !signal?.aborted)
+          child.stdin.write([name,expected,peer,saved ? "saved" : "client",""].join("\n"));
+      };
+      if(beforeSearch) beforeSearch().then(search,finish);
+      else search();
     });
     const pair = endpoint(pairs, expected);
     done = true;
@@ -327,8 +383,16 @@ async function connectRegistered(job,config,progress,onClose,options={}) {
   const {clock=()=>performance.now(),schedule=setTimeout,cancel=clearTimeout}=options;
   const expired=new AbortController();
   const signal=AbortSignal.any([job.abort.signal,expired.signal]);
-  let until=job.connectUntil ?? clock()+DISCOVERY_MS, timer, onAbort;
+  // Windows の初回起動・型の読み込みではまだ車体を検索していない。
+  // 他のリンク実装は呼び出し時点で検索を始める。検出後の再接続では準備時間も接続枠内。
+  let preparing=job.connectUntil===undefined && (options.link??windowsLink)===windowsLink;
+  let until=job.connectUntil ?? clock()+(preparing?PREPARE_MS:DISCOVERY_MS), timer, onAbort;
   function expire() {
+    if(preparing) {
+      expired.abort(Object.assign(Error("90秒以内に Windows の Wi-Fi Direct を準備できませんでした。"),{
+        diagnosis:"WFD_PREPARE_TIMEOUT"}));
+      return;
+    }
     const searching=job.connectUntil===undefined;
     expired.abort(Object.assign(Error(searching ? "90秒以内に車体を確認できませんでした。" :
       "車体の検出から180秒以内に接続を完了できませんでした。"),{
@@ -345,9 +409,17 @@ async function connectRegistered(job,config,progress,onClose,options={}) {
     signal.throwIfAborted();
     timer=schedule(expire,Math.ceil(remaining));
   }
+  function searchStarted() {
+    if(!preparing) return;
+    check();
+    preparing=false;
+    until=clock()+DISCOVERY_MS;
+    arm();
+  }
   function detected() {
     check();
     if(job.connectUntil!==undefined) return;
+    preparing=false;
     until=job.connectUntil=clock()+CONNECTION_MS;
     config.trace?.connectionDeadline?.(until);
     arm();
@@ -360,7 +432,7 @@ async function connectRegistered(job,config,progress,onClose,options={}) {
       onAbort=()=>reject(signal.reason);
       signal.addEventListener("abort",onAbort,{once:true});
     });
-    const connecting=connectWithinLimit(job,config,progress,onClose,{...options,signal,detected,check});
+    const connecting=connectWithinLimit(job,config,progress,onClose,{...options,signal,detected,searchStarted,check,clock});
     return await Promise.race([connecting,stopped]);
   } catch(error) {
     if(!signal.aborted && clock()>=until) expire();
@@ -378,28 +450,59 @@ async function connectRegistered(job,config,progress,onClose,options={}) {
 
 // 現在の接続操作中だけ同じ Windows 機器を保持する。再検索時には登録を変更しない。
 // 認証・受領確認済み更新による再起動は、無線の復旧回数と独立して一度だけ扱う。
-async function connectWithinLimit(job,config,progress,onClose,{link=windowsLink,open=waitForTransport,pause=delay,signal,detected,check}) {
+async function connectWithinLimit(job,config,progress,onClose,{link=windowsLink,open=waitForTransport,pause=delay,signal,detected,searchStarted,check,clock}) {
   // 復旧時は画面の 4/8/16 秒の上限を使い、一回の復旧から更に再試行を重ねない。
   const resuming=!!job.peer;
   if(job.pendingRelease && (job.pendingRelease.runtime!==config.latest?.runtime ||
      job.pendingRelease.app!==config.latest?.app)) {
     throw Error("更新中に PC のプログラムが変わりました。車体の版を確認してください。");
   }
-  let refreshed=false, saved=false, registered=false;
+  let refreshed=false, saved=resuming && job.useSaved===true, registeredAt, beforeSearch;
   const identify=(peer,paired)=>{
     if(job.peer && (peer!==job.peer || !paired)) throw Error("登録された同じ車体を確認できません。");
     detected();
     job.peer=peer;
-    registered=paired;
+    registeredAt=paired ? clock() : undefined;
+  };
+  const planRetry=(e,join,restart)=>{
+    // Windows 自身が登録照合後に 30 秒以上待って参加を打ち切った場合だけ解放待ちを短縮。
+    const windowsTimedOut=e.code==="WFD_LINK_FAILED_800705B4" && clock()-registeredAt>=30000;
+    const waitMs=restart ? 4500 : join && !windowsTimedOut ? 17000 : 6000;
+    if(restart) {
+      saved=false;
+      // 受領済みの一式は再送しない。次の無線復旧でも同じ版の照合だけを許す。
+      job.pendingRelease={runtime:config.latest.runtime,app:config.latest.app};
+      progress("車体の制御プログラムを更新中。自動で再接続します…");
+    } else {
+      refreshed=true;
+      saved=join;
+      progress("無線の接続を解放しました。"+waitMs/1000+"秒後に同じ車体へ再接続します…");
+      config.trace?.failure(e,waitMs);
+    }
+    return async()=>{
+      await pause(waitMs,undefined,{signal});
+      check();
+      config.trace?.reset(restart);
+    };
+  };
+  const retryJoin=async e=>{
+    check();
+    if(!job.peer || registeredAt===undefined || refreshed || resuming || !RETRY_JOIN.test(e.code)) throw e;
+    await planRetry(e,true,false)();
+    registeredAt=undefined;
+    return job.peer;
   };
   for(;;) {
     check();
+    registeredAt=undefined;
     let channel;
     const lost=(reason,recoverable)=>{
       if (channel && job.link===channel && !signal.aborted) onClose(reason,recoverable);
     };
     try {
-      channel=job.link=await link(config.name,config.address,signal,progress,{peer:job.peer,saved,identify,detected,connectionLog:config.connectionLog,trace:config.trace});
+      // Windows 以外の接続処理は呼び出した時点で検索を開始するため、ここで待つ。
+      if(beforeSearch && link!==windowsLink) { await beforeSearch(); beforeSearch=undefined; }
+      channel=job.link=await link(config.name,config.address,signal,progress,{peer:job.peer,saved,identify,detected,searchStarted,connectionLog:config.connectionLog,trace:config.trace,beforeSearch,retryJoin});
       try { detected(); } catch(e) { channel.close?.(); throw e; }
       channel.child.once("exit",()=>lost("Wi-Fi Direct終了・停止",true));
       if(channel.child.exitCode!==null || channel.child.signalCode!==null)
@@ -412,13 +515,22 @@ async function connectWithinLimit(job,config,progress,onClose,{link=windowsLink,
     } catch(e) {
       check();
       const restart=config.latest && e.code==="PIECAR_RESTART" && !job.pendingRelease;
-      const join=/^WFD_LINK_(?:EMPTY|TIMEOUT|FAILED_(?:8007001F|80070288|80004005|80070490|800704CF|80070079|800705B4|80070102))$/.test(e.code);
-      const ip=e.code==="WFD_NO_IP" || e.code==="EADDRNOTAVAIL" || RETRYABLE.has(e.code);
+      const join=RETRY_JOIN.test(e.code);
+      // Windows が TCP 接続自体を打ち切ったら古い IP へは再送しない。利用者の中止は上の check() で終了。
+      const interrupted=e.code==="ECONNABORTED" && e.syscall==="connect";
+      // TCP 確立後、TLS 成立前に自前のタイマーが切れた場合だけ無線から張り直す。
+      // 証明書エラー・TLS 確立後・制御認証の失敗には適用しない。
+      const tlsTimeout=e.diagnosis==="TLS_TIMEOUT" && e.code===undefined;
+      const ip=interrupted || tlsTimeout || e.code==="WFD_NO_IP" || e.code==="EADDRNOTAVAIL" || RETRYABLE.has(e.code);
       if(!restart) {
-        if(!job.peer || !registered || e.afterHandshake || (!join && !ip)) throw e;
+        if(!job.peer || registeredAt===undefined || e.afterHandshake || (!join && !ip)) throw e;
         if(refreshed || resuming) {
           // 接続済み車体と照合できた、制御認証より前の一時的な無線障害だけを引き継ぐ。
+          // 再検索後にグループ参加が失敗したら、画面の復旧でも参加条件を切り替える。
+          job.useSaved=join && !saved;
           job.retryMessage=join ? "Wi-Fi Direct に参加できません" :
+            tlsTimeout ? "TCP接続後、車体のTLS応答がありません" :
+            interrupted ? "IP取得後、車体への接続が途切れました" :
             e.code==="WFD_NO_IP" ? "車体のIPを取得できません" : "IP取得後に車体の応答がありません";
           throw e;
         }
@@ -426,23 +538,50 @@ async function connectWithinLimit(job,config,progress,onClose,{link=windowsLink,
       job.link=null;
       await channel?.close();
       check();
-      if(restart) {
-        // 受領済みの一式は再送しない。次の無線復旧でも同じ版の照合だけを許す。
-        job.pendingRelease={runtime:config.latest.runtime,app:config.latest.app};
-        progress("車体の制御プログラムを更新中。自動で再接続します…");
-        await pause(4500,undefined,{signal});
-        config.trace?.reset(true);
-      } else {
-        refreshed=true;
-        saved=join;
-        const seconds=join ? 17 : 6;
-        progress("無線の接続を解放しました。"+seconds+"秒後に同じ車体へ再接続します…");
-        config.trace?.failure(e,seconds*1000);
-        await pause(seconds*1000,undefined,{signal});
-        config.trace?.reset();
-      }
+      beforeSearch=planRetry(e,join,restart);
     }
   }
+}
+
+function autonomousEyes(clock=()=>performance.now()) {
+  const gaze={右回転:"➡➡",右折:"➡➡",左回転:"⬅⬅",左折:"⬅⬅",前進:"⬆⬆",後退:"⬇⬇"};
+  let expression=null,until=0,motion=null,lastGaze=null,gazeUntil=0;
+  function show(value,ms=4500) {
+    const pair=eyePair(value);
+    if(!pair || pair==="通常") return false;
+    expression=pair;
+    until=clock()+ms;
+    return true;
+  }
+  function movement(direction) {
+    if(!Object.hasOwn(gaze,direction)) return;
+    if(motion!==direction) expression=null;
+    motion=direction;
+    gazeUntil=clock()+2000;
+  }
+  function read(selected,state,telemetry,sound) {
+    const blocked=state?.holding || telemetry?.停止理由 || telemetry?.強制停止中;
+    if(!selected || blocked) {
+      motion=expression=lastGaze=null;
+      gazeUntil=0;
+      return selected ? "XX" : "通常";
+    }
+    if(Object.hasOwn(gaze,telemetry?.方向)) {
+      movement(telemetry.方向);
+      return gaze[motion];
+    }
+    // 操縦の途中で届いた新しい表情は上書きせず、車輪の停止後に出す。
+    if(motion) lastGaze=gaze[motion];
+    motion=null;
+    if(expression && clock()<until) return expression;
+    if(lastGaze && clock()<gazeUntil) return lastGaze;
+    if(sound?.playing || telemetry?.オウム返し==="再生中") return "⭕ー";
+    if(sound?.receiving || sound?.buffering) return "⭕⭕";
+    if(sound?.phase) return "⬆⬆";
+    if(telemetry?.角度) return telemetry.角度>0 ? "➡➡" : "⬅⬅";
+    return "⭕⭕";
+  }
+  return {show,movement,read};
 }
 
 async function openTransport(pair, config, onClose, signal) {
@@ -450,20 +589,16 @@ async function openTransport(pair, config, onClose, signal) {
     servername:"aidiy-piecar", ca:config.ca, rejectUnauthorized:true, minVersion:"TLSv1.2"};
   let ctrl, vid, controls, active=true, latest=null, pendingFrame=null, displayed=null, session, ready=false;
   let faceCapable=false, tracker, audio, endTiming;
-  let echoWanted=false, selected=false, echoChange=Promise.resolve(true);
+  let selected=false;
+  const eyes=autonomousEyes();
+  const capture=(repeat=false)=>{
+    const {telemetry,wheels,lcd}=controls.status();
+    const snapshot=voiceObservation(displayed,telemetry,performance.now(),wheels,!repeat);
+    if(snapshot && selected && lcd) snapshot.display=true;
+    return snapshot;
+  };
   let cameraOn=config.camera!==false,micOn=config.mic!==false,mediaChanging=false;
   let videoGeneration=0;
-  function syncEcho() {
-    const enabled=micOn && selected && echoWanted;
-    const sound=audio?.status();
-    if(!active || !micOn || !sound?.speaker || sound.closed) return Promise.resolve(false);
-    // 操縦切替で発生した順に確認する。古いオン要求を切断後・解除後に復活させない。
-    echoChange=echoChange.then(async()=>{
-      if(!active || enabled!==(micOn && selected && echoWanted)) return false;
-      return controls.setEcho(enabled);
-    }).catch(()=>false);
-    return echoChange;
-  }
   let mode, program="", programHash="", uploading=false, resetting=false;
   const release=config.latest;
   let offered=release ? null : config.program, syncing=false, restarting=false;
@@ -521,7 +656,7 @@ async function openTransport(pair, config, onClose, signal) {
         {diagnosis:timedOut?"CONTROL_TIMEOUT":"AUTH_CLOSED"})));
       const receive=robo.lines(msg=>{
         if(session) return rpc.accept(msg);
-        if(msg.error==="program") throw Object.assign(Error("車体アプリの検証または起動に失敗しました。走行を中止しました。"),{diagnosis:"PROGRAM_REJECTED"});
+        if(msg.error==="program") throw Object.assign(Error("車体アプリの検証または起動に失敗しました。操縦を中止しました。"),{diagnosis:"PROGRAM_REJECTED"});
         if(msg.error==="protocol") throw Object.assign(Error("制御プロトコルの版が一致しません。"),{diagnosis:"PROTOCOL_REJECTED"});
         if(msg.error==="sync") throw Object.assign(Error("自動更新の照合に失敗しました。登録元の PC と車体の更新記録を確認してください。"),{diagnosis:"SYNC_REJECTED"});
         if(release && !syncing) {
@@ -585,27 +720,29 @@ async function openTransport(pair, config, onClose, signal) {
         config.trace?.step("更新確定確認",{版:"updated",アプリ:programHash,制御:release?.runtime.slice(0,8)});
       }
       tracker?.observe();
-      if(!config.autonomy?.log || audio?.status().mode!=="AI自律") {lastMotion=lastMode=null;return;}
       const state=tracker?.status();
-      const mode=state?.voiceOnly ? "音声指示待ち" : state?.holding ? "走行保留" : "待機";
+      const sound=audio?.status(),t=controls.status().telemetry;
+      controls.setEyes(eyes.read(selected,state,t,sound));
+      if(!config.autonomy?.log || sound?.mode!=="AI自律") {lastMotion=lastMode=null;return;}
+      const mode=state?.voiceOnly ? "音声指示待ち" : state?.holding ? "操縦保留" : "待機";
       if(lastMode!==mode) {
         config.autonomy.log("状態",{操縦:mode,...(state?.holding ? {理由:state.holding} : {})});
         lastMode=mode;
       }
-      const t=controls.status().telemetry;
       if(!t || t.方向===lastMotion) return;
       lastMotion=t.方向;
       config.autonomy.log("車体応答",{モード:t.モード,方向:t.方向,左輪:t.左輪出力率,右輪:t.右輪出力率,距離:t.距離});
     }});
     config.trace?.step("devices");
     const soundDevices=await controls.start();
+    if(!await controls.setWheels(config.wheels!==false)) throw Error("車体のタイヤ設定を確認できません。");
     // 実データ用TLSを開く前に両機器の選択を適用。休止状態で1フレームも流さない。
     if((!cameraOn && !await controls.media("車載カメラ",false)) ||
        (!micOn && !await controls.media("マイク",false))) throw Error("入力機器の休止を確認できません。");
     config.trace?.step("video");
     vid = tls.connect(opts);
     attach(vid,"映像");
-    const videoTimeout=()=>{ if(cameraOn) close("映像の応答なし・停止",true); };
+    const videoTimeout=()=>{ if(cameraOn && !displayed) close("映像の応答なし・停止",true); };
     vid.on("timeout",videoTimeout);
     vid.setTimeout(cameraOn ? 3500 : 0);
     const meter=videoMeter();
@@ -628,30 +765,36 @@ async function openTransport(pair, config, onClose, signal) {
     if(faceCapable) tracker=faces.faceControl({control:controls,
       onPilot:on=>{
         selected=on;
+        if(!on) controls.setEyes(eyes.read(false));
         audio?.pilot(on && micOn);
-        if(echoWanted) void syncEcho();
       },
-      canEcho:()=>{
+      audioReady:()=>{
         const state=audio?.status();
         return !!(micOn && state?.mic && state.speaker && !state.closed);
       },
       focused:config.focused ?? (()=>false),lowPower:config.lowPower,fail:close,
-      prepare:current=>prepareModule(config.ca,"自動操縦",current,config.programDir),
-      remove:current=>prepareRemoval(config.ca,"自動操縦",current,config.programDir),
+      prepare:current=>prepareModule(config.ca,"自律操縦",current,config.programDir),
+      remove:current=>prepareRemoval(config.ca,"自律操縦",current,config.programDir),
       write:data=>vid.write(data),startHands:handWorker,
     });
     vid.write(robo.encode({role:"video",token:config.token,session,device:"車載カメラ",...(faceCapable?{face:faces.FORMAT}:{}),
       protocol:robo.protocol,version:robo.version}));
     if(soundDevices) audio=sound.openAudio(opts,{session,token:config.token,speaker:soundDevices.speaker,
-      monitor:pcm=>{if(micOn) config.onAudio?.(pcm);},request:controls.requestPlayback,voice:config.voice,
-      autonomy:config.autonomy,operate:(operation,onMotion)=>tracker?.voiceCommand(operation,onMotion),
-      capture:()=>voiceObservation(displayed,controls.status().telemetry)});
+      monitor:pcm=>{if(micOn) config.onAudio?.(pcm);},request:controls.requestPlayback,
+      trace:config.trace?.pilot,
+      autonomy:config.autonomy,operate:(operation,onMotion,confirmed)=>tracker?.voiceCommand(operation,onMotion,()=>{
+        // 0.1秒の指令でも、確定した一手は通信確認の周期をまたいで表示する。
+        if(selected) eyes.movement(operation);
+        confirmed?.();
+      }),capture});
     const trackingStatus=()=>tracker?.status() ?? null;
     config.checkDeadline?.();
     ready=true;
     config.connectionLog?.("制御接続",{モード:mode,版:program,アプリ:programHash,制御:release?.runtime.slice(0,8)});
     return {
       close, observe:controls.observe, syncTiming:()=>endTiming ?? controls.syncTiming(),
+      setWheels:controls.setWheels,
+      expression:value=>active && selected && eyes.show(value),
       track:on=>cameraOn && !mediaChanging && (tracker?.track(on) ?? false),
       async media(device,enabled) {
         if(!active || mediaChanging || resetting || !["車載カメラ","マイク"].includes(device) ||
@@ -678,7 +821,6 @@ async function openTransport(pair, config, onClose, signal) {
           }
           if(cameraOn) vid.setTimeout(3500);
           audio?.pilot(selected && micOn);
-          if(selected && micOn && echoWanted) await syncEcho();
           return true;
         } catch {
           if(!enabled) close("機器の休止を確認できないため切断しました");
@@ -687,29 +829,27 @@ async function openTransport(pair, config, onClose, signal) {
           return false;
         } finally {mediaChanging=false;}
       },
-      async pilot(on,holdOnly=false,gestures,mode,follow=true,echo=true) {
-        if(on && (mediaChanging || (!cameraOn && mode==="AI自律"))) return false;
+      async pilot(on,holdOnly=false,gestures,mode,follow=true) {
+        if(on && (mediaChanging || !cameraOn)) return false;
         if(on && mode!==undefined && !await setAudioMode(mode)) return false;
-        if(on) echoWanted=echo===true;
-        const ok=on && !cameraOn ? tracker?.audioOnly() :
-          await tracker?.pilot(on,holdOnly,gestures,audio?.status().mode==="AI自律",follow);
-        if(ok && echoWanted) await echoChange;
-        return !!ok;
+        return !!(await tracker?.pilot(on,holdOnly,gestures,audio?.status().mode==="AI自律",follow));
       },
       async echo(on) {
-        if(!selected || !micOn || typeof on!=="boolean") return false;
-        const previous=echoWanted;
-        echoWanted=on;
-        if(await syncEcho()) return true;
-        if(echoWanted===on) echoWanted=previous;
-        return false;
+        // 車体内の録音と再生。画像認識・自律操縦・AI解析を起動しない。
+        if(!active || mediaChanging || resetting || typeof on!=="boolean") return false;
+        const sound=audio?.status();
+        if(on && (!micOn || !sound?.mic || !sound.speaker || sound.closed)) return false;
+        return controls.setEcho(on);
       },
       async audioMode(mode,announce=false) {
         if(!await setAudioMode(mode)) return false;
         if(announce && micOn) void audio?.announceMode(mode);
         return true;
       },
-      prompt:()=>({observation:active && !resetting ? voiceObservation(displayed,controls.status().telemetry) : null,
+      prompt:(stoppedAt,repeat=false)=>({
+        observation:active && !resetting && (stoppedAt===undefined ||
+          displayed?.at>stoppedAt && controls.measuredAfter(stoppedAt)) ?
+          capture(repeat) : null,
         ...audio?.prompt()}),
       follow:on=>tracker?.follow(on) ?? false,
       gesture:on=>tracker?.gesture(on) ?? false,
@@ -732,13 +872,14 @@ async function openTransport(pair, config, onClose, signal) {
           // 映像は要求後も届く。画面が復号・表示を終えた実物だけを一枚保持する。
           if(pendingFrame?.id===id && (!displayed || id>displayed.id)) {
             displayed=pendingFrame;
+            vid.setTimeout(0);
+            tracker?.displayed(id,displayed.at);
+            controls.acknowledge(id,displayed.at);
             if(!firstDisplay) {
               firstDisplay=true;
               config.trace?.step("映像表示");
             }
           }
-          tracker?.displayed(id);
-          controls.acknowledge(id);
           return trackingStatus();
         }
       },
@@ -765,15 +906,14 @@ async function openTransport(pair, config, onClose, signal) {
   async function setAudioMode(mode) {
     if(!active || !sound.validMode(mode) || !micOn && mode!=="オフ" ||
        !cameraOn && mode==="AI自律") return false;
-    if(mode==="AIチャット" && !config.voice?.available()) return false;
-    if(!audio) return mode!=="AI自律";
+    if(!audio) return mode==="オフ";
     const previous=audio.status().mode;
     if(!audio.setMode(mode)) return false;
-    if(previous===mode || ![previous,mode].includes("AI自律")) return true;
+    if(previous===mode) return true;
     if(tracker && await tracker.changeVoiceMode(mode==="AI自律")) return true;
     audio.setMode(previous);
     return false;
   }
 }
 
-module.exports={windowsFailure,endpoint,connectRegistered,windowsLink,openTransport,waitForTransport,parseFrames,connectionMessage,radioHint,videoMeter,discoveryMessages,registrationError,btDiagnostic};
+module.exports={windowsFailure,endpoint,connectRegistered,windowsLink,openTransport,waitForTransport,parseFrames,connectionMessage,radioHint,videoMeter,discoveryMessages,registrationError,btDiagnostic,autonomousEyes};

@@ -83,7 +83,7 @@ class TestSession(unittest.TestCase):
         self.now = 104.0
         self.fresh(i)
         self.assertEqual(self.motor.motion, (0, 0))
-        self.assertEqual(self.session.blocked, "走行期限切れ")
+        self.assertEqual(self.session.blocked, "操縦期限切れ")
         self.now += .2
         self.assertFalse(self.session.renew(i))
         self.assertFalse(self.session.drive(i, (25/100, 25/100)))
@@ -92,14 +92,14 @@ class TestSession(unittest.TestCase):
         self.session.stop(i)
         self.assertEqual(self.motor.motion, (0, 0))
 
-    def test_line_slowdown_and_distance_stop_latch_and_require_release(self):
+    def test_line_and_distance_limit_without_latching_stop(self):
         i = self.session.open("pc")
         self.fresh(i)
         self.session.drive(i, (25/100, 25/100))
         self.distance = 2
         self.session.tick()
-        self.assertEqual(self.session.blocked, "前方2cm以内")
-        self.assertEqual(self.motor.motion, (0, 0))
+        self.assertFalse(self.session.blocked)
+        self.assertEqual(self.session.control.wheel_outputs, (5, 5))
         self.session.stop(i)
         self.now += .2
         self.assertTrue(self.session.drive(i, (-25/100, -25/100)))
@@ -166,20 +166,28 @@ class TestSession(unittest.TestCase):
         self.now += .2
         self.fresh(ident)
         self.distance = 1
-        self.assertFalse(self.session.drive(ident, (1, 1)))
-        self.assertEqual(self.motor.motion, (0, 0))
+        self.assertTrue(self.session.drive(ident, (1, 1)))
+        self.assertEqual(self.session.control.wheel_outputs, (5, 5))
 
-    def test_stale_frame_repetition_and_sensor_stop(self):
+    def test_held_turn_slows_on_stale_video_without_rearming_or_losing_ratio(self):
         i = self.session.open("pc")
         self.fresh(i)
-        self.distance = 2
-        self.assertFalse(self.session.drive(i, (25/100, 25/100)))
-        self.distance = 20
+        self.distance, self.lines = 80, "00000"
+        self.assertTrue(self.session.drive(i, (-.25, .5)))
         self.now += .55
         self.session.synchronize(i, self.session.serial)
-        self.now += .49
+        self.now += .12
         self.session.tick()
-        self.assertFalse(self.session.drive(i, (25/100, 25/100)))
+        self.assertEqual(self.session.control.wheel_outputs, (-5, 10))
+        self.now += .37
+        self.session.tick()
+        self.assertEqual(self.session.control.wheel_outputs, (-2.5, 5))
+        self.assertTrue(self.session.renew(i))
+        self.fresh(i)
+        self.assertEqual(self.session.control.wheel_outputs, (-2.5, 5))
+        self.now += 1
+        self.session.tick()
+        self.assertEqual(self.motor.motion, (0, 0))
 
     def test_unsent_or_buffered_frame_does_not_rearm(self):
         ident = self.session.open("pc")
@@ -192,9 +200,11 @@ class TestSession(unittest.TestCase):
         self.session.synchronize(ident, number)
         self.now += .41
         self.session.publish(JPEG)  # The camera is active, but the displayed frame is old.
-        self.assertFalse(self.session.drive(ident, (25/100, 25/100)))
+        self.assertFalse(self.session.fresh())
+        self.assertTrue(self.session.drive(ident, (.25, .25)))
+        self.assertEqual(self.session.control.wheel_outputs, (5, 5))
 
-    def test_hold_does_not_resume_after_lost_frames_or_expired_on(self):
+    def test_renew_with_old_frame_crawls_but_never_restores_an_expired_hold(self):
         ident = self.session.open("pc")
         self.fresh(ident)
         self.assertTrue(self.session.drive(ident, (25/100, 25/100)))
@@ -215,6 +225,9 @@ class TestSession(unittest.TestCase):
         self.now += .6
         self.session.synchronize(ident, 0)
         self.now += .41
+        self.assertTrue(self.session.renew(ident))
+        self.assertEqual(self.session.control.wheel_outputs, (5, 5))
+        self.session.stop(ident)
         self.assertFalse(self.session.renew(ident))
         self.assertEqual(self.motor.motion, (0,0))
 
@@ -225,6 +238,45 @@ class TestSession(unittest.TestCase):
 
 
 class Standby(unittest.IsolatedAsyncioTestCase):
+    async def test_wifi_capture_waits_for_display_of_the_exact_sent_frame(self):
+        clock = lambda: 12.
+        s = Session(Control(MockMotor(), clock=clock), clock=clock)
+        ident = s.open("pc")
+        s.video_attached = True
+        requests = []
+
+        async def frames(*, session):
+            while True:
+                requests.append(session.serial)
+                yield clock(), JPEG
+
+        with patch.object(serve, "camera_frames", frames):
+            task = asyncio.create_task(serve.camera(s))
+            try:
+                await asyncio.wait_for(s.changed.wait(), 2)
+                await asyncio.sleep(0)
+                self.assertEqual(requests, [0])
+                s.synchronize(ident, 1)  # 推測した番号は撮影枠を開けない。
+                s.sent_frame(ident, 1, clock())
+                s.synchronize(ident, 0)
+                self.assertFalse(s.displayed.is_set())
+                s.changed.clear()
+                async with s.video_output:
+                    s.synchronize(ident, 1)
+                    for _ in range(4):
+                        await asyncio.sleep(0)
+                    # 表示通知が先に来ても、直前の送信処理が残っていれば撮影しない。
+                    self.assertEqual(requests, [0])
+                await asyncio.wait_for(s.changed.wait(), 2)
+                self.assertEqual(requests, [0, 1])
+                s.synchronize(ident, 1)
+                self.assertFalse(s.displayed.is_set())
+                self.assertEqual(s.shown, 1)
+            finally:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+                s.end()
+
     async def test_only_active_session_pings_and_opens_camera(self):
         from unittest.mock import Mock
         from piecar_monitor import STANDBY
@@ -496,8 +548,8 @@ class TestWire(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(json.loads(await reader.readline())["data"]["version"], VERSION)
             await send(control, dict(id=2, method="heartbeat", seen={"車載カメラ": number}))
             sync = json.loads(await reader.readline())["data"]["sync"]
-            await send(control, dict(id=3, method="executeCommand", device="走行部", command="走行",
-                                     params={"左輪推力": 1, "右輪推力": -1, "走行秒数": 1.95}, sync=sync))
+            await send(control, dict(id=3, method="executeCommand", device="操縦部", command="操縦",
+                                     params={"左輪推力": 1, "右輪推力": -1, "操縦秒数": 1.95}, sync=sync))
             self.assertEqual(json.loads(await reader.readline())["data"]["state"], "running")
             self.assertEqual(motor.motion, (1,-1))
             # The video socket can receive another image without acknowledging the previous image.
@@ -505,7 +557,7 @@ class TestWire(unittest.IsolatedAsyncioTestCase):
             second,size = struct.unpack(">II", await vidread.readexactly(8))
             self.assertGreater(second,number)
             self.assertEqual(await vidread.readexactly(size), JPEG)
-            await send(control, dict(id=4, method="executeCommand", device="走行部", command="停止", params={}))
+            await send(control, dict(id=4, method="executeCommand", device="操縦部", command="停止", params={}))
             self.assertEqual(json.loads(await reader.readline())["data"], {})
             self.assertEqual(motor.motion,(0,0))
             # 同じ制御・映像接続を維持したままカメラだけ休止・再開する。
@@ -666,9 +718,9 @@ const {openTransport}=require(process.argv[1]);
  },30);
  try {
    // 画像を表示しても、その画像を見た同期応答と状態取得がまだ揃っていない場合がある。
-   // 操作可能な観測を待つ。発行する走行指令は一度だけ。
+   // 操作可能な観測を待つ。発行する操縦指令は一度だけ。
    await until(()=>frames>=3 && t.status().telemetry?.映像確認 &&
-     t.observe().候補.includes("走行"),"初回の映像確認と走行可能な観測");
+     t.observe().候補.includes("操縦"),"初回の映像確認と操縦可能な観測");
    assert.equal(t.status().mode,"mock");
    assert.equal(t.status().telemetry.距離,28.25);
    assert.deepEqual(t.status().telemetry.ライン,[0,0,0,0,0]);
@@ -676,7 +728,7 @@ const {openTransport}=require(process.argv[1]);
      assert.equal(await t.command(cmd),true,JSON.stringify({cmd,status:t.status()}));
      await until(()=>t.status().motion===motion,motion);
    };
-   await command({命令:"走行",左輪推力:25/100,右輪推力:25/100,走行秒数:1.95},"前進");
+   await command({命令:"操縦",左輪推力:25/100,右輪推力:25/100,操縦秒数:1.95},"前進");
    await command({method:"renewAction"},"前進");
    await command({命令:"停止"},"停止");
    assert.equal(await t.command({method:"renewAction"}),false);
@@ -684,12 +736,12 @@ const {openTransport}=require(process.argv[1]);
    await wait(160); // 停止後の休止 150 ms を確保
    const pilot=await until(()=>{
      const current=t.observe();
-     return current.観測?.映像番号>stoppedAt && current.候補.includes("走行") && current;
+     return current.観測?.映像番号>stoppedAt && current.候補.includes("操縦") && current;
    },"停止後の新しい観測");
    assert.equal(pilot.観測.前方距離,28.25);
    assert.equal(pilot.観測.後方距離,null);
-   assert.ok(pilot.候補.includes("走行"));
-   const move={命令:"走行",走行秒数:0.4,左輪推力:-0.5,右輪推力:-0.5};
+   assert.ok(pilot.候補.includes("操縦"));
+   const move={命令:"操縦",操縦秒数:0.4,左輪推力:-0.5,右輪推力:-0.5};
    assert.equal(await pilot.実行(move),true);
    assert.equal(await pilot.実行(move),false);
    await until(()=>t.status().motion==="後退","時間指定の後退");
@@ -705,16 +757,16 @@ const {openTransport}=require(process.argv[1]);
      await wait(180);
      if(recenter) await until(()=>{
        const s=t.status().telemetry;
-       return s?.角度===0 && !s.走行連動 && s.距離===28.25;
+       return s?.角度===0 && !s.操縦連動 && s.距離===28.25;
      },"停止後の距離計の正面復帰",3500);
      const curve=await until(()=>{
        const current=t.observe();
-       return current.観測?.映像番号>whenStopped && current.候補.includes("走行") && current;
+       return current.観測?.映像番号>whenStopped && current.候補.includes("操縦") && current;
      },"カーブ前の観測");
-     assert.equal(await curve.実行({命令:"走行",左輪推力:left,右輪推力:right,走行秒数:.45}),true);
+     assert.equal(await curve.実行({命令:"操縦",左輪推力:left,右輪推力:right,操縦秒数:.45}),true);
      await until(()=>t.status().motion===label,label);
      const sample=t.status().telemetry;
-     assert.equal(sample.走行連動,true);
+     assert.equal(sample.操縦連動,true);
      assert.ok(Math.abs(sample.左輪出力率-leftOutput)<1e-9);
      assert.ok(Math.abs(sample.右輪出力率-rightOutput)<1e-9);
      await until(()=>t.status().motion==="停止","カーブの終了");
@@ -726,7 +778,7 @@ const {openTransport}=require(process.argv[1]);
    await command({命令:"強制停止"},"停止");
    assert.equal(t.status().locked,true);
    await until(()=>t.status().telemetry?.強制停止中,"強制停止の確認");
-   assert.equal(await t.command({命令:"走行",左輪推力:-25/100,右輪推力:-25/100,走行秒数:1.95}),false);
+   assert.equal(await t.command({命令:"操縦",左輪推力:-25/100,右輪推力:-25/100,操縦秒数:1.95}),false);
  } finally { clearInterval(display); t.close(); }
  const timing=t.syncTiming();
  assert.ok(timing.最大同期間隔ms>0 && timing.最大応答間隔ms>0);
@@ -772,21 +824,21 @@ class TestInit(unittest.IsolatedAsyncioTestCase):
         send.seq = 0
 
         original = await send("listDevices")
-        self.assertNotIn("init", original["data"]["devices"]["走行部"])
+        self.assertNotIn("init", original["data"]["devices"]["操縦部"])
         session.publish(JPEG)
         serial = session.serial
         session.sent_frame(ident, serial, session.clock())
         beat = await send("heartbeat", seen={"車載カメラ": serial})
         key = beat["data"]["sync"]
-        denied = await send("init", device="走行部", sync=key)
+        denied = await send("init", device="操縦部", sync=key)
         self.assertEqual(denied["error"]["code"], "UNKNOWN_METHOD")
         catalog = (await send("listDevices", includeInit=True))["data"]["devices"]
         self.assertEqual({name for name, info in catalog.items() if info.get("init")},
-                         {"車体", "走行部", "車載カメラ"})
+                         {"車体", "操縦部", "車載カメラ"})
         self.assertTrue(session.drive(ident, (25/100, 25/100)))
         reset = await send("init", device="車体", sync=key)
         self.assertEqual(reset["data"]["devices"], {name: dict(result="OK", message="")
-                                                     for name in ("走行部", "車載カメラ")})
+                                                     for name in ("操縦部", "車載カメラ")})
         self.assertEqual(motor.motion, (0, 0))
         self.assertEqual(session.id, ident)
         self.assertIsNone(session.latest)
@@ -800,7 +852,7 @@ class TestInit(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(session.camera_generation, 2)
         await send("executeCommand", device="車体", command="強制停止", params={})
         key = (await send("heartbeat"))["data"]["sync"]
-        self.assertEqual((await send("init", device="走行部", sync=key))["error"]["code"], "STOP_LOCKED")
+        self.assertEqual((await send("init", device="操縦部", sync=key))["error"]["code"], "STOP_LOCKED")
         self.assertTrue(robot.locked)
 
     async def test_aggregate_mounted_devices_and_failure_lockout(self):
@@ -825,7 +877,7 @@ class TestInit(unittest.IsolatedAsyncioTestCase):
         sync = (await robot.handle(dict(id=2, method="heartbeat")))["data"]["sync"]
         reply = await robot.handle(dict(id=3, method="init", device="車体", sync=sync))
         results = reply["data"]["devices"]
-        self.assertEqual(list(results), ["走行部", "前方距離計", "床面センサー", "液晶"])
+        self.assertEqual(list(results), ["操縦部", "前方距離計", "床面センサー", "液晶"])
         self.assertEqual(results["前方距離計"]["result"], "NG")
         self.assertEqual(results["床面センサー"]["result"], "OK")
         self.assertEqual(results["液晶"]["result"], "OK")

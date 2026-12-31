@@ -37,12 +37,12 @@ class Component(Worker):
         # device は commands.json の既知のキー。受信したパスや式は解決しない。
         script = source + f"\ntranslate = globals()[{json.dumps(device)}]\n".encode() + RUNNER
         await self.spawn(script, installed=True)
-        # 停止中の起動を自動操縦と同様に確認する。以降は初回の検証から通常の応答期限を守る。
+        # 停止中の起動を自律操縦と同様に確認する。以降は初回の検証から通常の応答期限を守る。
         ready = await self.read(3)
         if ready.keys() != {"ready"} or ready["ready"] is not True:
             raise ValueError("invalid module startup")
         await validate_translations(self, only=device)
-        # 走行命令を発行せず、実測入力、欠測、至近距離も確かめる。
+        # 操縦命令を発行せず、実測入力、欠測、至近距離も確かめる。
         sample = snapshot(session)
         command = next(c for c, spec in COMMANDS[device].items() if spec["kind"] == "read")
         for observation in (sample, dict(sample, 距離=None, 経過時間=None, 反射履歴=(), 反射マイクロ秒=None, ライン="-----"),
@@ -279,7 +279,7 @@ class Devices(ModuleUpdates):
             raise ValueError("module manifest mismatch")
         for target in self.targets.values():
             if target is self.pilot:
-                continue  # 自動操縦はこの接続のメモリだけに登録する。
+                continue  # 自律操縦はこの接続のメモリだけに登録する。
             await asyncio.to_thread(target.read_history)
             if wanted and target.active and target.sha != wanted[target.device]:
                 # 接続前に差し替えた部品が新しい一式を隠さないようにする。
@@ -363,6 +363,10 @@ class Devices(ModuleUpdates):
     async def sample(self):
         data = await self.collect()
         frame = {k: data[k] for k in ("掲示板", "更新番号")}
+        # 表示用のスナップショットだけを拡張し、共有する機器の読み値は変更しない。
+        board = frame["掲示板"]
+        frame["掲示板"] = {**board, "液晶": {"表情": self.session.eyes},
+                        "車体": {**board["車体"], "タイヤ": self.session.control.wheels_enabled}}
         paused = "液晶" in self.session.suspended
         target = None if paused else self.targets.get("液晶")
         screen = target.worker if target else None
@@ -388,9 +392,9 @@ class Devices(ModuleUpdates):
             if device in PARTS:
                 return {k: sample["掲示板"][device][k] for k in COMMANDS[device][command]["returns"]["required"]}
         else:
-            # 走行と停止は掲示板の更新を待たない。過去の値だけで走行許可を出さない。
+            # 操縦と停止は掲示板の更新を待たない。過去の値だけで操縦許可を出さない。
             sample = {**sample, **(self.board.read() or {"更新番号": 0, "掲示板": {}})}
         result = await self.one(device, command, params, sample)
-        if device == "車体":
+        if device == "車体" and command == "状態を取得":
             validate_read(device, sample, result)
         return result

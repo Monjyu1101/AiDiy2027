@@ -13,13 +13,13 @@ from robo_modules import MAX_BYTES, removal_message
 from robo_protocol import Fault, check
 
 
-NAME = "自動操縦"
+NAME = "自律操縦"
 INPUT = "観測を更新"
 FORMAT = "piecar-wifi-pilot-v1"
-DESTINATIONS = frozenset({("前方距離計", "角度を指定"), ("走行部", "走行")})
+DESTINATIONS = frozenset({("前方距離計", "角度を指定"), ("操縦部", "操縦")})
 FRESH = .65
 SIGNS = ("未取得", "なし", "上", "下", "左", "右")
-SENSORS = frozenset({"前方距離計", "床面センサー", "車載カメラ", "走行部"})
+SENSORS = frozenset({"前方距離計", "床面センサー", "車載カメラ", "操縦部"})
 
 
 def fields(**properties):
@@ -29,14 +29,14 @@ def fields(**properties):
 OUTPUT = fields(稼働=dict(type="boolean"), 表示=dict(type="string", minLength=1, maxLength=32))
 SPEC = {
     INPUT: dict(kind="set", summary="表示を確認した画像の顔追従・ジェスチャー操作の選択、指差し、操縦上限を掲示します。",
-                conditions="同じ接続で登録・起動済みの自動操縦に、新しい車載映像の観測を一度だけ渡します。",
+                conditions="同じ接続で登録・起動済みの自律操縦に、新しい車載映像の観測を一度だけ渡します。",
                 params=fields(映像番号={"type": "integer", "minimum": 1, "maximum": 0xffffffff, "x-unit": "枚"},
                               顔追従=dict(type="boolean"), ジェスチャー操作=dict(type="boolean"),
                               指差し=dict(type="string", enum=list(SIGNS)),
                               推力上限={"type": "number", "minimum": .01, "maximum": .30, "x-unit": "1"}),
                 returns=OUTPUT, uses=["操縦観測"]),
     "状態を取得": dict(kind="read", summary="操縦中か、最後の判断は何かを返します。",
-                    conditions="走行や自動操縦を開始しません。", params=fields(), returns=OUTPUT, uses=[]),
+                    conditions="操縦や自律操縦を開始しません。", params=fields(), returns=OUTPUT, uses=[]),
 }
 
 # 選択した方針だけを一時プロセスで起動。接続情報、機器の実体、入出力ハンドルは渡さない。
@@ -67,8 +67,8 @@ def validate(plan, power):
         raise ValueError("invalid pilot destination")
     params = command["params"]
     check(params, COMMANDS[key[0]][key[1]]["params"])
-    if key[0] == "走行部":
-        left, right, seconds = params["左輪推力"], params["右輪推力"], params["走行秒数"]
+    if key[0] == "操縦部":
+        left, right, seconds = params["左輪推力"], params["右輪推力"], params["操縦秒数"]
         if (not 0 < max(abs(left), abs(right)) <= min(.30, power) or seconds > .16
                 or left + right < 0 and not (left == right and left >= -CRAWL_PERCENT / 100 and seconds == .1)):
             raise ValueError("invalid pilot motion")
@@ -110,7 +110,7 @@ class Pilot(Target):
             # 試験用の掲示板だけで検査。実動作・本番の内部状態には引き継がない。
             sample = {"更新番号": 1, "掲示板": {
                 "車体": {"通信": "Wi-Fi"},
-                "走行部": {"方向": "停止", "停止理由": "", "左右輪出力率": 0},
+                "操縦部": {"方向": "停止", "停止理由": "", "左右輪出力率": 0},
                 "前方距離計": {"角度": 0, "角度変更中": False, "距離": 100, "経過時間": 10, "近接": False},
                 "床面センサー": {"ライン": [0] * 5},
                 "車載カメラ": {"映像番号": 1, "顔": None, "顔追従": True, "ジェスチャー操作": True, "指差し": "なし"}},
@@ -180,7 +180,7 @@ class Pilot(Target):
 
     def _brake(self):
         if self.pulse:
-            self.session.robot.cancel_loopback("走行部", self.pulse[0])
+            self.session.robot.cancel_loopback("操縦部", self.pulse[0])
             self.pulse = None
 
     def _frame(self, number):
@@ -194,7 +194,7 @@ class Pilot(Target):
         self.check_ready()
         s = self.session
         if not s.require_video or not s.fresh() or s.suspended & SENSORS or s.blocked:
-            raise Fault("PRECONDITION", "自動操縦に必要な機器が休止中です")
+            raise Fault("PRECONDITION", "自律操縦に必要な機器が休止中です")
         self._frame(s.shown)
         self._sensors(s.control.sonar.angle == 0)
 
@@ -214,7 +214,7 @@ class Pilot(Target):
 
     def resume(self):
         if not self.worker or self.worker.process.returncode is not None:
-            raise Fault("PRECONDITION", "自動操縦モジュールを登録してください")
+            raise Fault("PRECONDITION", "自律操縦モジュールを登録してください")
         self._ready()
         self._resume()
 
@@ -331,9 +331,9 @@ class Pilot(Target):
             data = await self.owner.collect()
             if not self.running or epoch != self.epoch:
                 return
-            if data["走行連動"]:
+            if data["操縦連動"]:
                 # 横向きの距離を正面として渡さず、自動復帰前の測距要求との競合を防ぐ。
-                self.label = "走行連動・正面復帰待ち"
+                self.label = "操縦連動・正面復帰待ち"
                 return
             board = data["掲示板"]
             board["車載カメラ"] = dict(映像番号=number, 顔=face if params["顔追従"] else None,
@@ -352,7 +352,7 @@ class Pilot(Target):
                 return
             if not any(self.options):
                 return
-            drive = request["device"] == "走行部"
+            drive = request["device"] == "操縦部"
             reverse = False
             if drive:
                 p = request["params"]

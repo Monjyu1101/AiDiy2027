@@ -83,7 +83,7 @@ test("only PieCar identity and valid sensor frames are recognized", () => {
   assert.deepEqual(parseFrame("S,2.00,01-01,---#"), {type: "sample", distance: "2.00", lines: "01-01"});
   assert.equal(parseFrame("S,--,-----,---#").distance, "--");
   assert.equal(parseFrame("S,2.00,black,---#"), null);
-  assert.equal(parseFrame("XO#").label, "停止：前方2cm以下");
+  assert.equal(parseFrame("XO#"),null);
 });
 
 test("UI cannot issue movement before handshake; clears on screen exit", async t => {
@@ -388,7 +388,9 @@ test("統合リモコンは登録済み BT の接続失敗時に SD 再作成後
   } finally {page.close();}
 });
 
-test("同じ登録済み BT に再接続。選択とペアリングは一度だけ、停止したまま再認証する",async t=>{
+for(const earlyPingFailure of [false,true]) test(earlyPingFailure ?
+  "BT は V4 応答直後の PING 書き込み失敗でも選択済みの機体だけに停止状態で再接続する" :
+  "同じ登録済み BT に再接続。選択とペアリングは一度だけ、停止したまま再認証する",async t=>{
   t.mock.timers.enable({apis:["setTimeout"]});
   const doc=new Element(),device=new Element(),tx=new Element(),events=new Element();
   const fields=Object.fromEntries(["connect","disconnect","status","range","lines"].map(id=>[id,new Element()]));
@@ -396,7 +398,12 @@ test("同じ登録済み BT に再接続。選択とペアリングは一度だ�
   doc.querySelectorAll=()=>[];
   tx.startNotifications=async()=>{};
   const writes=[];
-  const rx={writeValueWithResponse:async bytes=>writes.push(readCommand(bytes))};
+  const rx={writeValueWithResponse:async bytes=>{
+    const command=readCommand(bytes);
+    writes.push(command);
+    if(earlyPingFailure && attempts===2 && command==="PING#")
+      throw new DOMException("Operation failed","NotSupportedError");
+  }};
   const frame=s=>tx.fire("characteristicvaluechanged",{target:{value:new TextEncoder().encode(s)}});
   let picks=0,auth=0,attempts=0,released=0,restored=0;
   device.id="same";
@@ -415,9 +422,11 @@ test("同じ登録済み BT に再接続。選択とペアリングは一度だ�
       await new Promise(setImmediate);
       for(const s of [...capabilities,"PC1#","V4#"]) await frame(s);
       await new Promise(setImmediate);
-      assert.equal(fields.disconnect.textContent,"切断");
       assert.equal(restored,seconds===4?1:2);
-      device.fire("gattserverdisconnected");
+      if(!earlyPingFailure || seconds===8) {
+        assert.equal(fields.disconnect.textContent,"切断");
+        device.fire("gattserverdisconnected");
+      } else assert.match(fields.status.textContent,/8秒後に再接続/);
       assert.equal(fields.disconnect.textContent,"中止");
     }
     assert.deepEqual(writes,["?#","V4#","PING#","?#","V4#","PING#"]);
@@ -450,9 +459,8 @@ test("no camera service allows manual controls, and sensor stop messages follow 
     assert.equal(fields["pause-video"].hidden,true);
     assert.match(fields["drive-hint"].textContent,/微速/);
     assert.match(fields["sd-hint"].textContent,/ライン検出/);
-    await frame("XL#");
     await frame("S,1.20,10001,---#");
-    assert.match(fields["drive-hint"].textContent,/後退以外/);
+    assert.match(fields["drive-hint"].textContent,/微速/);
     assert.doesNotMatch(fields.status.textContent,/黒い停止線/);
     await frame("S,29.63,10001,---#");
     assert.match(fields["drive-hint"].textContent,/指令上限 5％/);
@@ -601,7 +609,7 @@ test("one exposure, automatic page reads, CRC check, and release", async () => {
   assert.equal(releases, 3);
 });
 
-function liveRemote(onWrite, frameGapMs=40, {power=["25","28","31"], features=capabilities, camera=["CI#","CJ#"], cameraEnabled=true, logs, staleMs=80, pauseButton=true}={}) {
+function liveRemote(onWrite, frameGapMs=40, {power=["25","28","31"], features=capabilities, camera=["CI#","CJ#"], cameraEnabled=true, logs, staleMs=80, pauseButton=true, record}={}) {
   const fields = Object.fromEntries(["connect","disconnect","status","lines","range","pause-video","camera-tab",
     "photo-image","photo-status","photo-placeholder","drive-hint","bt-colors","bt-mono","bt-color"].map(id=>[id,new Element()]));
   if(!pauseButton) delete fields["pause-video"];
@@ -640,7 +648,7 @@ function liveRemote(onWrite, frameGapMs=40, {power=["25","28","31"], features=ca
     if(logs && id.startsWith("6e400004")) return logs;
     return id.startsWith("6e400002") ? rx : tx;
   }})})};
-  const page=setupPage(doc,{requestDevice:async()=>device},{events,staleMs,frameGapMs,retryMs:20,
+  const page=setupPage(doc,{requestDevice:async()=>device},{events,staleMs,frameGapMs,retryMs:20,record,
     dual:logs?{active:()=>true,camera:()=>cameraEnabled,released(){}}:undefined,
     readMotorPower:async()=>power});
   async function frame() {
@@ -683,6 +691,38 @@ test("BT の試聴は明示して一度だけ送り、開始と完了を区別�
   } finally {page.close();}
 });
 
+test("遅い通信確認に続いてオウム返しを一回だけ設定し、古いオフ通知で失敗にしない",async t=>{
+  t.mock.timers.enable({apis:["setInterval"]});
+  let slow=false,release;
+  const {page,writes,notify}=liveRemote(async command=>{
+    if(command==="PING#" && slow) await new Promise(resolve=>{release=resolve;});
+  },40,{features:["LOG#",...capabilities],cameraEnabled:false,logs:{}});
+  try {
+    await page.connect();
+    await until(()=>writes.includes("PING#"));
+    await notify("ECHO,OFF#");
+    await new Promise(setImmediate);
+    const at=writes.length;
+    slow=true;
+    t.mock.timers.tick(150);
+    await until(()=>!!release);
+    const enable=page.setEcho(true);
+    assert.equal(await page.setEcho(true),false);
+    t.mock.timers.tick(300);
+    slow=false;
+    release();
+    await until(()=>writes.includes("ECHO,ON#"));
+    await notify("ECHO,OFF#");
+    await notify("ECHO,START#");
+    assert.equal(await enable,true);
+    assert.deepEqual(writes.slice(at),["PING#","ECHO,ON#","PING#"]);
+    const disable=page.setEcho(false);
+    await until(()=>writes.includes("ECHO,OFF#"));
+    await notify("ECHO,NG#");
+    assert.equal(await disable,false);
+  } finally {page.close();}
+});
+
 test("150 ms を超える通信確認が続いてもログ選択と読み出しを先送りし続けない", async t=>{
   t.mock.timers.enable({apis:["setInterval"]});
   let slow=false, pending=0, release;
@@ -716,6 +756,38 @@ test("150 ms を超える通信確認が続いてもログ選択と読み出し�
     const commands=writes.slice(at);
     assert.deepEqual(commands.slice(0,5),["PING#","PING#","LOG,01,01#","PING#","read"]);
   } finally { slow=false; release?.(); page.close(); }
+});
+
+test("BTログ取得時は直前にセンサー通知が届いても送信から150msで確認し、中断箇所を残す",async t=>{
+  t.mock.timers.enable({apis:["Date","setInterval"],now:10000});
+  const reports=[];
+  let fail=false;
+  const logs={
+    async writeValueWithResponse(bytes) {
+      writes.push(new TextDecoder().decode(bytes));
+      // 150ms のタイマーを止めたまま、センサー通知だけがページ指定の直前に遅着する。
+      t.mock.timers.setTime(Date.now()+149);
+      await notify("S,33.00,00000,---#");
+      t.mock.timers.setTime(Date.now()+1);
+    },
+    async readValue() {
+      writes.push("read");
+      if(fail) throw Error("private");
+      return new TextEncoder().encode(JSON.stringify({page:1,next:null,entries:[]}));
+    }
+  };
+  const {page,writes,notify}=liveRemote(null,40,{features:["LOG#",...capabilities],cameraEnabled:false,logs,
+    record:(stage,value)=>{if(stage==="btlogs") reports.push(value);}});
+  try {
+    await page.connect();
+    await until(()=>writes.includes("PING#"));
+    await new Promise(setImmediate);
+    assert.deepEqual(await page.getLogs(),[]);
+    assert.deepEqual(writes.slice(-3),["LOG,01,01#","PING#","read"]);
+    fail=true;
+    await assert.rejects(page.getLogs(),/private/);
+    assert.deepEqual(reports,["complete/read/1/150","interrupted/read/1/150"]);
+  } finally { page.close(); }
 });
 
 test("BT ログは映像の停止完了を待ち、ページ選択と読み出しの間も通信確認を通す",async t=>{
@@ -779,7 +851,25 @@ test("連続映像が失敗しても静止画の撮影には切り替えない",
   } finally { page.close(); }
 });
 
-test("統合画面は連続映像のエラー後も走行操作を維持し、車載カメラを選び直せる",async()=>{
+// 送信周期と画像の経過時間を同じ時計で進め、別プロセスの負荷を操縦期限切れにしない。
+function liveClock(t) {
+  const start=1798190100000, realTimer=setTimeout;
+  t.mock.timers.enable({apis:["Date","setTimeout","setInterval"],now:start});
+  t.mock.method(performance,"now",()=>Date.now()-start);
+  return async (check, advance=true)=>{
+    // WebCrypto は実時間のワーカーで完了するので、復号待ち中は通信時計を進めない。
+    for(let ms=0;ms<(advance?2200:6000);ms+=10) {
+      if (advance) await new Promise(setImmediate);
+      else await new Promise(resolve=>realTimer(resolve,10));
+      if(check()) return;
+      if (advance) t.mock.timers.tick(10);
+    }
+    assert.fail("BT応答の期限切れ "+check);
+  };
+}
+
+test("統合画面は連続映像のエラー後も操縦を維持し、車載カメラを選び直せる",async t=>{
+  const until=liveClock(t);
   const {page,fields,forward,events,writes,notify}=liveRemote(undefined,40,{pauseButton:false});
   try {
     await fields.connect.fire("click");
@@ -848,7 +938,7 @@ test("BTは合意済みの車体にPC設定の出力率だけを送る", async (
   } finally { page.close(); }
 });
 
-test("BTは識別だけのPiや必須機能が欠けたPiに対して走行形式を切り替えない",async()=>{
+test("BTは識別だけのPiや必須機能が欠けたPiに対して操縦形式を切り替えない",async()=>{
   for(const options of [{features:[]}, ...capabilities.map(skip=>({features:capabilities.filter(x=>x!==skip)})),
                         {camera:[]}, {camera:["CJ#"]}]) {
     const {page,fields,forward,events,writes}=liveRemote(undefined,40,options);
@@ -863,7 +953,8 @@ test("BTは識別だけのPiや必須機能が欠けたPiに対して走行形�
   }
 });
 
-test("BT 白黒・カラーとも走行中に画像を更新し、長押し継続と停止の間も受信を維持する", async () => {
+test("BT 白黒・カラーとも操縦中に画像を更新し、長押し継続と停止の間も受信を維持する", async t => {
+  const until=liveClock(t);
   const {page,fields,forward,events,writes,frame,acks,modes}=liveRemote(undefined,40,{staleMs:3800});
   const old=globalThis.Image;
   globalThis.Image=class {async decode(){ this.naturalWidth=modes.at(-1) ? 160 : 320; this.naturalHeight=this.naturalWidth*5/8; }};
@@ -880,7 +971,7 @@ test("BT 白黒・カラーとも走行中に画像を更新し、長押し継�
         assert.deepEqual(modes,[0,1]);
       }
       await frame();
-      await until(()=>!fields["photo-image"].hidden);
+      await until(()=>!fields["photo-image"].hidden,false);
       const first=fields["photo-image"].src;
       assert.match(fields["photo-status"].textContent,n ? /カラー.*160×100/ : /白黒.*320×200/);
       const offset=writes.length;
@@ -888,15 +979,17 @@ test("BT 白黒・カラーとも走行中に画像を更新し、長押し継�
       await until(()=>writes.slice(offset).includes("F,25,25#"));
       assert.equal(fields["bt-color"].disabled,true);
       await frame();
-      await until(()=>fields["photo-image"].src!==first);
+      await until(()=>fields["photo-image"].src!==first,false);
       assert.equal(fields["photo-image"].hidden,false);
-      await until(()=>writes.slice(offset).includes("KEEP#"));
+      await until(()=>writes.slice(offset).some(cmd=>cmd.startsWith("KEEP")));
+      const keep=writes.slice(offset).find(cmd=>cmd.startsWith("KEEP"));
+      assert.match(keep,/^KEEP,(05|10)#$/);
       assert.ok(acks.some(([cmd,id])=>cmd==="F,25,25#" && id===1+n*2));
-      assert.ok(acks.some(([cmd,id])=>cmd==="KEEP#" && id===2+n*2));
+      assert.ok(acks.some(([cmd,id])=>cmd===keep && id===2+n*2));
       await events.fire("pointerup",{pointerId:1});
       await until(()=>writes.slice(offset).includes("STOP#"));
       assert.equal(fields["bt-color"].disabled,false);
-      assert.deepEqual(writes.slice(offset).filter(x=>x!=="PING#"),["F,25,25#","KEEP#","STOP#"]);
+      assert.deepEqual(writes.slice(offset).filter(x=>x!=="PING#"),["F,25,25#",keep,"STOP#"]);
     }
     assert.deepEqual(writes.filter(x=>["start","end"].includes(x)),["start","end","start"]);
     await fields["pause-video"].fire("click");
@@ -986,7 +1079,7 @@ test("ATT が空けば次の再試行を待たず左折する。解放済み・�
   }
 });
 
-test("映像開始の応答待ちで短押ししても停止を先に送り、離した後に走行しない",async()=>{
+test("映像開始の応答待ちで短押ししても停止を先に送り、離した後に操縦しない",async()=>{
   let finish;
   const {page,fields,forward,events,writes}=liveRemote(command=>{
     if(command==="start" && !finish) return new Promise(resolve=>{finish=resolve;});
@@ -1025,7 +1118,10 @@ test("映像を切らずに繰り返し操作し、映像の一時停止・再�
     await fields["pause-video"].fire("click");
     await fields["pause-video"].fire("click");
     await until(()=>writes.filter(x=>x==="start").length===2);
-    await notify("XO#");
+    await notify("S,1.90,10000,+00!#");
+    assert.equal(writes.filter(x=>x==="STOP#").length,1);
+    assert.match(fields["drive-hint"].textContent,/微速/);
+    await events.fire("keyup",{code:"ArrowUp"});
     await until(()=>writes.filter(x=>x==="STOP#").length===2);
     assert.deepEqual(writes.filter(x=>!x.startsWith("PING")).slice(-6),["F,25,25#","STOP#","F,25,25#","end","start","STOP#"]);
   } finally { finish?.(); page.close(); }
@@ -1222,7 +1318,9 @@ for (const ending of ["hold", "switch", "disconnect", "hide", "pan", "fixed"]) t
   }
 });
 
-test("external camera follows tab and BLE; slow or stale frames cannot leak into another tab", async () => {
+for(const preset of [false,true]) test(preset ?
+  "統合リモコンの外部カメラ事前選択はBT接続後にだけ開き、切断で解放する" :
+  "external camera follows tab and BLE; slow or stale frames cannot leak into another tab", async () => {
   const ids = ["connect","disconnect","status","range","lines","pause-video","camera-tab","pc-tab","camera-panel","pc-panel","pc-status","pc-placeholder","pc-image","pc-device","photo-status"];
   const fields = Object.fromEntries(ids.map(id=>[id,new Element()]));
   for (const id of ["camera-tab","pc-tab"]) fields[id].setAttribute = () => {};
@@ -1253,11 +1351,17 @@ test("external camera follows tab and BLE; slow or stale frames cannot leak into
     if(!uuid.startsWith("6e4")) throw Error("no onboard camera");
     return {getCharacteristic:async char=>char.startsWith("6e400002")?rx:tx};
   }})};
-  const page = setupPage(doc,{requestDevice:async()=>device},{staleMs:60,media});
-  try {
-    await fields["pc-tab"].fire("click");
+  const page = setupPage(doc,{requestDevice:async()=>{
     assert.equal(opened,0);
-    await fields.connect.fire("click");
+    return device;
+  }},{staleMs:60,media,dual:preset?{active:()=>true,released(){}}:undefined});
+  try {
+    if(preset) await page.connect({external:true});
+    else {
+      await fields["pc-tab"].fire("click");
+      assert.equal(opened,0);
+      await fields.connect.fire("click");
+    }
     await until(()=>opened===1);
     await fields["camera-tab"].fire("click");
     pending(stream);
@@ -1382,10 +1486,19 @@ test("BT の微速は全方向、低速以上は前進だけに適用し、欠�
     await frame("S,--,00000,+00#");
     await check("ArrowUp","F,05,05#");
     await check("ArrowLeft","L,05#");
+    page.close();
+    writes.length=0;
+    await page.connect({speed:2});
+    for(const text of ["LOG#",...capabilities,"PC1#","V4#","S,80.00,00000,+00#"]) await frame(text);
+    await new Promise(setImmediate);
+    assert.deepEqual(speeds.map(b=>b["aria-pressed"]),["false","false","true","false"]);
+    assert.equal(writes.some(command=>/^F,|^B,|^S?[LR],/.test(command)),false);
+    await check("ArrowUp","F,65,65#");
+    await check("ArrowLeft","L,32#");
   } finally {page.close();}
 });
 
-test("BTでは車体液晶用のマイク設定だけをV4の後に送り、入力値を転送しない",async()=>{
+test("BTはV4後にタイヤの選択を照合してマイクを開始し、入力値を転送しない",async()=>{
   for(const [hasMic,enabled] of [[true,true],[true,false],[false,true]]) {
     const doc=new Element(),events=new Element(),device=new Element(),tx=new Element();
     const fields=Object.fromEntries(["connect","disconnect","status","range","lines","photo-status","motion",
@@ -1403,12 +1516,13 @@ test("BTでは車体液晶用のマイク設定だけをV4の後に送り、入�
       writes.push(cmd);
       if(cmd==="V4#") await frame("V4#");
       if(cmd.startsWith("MIC,")) await frame(answer ? cmd : "MIC,NG#");
+      if(cmd.startsWith("WHEEL,")) await frame(answer ? cmd : "WHEEL,NG#");
       if(cmd==="PING#") await frame("ECHO,OFF#");
     }};
     const service={getCharacteristic:async uuid=>uuid.startsWith("6e400002")?rx:tx};
     device.gatt={connect:async()=>({getPrimaryService:async()=>service}),disconnect(){}};
     const ui=setupPage(doc,{requestDevice:async()=>device},{events,dual:{
-      active:()=>true,microphone:()=>enabled,echoState:value=>echo=value,
+      active:()=>true,wheels:()=>false,microphone:()=>enabled,echoState:value=>echo=value,
       state:value=>ready=value.ready,released(){}}});
     try {
       await ui.connect();
@@ -1417,11 +1531,15 @@ test("BTでは車体液晶用のマイク設定だけをV4の後に送り、入�
       await new Promise(setImmediate);
       assert.equal(ready,true);
       assert.equal(echo,"OFF");
-      assert.deepEqual(writes,["?#","V4#",...hasMic && enabled ? ["MIC,ON#"] : [],"PING#"]);
+      assert.deepEqual(writes,["?#","V4#","WHEEL,OFF#",...hasMic && enabled ? ["MIC,ON#"] : [],"PING#"]);
+      assert.equal(await ui.setWheels(true),true);
+      assert.equal(await ui.setWheels(false),true);
+      assert.deepEqual(writes.filter(s=>s.startsWith("WHEEL,")),["WHEEL,OFF#","WHEEL,ON#","WHEEL,OFF#"]);
       assert.equal(await ui.setMicrophone(false),true);
       assert.equal(await ui.setMicrophone(true),true);
       assert.deepEqual(writes.filter(s=>s.startsWith("MIC,")).slice(-2),hasMic?["MIC,OFF#","MIC,ON#"]:[]);
       answer=false;
+      assert.equal(await ui.setWheels(true),false);
       assert.equal(await ui.setMicrophone(false),!hasMic);
       assert.equal(ready,true);
     } finally {ui.close();}

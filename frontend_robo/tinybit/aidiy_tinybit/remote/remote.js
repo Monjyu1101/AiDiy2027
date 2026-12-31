@@ -5,7 +5,29 @@ const 速度 = [...document.querySelectorAll('[data-speed]')]
 const 復旧 = createRoboBluetoothReconnect()
 const 接続記録 = (段階,値) => api.BT記録?.(段階,値)
 let 復旧中 = false, ログ取得中 = false, 登録中止
-let 本体 = null, 速さ = '1', 選択中 = false, 走行 = null, 機器選択中
+let 本体 = null, 速さ = '1', 選択中 = false, 操縦 = null, 機器選択中
+let タイヤ = true, タイヤ変更中 = false
+const タイヤ欄 = $('wheels-enabled')
+タイヤ欄.onchange = async event => {
+  if (!event.isTrusted || タイヤ欄.disabled || !document.hasFocus() || document.hidden) return 表示更新()
+  const 車 = 本体
+  タイヤ = タイヤ欄.checked
+  if (!車?.接続済) return 表示更新()
+  タイヤ変更中 = true
+  表示更新()
+  try {
+    await 車.タイヤを設定(タイヤ)
+    if (車 === 本体) 案内(タイヤ ? '次の操縦からタイヤを駆動します。' : '車体側でタイヤの駆動を止めました。')
+  } catch {
+    if (車 === 本体) {
+      タイヤ = false
+      切断('タイヤの応答がないため切断します。本体の停止を確認してください。', true)
+    }
+  } finally {
+    タイヤ変更中 = false
+    表示更新()
+  }
+}
 let 無線の問題 = null, 無線確認中 = false
 let 映像番号 = 0, 映像中 = false, 受信中 = false, 枚数, 開始時刻, 最終表示
 const 名称 = RoboVehicleBT.labels
@@ -59,35 +81,40 @@ function 追跡表示(状態) {
   const 有効 = 接続済 && 状態 > 0
   値を表示('faceState',接続済 ? 顔表示[状態] || '確認中' : '未接続')
   $('faceState').classList.toggle('live',有効)
-  $('faceStop').disabled = !有効 || !!走行 || ログ取得中
+  $('faceStop').disabled = !有効 || !!操縦 || ログ取得中
   値を表示('faceHelp',
     接続済 && 状態 === 0 ? '車体の追跡はオフです。再接続すると顔の確認に戻ります。' :
     外部選択 ? '外部カメラの映像は使いません。別の端末で車載映像を受信中は回転することがあります。' :
     映像停止中 ? 'PC の映像は停止中です。別の端末で車載映像を受信中は回転することがあります。' :
     '映像の受信中、5 秒間操作がないと顔の方向へ短く旋回します。本体 A で停止します。')
 }
-function 走行応答表示() {
+function 操縦応答表示() {
   const 欄 = $('motion')
-  const 結果 = 本体?.接続済 && 本体.走行応答
-  値を表示('motion',!本体?.接続済 ? '未接続' : !結果 ? (走行 ? '応答待ち' : '未取得') :
+  const 結果 = 本体?.接続済 && 本体.操縦応答
+  値を表示('motion',!本体?.接続済 ? '未接続' : !結果 ? (操縦 ? '応答待ち' : '未取得') :
     結果.停止結果 ? '停止異常' : 結果.駆動結果 ? '駆動異常' : '正常')
   欄.classList.toggle('warn',!!結果 && !!(結果.停止結果 || 結果.駆動結果))
   const 説明 = 結果 ? '直近のモーター出力（I²C）　駆動 '+結果.駆動結果+' ／ 停止 '+結果.停止結果+'　0 は正常。車輪の回転は測定していません。' :
     '停止後に本体から届くモーター出力の結果です。'
   if (欄.title !== 説明) 欄.title = 説明
 }
+function 映像上限() {
+  return 受信中 && 映像中 ? RoboVehicleBT.videoLimit(performance.now()-最終表示) : 100
+}
 function センサー表示() {
   追跡表示(本体?.顔状態)
-  走行応答表示()
-  値を表示('activity',走行 || (!本体?.接続済 ? '待機中' : 本体.顔状態 >= 3 ? '顔追跡中' : 本体.顔状態 === 2 ? '顔待機中' : '停止中'))
+  操縦応答表示()
+  値を表示('activity',操縦 || (!本体?.接続済 ? '待機中' : 本体.顔状態 >= 3 ? '顔追跡中' : 本体.顔状態 === 2 ? '顔待機中' : '停止中'))
   const 値 = 本体?.センサー値()
   const 微速 = 本体?.接続済 && 本体.微速条件?.(値)
-  const 制限中 = 微速 || (走行 && 本体?.微速保持)
+  const 上限 = 映像上限()
+  const 制限中 = 微速 || (操縦 && 本体?.微速保持) || 上限 === 5
+  if (上限 < 100) 値を表示('videoState','映像遅延・'+(上限 === 5 ? '微速5％以下' : '低速10％以下'))
   値を表示('drive-hint',!本体?.接続済 ? '接続後、映像とセンサーを確認してください' :
-    値?.前方距離cm != null && 値.前方距離cm <= RoboVehicleBT.stopDistanceCm ? RoboVehicleBT.stopLabel :
+    タイヤ変更中 ? 'タイヤ設定を確認中' : !タイヤ ? 'タイヤオフ・操縦指令のみ' :
     制限中 ? RoboVehicleBT.crawlLabel :
-    'ボタンや方向キーを押している間だけ走行')
-  $('drive-hint').classList.toggle('warn',!!制限中)
+    'ボタンや方向キーを押している間だけ操縦')
+  $('drive-hint').classList.toggle('warn',!!制限中 || !タイヤ)
   値を表示('distance',!値 ? (本体?.接続済 ? '未受信' : '—') :
     値.前方距離cm === null ? '測定不可' : 値.前方距離cm + ' cm')
   $('distance').classList.toggle('warn',値?.前方距離cm != null && 値.前方距離cm <= RoboVehicleBT.crawlDistanceCm)
@@ -126,7 +153,7 @@ function 結果表示(text,error=false) {
   if (!$('effects').open) 案内(text,error)
 }
 function 演出送信(指定) {
-  if (走行 || !本体?.接続済 || 応答待ち || !document.hasFocus()) return false
+  if (操縦 || !本体?.接続済 || 応答待ち || !document.hasFocus()) return false
   const cmd = 演出命令(指定)
   if (!cmd) {
     結果表示('入力内容を確認してください。',true)
@@ -161,7 +188,7 @@ function 演出確認(先頭) {
   結果表示('車体が受け付けました。'+(指定.モード || 指定.種類))
 }
 $('effectsOpen').onclick = () => {
-  if (!本体?.接続済 || 走行) return
+  if (!本体?.接続済 || 操縦) return
   停止(true)
   $('fxResult').textContent = '設定は接続中のみ有効です。'
   音声状態(null,本体.起動音確認 === false ? '起動時の再生を確認できませんでした。「起動」を押してお試しください。' : '定型の声はすぐに鳴ります。')
@@ -205,7 +232,7 @@ $('sendDots').onclick = () => 演出送信({種類:'絵',点:絵})
 
 const ログ画面=setupRoboLogPanel({
   get:$,
-  canRead:()=>!!本体?.接続済 && !走行 && !音声処理 && !応答待ち && !本体.初期化中,
+  canRead:()=>!!本体?.接続済 && !操縦 && !音声処理 && !応答待ち && !本体.初期化中,
   request:()=>本体.getLogs(),
   cancel:()=>本体?.cancelLogs(),
   save:rows=>api.ログ保存(rows),
@@ -219,6 +246,8 @@ function 表示更新() {
   const ready = !!本体?.接続済
   $('fold').classList.toggle('online',ready)
   const 処理中 = 本体 || 選択中 || 復旧.pending
+  タイヤ欄.checked = タイヤ
+  タイヤ欄.disabled = タイヤ変更中 || !!処理中 && !ready || !!音声処理 || ログ取得中
   $('carState').textContent = ready ? '接続済み' : 本体?.初期化中 ? '初期化中' : 復旧中 ? '復旧中' : 処理中 ? '接続中' : '未接続'
   $('carState').classList.toggle('live', ready)
   $('connect').classList.toggle('active', ready)
@@ -226,12 +255,12 @@ function 表示更新() {
     無線確認中 ? '確認中' : 無線の問題 ? '再確認' : '接続'
   $('status').hidden = ready
   $('initialize').hidden = !ready
-  $('initialize').disabled = !ready || !!走行 || !!音声処理 || !!応答待ち || ログ取得中
+  $('initialize').disabled = !ready || !!操縦 || !!音声処理 || !!応答待ち || ログ取得中
   $('log-open').disabled = $('initialize').disabled
   $('log-open').title = ready ? '停止中の機体からログを取得し、顔追跡を解除します' : '接続後にログを取得できます'
   速度.forEach(b => b.disabled = !ready || ログ取得中)
   for (const id of ['effectsStop','pcStop']) $(id).disabled = !ready
-  for (const id of ['effectsOpen','hazard']) $(id).disabled = !ready || !!走行
+  for (const id of ['effectsOpen','hazard']) $(id).disabled = !ready || !!操縦
   操作.forEach(b => b.disabled = !ready)
 }
 
@@ -251,7 +280,7 @@ $('effects').addEventListener('close',()=>{ if (音声処理) 音声中止() })
 
 async function 話す(指定) {
   const 車 = 本体
-  if (音声処理 || 走行 || !車?.接続済 || 応答待ち || !document.hasFocus()) return
+  if (音声処理 || 操縦 || !車?.接続済 || 応答待ち || !document.hasFocus()) return
   const 処理 = {}
   音声状態(処理,指定 === null ? '音声ファイルを選んでください。' : '音声を準備中…')
   try {
@@ -277,51 +306,51 @@ for (const b of document.querySelectorAll('[data-voice]')) b.onclick = () => 話
 $('voiceSend').onclick = () => 話す($('speech').value.trim())
 $('voiceFile').onclick = () => 話す(null)
 
-const 運転 = new ステップ操作((cmd, 正常終了) => {
+const 単発操縦 = new ステップ操作((cmd, 正常終了) => {
   if (cmd !== 'STOP#') {
     画像世代++
-    if ($('log-panel').open || ログ取得中 || 保持運転.active || !document.hasFocus() || document.hidden || !本体?.接続済) return false
-    if (受信中 && (!映像中 || performance.now() - 最終表示 > 950)) {
+    if ($('log-panel').open || ログ取得中 || 保持操縦.active || !document.hasFocus() || document.hidden || !本体?.接続済) return false
+    if (受信中 && !映像中) {
       案内('映像の更新を待っています。手動操作だけ行う場合は「映像を停止」を押してください。',true)
       return false
     }
   }
-  return 本体?.送る(cmd, 正常終了)
+  return 本体?.送る(cmd, 正常終了, 映像上限())
 }, (dir, 現在, 合計, 休止) => {
-  走行 = dir ? (休止 ? '休止' : 名称[dir]) : null
+  操縦 = dir ? (休止 ? '休止' : 名称[dir]) : null
   操作.forEach(b => b.classList.toggle('pressed',!休止 && b.dataset.dir === dir))
   表示更新()
 })
 let 画像世代 = 0
-const 保持運転=createRoboMotionTimer({
+const 保持操縦=createRoboMotionTimer({
   directions:new Set(Object.keys(名称)),
   send: (dir,最初) => {
     if (!document.hasFocus() || document.hidden || document.querySelector('main')?.inert || !本体?.接続済) return false
-    if (受信中 && (!映像中 || performance.now()-最終表示>950)) return false
-    if (本体.busy || (最初 && 本体.走行待機.resting())) return 'busy'
-    return 本体.送る(最初 ? {方向:dir,速度:速さ,単発:false} : 'KEEP#')
+    if (受信中 && !映像中) return false
+    if (本体.busy || (最初 && 本体.操縦待機.resting())) return 'busy'
+    return 本体.送る(最初 ? {方向:dir,速度:速さ,単発:false} : 'KEEP#',false,映像上限())
   },
   onFailure: () => 停止(true),
 })
 const 押下 = createRoboHold({events:window, start:開始, stop:停止})
 function 停止(force=false) {
-  const 走行中 = !!保持運転.active
+  const 操縦中 = !!保持操縦.active
   押下.clear()
-  保持運転.cancel()
+  保持操縦.cancel()
   画像世代++
-  運転.停止(force || 走行中)
+  単発操縦.停止(force || 操縦中)
 }
 function 開始(dir) {
   if (dir === '0') return 停止(true)
-  if ($('log-panel').open || ログ取得中 || !本体?.接続済 || !document.hasFocus() || 走行 || document.querySelector('main')?.inert) return false
-  if (受信中 && (!映像中 || performance.now()-最終表示>950)) {
+  if ($('log-panel').open || ログ取得中 || !本体?.接続済 || !document.hasFocus() || 操縦 || document.querySelector('main')?.inert) return false
+  if (受信中 && !映像中) {
     案内('映像の更新を待っています。手動操作だけ行う場合は「映像を停止」を押してください。',true)
     return false
   }
-  if (!保持運転.start(dir) || !保持運転.active) return false
+  if (!保持操縦.start(dir) || !保持操縦.active) return false
   画像世代++
-  運転.画像=運転.判断待ち=null
-  走行=名称[dir]
+  単発操縦.画像=単発操縦.判断待ち=null
+  操縦=名称[dir]
   操作.forEach(b=>b.classList.toggle('pressed',b.dataset.dir===dir))
   表示更新()
   return true
@@ -346,7 +375,7 @@ function 復旧中止() {
 }
 window.addEventListener('keydown',e => {
   if ((e.code === 'Escape' || e.code === 'Space') && 復旧中止()) { e.preventDefault(); return }
-  if (e.code === 'Space' && e.target.closest?.('header button, #transfer') && !走行 && !本体?.接続済) return
+  if (e.code === 'Space' && e.target.closest?.('header button, #transfer') && !操縦 && !本体?.接続済) return
   if ($('select').open) return
   if ($('effects').open || $('pcReport').open || $('log-panel').open) {
     // 入力欄の空白・ボタンのキーボード操作は奪わない。Escape は既定の画面終了も行う。
@@ -399,7 +428,7 @@ function 初期速度() {
   速度.forEach(b => b.setAttribute('aria-pressed',String(b.dataset.speed === 速さ)))
   速度表示(本体.出力率)
 }
-// 起動時は表示用に参照する。接続時には設定を再読込し、異常なら走行を禁止する。
+// 起動時は表示用に参照する。接続時には設定を再読込し、異常なら操縦を禁止する。
 api.Tinybit速度(true).then(設定 => { if (!本体) 速度表示(設定) }).catch(() => {})
 
 $('initialize').onclick = async e => {
@@ -438,7 +467,7 @@ function 切断(text, error=false, 通常切断=false, 再試行待ち=false) {
   初期表示()
   $('swap').checked = false
   const old = 本体
-  const 追跡継続 = 通常切断 && old?.接続済 && !走行 && old.顔状態 > 0
+  const 追跡継続 = 通常切断 && old?.接続済 && !操縦 && old.顔状態 > 0
   停止(!追跡継続)
   本体 = null
   映像解放()
@@ -451,7 +480,7 @@ function 切断(text, error=false, 通常切断=false, 再試行待ち=false) {
   }).finally(() => { $('connect').disabled = false })
   表示更新()
   接続案内(text,error)
-  案内(再試行待ち ? '走行を取り消しました。復旧後も停止を維持します。' : '接続状態は車体操作欄で確認できます。')
+  案内(再試行待ち ? '操縦を取り消しました。復旧後も停止を維持します。' : '接続状態は車体操作欄で確認できます。')
 }
 
 function 通信失敗(車,device,msg,再試行,理由) {
@@ -539,11 +568,10 @@ async function 車体接続(device,自動=false) {
   const この車 = new 車体((msg,再試行,理由) => 通信失敗(この車,device,msg,再試行,理由), key => { if (本体 === この車) 演出確認(key) }, 原因 => {
     if (本体 !== この車) return
     押下.clear()
-    保持運転.cancel()
-    運転.境界で中断()
-    if (原因 === '保持期限') return 案内('走行の継続が途切れたので停止しました。',true)
-    if (原因 === '休止中') return 案内('走行中または停止直後です。ボタンを離してから操作してください。',true)
-    if (原因 === '前方接近') return 案内('前方 2 cm 以内です。後退できます。',true)
+    保持操縦.cancel()
+    単発操縦.境界で中断()
+    if (原因 === '保持期限') return 案内('操縦の継続が途切れたので停止しました。',true)
+    if (原因 === '休止中') return 案内('操縦中または停止直後です。ボタンを離してから操作してください。',true)
     const 検出 = 原因 === '前方接近' ? '前方 2 cm 以内に物を検出しました。' : '黒い境界を検出しました。'
     案内(検出+'残りの動作を取り消しました。車体と周囲を確認してください。',true)
   },接続記録)
@@ -560,7 +588,7 @@ async function 車体接続(device,自動=false) {
     catch { return 通信失敗(この車,device,'tinybit_speed.json の低速・中速・高速を 1～100 の整数で昇順に設定してください。',false,'speed_invalid') }
     if (本体 !== この車 || !この車.有効) return
     if (document.hidden) return 切断('接続を中止しました。')
-    await この車.接続(device, msg => { if (本体 === この車) 接続案内(msg) },自動)
+    await この車.接続(device, msg => { if (本体 === この車) 接続案内(msg) },自動,タイヤ)
     if (本体 !== この車 || !この車.接続済) return
     復旧中 = false
     復旧.connected()
@@ -665,10 +693,10 @@ function 描画通知(時刻) {
   const id = 映像番号
   表示期限 = setTimeout(() => {
     if (id !== 映像番号) return
-    停止()
-    映像中 = false
-    プレビュー消去()
-    待機表示('次の画像を待っています','画像待ち')
+    // 表示済みの画像を残す。ボタン操作の速度上限と、画像を使う判断の期限は別に扱う。
+    $('videoState').classList.remove('live')
+    $('fps').hidden = true
+    センサー表示()
     開始時刻 = performance.now()
     枚数 = 0
   },3500)
@@ -687,12 +715,12 @@ async function 外部画像(id,時刻) {
   delete $('pcFeed').dataset.waiting
   描画通知(時刻)
   const 車 = 本体, 世代 = 画像世代
-  if (!車?.接続済 || 走行 || document.hidden) return
+  if (!車?.接続済 || 操縦 || document.hidden) return
   const 値 = 車.センサー値(時刻)
   try {
     const jpeg = await JPEG変換(時刻)
     if (jpeg && id === 映像番号 && 世代 === 画像世代 && 車 === 本体 && 車.接続済 && performance.now()-時刻 < 950)
-      if (!保持運転.active) 運転.受信(jpeg,時刻,値,'外部カメラ')
+      if (!保持操縦.active) 単発操縦.受信(jpeg,時刻,値,'外部カメラ')
   } catch {
     if (id === 映像番号) 映像終了('外部カメラの画像を読み取れませんでした。')
   }
@@ -739,7 +767,7 @@ api.画像(async (id,bytes,受信日時) => {
     $('feed').src = url
     $('feed').hidden = false
     描画通知(受信時刻)
-    if (!保持運転.active && 本体?.接続済 && 受信元 === 本体 && 世代 === 画像世代) 運転.受信(bytes,受信時刻,センサー,'車載カメラ')
+    if (!保持操縦.active && 本体?.接続済 && 受信元 === 本体 && 世代 === 画像世代) 単発操縦.受信(bytes,受信時刻,センサー,'車載カメラ')
   } catch { if (id===映像番号) 映像終了('映像を読み取れませんでした。') }
   finally { if (decoding === id) decoding = null; setTimeout(() => URL.revokeObjectURL(url), 1000) }
 })

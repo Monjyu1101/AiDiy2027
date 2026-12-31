@@ -8,9 +8,16 @@ const definitions=require("../../raspi/commands.json");
 
 const {directions,crawlPercent,crawlDistanceCm}=require("./wheels.js");
 const crawlThrust=crawlPercent/100;
-const drive="走行部", pilot="自動操縦";
+const drive="操縦部", pilot="自律操縦";
 const stops=new Map([["停止",drive],["全体停止","車体"],["強制停止","車体"]]);
 const timing={syncMs:150,timeoutMs:750,validMs:450};
+
+function eyePair(value) {
+  if(typeof value!=="string" || value.length>4) return null;
+  const pair=value.replace(/[\uFE0E\uFE0F]/gu,"").replace(/[○〇◯O]/gu,"⭕").replace(/[x×❌Ｘ]/gu,"X")
+    .replace(/[-－]/gu,"ー").replaceAll("→","➡").replaceAll("←","⬅").replaceAll("↑","⬆").replaceAll("↓","⬇");
+  return /^(?:通常|[⭕Xー➡⬅⬆⬇v^><]{2})$/u.test(pair) ? pair : null;
+}
 
 function running(data, limit) {
   return keys(data,["action","state","remainingMs"]) && isId(data.action) && data.state==="running" &&
@@ -24,7 +31,7 @@ function validSample(data) {
     definitions.車体.状態を取得.returns.properties.オウム返し.enum.includes(data.オウム返し) &&
     (data.再生レベル===null || (data.オウム返し==="再生中" && Array.isArray(data.再生レベル) &&
       data.再生レベル.length===64 && data.再生レベル.every(x=>Number.isInteger(x) && x>=0 && x<=255))) &&
-    typeof data.走行連動==="boolean" && (!data.走行連動 || data.角度変更中 || (data.角度!==null && data.角度!==0)) &&
+    typeof data.操縦連動==="boolean" && (!data.操縦連動 || data.角度変更中 || (data.角度!==null && data.角度!==0)) &&
     typeof data.近接==="boolean" && (!data.近接 || data.距離!==null) && typeof data.角度変更中==="boolean" && (data.角度===null ?
       data.距離===null && data.経過時間===null : sonar.valid(data.角度) && !data.角度変更中) &&
     (data.距離===null || (Number.isFinite(data.距離) && data.距離>=0 && data.距離<=515)) &&
@@ -40,15 +47,18 @@ function validSample(data) {
 function controller(rpc,{program,close,clock=()=>performance.now(),onObservation}) {
   let active=true, timer, shown=0, lastReply=clock(), lastPing=clock(), lastSample=-Infinity;
   let token=0, tokenAt=0, generation=0, observation=0, sampledFrame=0, lastFrame=0;
+  let shownAt;
   let action=null, sample, replySeq=0, rejection="", stopping=false, locked=false;
   let maxInterval=0, maxReplyInterval=0, timedOutAt;
   let renewMs, listed=false, sampling=null, resetting=false, initDevices=[];
   let updating=false, pointing=false, moduleDevices=[], pilotAvailable=false, speaker=false;
   const distances=[];
   let mediaDevices={},cameraSuspended=false;
+  let wheels=true,wheelPending=false,lcd=false,eyes="通常",displayedEyes="通常",drawing=false,retryEyes=0;
   const read=()=>rpc.request("executeCommand",{device:"車体",command:"状態を取得",params:{}});
   const fresh=()=> active && clock()-lastSample<timing.timeoutMs;
-  const ready=()=>!pointing && fresh() && sample?.映像確認 && !sample.試用中 && !sample.停止理由 &&
+  const videoSeen=()=>!cameraSuspended && (sample?.映像確認 || !!sampledFrame);
+  const ready=()=>!pointing && fresh() && videoSeen() && !sample.試用中 && !sample.停止理由 &&
     !locked && !stopping && !resetting && !updating && token;
   const armed=()=>ready() && clock()-tokenAt<timing.validMs;
   function reject(reason) {
@@ -117,6 +127,7 @@ function controller(rpc,{program,close,clock=()=>performance.now(),onObservation
       lastSample=clock();
       if(current && action?.id===current && data.方向==="停止") action=null;
       onObservation?.();
+      void drawEyes();
     } catch {
       if(active) close("通信確認または車体の応答が不正・停止");
     }
@@ -142,9 +153,9 @@ function controller(rpc,{program,close,clock=()=>performance.now(),onObservation
     moduleDevices=Object.keys(info.devices).filter(name=>info.devices[name].module===true && Object.hasOwn(definitions,name));
     // Only require the commands this controller actually uses. Extra devices are independent.
     const required={
-      車体:["状態を取得","全体停止","強制停止"],
+      車体:["状態を取得","全体停止","強制停止","タイヤを設定"],
       車載カメラ:["映像仕様を取得"],
-      走行部:["走行","停止"],
+      操縦部:["操縦","停止"],
       前方距離計:["角度を指定","停止","距離を取得"],
     };
     if(!info.devices.前方距離計?.commands.includes("角度を指定"))
@@ -158,10 +169,15 @@ function controller(rpc,{program,close,clock=()=>performance.now(),onObservation
         const spec=await rpc.request("describeCommand",{device,command});
         const expected=definitions[device][command];
         if(!isDeepStrictEqual(spec,expected)) throw Error("命令定義が一致しません。");
-        if(device===drive && command==="走行") renewMs=Math.floor(spec.autoStopMs/2);
+        if(device===drive && command==="操縦") renewMs=Math.floor(spec.autoStopMs/2);
       }));
     }
-    // 音声も共通の一覧・定義・読み取りで照合する。録音機器がなくても走行と映像は使える。
+    const display=info.devices.液晶;
+    if(display?.language==="ja" && display.commands.includes("表情を設定")) {
+      const spec=await rpc.request("describeCommand",{device:"液晶",command:"表情を設定"});
+      lcd=isDeepStrictEqual(spec,definitions.液晶.表情を設定);
+    }
+    // 音声も共通の一覧・定義・読み取りで照合する。録音機器がなくても操縦と映像は使える。
     const sound=await discoverSound(info.devices);
     speaker=!!sound?.speaker;
     listed=true;
@@ -224,13 +240,49 @@ function controller(rpc,{program,close,clock=()=>performance.now(),onObservation
       }
     }
   }
+  async function setWheels(enabled) {
+    if(!active || !listed || wheelPending || typeof enabled!=="boolean" || resetting || updating || locked) return false;
+    wheelPending=true;
+    try {
+      // 操縦の観測・同期は使い回さない。映像を休止していても切り替えられる。
+      const {sync}=await rpc.request("heartbeat");
+      if(!active || !isId(sync) || locked || resetting || updating) return false;
+      const data=await rpc.request("executeCommand",{device:"車体",command:"タイヤを設定",params:{有効:enabled},sync});
+      if(!active || !keys(data,["有効"]) || data.有効!==enabled) return false;
+      wheels=enabled;
+      return true;
+    } catch {return false;}
+    finally {wheelPending=false;}
+  }
+
+  // 表情は最新の一組だけ保持する。低速な液晶応答を操縦や通信監視で待たない。
+  function setEyes(value) {
+    const pair=eyePair(value);
+    if(!active || !lcd || !pair) return false;
+    eyes=pair;
+    return true;
+  }
+  async function drawEyes() {
+    if(!lcd || drawing || eyes===displayedEyes || !active || !token || clock()<retryEyes ||
+       stopping || locked || updating || resetting || sample?.試用中 || clock()-tokenAt>=timing.validMs) return;
+    const pair=eyes,epoch=generation;
+    drawing=true;
+    try {
+      const data=await rpc.request("executeCommand",{device:"液晶",command:"表情を設定",params:{表情:pair},sync:token});
+      if(!keys(data,["表情"]) || data.表情!==pair) throw Error();
+      displayedEyes=epoch===generation ? pair : null;
+    } catch {
+      displayedEyes=null;
+      retryEyes=clock()+1000;
+    } finally {drawing=false;}
+  }
   async function setEcho(enabled) {
     if(!active || typeof enabled!=="boolean" || !speaker || locked || resetting) return false;
     const epoch=generation;
     for(let n=0;n<25 && active && generation===epoch && (stopping || updating);n++)
       await new Promise(resolve=>setTimeout(resolve,20));
     if(!active || generation!==epoch || locked || resetting || stopping || updating) return false;
-    // 自動操縦の登録直後や解除直後は新しい同期を待つ。走行や停止はここで待たせない。
+    // 自律操縦の登録直後や解除直後は新しい同期を待つ。操縦や停止はここで待たせない。
     const synced=()=>token && fresh() && clock()-tokenAt<timing.validMs && !stopping;
     if(!synced()) {
       if(sampling?.generation!==epoch) await heartbeat();
@@ -243,8 +295,8 @@ function controller(rpc,{program,close,clock=()=>performance.now(),onObservation
     return active && epoch===generation && keys(data,["有効"]) && data.有効===enabled;
   }
   async function requestPlayback(number,transfer,current=()=>true) {
-    // 認証済みの音声はカメラ休止中も使える。走行判定の ready() は変更しない。
-    const soundReady=()=>fresh() && (cameraSuspended || sample?.映像確認) && !sample.試用中 && !sample.停止理由 &&
+    // 認証済みの音声はカメラ休止中も使える。操縦判定の ready() は変更しない。
+    const soundReady=()=>fresh() && (cameraSuspended || videoSeen()) && !sample.試用中 && !sample.停止理由 &&
       !locked && !stopping && !resetting && !updating && token;
     const soundArmed=()=>soundReady() && clock()-tokenAt<timing.validMs;
     if(!speaker || !soundReady() || !Number.isInteger(number) || number<1 || number>0xffffffff || !current()) return false;
@@ -293,7 +345,7 @@ function controller(rpc,{program,close,clock=()=>performance.now(),onObservation
   async function awaitPlayback(data,limit,epoch,current,transfer) {
     if(!running(data,limit)) return false;
     const target={device:"スピーカー",action:data.action};
-    // 動作番号の確定後、外部 WAV がある場合だけ転送する。照会は走行の heartbeat と独立させる。
+    // 動作番号の確定後、外部 WAV がある場合だけ転送する。照会は操縦の heartbeat と独立させる。
     try {
       if(active && generation===epoch && transfer()) {
         const deadline=clock()+limit;
@@ -313,6 +365,7 @@ function controller(rpc,{program,close,clock=()=>performance.now(),onObservation
   }
   async function stop(command="停止",pausePilot=false) {
     if(!active || !stops.has(command)) return false;
+    if(command!=="停止") {eyes="通常";displayedEyes=null;}
     generation++;
     observation++;
     token=0;
@@ -386,7 +439,7 @@ function controller(rpc,{program,close,clock=()=>performance.now(),onObservation
     try {
       return await logs.collect(page=>{
         if(!active || epoch!==generation || resetting || updating || action || pointing || stopping ||
-            sample?.角度変更中 || program==="testing") throw Error("走行や更新の停止後に取得してください。");
+            sample?.角度変更中 || program==="testing") throw Error("操縦や更新の停止後に取得してください。");
         return rpc.request("getLogs",{page});
       });
     } finally { reading=false; }
@@ -443,7 +496,7 @@ function controller(rpc,{program,close,clock=()=>performance.now(),onObservation
        !value.表示 || [...value.表示].length>32) throw Error("操縦応答が不正です。");
     return value;
   }
-  // 未取得時でも向きを変えられる。送信中の古い観測を走行判断に流用しない。
+  // 未取得時でも向きを変えられる。送信中の古い観測を操縦判断に流用しない。
   function canPoint() {
     return armed() && !action && sample.方向==="停止" && !sample.角度変更中;
   }
@@ -477,28 +530,29 @@ function controller(rpc,{program,close,clock=()=>performance.now(),onObservation
 
   // ボタンと AI の共通入口。差は発行側の観測期限と更新権限だけで、車体に操作元を渡さない。
   async function motion(input, sync, oneShot) {
-    if(!armed() || !keys(input,["命令","左輪推力","右輪推力","走行秒数"]) || input.命令!=="走行") return false;
-    const {左輪推力,右輪推力,走行秒数}=input;
+    if(!armed() || !keys(input,["命令","左輪推力","右輪推力","操縦秒数"]) || input.命令!=="操縦") return false;
+    const {左輪推力,右輪推力,操縦秒数}=input;
     if(![左輪推力,右輪推力].every(x=>Number.isFinite(x) && Math.abs(x)<=1) || !(左輪推力 || 右輪推力) ||
-       !Number.isFinite(走行秒数) || 走行秒数<.1 || 走行秒数>1.95) return false;
+       !Number.isFinite(操縦秒数) || 操縦秒数<.1 || 操縦秒数>1.95) return false;
     if(action) {
       if(action.oneShot && !oneShot) await stop();
       return false;
     }
-    if(!sonar.canDrive(sample) || sample.ライン.includes(null) ||
-       ((sample.近接 || (sample.距離>0 && sample.距離<=2)) && Math.max(左輪推力,右輪推力)>0)) return false;
-    const params={左輪推力,右輪推力,走行秒数};
-    if(sample.走行連動 || sample.距離===null || sample.距離<=crawlDistanceCm || sample.ライン.includes(1)) {
-      const peak=Math.max(Math.abs(左輪推力),Math.abs(右輪推力));
-      if(peak>crawlThrust) {
-        params.左輪推力=左輪推力/peak*crawlThrust;
-        params.右輪推力=右輪推力/peak*crawlThrust;
-      }
+    if(!sonar.canDrive(sample) || sample.ライン.includes(null)) return false;
+    const params={左輪推力,右輪推力,操縦秒数};
+    const age=shown ? clock()-shownAt : 0;
+    const crawl=sample.操縦連動 || sample.近接 || sample.距離===null ||
+      sample.距離<=crawlDistanceCm || sample.ライン.includes(1) || !sample.映像確認 || age>=1000;
+    const limit=crawl ? crawlThrust : age>=650 ? .10 : 1;
+    const peak=Math.max(Math.abs(左輪推力),Math.abs(右輪推力));
+    if(peak>limit) {
+      params.左輪推力=左輪推力/peak*limit;
+      params.右輪推力=右輪推力/peak*limit;
     }
-    const run=action={oneShot,limit:Math.ceil(走行秒数*1000)};
+    const run=action={oneShot,limit:Math.ceil(操縦秒数*1000)};
     observation++;
     try {
-      const data=await rpc.request("executeCommand",{device:drive,command:"走行",sync,params});
+      const data=await rpc.request("executeCommand",{device:drive,command:"操縦",sync,params});
       if(action!==run) return false;
       if(!running(data,run.limit)) throw Error("Invalid action");
       run.id=data.action;
@@ -510,7 +564,7 @@ function controller(rpc,{program,close,clock=()=>performance.now(),onObservation
       if(action===run) {
         action=null;
         if(e instanceof Rejected) return reject(e.message);
-        close("走行を確認できないため切断しました");
+        close("操縦を確認できないため切断しました");
       }
       return false;
     }
@@ -540,26 +594,24 @@ function controller(rpc,{program,close,clock=()=>performance.now(),onObservation
   }
 
   // 接続したホストが一度の観測につき一つ発行する。生の通信や表示確認を渡さない。
-  function observe() {
+  function observe({指示=false}={}) {
     const ticket=++observation, frame=sampledFrame, snapshot=fresh() ? structuredClone(sample) : null;
     const observedAt=lastSample, prior=token, issued=tokenAt;
-    const mayPoint=!!(canPoint() && frame>lastFrame);
+    const mayPoint=!!(canPoint() && (frame>lastFrame || 指示 && frame>0));
     const ready=!!(mayPoint && sonar.canDrive(snapshot) && !snapshot.ライン.includes(null));
-    const reverseOnly=ready && (snapshot.近接 || (snapshot.距離>0 && snapshot.距離<=2));
     const {距離,経過時間,...state}=snapshot ?? {};
     return {
       観測:snapshot && {...state,映像番号:frame,センサ距離:距離,前方距離:snapshot.角度===0 ? 距離 : null,
         前方測定後のミリ秒:snapshot.角度===0 ? 経過時間 : null,
         後方距離:null,後方測定:"センサー未搭載"},
-      候補:[...(ready ? ["走行"] : []),...(mayPoint ? ["角度を指定"] : []),"停止"],
-      後退のみ:reverseOnly,
+      候補:[...(ready ? ["操縦"] : []),...(mayPoint ? ["角度を指定"] : []),"停止"],
       async 実行(input) {
         if(keys(input,["命令"]) && input.命令==="停止") return stop();
         if(ticket!==observation) return false;
         observation++;
         if(clock()-observedAt>=timing.timeoutMs || clock()-issued>=timing.validMs) return false;
         const pointing=input?.命令==="角度を指定";
-        if(pointing ? !mayPoint : !ready || (reverseOnly && (input?.左輪推力>0 || input?.右輪推力>0))) return false;
+        if(pointing ? !mayPoint : !ready) return false;
         const accepted=await (pointing ? point(input,prior) : motion(input,prior,true));
         if(accepted) lastFrame=frame;
         return accepted;
@@ -568,20 +620,23 @@ function controller(rpc,{program,close,clock=()=>performance.now(),onObservation
   }
 
   return {
-    start,dispose,command,observe,initialize,moduleStatus,getLogs,requestPlayback,testSpeaker,setEcho,media,
+    start,dispose,command,observe,initialize,moduleStatus,getLogs,requestPlayback,testSpeaker,setEcho,setWheels,setEyes,media,
     installPilot:(prepare,valid)=>changeModule(pilot,modules.updateModule,prepare,null,valid),
     pausePilot:()=>stop("全体停止",true),removePilot,pilotObservation,
     updateModule:(device,prepare)=>changeModule(device,modules.updateModule,prepare),
     removeModule:(device,expected,prepare)=>changeModule(device,modules.removeModule,prepare,expected),
     syncTiming,
-    acknowledge(id) {
+    // 同期の送信時刻を基準にする。停止前に要求した観測が遅れて届いても採用しない。
+    measuredAfter:at=>fresh() && Number.isFinite(sample?.経過時間) && tokenAt-sample.経過時間>at,
+    acknowledge(id,at=clock()) {
       if(!active || resetting || !isId(id) || id<=shown) return;
       const first=!shown;
       shown=id;
+      shownAt=at;
       if(first) void heartbeat();
     },
     status:()=>({
-      pilotAvailable,sampledFrame,
+      pilotAvailable,sampledFrame,wheels,lcd,
       program,replySeq,rejection,renewMs,locked,pointing,resetting,initAvailable:initDevices.includes("車体"),telemetry:fresh()?sample:undefined,
       moduleDevices:[...moduleDevices],updating,distances:fresh() ? [...distances] : [],
       motion:fresh()?sample?.方向:undefined,blocked:sample?.停止理由,
@@ -590,4 +645,4 @@ function controller(rpc,{program,close,clock=()=>performance.now(),onObservation
   };
 }
 
-module.exports={controller,directions};
+module.exports={controller,directions,eyePair};

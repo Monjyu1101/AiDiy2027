@@ -33,7 +33,7 @@ function createSdWriter({kind, environment, win, dialog, send, canPrepare, platf
   if (kind !== 'piecar') throw Error('PieCar 専用です。')
   const product = 'piecar'
   const image = product + '.img'
-  const note = 'このPCとのペアリングに必要な設定と認証情報を書き込みます（日本・チャンネル自動）。実車のセンサーと手動走行が有効になります。' +
+  const note = 'このPCとのペアリングに必要な設定と認証情報を書き込みます（日本・チャンネル自動）。実車のセンサーと手動操縦が有効になります。' +
     '車両ブート時に少し車輪が動きます。微動が止まってから接続してください。接続時は車輪を停止したまま、前方距離計が左、右、中央に動きます。'
   const choices = new Map()
   let pending = false

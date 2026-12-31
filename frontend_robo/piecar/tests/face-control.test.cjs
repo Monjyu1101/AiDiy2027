@@ -76,7 +76,7 @@ async function fixture(angle=0,options={},withTracking=true) {
  return {tracker,control,calls,failure,telemetry,show,blur(){focus=false;}};
 }
 
-test("自動操縦だけで画像認識もオン。最初の判定付き映像の表示後に一度だけ開始し、オフでも認識を残す",async()=>{
+test("自律操縦だけで画像認識もオン。最初の判定付き映像の表示後に一度だけ開始し、オフでも認識を残す",async()=>{
  const m=await fixture(0,{},false);
  try {
    const start=m.tracker.pilot(true);
@@ -96,7 +96,7 @@ test("自動操縦だけで画像認識もオン。最初の判定付き映像�
  } finally {m.tracker.close();}
 });
 
-test("自動操縦からの画像認識待ちに停止・切断や安全条件の変化があれば起動しない",async()=>{
+test("自律操縦からの画像認識待ちに停止・切断や安全条件の変化があれば起動しない",async()=>{
  for(const cancel of ["オフ","停止","画面移動","切断","ライン","複数人","認識オフ"]) {
    const m=await fixture(0,{},false);
    try {
@@ -118,7 +118,7 @@ test("自動操縦からの画像認識待ちに停止・切断や安全条件�
 });
 
 test("音声専用では顔・指差し・巡回で発進せず、最新の観測から低速の単発指令を作る",async()=>{
- const m=await fixture(0,{canEcho:()=>true,lowPower:.25});
+ const m=await fixture(0,{audioReady:()=>true,lowPower:.25});
  const {tracker,calls,control,telemetry}=m;
  control.observe=()=>({実行:async cmd=>{calls.push(cmd);return true;}});
  try {
@@ -131,7 +131,7 @@ test("音声専用では顔・指差し・巡回で発進せず、最新の観�
    await m.show(center,-1);
    await m.show(null,2);
    assert.deepEqual(calls,[]);
-   const durations=[],voice=op=>tracker.voiceCommand(op,seconds=>durations.push(seconds));
+   const durations=[],valid=[],voice=op=>tracker.voiceCommand(op,seconds=>durations.push(seconds),()=>valid.push(op));
    assert.match(await voice("状態確認"),/18センチ/);
    telemetry.経過時間=501;
    assert.match(await voice("状態確認"),/確認できません/);
@@ -142,16 +142,19 @@ test("音声専用では顔・指差し・巡回で発進せず、最新の観�
    assert.match(await voice("前進"),/前進/);
    assert.equal(await voice("後退"),null);
    telemetry.距離=2;
-   assert.match(await voice("前進"),/動きません/);
+   assert.match(await voice("前進"),/前進/);
    telemetry.距離=14;telemetry.近接=true;
-   assert.match(await voice("左回転"),/動きません/);
+   assert.match(await voice("左回転"),/左回転/);
    assert.match(await voice("停止"),/停止/);
-   assert.deepEqual(durations,[.16,.16,.10]);
+   assert.deepEqual(durations,[.16,.16,.10,.10,.16]);
+   assert.deepEqual(valid,["状態確認","右回転","左回転","前進","前進","左回転","停止"]);
    assert.equal(tracker.status().automatic,true);
    assert.deepEqual(calls,[
-     {命令:"走行",左輪推力:.25,右輪推力:-.25,走行秒数:.16},
-     {命令:"走行",左輪推力:-.25,右輪推力:.25,走行秒数:.16},
-     {命令:"走行",左輪推力:.25,右輪推力:.25,走行秒数:.10},
+     {命令:"操縦",左輪推力:.25,右輪推力:-.25,操縦秒数:.16},
+     {命令:"操縦",左輪推力:-.25,右輪推力:.25,操縦秒数:.16},
+     {命令:"操縦",左輪推力:.25,右輪推力:.25,操縦秒数:.10},
+     {命令:"操縦",左輪推力:.25,右輪推力:.25,操縦秒数:.10},
+     {命令:"操縦",左輪推力:-.25,右輪推力:.25,操縦秒数:.16},
      {命令:"停止"},
    ]);
    await tracker.pilot(false);
@@ -162,7 +165,7 @@ test("音声専用では顔・指差し・巡回で発進せず、最新の観�
 
 test("音声指示待ちでも停止、Esc、Shift+Esc の停止範囲を変えない",async()=>{
  for(const 命令 of ["停止","全体停止","強制停止"]) {
-   const {tracker,calls}=await fixture(0,{canEcho:()=>true});
+   const {tracker,calls}=await fixture(0,{audioReady:()=>true});
    try {
      await tracker.pilot(true,false,true,true);
      await tracker.command({命令});
@@ -172,8 +175,8 @@ test("音声指示待ちでも停止、Esc、Shift+Esc の停止範囲を変え�
  }
 });
 
-test("音声専用と追従の切替は同時に走行させず、解除で勝手に巡回を再開しない",async()=>{
- const {tracker,calls,show}=await fixture(0,{canEcho:()=>true});
+test("音声専用と追従の切替は同時に操縦させず、解除で勝手に巡回を再開しない",async()=>{
+ const {tracker,calls,show}=await fixture(0,{audioReady:()=>true});
  try {
    assert.equal(await tracker.pilot(true),true);
    assert.equal(await tracker.changeVoiceMode(true),true);
@@ -188,31 +191,53 @@ test("音声専用と追従の切替は同時に走行させず、解除で勝�
  } finally {tracker.close();}
 });
 
-test("音声指示で保護停止・保留を解除できず、映像失効、フォーカス喪失、複数人、ラインでも動かない",async()=>{
- for(const reason of ["保留","測距","画面","複数人","ライン","映像","スピーカー"]) {
+test("AI自律の顔検出は任意。接近・ライン・映像遅延中も明示指示を受け付ける",async()=>{
+ const m=await fixture(0,{audioReady:()=>true,model:assert.fail},false);
+ try {
+   m.control.observe=({指示})=>({実行:async cmd=>{assert.equal(指示,true);m.calls.push(cmd);return true;}});
+   Object.assign(m.telemetry,{距離:1.5,近接:true,ライン:[1,0,0,0,0]});
+   assert.equal(await m.tracker.pilot(true,false,false,true),false);
+   m.tracker.displayed(1,0);
+   assert.equal(await m.tracker.pilot(true,false,false,true),true);
+   assert.equal(m.tracker.status().enabled,false);
+   m.telemetry.映像確認=false;
+   m.tracker.displayed(2,-1200);
+   m.tracker.observe();
+   assert.equal(m.tracker.status().ready,false);
+   assert.equal(m.tracker.status().holding,"");
+   assert.match(await m.tracker.voiceCommand("右回転"),/右回転/);
+   assert.equal(m.calls.length,1);
+   assert.equal(m.calls[0].命令,"操縦");
+   Object.assign(m.telemetry,{距離:null,経過時間:null,近接:false});
+   m.tracker.observe();
+   assert.equal(m.tracker.status().holding,"");
+   assert.match(await m.tracker.voiceCommand("前進"),/前進/);
+   m.telemetry.映像確認=true;
+   m.tracker.displayed(3,0);
+   assert.equal(m.tracker.status().ready,true);
+   assert.equal(m.tracker.status().automatic,true);
+ } finally {m.tracker.close();}
+});
+
+test("音声指示は明示保留、古い測定値、ライン欠測、フォーカス喪失、複数人、音声停止時には動かない",async()=>{
+ for(const reason of ["保留","測距","画面","複数人","ライン","スピーカー"]) {
    let available=true;
-   const m=await fixture(0,{canEcho:()=>available});
+   const m=await fixture(0,{audioReady:()=>available});
    m.control.observe=assert.fail;
    try {
-      if(reason==="保留") {
-        m.telemetry.距離=2;
-        assert.equal(m.tracker.status().voice.canHold,true);
-      }
-     assert.equal(await m.tracker.pilot(true,false,false,true),true);
-     if(reason==="保留") m.telemetry.距離=85;
+     assert.equal(await m.tracker.pilot(true,reason==="保留",false,true),true);
      if(reason==="測距") m.telemetry.経過時間=600;
      if(reason==="画面") m.blur();
-     if(reason==="ライン") m.telemetry.ライン[0]=1;
+     if(reason==="ライン") m.telemetry.ライン[0]=null;
      if(reason==="スピーカー") available=false;
-     if(reason==="映像") await m.show(center,0,160,700);
      if(reason==="複数人") await m.show(center,0,160,30,2);
      assert.match(await m.tracker.voiceCommand("右回転"),/動きません/,reason);
    } finally {m.tracker.close();}
  }
 });
 
-test("画像認識の起動中に前が空いても開始時の走行保留を維持する",async()=>{
- const m=await fixture(0,{canEcho:()=>true},false);
+test("画像認識の起動中に前が空いても開始時の操縦保留を維持する",async()=>{
+ const m=await fixture(0,{audioReady:()=>true},false);
  try {
    m.telemetry.距離=16.56;
    assert.equal(m.tracker.status().canHold,true);
@@ -226,7 +251,7 @@ test("画像認識の起動中に前が空いても開始時の走行保留を�
  } finally {m.tracker.close();}
 });
 
-test("画像認識だけでは解析を起動しない。自動操縦とオプションが両方オンの間だけJPEGを渡す",async()=>{
+test("画像認識だけでは解析を起動しない。自律操縦とオプションが両方オンの間だけJPEGを渡す",async()=>{
  let workers=0,stops=0,processed=0,complete;
  const startHands=()=>{
    workers++;
@@ -270,7 +295,7 @@ test("画像認識だけでは解析を起動しない。自動操縦とオプ�
  assert.equal(stops,3);
 });
 
-test("顔追従をオフにしても合図は使え、両方オフのときも自動操縦のチェックは保持する",async()=>{
+test("顔追従をオフにしても合図は使え、両方オフのときも自律操縦のチェックは保持する",async()=>{
  const m=await fixture();
  try {
    assert.ok(await m.tracker.pilot(true,false,true,false,false));
@@ -322,7 +347,7 @@ test("表示が同期応答を追い越したときは古い指差しを捨て�
  } finally {m.tracker.close();}
 });
 
-test("自動操縦の起動には対応車体、顔数と正面の余裕が必要。横向きは車体が復帰させる",async()=>{
+test("自律操縦の起動には対応車体、顔数と正面の余裕が必要。横向きは車体が復帰させる",async()=>{
  const m=await fixture();
  try {
    m.telemetry.距離=15;
@@ -349,7 +374,7 @@ test("自動操縦の起動には対応車体、顔数と正面の余裕が必�
 test("正面が近いときは音声だけ。距離の回復や表示の変化では車輪を動かさない",async()=>{
  for(const changed of [false,true]) {
    const audio=[];
-   const m=await fixture(0,{canEcho:()=>true,onPilot:on=>audio.push(on)});
+   const m=await fixture(0,{audioReady:()=>true,onPilot:on=>audio.push(on)});
    try {
      m.telemetry.距離=16.56;
      assert.equal(m.tracker.status().canHold,true);
@@ -359,7 +384,7 @@ test("正面が近いときは音声だけ。距離の回復や表示の変化�
      m.telemetry.距離=100;
      await m.show(center,2);
      await m.show(null);
-     assert.equal(m.tracker.command({命令:"走行"}),false);
+     assert.equal(m.tracker.command({命令:"操縦"}),false);
      assert.equal(await m.tracker.pilot(true),false);
      assert.equal(m.tracker.status().automatic,true);
      assert.ok(m.tracker.status().holding);
@@ -375,9 +400,9 @@ test("正面が近いときは音声だけ。距離の回復や表示の変化�
  }
 });
 
-test("音声ありでも走行の保護停止は必ず休止・除去。オウム返しだけを維持し、全体停止で解除",async()=>{
+test("音声ありでも操縦の保護停止は必ず休止・除去。音声解析を維持し、全体停止で解除",async()=>{
  const audio=[];
- const m=await fixture(0,{canEcho:()=>true,onPilot:on=>audio.push(on)});
+ const m=await fixture(0,{audioReady:()=>true,onPilot:on=>audio.push(on)});
  try {
    assert.equal(await m.tracker.pilot(true),true);
    m.telemetry.ライン[2]=1;
@@ -402,7 +427,7 @@ test("黒線・フォーカス喪失・映像失効・複数人・手動操作�
      await m.tracker.pilot(true);
      if(cause==="ライン") m.telemetry.ライン[2]=1;
      if(cause==="blur") m.blur();
-     if(cause==="手動") m.tracker.command({命令:"走行"});
+     if(cause==="手動") m.tracker.command({命令:"操縦"});
      if(cause==="オフ") await m.tracker.track(false);
      await m.show(center,0,100,cause==="遅延"?680:20,cause==="複数"?2:1);
      const held=cause!=="手動" && cause!=="オフ";
@@ -432,9 +457,9 @@ test("判定のない画像では前の顔や合図を使わず、次の判定�
      assert.match(current.label,auto?/停止/:/判定待ち/);
      assert.equal(await m.tracker.pilot(true),false);
      await m.show(null,0,2100);
-     assert.match(m.tracker.status().label,auto?/走行保留/:/顔を探索中/);
+     assert.match(m.tracker.status().label,auto?/操縦保留/:/顔を探索中/);
      await m.show(center);
-     assert.match(m.tracker.status().label,auto?/走行保留/:/顔を検出/);
+     assert.match(m.tracker.status().label,auto?/操縦保留/:/顔を検出/);
      assert.equal(m.tracker.status().ready,true);
      assert.equal(m.tracker.status().automatic,auto);
      assert.deepEqual(m.calls,auto?["登録","休止","除去"]:[]);
@@ -471,7 +496,7 @@ test("停止は除去失敗に先行。通信を閉じて未確認のセッシ�
  } finally {m.tracker.close();}
 });
 
-test("音声機器なしでも車体側の保護停止を受けたら走行だけを止め、明示操作まで保留する",async()=>{
+test("音声機器なしでも車体側の保護停止を受けたら操縦だけを止め、明示操作まで保留する",async()=>{
  const m=await fixture();
  try {
    await m.tracker.pilot(true);

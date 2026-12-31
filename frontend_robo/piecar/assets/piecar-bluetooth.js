@@ -36,8 +36,8 @@ function describeBoot(text) {
 const errorKind = typeof module === "undefined" ? roboBluetoothError : require("../../desktop/reconnect.js").roboBluetoothError;
 const directionLabel = vehicleBT.labels, driveKeys = vehicleBT.keys;
 const stopLabels = {
-  XL: "停止：黒い停止線", XO: "停止：前方2cm以下", XT: "停止：操作時間終了",
-  XB: "走行中・休止中のため操作を見送りました", XC: "停止：接続確認切れ", XE: "停止：不明なコマンド",
+  XT: "停止：操作時間終了",
+  XB: "操縦中・休止中のため操作を見送りました", XC: "停止：接続確認切れ", XE: "停止：不明なコマンド",
 };
 
 function parseFrame(frame) {
@@ -56,7 +56,7 @@ function parseFrame(frame) {
   const echo=/^ECHO,(OFF|START|ON|REC|PLAY|ERROR|NG)#$/.exec(frame);
   if(echo) return {type:"echo", state:echo[1]};
   if(frame.startsWith("S,")) return vehicleBT.sample(frame,5);
-  const stop = /^(X[LOTBCE])#$/.exec(frame);
+  const stop = /^(X[TBCE])#$/.exec(frame);
   if (stop) return {type: "status", label: stopLabels[stop[1]], code: stop[1], expired: stop[1] === "XC"};
   return null;
 }
@@ -347,7 +347,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
     connection.camera === null && !connection.photo && !external;
   const videoStopped = () => paused || noOnboardVideo();
 
-  // Tiny:bit と同様、折り畳み中・別ウィンドウ・非表示では走行を受け付けない。
+  // Tiny:bit と同様、折り畳み中・別ウィンドウ・非表示では操縦を受け付けない。
   const manualAvailable = () => !doc.hidden && doc.hasFocus?.() !== false &&
     !doc.querySelector?.("main")?.inert && !get("select")?.open && !powerDialog?.open && !pcReport?.open &&
     !get("log-panel")?.open && !connection?.readingLog && !connection?.resetting && !connection?.resetFailed;
@@ -373,13 +373,14 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
     send(dir,first) {
       const c=connection;
       if (!c?.ready || !driveReady(c) || !manualAvailable()) return false;
-      // 停止直後に押し直されたら、休止中も走行の送信枠を確保する。
+      // 停止直後に押し直されたら、休止中も操縦の送信枠を確保する。
       if (c.pendingStop || (first && c.driveGate.resting())) {
         c.motionWaiting=true;
         return "busy";
       }
       if (!motorSlot(c)) return "busy";
-      return write(c,first ? vehicleBT.btCommand(dir,c.power,Number(speed),c.slow) : "KEEP#");
+      const limit=c.live?.last===undefined ? 100 : vehicleBT.videoLimit(performance.now()-c.live.last);
+      return write(c,first ? vehicleBT.btCommand(dir,c.power,Number(speed),c.slow,false,limit) : vehicleBT.btKeep(limit));
     },
     onFailure:stop,
   });
@@ -415,25 +416,25 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
     if (pcCheck) pcCheck.disabled = !!connection && !connection.ready;
     const turning=!!(connection?.point || connection?.sonar?.角度変更中);
     sonarUI.render(doc,connection?.sonar?.角度,turning,!!canPoint(connection));
-    const black=!!connection?.black, nearStop=connection?.sensorStop==="XO";
+    const black=!!connection?.black;
     const slow=connection?.slow || connection?.reduced;
     const videoOff = videoStopped();
     if (pauseVideo) pauseVideo.hidden = !!noOnboardVideo();
     if (cameraSelected() && connection?.cameraHeld) photoStatus.textContent = "操作中";
     show("drive-hint", !connection?.ready ? "接続後、映像とセンサーを確認してください" :
-      connection.sonar?.走行連動 ? nearStop ? vehicleBT.stopLabel : sonarUI.followHint(driving()) :
-      turning ? "センサーの向きを変更中・走行停止" :
-      connection.sonar && connection.sonar.角度!==0 ? "走行するにはセンサーを 0° に戻してください" :
-      nearStop ? vehicleBT.stopLabel :
+      connection.wheelReply ? "タイヤ設定を確認中" : connection.wheels===false ? "タイヤオフ・操縦指令のみ" :
+      connection.sonar?.操縦連動 ? slow ? vehicleBT.crawlLabel : sonarUI.followHint(driving()) :
+      turning ? "センサーの向きを変更中・操縦停止" :
+      connection.sonar && connection.sonar.角度!==0 ? "操縦するにはセンサーを 0° に戻してください" :
       slow ? vehicleBT.crawlLabel :
       cameraSelected() && connection.cameraHeld ? "" :
       photoUrl ? "車体と周囲を直接確認してください" :
       selected === "pc" && external?.stream && pcPlaceholder?.hidden ? "映像を見ながら操作できます" :
       "映像がない間は車体と周囲を直接確認してください");
-    get("drive-hint")?.classList?.toggle("warn",!!slow || nearStop);
+    get("drive-hint")?.classList?.toggle("warn",!!slow || connection?.wheels===false);
     if (get("drive-hint")) get("drive-hint").title=get("drive-hint").textContent;
     get("lines")?.classList?.toggle("warn",black);
-    get("range")?.classList?.toggle("warn",nearStop || !!connection?.close || !!connection?.missing);
+    get("range")?.classList?.toggle("warn",!!connection?.close || !!connection?.missing);
     if (sdHelp && connectionHelp) {
       const mode = connection?.ready && connection.sd;
       sdHelp.hidden = !mode;
@@ -442,8 +443,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
         get("sd-mode").textContent = mode;
         get("sd-hint").textContent = mode === "車体初期化失敗・模擬" ? "車輪は動きません。\nPi を終了して配線を確認してください。" :
           mode !== "V4.0 実機" ? "モーターは模擬動作です。\n実際の車輪は動きません。" :
-          slow && !nearStop ? "前方接近・距離未取得・ライン検出時は、\n微速（指令 "+vehicleBT.crawlPercent+"％以下）で操作できます。" :
-          nearStop ? "前方の障害物を確認してください。\n後退以外の動きは停止します。" :
+          slow ? "前方接近・距離未取得・ライン検出時は、\n微速（指令 "+vehicleBT.crawlPercent+"％以下）で操作できます。" :
           "車両ブート時に少し車輪が動きます。\n微動が止まってから接続してください。";
       }
     }
@@ -506,6 +506,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
     clearTimeout(nextFrame);
     closeExternal("Bluetooth未接続");
     if (c) {
+      if(c.logTransfer) finishLogTransfer(c,"interrupted");
       record("disconnect",c.ready ? "established" : c.stage || "select");
       if (c.authorizing) cancelPairing?.();
       c.cancelPicker?.();
@@ -516,6 +517,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
       c.resetReply?.(false);
       c.echoReply?.(false);
       c.micReply?.(false);
+      c.wheelReply?.(false);
       c.speakerReply?.(false);
       clearTimeout(c.live?.timer);
       c.live = null;
@@ -538,13 +540,19 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
   async function write(c, command) {
     if (!c.rx || c.busy || c !== connection || (command === "PING#" && c.motionWaiting)) return;
     c.busy = true;
-    if (command==="PING#") c.pingDue=false;
+    if (command==="PING#") {
+      const now=Date.now();
+      if(c.logTransfer && c.lastPing!=null)
+        c.logTransfer.gap=Math.max(c.logTransfer.gap,now-c.lastPing);
+      c.lastPing=now;
+      c.pingDue=false;
+    }
     if (powerConfirm) powerConfirm.disabled = true;
     try {
       await c.rx.writeValueWithResponse(controlBytes(command, c.live?.number));
       c.driveGate.written(command);
       if (command === "STOP#" && c === connection && c.cameraHeld && !driving() && !c.pendingStop) {
-        // 解放時点ではまだ走行指令の送信中の場合がある。停止の書き込み完了から間隔を空ける。
+        // 解放時点ではまだ操縦指令の送信中の場合がある。停止の書き込み完了から間隔を空ける。
         c.cameraHeld = false;
         if (cameraSelected()) photoStatus.textContent = "画像待ち…";
         if (photoFrozen) expirePhoto(c);
@@ -568,9 +576,10 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
         return;
       }
       if (command instanceof Uint8Array && (command[0] === 0xf0 || command[0] === 0xf1)) throw e;
-      // Windows は通信期限で消えたサービスへの最初の書き込みを NotSupportedError とする場合がある。
-      const expired=command==="PING#" && c.ready && reason==="NotSupportedError" && Date.now()-c.lastRx>=750;
-      if (dual && (networkError(e) || expired)) return lost(c,"BT の送信が途切れました");
+      // V4 応答直後でも Windows で PING の書き込みが失敗する。通知の受信時刻だけでは
+      // 送信経路を確認できない。通信確認に限って切断し、同一機体を停止状態から再認証する。
+      const heartbeatLost=command==="PING#" && c.ready && reason==="NotSupportedError";
+      if (dual && (networkError(e) || heartbeatLost)) return lost(c,"BT の送信が途切れました");
       if (dual && c===connection && (c.ready || c.switching || c.ending)) {
         close(c.switching ? "BT の制御開始に失敗しました。車体が待機に戻ってから再接続してください。" :
           "BT の送信に失敗しました。車体が待機に戻ってから再接続してください。");
@@ -605,13 +614,13 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
     else if (c.ready && c.motionWaiting && !c.ending && !c.photo) {
       // STOP・映像の解放を優先した後、押下中の操作だけ送信条件を再確認する。
       drive.retryIfWaiting();
-    } else if (c.ready && c.pingDue && !c.motionWaiting && !c.ending && !c.logAbort) {
+    } else if (c.ready && c.pingDue && !c.motionWaiting && !c.audioWaiting && !c.ending && !c.logAbort) {
       // ATT が空いたときに遅れた通信確認を 1 件だけ送る。停止と押下中の操作を優先する。
       void write(c,"PING#");
     }
   }
   function motorSlot(c) {
-    // 連続映像の通知は走行と並行する。ATT の読み取りを占有する静止画だけ休止。
+    // 連続映像の通知は操縦と並行する。ATT の読み取りを占有する静止画だけ休止。
     if (c.camera && !c.canLive && !c.cameraHeld) {
       c.cameraHeld = true;
       clearTimeout(nextFrame);
@@ -667,14 +676,16 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
     return write(c, "OFF#");
   });
 
-  async function connectDevice(retryDevice) {
+  async function connectDevice(retryDevice,preset={}) {
     if (!active() || connection || !bluetooth || checking) return;
-    speed = "1";
+    // 手動接続時にリモコンで選んだ値だけを使い、自動復帰時は低速に戻す。
+    speed = [0,1,2,3].includes(preset.speed) ? String(preset.speed) : "1";
     // 再確認と接続を分けて、requestDevice は必ずユーザーのクリック中に呼ぶ。
     if (adapterProblem) return inspectAdapter();
     const recovering = !!(dual && retryDevice);
     const c = {ready: false,recovering,wasPaired:recovering,driveGate:vehicleBT.driveGate()};
     connection = c;
+    if(dual && preset.external) selectTab("pc");
     const stage = value => {
       if (connection !== c) return;
       c.stage = value;
@@ -794,7 +805,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
         pcCheck?.classList.remove("warn");
         pcCheck?.classList.add("ready");
         c.lastRx = Date.now();
-        c.connectedLabel = c.sd ? `接続済み · ${c.sd}` : "接続済み · 押して走行";
+        c.connectedLabel = c.sd ? `接続済み · ${c.sd}` : "接続済み · 押して操縦";
         status(c.connectedLabel);
         if (dual) {
           c.firstHeartbeat=true;
@@ -809,12 +820,25 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
         if (!c.versionSent) {
           c.versionSent=true;
           void write(c,"V4#");
+        } else if (c.wheelStart && !c.wheelSent) {
+          c.wheelSent=true;
+          record("write",c.wheelStart==="WHEEL,ON#" ? "wheel_on" : "wheel_off");
+          void write(c,c.wheelStart);
         } else if (c.startMic && !c.micSent) {
           c.micSent=true;
           void write(c,"MIC,ON#");
         }
       }
       c.negotiate = negotiate;
+      function startMic() {
+        if(c.hasMic && dual?.microphone?.()) {
+          c.startMic=true;
+          negotiate();
+        } else {
+          c.switching=0;
+          connected();
+        }
+      }
       c.onFrame = event => {
         if (!stillHere()) return;
         const v = event.target.value;
@@ -843,10 +867,23 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
         const input = new TextDecoder().decode(event.target.value);
         if (dual && input==="LOG#" && !c.ready) { c.features=true; return; }
         if (dual && input==="MIC#" && !c.ready && !c.switching) { c.hasMic=true; return; }
+        if(dual && /^WHEEL,(ON|OFF|NG)#$/.test(input)) {
+          if(c.switching && c.wheelStart && c.wheelSent) {
+            if(input!==c.wheelStart) {
+              record("error","wheel_rejected");
+              return close("車体のタイヤ設定を確認できませんでした");
+            }
+            record("write","wheel_confirmed");
+            c.wheels=input==="WHEEL,ON#";
+            c.wheelStart=null;
+            startMic();
+          } else if(c.ready) c.wheelReply?.(input);
+          return;
+        }
         if (dual && c.hasMic && /^MIC,(ON|OFF|NG)#$/.test(input)) {
           if (c.switching && c.micSent) {
             c.switching=0;
-            connected(); // マイクを使えなくても走行は可能。
+            connected(); // マイクを使えなくても操縦は可能。
           } else if (c.ready) c.micReply?.(input);
           return;
         }
@@ -864,7 +901,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
             c.echoState=frame.state;
             dual.echoState?.(frame.state);
           }
-          c.echoReply?.(frame.state!=="NG");
+          c.echoReply?.(frame.state);
           return;
         }
         if (c.ending) {
@@ -896,40 +933,34 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
           c.versionSent = false;
           queueMicrotask(negotiate);
         } else if (frame?.type === "standard-ready" && c.switching && c.versionSent) {
-          // マイクは車体で休止している。操作を受け付ける前に保存済みの選択だけを反映。
-          if (c.hasMic && dual?.microphone?.()) {
-            c.startMic=true;
+          if(c.standard) return;
+          c.standard=true;
+          if(dual?.wheels) {
+            record("connect","version_ok");
+            // 実車から選択値が返るまで操縦もカメラも開始しない。
+            c.wheelStart=vehicleBT.btWheels(dual.wheels());
             negotiate();
-          } else {
-            c.switching = 0;
-            connected();
-          }
+          } else startMic();
         } else if (frame?.type === "sample") {
           c.lastRx = Date.now();
-          // 現在の停止条件を表示する。最終的な走行可否は Pi が指令受信時に判定する。
+          // 操縦中も車体側で左右比を維持しながら減速する。
           const angleChanged=frame.sonar && (c.point || c.sonar?.角度!==frame.sonar.角度 ||
-            c.sonar?.角度変更中!==frame.sonar.角度変更中 || c.sonar?.走行連動!==frame.sonar.走行連動);
+            c.sonar?.角度変更中!==frame.sonar.角度変更中 || c.sonar?.操縦連動!==frame.sonar.操縦連動);
           if(frame.sonar) {
             c.sonar=frame.sonar;
             if(c.point && (frame.sonar.角度変更中 || frame.sonar.角度===c.point.角度 ||
                Date.now()-c.point.at>1200)) c.point=null;
           }
-          const sensorStop = frame.sonar?.近接 || Number(frame.distance)>0 && Number(frame.distance)<=vehicleBT.stopDistanceCm ? "XO" : null;
-          const close=Number(frame.distance)>0 && Number(frame.distance)<=vehicleBT.crawlDistanceCm;
+          const close=!!frame.sonar?.近接 || Number(frame.distance)>0 && Number(frame.distance)<=vehicleBT.crawlDistanceCm;
           const changed=c.missing!==(frame.distance==="--") || c.black!==frame.lines.includes("1") || c.close!==close;
           c.close=close;
           c.missing=frame.distance==="--";
           c.black=frame.lines.includes("1");
-          c.slow=c.missing || c.black || c.close || !!sensorStop;
+          c.slow=c.missing || c.black || c.close;
           c.reduced=driving() && (c.reduced || c.slow);
-          if (!c.sampled || sensorStop !== c.sensorStop || changed) {
+          if (!c.sampled || changed) {
             c.sampled = true;
-            c.sensorStop = sensorStop;
             record("sensors",`cm=${frame.distance} lines=${frame.lines}`);
-            if (c.lastRejection && c.lastRejection !== sensorStop) {
-              c.lastRejection = null;
-              if (c.ready) status(c.connectedLabel);
-            }
             redraw();
           } else if (angleChanged) redraw();
           show("range", c.point || frame.distance === "--" ? "未取得" : `${frame.distance} cm`);
@@ -940,7 +971,6 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
           } else {
             if (driving()) stop();
             if(c.point) { c.point=null; redraw(); }
-            c.lastRejection = ["XL","XO"].includes(frame.code) ? frame.code : null;
             status(frame.label);
           }
         }
@@ -955,8 +985,12 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
         if (c!==connection || c.ending) return;
         if (c.switching) {
           if (Date.now()-c.switching > (dual ? 4000 : 1000)) {
+            if(c.wheelStart) {
+              record("error","wheel_timeout");
+              return close("タイヤ設定の応答がありません。Wi-Fi Direct で車体を更新してください");
+            }
             record("error","V4_timeout");
-            close("走行機能の接続確認ができませんでした");
+            close("操縦機能の接続確認ができませんでした");
           }
           else negotiate();
           return;
@@ -976,7 +1010,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
         }
         // ログ取得中は各 ATT 操作の間に step が通信確認を送る。
         // 前の PING が 150 ms を超えても、次の PING だけで回線を占有しない。
-        if (dual && c.ready && (c.busy || c.motionWaiting || c.logAbort)) {
+        if (dual && c.ready && (c.busy || c.motionWaiting || c.audioWaiting || c.logAbort)) {
           c.pingDue=true;
           return;
         }
@@ -1103,7 +1137,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
         pauseVideo.textContent="映像を再開";
         photoStatus.textContent="連続映像の取得失敗";
       } else {
-        // 統合リモコンに一時停止ボタンはない。走行や外部カメラに影響させない。
+        // 統合リモコンに一時停止ボタンはない。操縦や外部カメラに影響させない。
         photoStatus.textContent="映像取得失敗・車載カメラで再試行";
       }
       redraw();
@@ -1399,11 +1433,19 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
   function cancelLogs() {
     connection?.logAbort?.abort();
   }
+  function finishLogTransfer(c,result) {
+    const transfer=c.logTransfer;
+    if(!transfer) return;
+    c.logTransfer=null;
+    const gap=Math.min(99999,Math.max(transfer.gap,Date.now()-(c.lastPing??Date.now())));
+    record("btlogs",[result,transfer.step,transfer.page,gap].join("/"));
+  }
   async function getLogs() {
     const c=connection;
     if (!available(c)) throw Error("BT ログを取得できません。");
     c.readingLog=true;
     const {signal}=c.logAbort=new AbortController();
+    const transfer=c.logTransfer={step:"service",page:0,gap:0};
     try {
       // ログと映像通知が同じ BLE 回線を占有しないようにする。手動の映像停止は維持する。
       clearTimeout(nextFrame);
@@ -1414,8 +1456,14 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
       // ATT の処理中は定期確認を送れない。ページ選択と読み出しの間にも停止・通信確認を通す。
       const step=async operation=>{
         const data=await cameraGatt(c,signal,operation);
-        if (c===connection && !c.pendingStop && !c.ending && (c.pingDue || Date.now()-c.lastRx>165))
+        // 遅れて届いたセンサー通知で送信時刻は更新しない。タイマーより先に ATT が完了しても
+        // 次の長い読み取りを始める前に、期限に達した通信確認を一度だけ通す。
+        const now=Date.now();
+        if (c===connection && !c.pendingStop && !c.ending &&
+            (c.pingDue || now-c.lastPing>=150 || now-c.lastRx>165)) {
+          transfer.step="ping";
           await write(c,"PING#");
+        }
         signal.throwIfAborted();
         if (c!==connection) throw Error("BT 切断");
         return data;
@@ -1426,11 +1474,26 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
         throw error;
       });
       c.logTicket=(c.logTicket||0)%99+1;
-      return await logs.gatt(service,operation=>{
+      const rows=await logs.gatt({
+        writeValueWithResponse(bytes) {
+          transfer.step="select";
+          return service.writeValueWithResponse(bytes);
+        },
+        readValue() {
+          transfer.step="read";
+          return service.readValue();
+        }
+      },operation=>{
         if (c!==connection || !c.ready || driving()) throw Error("BT 切断");
         return step(operation);
-      },page=>new TextEncoder().encode(logs.request(c.logTicket,page)));
+      },page=>{
+        transfer.page=page;
+        return new TextEncoder().encode(logs.request(c.logTicket,page));
+      });
+      finishLogTransfer(c,"complete");
+      return rows;
     } finally {
+      finishLogTransfer(c,signal.aborted ? "cancelled" : "interrupted");
       c.readingLog=false;
       c.logAbort=null;
       if(c===connection) { settleGatt(c); redraw(); schedulePhoto(); }
@@ -1459,7 +1522,6 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
       c.sampled=false;
       speed="1";
       c.reduced=false;
-      c.lastRejection=null;
       status("車体リセット完了");
     } catch {
       if(c!==connection) return;
@@ -1509,51 +1571,57 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
       c.speakerReply=null;
     }
   }
-  async function setMicrophone(enabled) {
+  async function setOption(kind,enabled) {
     const c=connection;
-    if(!dual || !active() || !c?.ready || c.micReply || typeof enabled!=="boolean") return false;
-    if(!c.hasMic) return true;
-    if(driving()) stop();
-    const command=enabled ? "MIC,ON#" : "MIC,OFF#";
-    let timer;
+    if(!dual || !active() || !c?.ready || c.audioWaiting || c.micReply || c.echoReply || c.wheelReply ||
+       typeof enabled!=="boolean") return false;
+    const mic=kind==="MIC", wheel=kind==="WHEEL", key=wheel ? "wheelReply" : mic ? "micReply" : "echoReply";
+    if(mic && !c.hasMic) return true;
+    if(!wheel && !mic && !c.echoState) return false;
+    if(mic && driving()) stop();
+    const command=wheel ? vehicleBT.btWheels(enabled) : kind+(enabled ? ",ON#" : ",OFF#");
+    const report=state=>record(wheel ? "write" : "audio",kind.toLowerCase()+"_"+state);
+    // 150 ms より遅い PING が連続しても、次の空きに設定を一件だけ送る。
+    // 停止と押下中の操縦が優先。応答待ちには ATT の送信枠を使わない。
+    let timer,result,step="busy";
+    c.audioWaiting=true;
     try {
-      const result=new Promise(resolve=>{
-        c.micReply=reply=>resolve(c===connection && reply===command);
-        timer=setTimeout(()=>resolve(false),2500);
-      });
       await cameraGatt(c,null,()=>{
-        if(c.ending || c.resetting || c.readingLog || driving() || (enabled && !manualAvailable())) throw Error();
+        c.audioWaiting=false;
+        step="cancelled";
+        if(!c.ready || c.ending || c.resetting || c.readingLog || (!wheel && driving()) ||
+           (enabled && !manualAvailable())) throw Error();
+        result=new Promise(resolve=>{
+          c[key]=reply=>{
+            if(!reply || c!==connection) return resolve("cancelled");
+            if(reply==="NG" || reply==="MIC,NG#" || reply==="WHEEL,NG#") return resolve("rejected");
+            if(mic || wheel ? reply===command : (reply!=="OFF")===enabled) resolve("confirmed");
+          };
+          timer=setTimeout(()=>resolve("timeout"),2500);
+        });
+        step="write_failed";
+        report(enabled ? "on" : "off");
         return c.rx.writeValueWithResponse(controlBytes(command));
       });
-      return await result;
+      const status=await result;
+      if(c!==connection) return false;
+      report(status);
+      if(wheel && status==="confirmed") c.wheels=enabled;
+      return status==="confirmed";
     } catch {
+      if(c===connection) report(step);
       return false;
     } finally {
       clearTimeout(timer);
-      c.micReply=null;
+      c[key]=null;
+      c.audioWaiting=false;
+      settleGatt(c);
     }
   }
-  async function setEcho(enabled) {
-    const c=connection;
-    if(!dual || !active() || !c?.ready || !c.echoState || c.echoReply || typeof enabled!=="boolean") return false;
-    // 音声は車体内だけで処理。走行や停止の送信を待たせない。
-    for(let i=0;i<25 && c===connection && (c.busy || c.pendingStop || c.motionWaiting);i++) await pause(10);
-    if(c!==connection || !c.ready || c.busy || c.echoReply || c.pendingStop || c.motionWaiting ||
-       c.readingLog || c.ending || c.resetting || (enabled && !manualAvailable())) return false;
-    let timer;
-    const result=new Promise(resolve=>{
-      c.echoReply=ok=>resolve(ok && c===connection && (c.echoState!=="OFF")===enabled);
-      timer=setTimeout(()=>resolve(false),1300);
-    });
-    try {
-      void write(c,enabled ? "ECHO,ON#" : "ECHO,OFF#");
-      return await result;
-    } finally {
-      clearTimeout(timer);
-      c.echoReply=null;
-    }
-  }
-  return {connect:connectDevice,close,stop,redraw,report:status,getLogs,cancelLogs,initialize,setEcho,setMicrophone,setCamera,testSpeaker};
+  const setMicrophone=enabled=>setOption("MIC",enabled);
+  const setEcho=enabled=>setOption("ECHO",enabled);
+  const setWheels=enabled=>setOption("WHEEL",enabled);
+  return {connect:preset=>connectDevice(null,preset),close,stop,redraw,report:status,getLogs,cancelLogs,initialize,setEcho,setMicrophone,setWheels,setCamera,testSpeaker};
 }
 
 function setupProductPreview(photo, illustration) {

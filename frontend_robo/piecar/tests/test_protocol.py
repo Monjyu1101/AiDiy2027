@@ -13,14 +13,14 @@ from piecar_control import Control, MockMotor, Reading
 from robo_protocol import MAX_LINE, Operation, Robot, VERSION, check, decode, encode, Fault, validate_definition
 
 EXAMPLES = json.loads((ROOT.parent / "protocol/検証/命令定義例.json").read_text(encoding="utf-8"))
-PARAMS = {"左輪推力": .5, "右輪推力": .5, "走行秒数": .5}
+PARAMS = {"左輪推力": .5, "右輪推力": .5, "操縦秒数": .5}
 JPEG = b"\xff\xd8test\xff\xd9"
 
 
 class Codec(unittest.TestCase):
     def test_reject_bad_definitions_before_publication(self):
-        step = COMMANDS["走行部"]["走行"]
-        stop = COMMANDS["走行部"]["停止"]
+        step = COMMANDS["操縦部"]["操縦"]
+        stop = COMMANDS["操縦部"]["停止"]
         params = step["params"]
         speed = params["properties"]["左輪推力"]
         for bad in (dict(stop, params=params), dict(stop, lock=True), dict(stop, scope="all"),
@@ -252,7 +252,7 @@ class Car(Requests, unittest.IsolatedAsyncioTestCase):
         self.ident = self.session.open("pc")
         self.robot = self.session.robot = create_robot(self.session, self.ident, self.worker)
         self.listing = await self.ok("listDevices")
-        self.step = dict(device="走行部", command="走行", params=PARAMS)
+        self.step = dict(device="操縦部", command="操縦", params=PARAMS)
         self.tag = await self.fresh()
 
     async def fresh(self):
@@ -262,7 +262,7 @@ class Car(Requests, unittest.IsolatedAsyncioTestCase):
         return (await self.ok("heartbeat", seen={"車載カメラ": num}))["sync"]
 
     async def test_lifecycle_is_explicit_and_stop_never_rearms_motion(self):
-        self.assertNotIn("start", self.listing["devices"]["走行部"])
+        self.assertNotIn("start", self.listing["devices"]["操縦部"])
         await self.ng("UNKNOWN_METHOD", "stop", device="車体")
         await self.ng("INVALID_REQUEST", "listDevices", includeLifecycle=1)
         devices = (await self.ok("listDevices", includeInit=True, includeLifecycle=True))["devices"]
@@ -276,7 +276,7 @@ class Car(Requests, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.motor.motion, (0, 0))
         stopped = await self.ok("stop", device="車体")
         self.assertEqual(set(stopped["devices"]), set(devices) - {"車体"})
-        self.assertEqual((await self.ok("getActionStatus", device="走行部", action=action["action"]))["state"], "cancelled")
+        self.assertEqual((await self.ok("getActionStatus", device="操縦部", action=action["action"]))["state"], "cancelled")
         self.assertFalse(self.session.fresh())
         self.session.publish(JPEG)
         self.assertIsNone(self.session.latest)
@@ -306,8 +306,8 @@ class Car(Requests, unittest.IsolatedAsyncioTestCase):
                               params={"角度": 15}, sync=await self.fresh())
             await self.ok("start", device=name, sync=await self.fresh())
         await self.ok("executeCommand", device="車体", command="強制停止", params={})
-        await self.ok("stop", device="走行部")
-        await self.ng("STOP_LOCKED", "start", device="走行部", sync=await self.fresh())
+        await self.ok("stop", device="操縦部")
+        await self.ng("STOP_LOCKED", "start", device="操縦部", sync=await self.fresh())
         self.assertTrue(self.robot.locked)
         self.session.end()
         self.session.open("other")
@@ -335,11 +335,11 @@ class Car(Requests, unittest.IsolatedAsyncioTestCase):
         for command, wheels in expected.items():
             with self.subTest(command=command):
                 tag = await self.fresh()
-                params = dict(左輪推力=wheels[0] * .5, 右輪推力=wheels[1] * .5, 走行秒数=.5)
+                params = dict(左輪推力=wheels[0] * .5, 右輪推力=wheels[1] * .5, 操縦秒数=.5)
                 start = await self.ok("executeCommand", **dict(self.step, params=params), sync=tag)
                 self.assertEqual(start["remainingMs"], 500)
                 self.assertEqual((self.motor.motion, self.motor.pwm_percent), (wheels, 50))
-                pair = dict(device="走行部", action=start["action"])
+                pair = dict(device="操縦部", action=start["action"])
                 await self.ng("BUSY", "executeCommand", **self.step, sync=tag)
                 self.time += .499
                 self.session.tick()
@@ -363,7 +363,7 @@ class Car(Requests, unittest.IsolatedAsyncioTestCase):
         pan = self.session.control.sonar
 
         async def drive(left, right):
-            params = dict(左輪推力=left, 右輪推力=right, 走行秒数=1.5)
+            params = dict(左輪推力=left, 右輪推力=right, 操縦秒数=1.5)
             return await self.ok("executeCommand", **dict(self.step, params=params), sync=await self.fresh())
 
         async def status(after):
@@ -373,12 +373,12 @@ class Car(Requests, unittest.IsolatedAsyncioTestCase):
 
         job = await drive(.20, .75)
         data = await status(.12)
-        self.assertTrue(data["走行連動"] and data["角度変更中"])
+        self.assertTrue(data["操縦連動"] and data["角度変更中"])
         self.assertIsNone(data["距離"])
         self.assertEqual((await status(.35))["角度"], -33)
-        await self.ok("renewAction", device="走行部", action=job["action"], sync=await self.fresh())
+        await self.ok("renewAction", device="操縦部", action=job["action"], sync=await self.fresh())
         self.assertIsNone(pan.return_at)
-        stop = dict(device="走行部", command="停止", params={})
+        stop = dict(device="操縦部", command="停止", params={})
         await self.ok("executeCommand", **stop)
         self.assertEqual(self.motor.motion, (0, 0))
         await status(.18)
@@ -396,7 +396,7 @@ class Car(Requests, unittest.IsolatedAsyncioTestCase):
         self.assertTrue((await status(.002))["角度変更中"])
         self.assertEqual(pan.target, 0)
         final = await status(.46)
-        self.assertEqual((final["角度"], final["走行連動"], final["方向"]), (0, False, "停止"))
+        self.assertEqual((final["角度"], final["操縦連動"], final["方向"]), (0, False, "停止"))
 
     async def test_curve_limit_renewal_and_status(self):
         self.session.policy = dict(pwm=20, block="", note="")
@@ -404,26 +404,26 @@ class Car(Requests, unittest.IsolatedAsyncioTestCase):
         # 1回目はアプリ上限20。続く2回は距離計の正面復帰前なので上限5で左右比を保つ。
         for left, right, label, outputs in ((.5, .45, "右折", (10, 9)), (.2, .5, "左折", (2, 5)),
                                             (.5, .5, "前進", (5, 5))):
-            params = dict(左輪推力=left, 右輪推力=right, 走行秒数=.4)
+            params = dict(左輪推力=left, 右輪推力=right, 操縦秒数=.4)
             result = await self.ok("executeCommand", **dict(self.step, params=params), sync=await self.fresh())
             self.time += .25
-            updated = await self.ok("renewAction", device="走行部", action=result["action"], sync=await self.fresh())
+            updated = await self.ok("renewAction", device="操縦部", action=result["action"], sync=await self.fresh())
             self.assertEqual(updated["remainingMs"], 400)
             self.time += .30
-            for device, command in (("車体", "状態を取得"), ("走行部", "走行状態を取得")):
+            for device, command in (("車体", "状態を取得"), ("操縦部", "操縦状態を取得")):
                 state = await self.ok("executeCommand", device=device, command=command, params={})
                 self.assertEqual((state["方向"], state["左輪出力率"], state["右輪出力率"]), (label, *outputs))
             self.time += .11
             self.session.tick()
             self.assertEqual(self.motor.motion, (0, 0))
-            await self.ok("executeCommand", device="走行部", command="停止", params={})
+            await self.ok("executeCommand", device="操縦部", command="停止", params={})
             self.time += .16
 
     async def test_forward_block_applies_to_curves_before_and_during_motion(self):
         self.session.policy = dict(pwm=100, block="F", note="")
         step = dict(self.step, params=dict(PARAMS, 右輪推力=.49))
         await self.ng("PRECONDITION", "executeCommand", **step, sync=self.tag)
-        await self.ok("executeCommand", device="走行部", command="停止", params={})
+        await self.ok("executeCommand", device="操縦部", command="停止", params={})
         self.session.policy["block"] = ""
         await self.ok("executeCommand", **step, sync=await self.fresh())
         self.session.policy["block"] = "F"
@@ -432,11 +432,11 @@ class Car(Requests, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.session.blocked, "車体アプリの停止条件")
 
     async def test_device_stop_is_immediate_without_heartbeat_or_action_number(self):
-        pair = dict(device="走行部", command="停止", params={})
-        await self.ng("INVALID_PARAMS", "executeCommand", device="走行部", command="停止", params={"強制":True})
+        pair = dict(device="操縦部", command="停止", params={})
+        await self.ng("INVALID_PARAMS", "executeCommand", device="操縦部", command="停止", params={"強制":True})
         await self.ng("INVALID_REQUEST", "executeCommand", **pair, sync=self.tag)
         await self.ng("UNKNOWN_COMMAND", "executeCommand", device="車体", command="停止", params={})
-        await self.ng("UNKNOWN_COMMAND", "executeCommand", device="走行部", command="全体停止", params={})
+        await self.ng("UNKNOWN_COMMAND", "executeCommand", device="操縦部", command="全体停止", params={})
         start = await self.ok("executeCommand", **self.step, sync=self.tag)
         self.assertEqual(self.motor.motion, (1, 1))
         self.time += .01
@@ -445,23 +445,23 @@ class Car(Requests, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.motor.motion, (0, 0))
         self.assertEqual(await self.ok("executeCommand", **pair), {})
         self.assertEqual(await self.ok("executeCommand", **pair), {})
-        current = dict(device="走行部", action=start["action"])
+        current = dict(device="操縦部", action=start["action"])
         self.assertEqual((await self.ok("getActionStatus", **current))["state"], "cancelled")
         await self.ng("ACTION_ENDED", "renewAction", **current, sync=self.tag)
         await self.ng("STALE_SYNC", "executeCommand", **self.step, sync=self.tag)
         self.assertEqual(self.motor.motion, (0, 0))
 
     async def test_forced_stop_latches_even_after_new_sync_and_normal_stop(self):
-        start = await self.ok("executeCommand", device="走行部", command="走行", sync=self.tag,
-                              params=dict(左輪推力=-.5, 右輪推力=-.5, 走行秒数=.5))
+        start = await self.ok("executeCommand", device="操縦部", command="操縦", sync=self.tag,
+                              params=dict(左輪推力=-.5, 右輪推力=-.5, 操縦秒数=.5))
         self.assertEqual(self.motor.motion, (-1, -1))
-        for device, command in (("車体", "強制停止"), ("走行部", "停止"), ("車体", "全体停止")):
+        for device, command in (("車体", "強制停止"), ("操縦部", "停止"), ("車体", "全体停止")):
             self.assertEqual(await self.ok("executeCommand", device=device, command=command, params={}), {})
             self.assertEqual(self.motor.motion, (0, 0))
             self.time += .2
             fresh = await self.fresh()
             await self.ng("STOP_LOCKED", "executeCommand", **self.step, sync=fresh)
-            await self.ng("STOP_LOCKED", "renewAction", device="走行部", action=start["action"], sync=fresh)
+            await self.ng("STOP_LOCKED", "renewAction", device="操縦部", action=start["action"], sync=fresh)
             sample = await self.ok("executeCommand", device="車体", command="状態を取得", params={})
             self.assertEqual((sample["方向"], sample["強制停止中"]), ("停止", True))
         self.session.end()
@@ -476,10 +476,10 @@ class Car(Requests, unittest.IsolatedAsyncioTestCase):
 
     async def test_two_minutes_on_then_lost_off_stops_at_last_on_plus_1950_ms(self):
         def request():
-            return dict(device="走行部", command="走行", params=dict(左輪推力=25/100, 右輪推力=25/100, 走行秒数=1.95))
+            return dict(device="操縦部", command="操縦", params=dict(左輪推力=25/100, 右輪推力=25/100, 操縦秒数=1.95))
 
         receipt = await self.ok("executeCommand", **request(), sync=self.tag)
-        action = dict(device="走行部", action=receipt["action"])
+        action = dict(device="操縦部", action=receipt["action"])
         for tick in range(1, 1201):
             self.time = 100 + tick / 10
             self.session.tick()
@@ -508,18 +508,18 @@ class Car(Requests, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.motor.motion, (0, 0))
 
     async def test_limits_and_stop_invalidate_old_decision(self):
-        for params in (dict(PARAMS, 走行秒数="0.5"), dict(PARAMS, 走行秒数=.099),
-                       dict(PARAMS, 走行秒数=1.951), dict(PARAMS, 左輪推力=True),
+        for params in (dict(PARAMS, 操縦秒数="0.5"), dict(PARAMS, 操縦秒数=.099),
+                       dict(PARAMS, 操縦秒数=1.951), dict(PARAMS, 左輪推力=True),
                        dict(PARAMS, 左輪推力=0, 右輪推力=0), dict(PARAMS, 右輪推力=-1.01),
                        dict(PARAMS, 左輪推力=1.1), dict(PARAMS, 反復回数=2), dict(PARAMS, autoStopMs=60000),
-                       dict(PARAMS, 自動停止秒数=20), {"走行秒数": .5}):
+                       dict(PARAMS, 自動停止秒数=20), {"操縦秒数": .5}):
             await self.ng("INVALID_PARAMS", "executeCommand", **dict(self.step, params=params), sync=self.tag)
             self.assertEqual(self.motor.motion, (0, 0))
         await self.ok("executeCommand", device="車体", command="全体停止", params={})
         await self.ng("STALE_SYNC", "executeCommand", **self.step, sync=self.tag)
         self.sample = Reading(35.5, "00000", 15)
         self.session.policy = {"pwm": 20, "block": "", "note": ""}
-        await self.ok("executeCommand", **dict(self.step, params={"走行秒数": 1.95, "左輪推力": 1, "右輪推力": 1}), sync=await self.fresh())
+        await self.ok("executeCommand", **dict(self.step, params={"操縦秒数": 1.95, "左輪推力": 1, "右輪推力": 1}), sync=await self.fresh())
         self.assertEqual(self.motor.pwm_percent, 20)
         self.sample = Reading(None, "00000")
         self.session.tick()
@@ -544,9 +544,9 @@ class Car(Requests, unittest.IsolatedAsyncioTestCase):
     async def test_translation_cannot_redirect_extend_or_increase_power(self):
         from direct_methods import check_plan
         correct = dict(PARAMS, 出力上限=100)
-        for bad in (dict(左輪推力=-1), dict(右輪推力=True), dict(出力上限=101), dict(走行秒数=1), dict(出力上限=True), dict(other=0)):
+        for bad in (dict(左輪推力=-1), dict(右輪推力=True), dict(出力上限=101), dict(操縦秒数=1), dict(出力上限=True), dict(other=0)):
             with self.assertRaises(ValueError):
-                check_plan("走行部", "走行", PARAMS, dict(correct, **bad))
+                check_plan("操縦部", "操縦", PARAMS, dict(correct, **bad))
 
     async def test_deferred_translation_invalidated_on_stop_or_close(self):
         queue, reader = asyncio.Queue(16), asyncio.StreamReader()
@@ -555,7 +555,7 @@ class Car(Requests, unittest.IsolatedAsyncioTestCase):
 
         async def delayed(*args):
             plan = await original(*args)
-            reader.feed_data(encode(dict(id=4, method="executeCommand", device="走行部", command="停止", params={})))
+            reader.feed_data(encode(dict(id=4, method="executeCommand", device="操縦部", command="停止", params={})))
             self.assertEqual((await queue.get())["command"], "停止")
             return plan
 

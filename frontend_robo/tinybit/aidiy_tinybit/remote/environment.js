@@ -64,7 +64,7 @@ async function PC環境を確認() {
   ボタン.textContent = 'PC環境'
   ボタン.classList.add(無線 && (!USB転送対応 || 転送可) ? 'ready' : 'warn')
   $('pcRetry').disabled = false
-  // 遅れて届いた診断結果で接続・運転・転送の案内を上書きしない。
+  // 遅れて届いた診断結果で接続・操縦・転送の案内を上書きしない。
   if ($('message').hasAttribute('data-pc')) {
     const USB状態 = pc.USB?.startsWith('micro:bit') ? 'V2 検出' : pc.USB === '未接続' ? '未接続' : '要確認'
     $('message').textContent = 'Bluetooth '+無線状態+'　外部カメラ '+カメラ状態+'　'+(!USB転送対応 ? 'USB 自動転送は Windows 専用' : 転送可 ? 'USB '+USB状態 : '転送環境 要確認')

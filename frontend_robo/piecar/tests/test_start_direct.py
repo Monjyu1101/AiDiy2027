@@ -65,7 +65,7 @@ class Startup(unittest.TestCase):
              patch.object(start, "boot_motion", side_effect=RuntimeError("interrupted")), \
              self.assertRaisesRegex(RuntimeError, "interrupted"):
             start.start_radio(args)
-        history.event.assert_called_with("走行部", "ブート確認失敗", level=logging.ERROR)
+        history.event.assert_called_with("操縦部", "ブート確認失敗", level=logging.ERROR)
         factory.close.assert_called_once_with()
         self.assertIsNone(device.pin_factory)
         radio.managed_radio.assert_not_called()
@@ -93,7 +93,7 @@ class Startup(unittest.TestCase):
         args = argparse.Namespace(radio="wlan0", group_interface=None, drive=False)
         managed = Mock(group=None, serving=False, needs_discovery=False, passive=False)
         # 探索中に交渉を開始。解放後に探索を再開し、受信待機を一度挟んで探索へ。
-        moments = iter([0., 1., 21., 66., 111., 156.])
+        moments = iter([0., 1., 21., 52., 83., 114.])
         now = 0.
 
         def poll():
@@ -108,12 +108,12 @@ class Startup(unittest.TestCase):
             if now == 1.:
                 return None
             managed.needs_discovery = False
-            managed.passive = now == 66.
+            managed.passive = now == 52.
             return True
 
         managed.poll.side_effect = poll
         managed.discover.side_effect = discover
-        with patch.dict("sys.modules", direct_radio=Mock(DISCOVERY_SECONDS=45)), patch.object(start, "output", return_value=""), \
+        with patch.dict("sys.modules", direct_radio=Mock(DISCOVERY_SECONDS=31)), patch.object(start, "output", return_value=""), \
              patch.object(start, "monotonic", lambda: now), patch.object(start, "sleep"), \
              self.assertRaises(KeyboardInterrupt):
             start.supervise(args, managed)
@@ -130,20 +130,20 @@ class Startup(unittest.TestCase):
         def wait(seconds):
             nonlocal now
             now = round(now + seconds, 3)
-            if now > 91:
+            if now > 63:
                 raise KeyboardInterrupt
 
         def discover():
             attempts.append(now)
-            managed.retry_find_at = 45. if now < 45 else 90.
-            return now >= 90
+            managed.retry_find_at = 31. if now < 31 else 62.
+            return now >= 62
 
         managed.discover.side_effect = discover
-        with patch.dict("sys.modules", direct_radio=Mock(DISCOVERY_SECONDS=45)), \
+        with patch.dict("sys.modules", direct_radio=Mock(DISCOVERY_SECONDS=31)), \
              patch.object(start, "output", return_value=""), patch.object(start, "sleep", wait), \
              patch.object(start, "monotonic", lambda: now), self.assertRaises(KeyboardInterrupt):
             start.supervise(args, managed)
-        self.assertEqual(attempts, [0., 2., 4., 6., 8., 10., 45., 90.])
+        self.assertEqual(attempts, [0., 2., 4., 6., 8., 10., 31., 62.])
         self.assertEqual(managed.report.call_args_list, [call("discovery unavailable"), call("p2p scanning")])
 
     def test_managed_disconnect_stops_server_then_ip_then_group_and_listens_again(self):
@@ -182,7 +182,7 @@ class Startup(unittest.TestCase):
         managed.command.side_effect = command
         args = argparse.Namespace(radio="wlan0", group_interface=None, cert="cert", key="key",
                                   token_file="token", drive=False, no_camera=False)
-        with patch.dict("sys.modules", direct_radio=Mock(DISCOVERY_SECONDS=45)), patch.object(start, "output", output), \
+        with patch.dict("sys.modules", direct_radio=Mock(DISCOVERY_SECONDS=31)), patch.object(start, "output", output), \
              patch.object(start, "child", child), patch.object(start, "sleep"), self.assertRaises(KeyboardInterrupt):
             start.supervise(args, managed)
         self.assertEqual(events, ["p2p_find", "start-network", "start-service", "stop-service",
@@ -192,7 +192,7 @@ class Startup(unittest.TestCase):
         managed = Mock(group=None, serving=False)
         args = argparse.Namespace(radio="wlan0", group_interface=None, drive=False)
         # STARTED が来ず、WPS 中に iw からも消える場合。サービスは起動しない。
-        with patch.dict("sys.modules", direct_radio=Mock(DISCOVERY_SECONDS=45)), \
+        with patch.dict("sys.modules", direct_radio=Mock(DISCOVERY_SECONDS=31)), \
              patch.object(start, "output", side_effect=[GO, "", "", KeyboardInterrupt]), \
              patch.object(start, "sleep"), patch.object(start, "child") as launch, \
              self.assertRaises(KeyboardInterrupt):

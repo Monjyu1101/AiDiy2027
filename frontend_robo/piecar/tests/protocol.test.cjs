@@ -2,14 +2,14 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
 const {protocol,version,encode,lines,client,discover,Rejected}=require("../../protocol/robo_protocol.cjs");
-const stop={device:"走行部",command:"停止",params:{}};
+const stop={device:"操縦部",command:"停止",params:{}};
 const response=(id,data={})=>({id,result:"OK",message:"",data});
 
 test("日本語の途中で分割、複数行の結合、上限ちょうどを受信する",()=>{
   const values=[], read=lines(x=>values.push(x));
   const sample={id:1,method:"executeCommand",...stop};
   const input=encode(sample);
-  assert.match(input.toString("utf8"),/走行部/);
+  assert.match(input.toString("utf8"),/操縦部/);
   for(const byte of input) read(Buffer.of(byte));
   const limit={x:" ".repeat(16384-encode({x:""}).length)};
   assert.equal(encode(limit).length,16384);
@@ -20,7 +20,7 @@ test("日本語の途中で分割、複数行の結合、上限ちょうどを�
 });
 
 test("重複項目、壊れた文字列、非有限値は受理しない",()=>{
-  for(const text of ['{"命令":1,"\\u547d令":2}','{"params":{"走行秒数":1,"走行秒数":2}}',
+  for(const text of ['{"命令":1,"\\u547d令":2}','{"params":{"操縦秒数":1,"操縦秒数":2}}',
       '{"x":"\\ud800"}','{"x":1e999}','\ufeff{}','[]']) {
     assert.throws(()=>lines(()=>{})(Buffer.from(text+"\n")));
   }

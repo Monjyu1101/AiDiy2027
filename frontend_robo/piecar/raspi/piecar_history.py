@@ -108,7 +108,8 @@ class History:
             selected.update(last(lambda r: r["機器名"] == transport and "失敗箇所" in r and "先行失敗" not in r, 1))
         selected.update(last(lambda r: r["イベント"] not in {"状態更新", "測定集計"}, 9))
         # 首振りで測定が切り替わっても、各方向の指令・停止と正面復帰を追えるようにする。
-        selected.update(last(lambda r: r["イベント"] in {"走行開始", "停止", "走行連動"}, 16))
+        selected.update(last(lambda r: r["イベント"] in {"操縦開始", "操縦指令のみ", "停止", "操縦連動"}, 16))
+        selected.update(last(lambda r: r["イベント"] in {"タイヤオン", "タイヤオフ"}, 2))
         selected.update(last(lambda r: r["イベント"] == "測定集計", 1))
         # 小容量の BT でも端子と直近の発話・再生は、センサーの連続更新に押し出されないようにする。
         for device in ("マイク", "スピーカー"):
@@ -116,6 +117,7 @@ class History:
         selected.update(last(lambda r: r["イベント"] == "入力集計", 1))
         selected.update(last(lambda r: r["イベント"] == "入力開始", 1))
         selected.update(last(lambda r: r["イベント"] in {"発話検出", "発話終了", "再生音除外", "音声取得失敗"}, 3))
+        selected.update(last(lambda r: r["イベント"] == "短音除外", 1))
         selected.update(last(lambda r: r["イベント"] in {"試験音量確認", "試験再生完了"}, 2))
         selected.update(last(lambda r: r["イベント"] in {"起動音量確認", "起動音量未確認"}, 1))
         for name in ("起動しました", "接続しました", "切断しました"):
@@ -166,9 +168,9 @@ class History:
                        level=logging.INFO if present else logging.WARNING, 更新番号=frame["更新番号"], **states[device])
 
 
-_DEVICES = {"車体", "走行部", "車載カメラ", "床面センサー", "前方距離計", "液晶", "自動操縦", "マイク", "スピーカー"}
+_DEVICES = {"車体", "操縦部", "車載カメラ", "床面センサー", "前方距離計", "液晶", "自律操縦", "マイク", "スピーカー"}
 _EVENTS = {
-    "USB機器確認", "USB未接続", "入力開始", "入力集計", "入力設定変更", "発話検出", "発話終了", "再生音除外",
+    "USB機器確認", "USB未接続", "入力開始", "入力集計", "入力設定変更", "発話検出", "発話終了", "短音除外", "再生音除外",
     "再生要求", "受信音声再生完了", "再生中断", "試験音量確認", "試験再生完了",
     "起動音量確認", "起動音量未確認", "基本音声完了", "基本音声省略",
     "オウム返し切替", "挨拶再生完了", "オウム返し再生完了", "音声取得失敗", "音声再生失敗", "駆動中の入力停止", "入力再開",
@@ -176,12 +178,13 @@ _EVENTS = {
     "部品ロード完了", "部品ロード失敗", "部品更新", "部品除去", "部品復旧", "更新確定", "更新確定失敗", "更新照合失敗",
     "制御プログラム受信済み", "制御プログラム試用期限切れ", "機器初期化失敗", "切断", "無線グループ成立",
     "休止", "稼働開始", "接続画面表示", "車体画面表示", "接続表示失敗", "認証失敗", "初期化失敗", "BT待機失敗", "制御接続待ち期限切れ", "機器初期化", "角度を指定",
-    "顔追跡切替", "通信確認期限切れ", "BT開始応答待ち失敗", "測定開始", "測定復帰", "欠測", "測定集計", "走行開始", "走行連動", "減速", "停止", "状態更新",
+    "顔追跡切替", "通信確認期限切れ", "BT開始応答待ち失敗", "測定開始", "測定復帰", "欠測", "測定集計", "操縦開始", "操縦連動", "減速", "停止", "状態更新",
+    "タイヤオン", "タイヤオフ", "操縦指令のみ",
 }
 _NUMBERS = {"角度", "距離", "経過時間", "左輪出力率", "右輪出力率", "更新番号", "正常", "立上りなし",
             "立下りなし", "幅異常", "エッジ不整合", "送信失敗", "確定処理ms"}
 _AUDIO_NUMBERS = {"カード番号", "PCM番号", "最小音量％", "最大音量％", "設定音量％", "ミュート数", "周波数Hz", "しきい値",
-                  "継続ms", "入力ピーク", "抑制後ピーク", "判定値", "検出ms", "再生除外ms", "区間ms", "発話番号",
+                  "継続ms", "入力ピーク", "抑制後ピーク", "環境音", "判定値", "検出ms", "再生除外ms", "区間ms", "発話番号",
                   "要求番号", "音声ms", "出力ピーク", "再生中入力ピーク", "実行ms", "終了コード"}
 _AUDIO_FLAGS = {"ミキサー取得", "全ミュート", "再生除外", "返送対象"}
 _AUDIO_LABELS = {"音源": ("挨拶", "オウム返し", "受信WAV", "試験音声", "起動しました", "接続しました", "切断しました"), "製品名": ("Q5+",),
@@ -209,7 +212,7 @@ def _public(item):
                 row[key] = value
     # デバッグの掲示板も数値とフラグだけを選ぶ。メッセージ本文、例外、認証情報は含めない。
     board = item.get("掲示板", {})
-    for source in [item, *(board.get(k, {}) for k in ("走行部", "前方距離計", "床面センサー"))]:
+    for source in [item, *(board.get(k, {}) for k in ("操縦部", "前方距離計", "床面センサー"))]:
         for key, value in source.items():
             if key in _NUMBERS and (value is None or type(value) in (float, int) and math.isfinite(value)):
                 row[key] = value
@@ -238,7 +241,7 @@ _RADIO = {
     "BT loading": "BT機器準備", "group ready": "グループ準備完了", "GO detected without event": "無線機器でグループ検出",
     "radio startup": "無線起動", "p2p listening": "接続待機", "pbc accepted": "登録要求を受理",
     "p2p scanning": "巡回探索で接続待機", "passive discovery": "通常待ち受けに復帰",
-    "discovery retry deferred": "巡回開始を45秒保留",
+    "discovery retry deferred": "次の探索枠まで巡回開始を保留",
     "P2P-GROUP-STARTED": "グループ開始", "P2P-GROUP-REMOVED": "グループ解消",
     "P2P-INVITATION-RECEIVED": "再接続要求を受信", "station connected": "端末検出",
     "station pending": "無線ポート未許可", "station authorized": "無線ポート許可",

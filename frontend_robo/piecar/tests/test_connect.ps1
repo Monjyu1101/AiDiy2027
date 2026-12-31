@@ -5,7 +5,7 @@ $path = Join-Path $PSScriptRoot '../aidiy_piecar/remote/connect.ps1'
 $source = Get-Content -LiteralPath $path -Raw -Encoding UTF8
 $ast = [System.Management.Automation.Language.Parser]::ParseInput($source, [ref]$tokens, [ref]$errors)
 if ($errors.Count) { throw ($errors -join '; ') }
-foreach ($name in 'Test-WfdPresent', 'Get-WfdPeer', 'Wait-WfdTask', 'Open-WfdLink', 'Select-WfdTarget', 'Find-WfdTarget', 'Confirm-WfdTarget', 'Wait-WfdRadio', 'Get-WfdChannel', 'New-WfdClientParameters', 'Get-WfdPairingType') {
+foreach ($name in 'Test-WfdPresent', 'Get-WfdPeer', 'Wait-WfdTask', 'New-WfdLink', 'Open-WfdLink', 'Select-WfdTarget', 'Find-WfdTarget', 'Confirm-WfdTarget', 'Wait-WfdRadio', 'Get-WfdChannel', 'New-WfdClientParameters', 'Get-WfdPairingType') {
     $fn = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $false)
     if ($null -eq $fn) { throw "Missing helper: $name" }
     . ([scriptblock]::Create($fn.Extent.Text))
@@ -46,12 +46,12 @@ Expect-Failure {Select-WfdTarget @($peer, $peer) 'PieCar'} 'WFD_MULTIPLE_MATCHES
 # Windows の無線は使わず、起動待ち・検索時間切れ・重複機器を再現する。
 function Get-WfdChannel { 11 }
 function Start-Sleep([int]$Milliseconds) {
-    if ($Milliseconds -lt 250 -or $Milliseconds -gt 16000) { throw 'Unexpected scan interval' }
+    if ($Milliseconds -lt 250 -or $Milliseconds -gt 19000) { throw 'Unexpected scan interval' }
     $script:totalWait += $Milliseconds
 }
 function Write-WfdStage($stage,$attempt,$limit,$waitSeconds,$channel) {
     if ($stage -in 'settle','radio') { return }
-    if ($stage -ne 'search' -or $attempt -ne ($script:scans + 1) -or $limit -ne 10) { throw 'Unexpected progress' }
+    if ($stage -ne 'search' -or $attempt -ne ($script:scans + 1) -or $limit -ne 5) { throw 'Unexpected progress' }
 }
 function Get-NetAdapter([switch]$IncludeHidden, $ErrorAction) {
     if ($script:scenario -eq 'no-port') { return [pscustomobject]@{InterfaceDescription='Wi-Fi'} }
@@ -93,8 +93,8 @@ foreach ($scenario in 'ready','cached','boot','multiple','failed','timeout','emp
         'no-port' { Expect-Failure { Find-WfdTarget 'PieCar' } 'WFD_NO_VIRTUAL_ADAPTER' }
     }
     if ($scenario -in 'multiple','failed' -and $scans -ne 1) { throw 'Unsafe retry' }
-    if ($scenario -in 'timeout','empty' -and ($scans -ne 10 -or $totalWait -lt 80000 -or $totalWait -gt 88000)) {
-        throw 'Missing search limit or 45 second coverage'
+    if ($scenario -in 'timeout','empty' -and ($scans -ne 5 -or $totalWait -lt 75000 -or $totalWait -gt 76000)) {
+        throw 'Expected searches at 0, 19, 38, 57 and 76 seconds'
     }
     if ($peer.Pairing.Calls) { throw 'Discovery started pairing' }
 }
@@ -148,6 +148,21 @@ if (-not $cancel.IsCancellationRequested) { throw 'No cancellation' }
 $cancel.Dispose()
 $pending.SetResult(42)
 if ((Wait-WfdTask $pending.Task 1 'WFD_LINK_TIMEOUT' $null) -ne 42) { throw 'No result' }
+# WinRT は実行せず、使うオーバーロードと 1 回の参加に割り当てる時間を確認する。
+class TestWfdLinks {
+    static [string] FromIdAsync([string]$id) { return "saved-$id" }
+    static [string] FromIdAsync([string]$id, [object]$settings) { return "client-$id" }
+}
+& {
+    $wfd = [TestWfdLinks]
+    function Wait-Wfd($operation, [Type]$type, [int]$milliseconds, [string]$timeout) {
+        if ($type -ne $wfd -or $timeout -ne 'WFD_LINK_TIMEOUT') { throw 'Incorrect link operation' }
+        return "$operation/$milliseconds"
+    }
+    $testTarget = @{Id='unit'}
+    if ((New-WfdLink $testTarget @{}) -ne 'client-unit/38000') { throw 'Client wait' }
+    if ((New-WfdLink $testTarget $null) -ne 'saved-unit/60000') { throw 'Saved registration wait' }
+}
 # 参加直後の同条件リトライをなくし、登録済みの復旧を PC の transport.cjs に一本化する。
 function New-WfdLink($target, $parameters) {
     $script:links++
@@ -170,6 +185,7 @@ function Start-Sleep([int]$Milliseconds) {
 }
 function Write-WfdStage($stage,$attempt,$limit,$waitSeconds,$channel) {
     $script:stages += $stage
+    if ($stage -in 'linkRadio','sessionRadio') { $script:reported += $channel }
 }
 function Get-WfdScan { throw 'Another scan during pairing' }
 function Get-WfdChannel {
@@ -240,4 +256,80 @@ $cancel = [Threading.CancellationTokenSource]::new()
 Expect-Failure {Wait-WfdTask $pendingScan.Task 1 'WFD_SCAN_TIMEOUT' $cancel $observation} 'WFD_SCAN_TIMEOUT'
 if (-not $cancel.IsCancellationRequested) { throw 'Missing scan cancellation' }
 $cancel.Dispose()
+# 参加中は同一タスクを中断せず、11 → 切替中 → 未接続 → 6 の変化だけを通知する。
+Set-RadioSamples @(11,-2,0,0,6)
+$script:reported = @()
+$joining = [pscustomobject]@{Calls=0}
+$joining | Add-Member ScriptMethod Wait {
+    if ($args[0] -gt 1000 -or $args[0] -le 0) { throw 'Invalid link time slice' }
+    $this.Calls++
+    return $this.Calls -eq 6
+}
+$joining | Add-Member ScriptMethod GetAwaiter { $pending.Task.GetAwaiter() }
+$linkRadio = @{channel=11}
+if ((Wait-WfdTask $joining 60000 'WFD_LINK_TIMEOUT' $null $linkRadio) -ne 42 -or
+    $linkRadio.channel -ne 6 -or ($reported -join ',') -ne '-2,0,6' -or $joining.Calls -ne 6) {
+    throw 'Missed link channel change'
+}
+# 実機には接続せず、再検出の完了・異常・タイムアウトと、IP応答後の診断を確認。
+class TestPieCarWatcher {
+    static [object] $monitor
+    static [object] $inputTask
+    static [string] GetDeviceSelector([string]$kind) { return $kind }
+    static [object] Watch([string]$selector,[string[]]$fields,[string]$name) {
+        if ($name -ne 'PieCar' -or $selector -ne 'test' -or 'System.Devices.Aep.IsPresent' -notin $fields) {
+            throw 'Bad selector'
+        }
+        return [TestPieCarWatcher]::monitor
+    }
+    static [object] ReadRelease() { return [TestPieCarWatcher]::inputTask }
+}
+& {
+    foreach ($name in 'Get-WfdScan','Wait-WfdRelease') {
+        $fn=$ast.Find({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name}, $false)
+        . ([scriptblock]::Create($fn.Extent.Text))
+    }
+    $wfd=[TestPieCarWatcher]
+    $selectorType=@{AssociationEndpoint='test'}
+    function Get-WfdPairingType { [TestPieCarWatcher] }
+    foreach ($path in 'found','aborted','stopFailed','timeout') {
+        $signal=[Threading.Tasks.TaskCompletionSource[bool]]::new()
+        $monitor=[pscustomobject]@{ Calls=''; Ready=$signal.Task; StopOk=$path -ne 'stopFailed' }
+        $monitor | Add-Member ScriptMethod Start { $this.Calls+='start ' }
+        $monitor | Add-Member ScriptMethod StopAndWait { $this.Calls+='stop '; return $this.StopOk }
+        $monitor | Add-Member ScriptMethod Results { $this.Calls+='results '; return 23 }
+        $monitor | Add-Member ScriptMethod Cancel { $this.Calls+='cancel ' }
+        $monitor | Add-Member ScriptMethod Dispose { $this.Calls+='dispose' }
+        [TestPieCarWatcher]::monitor=$monitor
+        if ($path -ne 'timeout') { $signal.SetResult($path -ne 'aborted') }
+        switch ($path) {
+            'found' {
+                if ((Get-WfdScan 100 $null 'PieCar' 'known') -ne 23) { throw 'Missing watcher result' }
+                $expectedCalls='start stop results dispose'
+            }
+            'timeout' {
+                Expect-Failure { Get-WfdScan 1 $null 'PieCar' 'known' } 'WFD_SCAN_TIMEOUT'
+                $expectedCalls='start cancel dispose'
+            }
+            default {
+                Expect-Failure { Get-WfdScan 100 $null 'PieCar' 'known' } 'WFD_WATCH_FAILED'
+                $expectedCalls=if ($path -eq 'aborted') { 'start dispose' } else { 'start stop dispose' }
+            }
+        }
+        if ($monitor.Calls -ne $expectedCalls) { throw "Watcher lifecycle: $($monitor.Calls)" }
+    }
+    Set-RadioSamples @(1,1,-2,0,6,6,36)
+    $script:reported=@()
+    $task=[pscustomobject]@{ Calls=0 }
+    $task | Add-Member ScriptMethod Wait {
+        if ($args[0] -ne 500) { throw 'Bad radio clock' }
+        $this.Calls++
+        return $this.Calls -eq 8
+    }
+    [TestPieCarWatcher]::inputTask=$task
+    Wait-WfdRelease 1
+    if ($reads -ne 7 -or ($reported -join ',') -ne '-2,0,6,36' -or ($stages | Where-Object {$_ -ne 'sessionRadio'})) {
+        throw 'Unexpected radio observation after IP response'
+    }
+}
 Write-Output 'Wi-Fi Direct PowerShell pairing checks passed.'

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>運転と停止のしくみ ｜ PieCar</title>
+  <title>操縦と停止のしくみ ｜ PieCar</title>
   <link rel="stylesheet" href="../guide.css">
   <style>
     .pad, .line { display: grid; gap: 8px; text-align: center }
@@ -41,8 +41,8 @@
 </head>
 <body>
 <main id="top">
-  <header><a href="../_index.html">← PieCar 総合ガイド</a><b>Bluetooth・Wi-Fi Direct 共通　｜　運転</b></header>
-  <h1>運転と停止のしくみ</h1>
+  <header><a href="../_index.html">← PieCar 総合ガイド</a><b>Bluetooth・Wi-Fi Direct 共通　｜　操縦</b></header>
+  <h1>操縦と停止のしくみ</h1>
   <p class="lead">左折と左回転は、左の車輪の動きが違います。キーの配置を見ながら確かめましょう。下の練習では、車体につながずに距離と黒線の値を変えられます。</p>
   <nav aria-label="このページの目次">
     <a href="#remote">キーの配置</a>
@@ -88,13 +88,13 @@
       <output id="result" aria-live="polite" aria-atomic="true"><b id="reading"></b><span id="reason"></span></output>
     </div>
     <table>
-      <thead><tr><th scope="col">センサーの値</th><th scope="col">走行中の判定</th></tr></thead>
+      <thead><tr><th scope="col">センサーの値</th><th scope="col">操縦中の判定</th></tr></thead>
       <tbody>
         <tr><th scope="row">ラインに 1 がある</th><td>黒が 1 点でも 5 点でも、左右の推力の絶対値を最大 0.05 に抑えます。</td></tr>
-        <tr><th scope="row">前方 20 cm 以内</th><td>走行中でも左右の比を保って推力を最大 0.05 に抑え、停止まで増速しません。</td></tr>
-        <tr><th scope="row">前方 2 cm 以内</th><td>後退以外が止まります。後方の距離は測っていません。</td></tr>
+        <tr><th scope="row">前方 20 cm 以内</th><td>操縦中でも左右の比を保って推力を最大 0.05 に抑え、停止まで増速しません。</td></tr>
+        <tr><th scope="row">前方 2 cm 以内</th><td>全方向で最大 0.05 です。後方の距離は測っていません。</td></tr>
         <tr><th scope="row">距離が未取得</th><td>直近 5 回とも欠測なら推力を最大 0.05 に抑えます。</td></tr>
-        <tr><th scope="row">ラインが未取得</th><td>未取得の点があると走行を停止します。</td></tr>
+        <tr><th scope="row">ラインが未取得</th><td>未取得の点があると操縦を停止します。</td></tr>
       </tbody>
     </table>
     <div role="note">センサーは接触や転落を確実に防ぐ装置ではありません。実車用 SD では、車両ブート時に少し車輪が動きます。この起動確認にはセンサーの判定を使いません。</div>
@@ -102,12 +102,12 @@
 
   <section id="stop">
     <h2>停止操作を使い分ける</h2>
-    <p>どちらの接続方式でも指を離すか「停止」を押します。走行中は約 1 秒ごとに押下状態を送り、更新が途切れると Pi 側で約 2 秒以内に停止するしくみです。通信確認だけで走行時間は延びません。</p>
+    <p>どちらの接続方式でも指を離すか「停止」を押します。操縦中は約 1 秒ごとに押下状態を送り、更新が途切れると Pi 側で約 2 秒以内に停止するしくみです。通信確認だけで操縦時間は延びません。</p>
     <dl>
       <dt>Bluetooth</dt>
-      <dd><kbd>Space</kbd> と <kbd>Esc</kbd> で走行を停止します。押している間も車載映像は更新されます。映像には遅れがあるため、車体と周囲を直接確認します。</dd>
+      <dd><kbd>Space</kbd> と <kbd>Esc</kbd> で操縦を停止します。押している間も車載映像は更新されます。映像には遅れがあるため、車体と周囲を直接確認します。</dd>
       <dt>Wi-Fi Direct</dt>
-      <dd><kbd>Space</kbd> は走行停止、<kbd>Esc</kbd> は全体停止、<kbd>Shift</kbd> ＋ <kbd>Esc</kbd> は強制停止です。強制停止した接続では再発進できません。映像や操作通信が途切れても停止します。</dd>
+      <dd><kbd>Space</kbd> は操縦停止、<kbd>Esc</kbd> は全体停止、<kbd>Shift</kbd> ＋ <kbd>Esc</kbd> は強制停止です。強制停止した接続では再発進できません。操作の通信が途絶えると停止します。表示済みの車載映像が古い場合は、650 ミリ秒で低速、1 秒で微速に制限します。</dd>
     </dl>
     <p>停止後は原因を確認してから押し直します。車輪の動きを目で確かめ、いつでも電源を切れる状態にしてください。</p>
   </section>
@@ -155,7 +155,6 @@
     function update() {
       const lines = points.join("");
       const slow = unknown.checked || distance.valueAsNumber <= 20 || lines.includes("1");
-      const near = !unknown.checked && distance.valueAsNumber <= 2;
       distance.disabled = unknown.checked;
       get("value").textContent = unknown.checked ? "未取得" : distance.valueAsNumber.toFixed(1) + " cm";
       points.forEach((value, i) => {
@@ -166,9 +165,8 @@
       });
       get("reading").textContent = lines;
       const missing = lines.includes("-");
-      get("result").classList.toggle("blocked", slow || near || missing);
+      get("result").classList.toggle("blocked", slow || missing);
       get("reason").textContent = missing ? "ラインに未取得の点があるため停止します。" :
-        near ? "前方 2 cm 以内のため、後退以外は停止します。" + (slow ? "後退の推力も最大 0.05 です。" : "") :
         slow ? (unknown.checked ? "距離が未取得" : distance.valueAsNumber <= 20 ? "前方 20 cm 以内" : "ラインに黒を検出") + "のため、推力を最大 0.05 に抑えます。" :
         "距離とラインによる減速・停止条件には該当しません。";
     }

@@ -32,6 +32,43 @@ def color(frame, x, y):
 
 
 class CameraPanel(unittest.TestCase):
+    def test_autonomous_face_uses_two_independent_fixed_graphics_instead_of_the_camera(self):
+        from piecar_lcd import COLORS
+        def face(pair):
+            return monitor("S38.50,00000#", "R", 5, "drive-v4", "Wi-Fi", [40]*64, [60]*64, pair)
+        symbols = "⭕Xー➡⬅⬆⬇v^><"
+        seen = set()
+        for left in symbols:
+            for right in symbols:
+                draw = face(left + right)
+                self.assertNotIn("v", [op[0] for op in draw])
+                self.assertEqual([op[-1] for op in draw if op[0] == "t"][-4:], ["Wi-Fi", "自律", "右回転", "5%"])
+                frame = render(draw)
+                self.assertEqual(len(frame), 240*240*2)
+                self.assertIn(PLAY_BAR, frame[180*480:])
+                self.assertIn(MIC_BAR, frame[180*480:])
+                seen.add(frame[46*480:178*480])
+        self.assertEqual(len(seen), len(symbols)**2)
+        self.assertEqual(render(face("xx")), render(face("XX")))
+        # 瞳の暗部の中心。➡ は車体の右で、見る人からは画面の左。
+        def centre(pair):
+            frame = render(face(pair))
+            points = [(x,y) for y in range(71,154) for x in range(32,93)
+                      if ((x-62)/36)**2 + ((y-112)/48)**2 < 1 and color(frame,x,y) == COLORS[0]]
+            return [sum(axis)/len(points) for axis in zip(*points)]
+        x, y = centre("⭕⭕")
+        self.assertLess(centre("➡⬅")[0], x-10)
+        self.assertGreater(centre("⬅➡")[0], x+10)
+        self.assertLess(centre("⬆⬆")[1], y-12)
+        self.assertGreater(centre("⬇⬇")[1], y+12)
+        self.assertEqual(render(face("^^"), bytes(96*60*2)), render(face("^^")))
+        for bad in ("", "^", "^^^", "AB", "通常", "➡️⬅️", [], None):
+            with self.assertRaises(ValueError):
+                validate([["e", 0, 46, 240, 132, bad]])
+        for extra in (["e", 0, 46, 240, 132, "^^"], ["v", 12, 49, 96, 60, 1]):
+            with self.assertRaises(ValueError):
+                validate(face("^^") + [extra])
+
     def setUp(self):
         self.draw = monitor("S38.50,00000#", "stop", 0, "drive-v4", "Wi-Fi")
         self.plain = render(self.draw)

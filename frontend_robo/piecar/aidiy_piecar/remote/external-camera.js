@@ -1,6 +1,6 @@
 "use strict";
 
-// 外部映像はPC内でのみ表示する。カメラを開けても、映像が届くまで走行を許可しない。
+// 外部映像はPC内でのみ表示する。カメラを開けても、映像が届くまで操縦を許可しない。
 function createExternalCamera({video, device, status, hint, placeholder, changed, timeout,
     media = globalThis.navigator?.mediaDevices}) {
   let current;

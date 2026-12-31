@@ -156,12 +156,13 @@ class Both(Fixture, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rx.frames[-1], b"OK#")
         self.assertTrue(audio.echo)
         self.now += .41
-        for n in [6200, 0, 0, -7400] + [0]*50:
+        # 960 ms は BT でも無視。語間を含む 1 秒の発話だけを車体で再生する。
+        for n in [7200]*24 + [0]*50 + [6200]*12 + [0]*2 + [-7400]*11 + [0]*50:
             samples.put_nowait(n)
         async with asyncio.timeout(2):
             while len(played) < 2:
                 await asyncio.sleep(.01)
-        self.assertEqual(played[1], wav(pcm(6200) + pcm(0)*2 + pcm(-7400) + pcm(0)*3))
+        self.assertEqual(played[1], wav(pcm(6200)*12 + pcm(0)*2 + pcm(-7400)*11 + pcm(0)*3))
         self.assertEqual(await send(b"ECHO,OFF#"), b"ECHO,OFF#")
         self.assertIsNone(audio.capture)
         self.assertFalse(audio.echo)
@@ -500,6 +501,75 @@ class Both(Fixture, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rx.frames[-1], b"XB#")
         self.assertEqual(self.motor.motion, (0, 0))
 
+    async def test_bt_wheel_off_preempts_unfinished_motion_and_survives_stop(self):
+        rx, s = self.rx, self.s
+        self.sample = Reading(80., "00000")
+        await connect(rx)
+        rx.input(b"F,40,40#", {})
+        await rx.pending
+        self.assertNotEqual(self.motor.motion, (0, 0))
+        rx.input(b"KEEP#", {})
+        rx.input(b"WHEEL,OFF#", {})
+        self.assertEqual(self.motor.motion, (0, 0))
+        rx.input(b"WHEEL,OFF#", {})
+        rx.input(b"STOP#", {})
+        await rx.pending
+        self.assertEqual(rx.frames.count(b"WHEEL,OFF#"), 1)
+        self.assertFalse(s.control.wheels_enabled)
+        self.now += .25
+        rx.input(b"F,40,40#", {})
+        await rx.pending
+        self.assertEqual(rx.frames[-1], b"OK#")
+        self.assertEqual(self.motor.motion, (0, 0))
+
+    async def test_bt_wheel_setting_uses_vehicle_command_and_suppresses_turns_and_keeps(self):
+        rx, s = self.rx, self.s
+        self.sample = Reading(80., "00000")
+        await connect(rx)
+        async def send(cmd):
+            rx.input(cmd, {})
+            if rx.pending:
+                await rx.pending
+            return rx.frames[-1]
+        for cmd in (b"WHEEL,OFF#", b"F,40,40#", b"KEEP#", b"WHEEL,ON#", b"KEEP#"):
+            self.assertEqual(await send(cmd), cmd if cmd.startswith(b"WHEEL") else b"OK#")
+            self.assertEqual(self.motor.motion, (0, 0))
+        self.assertEqual(s.control.direction, "F")
+        await send(b"STOP#")
+        self.now += .2
+        self.assertEqual(await send(b"SR,10#"), b"OK#")
+        self.assertEqual(self.motor.motion, (1, -1))
+        self.assertEqual(await send(b"WHEEL,OFF#"), b"WHEEL,OFF#")
+        self.assertEqual(self.motor.motion, (0, 0))
+        await send(b"STOP#")
+        self.now += .2
+        self.assertEqual(await send(b"SL,10#"), b"OK#")
+        self.assertEqual(s.control.direction, "L")
+        self.assertTrue(s.control.sonar.following)
+        self.assertEqual(self.motor.motion, (0, 0))
+
+    async def test_bt_display_limits_renew_only_the_same_action(self):
+        rx, s = self.rx, self.s
+        self.sample = Reading(60., "00000")
+        await connect(rx)
+        rx.input(b"F,40,80#", {})
+        await rx.pending
+        action = rx.action
+        self.assertIsNotNone(action)
+        for cmd, expected in [(b"KEEP,10#", (10, 5)), (b"KEEP,05#", (5, 2.5)), (b"KEEP#", (5, 2.5))]:
+            rx.input(cmd, {})
+            await rx.pending
+            self.assertEqual(rx.frames[-1], b"OK#")
+            self.assertEqual(rx.action, action)
+            s.tick()
+            self.assertEqual(s.control.wheel_outputs, expected)
+        rx.input(b"STOP#", {})
+        rx.input(b"KEEP,05#", {})
+        await rx.pending
+        self.assertEqual(rx.frames[-1], b"XB#")
+        self.assertIsNone(rx.action)
+        self.assertEqual(self.motor.motion, (0, 0))
+
     async def test_bluetooth_curves_use_shared_drive_and_slow_while_running(self):
         rx, s = self.rx, self.s
         self.sample = Reading(40., "00000")
@@ -588,7 +658,7 @@ class Both(Fixture, unittest.IsolatedAsyncioTestCase):
         original = rx.modules.translate
 
         async def translate(*args):
-            if args[1] == "走行":
+            if args[1] == "操縦":
                 entered.set()
                 await resume.wait()
             return await original(*args)

@@ -261,9 +261,9 @@ class Logs(unittest.TestCase):
         control.history.begin("BT", dict(unixMs=1_800_000_000_000, offsetMinutes=-210))
         self.assertEqual(control.until, deadline)
         t += .21
-        self.assertEqual(control.monitor(), "走行期限切れ")
+        self.assertEqual(control.monitor(), "操縦期限切れ")
         self.assertEqual(control.motor.motion, (0,0))
-        self.assertEqual(json.loads(control.history.store.events[-1])["理由"], "走行期限切れ")
+        self.assertEqual(json.loads(control.history.store.events[-1])["理由"], "操縦期限切れ")
 
 
 class Board(unittest.TestCase):
@@ -305,7 +305,7 @@ class Board(unittest.TestCase):
         # 前方近接時の上限は微速。液晶と掲示板はモーター補正前の速度を使う。
         self.assertEqual(c.devices.display(), monitor("S18.50,01010#", "F", 5, "drive-v4", "BT"))
         self.assertEqual(c.devices.board.read()["掲示板"]["車体"], {"通信": "BT"})
-        drive = c.devices.board.read()["掲示板"]["走行部"]
+        drive = c.devices.board.read()["掲示板"]["操縦部"]
         self.assertEqual((drive["左輪出力率"], drive["右輪出力率"]), (5, 5))
         self.assertAlmostEqual(drive["左輪推力"], 25/100)
         self.assertIsNone(drive["車速"])

@@ -66,11 +66,11 @@ test('PieCar は自機種の最新版を固定し、選択したカードだけ�
     assert.equal(records.args.length,2)
 })
 
-test('PieCar は一度の消去確認でこのPCとのペアリング設定と実車の手動走行を準備する',async()=>{
+test('PieCar は一度の消去確認でこのPCとのペアリング設定と実車の手動操縦を準備する',async()=>{
   const {writer,records}=setup('piecar')
   records.response=1
   const list=await writer.list()
-  assert.match(list.note,/このPC.*ペアリング.*日本.*チャンネル自動.*実車.*手動走行.*車両ブート時に少し車輪が動きます。微動が止まってから接続してください。接続時は車輪を停止/)
+  assert.match(list.note,/このPC.*ペアリング.*日本.*チャンネル自動.*実車.*手動操縦.*車両ブート時に少し車輪が動きます。微動が止まってから接続してください。接続時は車輪を停止/)
   assert.doesNotMatch(list.note,/模擬|イメージのみ/)
   assert.deepEqual(await writer.write(list.cards[0].key),{done:true,configured:true,drive:true})
   assert.equal(records.args[1][0],'write-setup-drive')
@@ -81,7 +81,7 @@ test('PieCar は一度の消去確認でこのPCとのペアリング設定と�
   assert.equal(prompt.cancelId,0)
   assert.match(prompt.detail,/全パーティション.*元に戻せません/)
   assert.match(prompt.detail,/認証情報.*退避/)
-  assert.match(prompt.detail,/手動走行.*車両ブート時に少し車輪が動きます。微動が止まってから接続してください。接続時は車輪を停止/)
+  assert.match(prompt.detail,/手動操縦.*車両ブート時に少し車輪が動きます。微動が止まってから接続してください。接続時は車輪を停止/)
   assert.match(prompt.detail,/タイヤから手や配線を離して/)
 })
 

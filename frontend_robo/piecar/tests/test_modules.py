@@ -238,7 +238,7 @@ def 前方距離計(*args):
         job = await self.stage(source)
         self.assertAlmostEqual((await self.car())["距離"], 17.15)
         await self.reject("BUSY", "init", device="車体", sync=await self.sync())
-        move = dict(device="走行部", command="走行", params={"左輪推力": 20/100, "右輪推力": 20/100, "走行秒数": 1.95}, sync=await self.sync())
+        move = dict(device="操縦部", command="操縦", params={"左輪推力": 20/100, "右輪推力": 20/100, "操縦秒数": 1.95}, sync=await self.sync())
         await self.reject("BUSY", "executeCommand", **move)
         result = await self.commit(job)
         self.assertEqual((result["state"], result["sha"]), ("updated", digest(source)))
@@ -260,6 +260,70 @@ def 前方距離計(*args):
         self.assertAlmostEqual((await self.car())["距離"], 16.5)
         await self.commit(await self.stage((DIRECT.parent / "piecar/raspi/機器/車体.py").read_bytes(), device="車体"))
         self.assertAlmostEqual((await self.car())["距離"], 16.5)
+
+    async def test_wheel_output_switch_only_changes_physical_motion_and_latches_during_renew(self):
+        self.sample = Reading(60., "00000")
+        async def start():
+            return await self.ok("executeCommand", device="操縦部", command="操縦", sync=await self.sync(),
+                                 params=dict(左輪推力=.4, 右輪推力=.4, 操縦秒数=1.95))
+        async def wheels(enabled):
+            data = await self.ok("executeCommand", device="車体", command="タイヤを設定",
+                                 params=dict(有効=enabled), sync=await self.sync())
+            self.assertEqual(data, {"有効": enabled})
+        await self.reject("INVALID_PARAMS", "executeCommand", device="車体", command="タイヤを設定",
+                          params={"有効": 1}, sync=await self.sync())
+        action = await start()
+        self.assertEqual(self.motor.motion, (1, 1))
+        await wheels(False)
+        self.assertEqual(self.motor.motion, (0, 0))
+        self.assertEqual(self.session.control.wheel_outputs, (40, 40))
+        await wheels(True)
+        self.sample = Reading(18., "00000")
+        self.now += .15
+        self.session.tick()
+        self.assertEqual(self.session.control.wheel_outputs, (5, 5))
+        await self.ok("renewAction", device="操縦部", action=action["action"], sync=await self.sync())
+        self.assertEqual(self.motor.motion, (0, 0))
+        await self.ok("executeCommand", device="操縦部", command="停止", params={})
+        self.now += .3
+        await start()
+        self.assertEqual(self.motor.motion, (1, 1))
+        await wheels(False)
+        await self.ok("listDevices", includeInit=True)
+        await self.ok("init", device="操縦部", sync=await self.sync())
+        self.now += .3
+        await start()
+        self.assertFalse(self.session.control.wheels_enabled)
+        self.assertEqual(self.motor.motion, (0, 0))
+
+    async def test_lcd_execute_command_changes_the_active_application_and_releases_on_stop(self):
+        from unittest.mock import Mock
+        from piecar_lcd import render
+        self.session.end()
+        await self.devices.close()
+        await self.connect(lcd=Mock())
+        async def expression(pair):
+            return await self.ok("executeCommand", device="液晶", command="表情を設定",
+                                 params={"表情": pair}, sync=await self.sync())
+        async def screen():
+            data, policy = await self.devices.sample()
+            self.assertEqual(data["掲示板"]["車体"], {"通信": "Wi-Fi"})
+            render(policy["lcd"])
+            return policy["lcd"]
+        await self.reject("INVALID_PARAMS", "executeCommand", device="液晶", command="表情を設定",
+                          params={"表情": "前進"}, sync=await self.sync())
+        for pair in ("^^", "vv", "➡ー", "xx", "><"):
+            self.assertEqual(await expression(pair), {"表情": pair})
+            self.assertIn(["e", 0, 46, 240, 132, pair], await screen())
+        await self.ok("executeCommand", device="車体", command="タイヤを設定", params={"有効": False}, sync=await self.sync())
+        self.assertIn("OFF", [op[-1] for op in await screen()])
+        await expression("通常")
+        self.assertIn("v", [op[0] for op in await screen()])
+        await expression("⭕⭕")
+        await self.ok("executeCommand", device="車体", command="全体停止", params={})
+        self.assertIsNone(self.session.eyes)
+        self.assertFalse(self.session.control.wheels_enabled)
+        self.assertEqual(self.motor.motion, (0, 0))
 
     async def test_builtin_and_swapped_lcd_follow_the_authenticated_owner(self):
         from unittest.mock import Mock
@@ -290,7 +354,7 @@ def 前方距離計(*args):
         await self.connect(lcd=Mock())
         before, output = await self.devices.sample()
         self.assertEqual(output["lcd"], monitor("S17.15,00110#", "stop", 0, "mock"))
-        self.assertIsNone(before["掲示板"]["走行部"]["車速"])
+        self.assertIsNone(before["掲示板"]["操縦部"]["車速"])
         await self.commit(await self.stage(CALIBRATED))
         self.assertIsNone(self.devices.board.read())
         data, output = await self.devices.sample()
@@ -565,8 +629,8 @@ def 描画(掲示板, モード, monitor):
         result = await self.ok("getActionStatus", device=FRONT, action=job["action"])
         self.assertEqual(result["value"], {"角度": -17})
         self.assertEqual((await self.car())["角度"], -17)
-        await self.reject("PRECONDITION", "executeCommand", device="走行部", command="走行",
-                          params=dict(左輪推力=.5, 右輪推力=.4, 走行秒数=.2), sync=await self.sync())
+        await self.reject("PRECONDITION", "executeCommand", device="操縦部", command="操縦",
+                          params=dict(左輪推力=.5, 右輪推力=.4, 操縦秒数=.2), sync=await self.sync())
         await point(30)
         await self.ok("executeCommand", device=FRONT, command="停止", params={})
         self.assertIsNone((await self.car())["角度"])
@@ -579,8 +643,8 @@ def 描画(掲示板, モード, monitor):
         data = await self.car()
         self.assertTrue(data["近接"])
         self.assertGreater(data["距離"], 2)
-        await self.reject("PRECONDITION", "executeCommand", device="走行部", command="走行",
-                          params=dict(左輪推力=.5, 右輪推力=.4, 走行秒数=.2), sync=await self.sync())
+        await self.reject("PRECONDITION", "executeCommand", device="操縦部", command="操縦",
+                          params=dict(左輪推力=.5, 右輪推力=.4, 操縦秒数=.2), sync=await self.sync())
 
     async def test_bad_live_result_stops_and_restores_only_last_verified_version(self):
         await self.commit(await self.stage(CALIBRATED))
@@ -620,8 +684,8 @@ def 描画(掲示板, モード, monitor):
 
     async def test_live_drive_limit_preserves_the_two_thrust_values(self):
         self.sample = Reading(42, "00000")  # 微速上限を掛けず機器側の上限を検証。
-        drive = "走行部"
-        source = (DIRECT.parent / "piecar/raspi/機器/走行部.py").read_bytes()
+        drive = "操縦部"
+        source = (DIRECT.parent / "piecar/raspi/機器/操縦部.py").read_bytes()
         tuned = source.replace('"出力上限": 100'.encode(), '"出力上限": 20'.encode())
         self.assertNotEqual(tuned, source)
         await self.commit(await self.stage(tuned, device=drive))
@@ -629,8 +693,8 @@ def 描画(掲示板, モード, monitor):
         changed = tuned.replace('**引数,'.encode(), '**引数, "左輪推力": -1,'.encode())
         await self.stage(changed, version=2, device=drive, expected="failed")
         self.assertEqual(self.motor.motion, (0, 0))
-        await self.ok("executeCommand", device=drive, command="走行", sync=await self.sync(),
-                      params=dict(左輪推力=.5, 右輪推力=.45, 走行秒数=.4))
+        await self.ok("executeCommand", device=drive, command="操縦", sync=await self.sync(),
+                      params=dict(左輪推力=.5, 右輪推力=.45, 操縦秒数=.4))
         state = await self.car()
         self.assertEqual((state["方向"], state["左輪出力率"], state["右輪出力率"]), ("右折", 10, 9))
         self.session.policy = dict(block="", pwm=19, note="")
@@ -643,7 +707,7 @@ def 描画(掲示板, モード, monitor):
         self.session.trial = True
         await self.reject("PRECONDITION", "beginModuleUpdate", device=FRONT, info=info, sync=await self.sync())
         self.session.trial = False
-        await self.ok("executeCommand", device="走行部", command="走行", params={"左輪推力": 20/100, "右輪推力": 20/100, "走行秒数": 1.95},
+        await self.ok("executeCommand", device="操縦部", command="操縦", params={"左輪推力": 20/100, "右輪推力": 20/100, "操縦秒数": 1.95},
                       sync=await self.sync())
         await self.reject("BUSY", "beginModuleUpdate", device=FRONT, info=info, sync=await self.sync())
         await self.ok("executeCommand", device="車体", command="強制停止", params={})

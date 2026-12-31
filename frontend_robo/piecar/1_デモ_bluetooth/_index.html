@@ -34,7 +34,7 @@ aidiy_piecar --diagnostics</code></pre>
     <h2>車体を止めたまま確かめる</h2>
     <p>リモコンに車載映像、センサーの角度、距離、ライン 5 点が表示されることを確認します。左下の「0°」は距離計を正面に戻します。</p>
     <p><a href="../2_デモ_camera/_index.html#stream">車載カメラ</a>は白黒（初期値）とカラーを停止中に切り替えられます。ボタンを押している間も映像が更新され、指を離すと停止指令を優先して送ります。</p>
-    <div class="links next"><a class="primary" href="../2_デモ_camera/_index.html">2　カメラを試す →</a><a href="../aidiy_piecar/_index.html#remote">運転と停止</a></div>
+    <div class="links next"><a class="primary" href="../2_デモ_camera/_index.html">2　カメラを試す →</a><a href="../aidiy_piecar/_index.html#remote">操縦と停止</a></div>
   </section>
   <section id="log">
     <h2>接続後の記録を読む</h2>
@@ -49,14 +49,14 @@ aidiy_piecar --diagnostics</code></pre>
       <tbody>
         <tr><th scope="row"><code>?1798190100000+540#</code></th><td>PC の時計と日本時間の時差を送ります。認証後の識別応答と <code>V4#</code> で通信形式を確認します。</td></tr>
         <tr><th scope="row"><code>F,30,60#</code></th><td>右輪 30％、左輪 60％で緩やかに右へ曲がります。左右を同じ値にすると直進します。</td></tr>
-        <tr><th scope="row"><code>KEEP#</code> ／ <code>STOP#</code></th><td>長押し中の更新と停止です。通信確認 <code>PING#</code> だけでは走行は延長されません。</td></tr>
+        <tr><th scope="row"><code>KEEP#</code> ／ <code>STOP#</code></th><td>長押し中の更新と停止です。通信確認 <code>PING#</code> だけでは操縦は延長されません。</td></tr>
         <tr><th scope="row"><code>J+15#</code></th><td>停止中に前方距離計を右 15 度に向けます。左は負の角度です。</td></tr>
         <tr><th scope="row"><code>INIT#</code></th><td>停止して機器を初期化します。結果は <code>INIT,OK#</code> または <code>INIT,NG#</code> です。</td></tr>
         <tr><th scope="row"><code>LOG,01,01#</code></th><td>停止中にログを取得します。取得番号 01 の 1 ページ目です。</td></tr>
         <tr><th scope="row"><code>S,37.00,10000,+00#</code></th><td>車体からの通知です。前方 37 cm、ラインは左端のみ黒、距離計は正面です。</td></tr>
       </tbody>
     </table>
-    <p><a href="../../protocol/Bluetooth走行コマンド.md">Tiny:bit と共通の走行コマンド一覧と減速条件</a></p>
+    <p><a href="../../protocol/Bluetooth操縦コマンド.md">Tiny:bit と共通の操縦コマンド一覧と減速条件</a></p>
   </section>
   <footer><a href="../_index.html">← PieCar 総合ガイド</a><a href="../1_デモ_wifi/_index.html">1B　Wi-Fi Direct</a><a href="#top">ページ上部へ ↑</a></footer>
 </main>

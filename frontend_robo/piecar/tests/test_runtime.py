@@ -49,8 +49,12 @@ class RuntimeTests(Installed, unittest.TestCase):
         from direct_runtime import BOOTSTRAP, MAX_BYTES
         original = {p.name: p.read_text(encoding="utf-8") for p in program_paths()}
         files = {k: v.decode("utf-8") for k, v in programs().items()}
-        for name in (*BOOTSTRAP, "assets.json", "commands.json"):
+        for name in (*BOOTSTRAP, "assets.json"):
             self.assertEqual(files[name], original[name], name)
+        self.assertEqual(json.loads(files["commands.json"]), json.loads(original["commands.json"]))
+        self.assertEqual(runtime_source("commands.json", '{ "説明" : "a b" }'), '{"説明":"a b"}')
+        tricky = 'a = 1\nb = 2\ns = "  # 保存"  # 保存\nc = 3  # 説明\n'
+        self.assertEqual(runtime_source("test.py", tricky), tricky.replace('  # 説明', ''))
         drivers = {name: files[name] for name in self.runtime.names}
         self.assertLessEqual(len(packed(drivers)), MAX_BYTES)
         for name, body in drivers.items():

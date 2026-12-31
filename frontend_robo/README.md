@@ -10,7 +10,7 @@
 | 1　接続デモ | [スマホの Bluetooth 操作](./tinybit/1_デモ_bluetooth/_index.html) | [1A Bluetooth](./piecar/1_デモ_bluetooth/_index.html) ／ [1B Wi-Fi](./piecar/1_デモ_wifi/_index.html) | [Bluetooth で文字を送る](./esp32dsp/1_デモ_bluetooth/_index.html) |
 | 2　映像・表示デモ | [Plus のカメラ](./tinybit/2_デモ_camera/_index.html) | [車載・外部カメラ](./piecar/2_デモ_camera/_index.html) | [液晶表示とタッチ操作](./esp32dsp/2_デモ_display/_index.html) |
 | 3　プログラムガイド | [MakeCode 入門](./tinybit/3_プログラムガイド/_index.html) | [Python で停止判定](./piecar/3_プログラムガイド/_index.html) | [USB 転送と画像のデータ量](./esp32dsp/3_プログラムガイド/_index.html) |
-| AiDiy リモコン | [設定と運転](./tinybit/aidiy_tinybit/_index.html) | [準備と更新](./piecar/準備と更新.html) ／ [リモコンの操作](./piecar/aidiy_piecar/_index.html) | [文字と写真の表示](./esp32dsp/aidiy_esp32dsp/_index.html) |
+| AiDiy リモコン | [設定と操縦](./tinybit/aidiy_tinybit/_index.html) | [準備と更新](./piecar/準備と更新.html) ／ [リモコンの操作](./piecar/aidiy_piecar/_index.html) | [文字と写真の表示](./esp32dsp/aidiy_esp32dsp/_index.html) |
 
 [ESP32 Display（実験的機能）](./esp32dsp/_index.html) は、ideaspark 2.8インチへBLEで画像とメッセージを表示します。[リモコンの使い方](./esp32dsp/aidiy_esp32dsp/_index.html) を参照してください。PC起動は `aidiy_esp32dsp`。セットアップ・ビルド・クリーンアップの対象は `--target esp32dsp` です。
 
@@ -59,12 +59,12 @@ Windows の PieCar リモコンで、車体から切断して「SD書き込み�
 | 車体側 | micro:bit V2 に TB9 の HEX を USB 転送 | Raspberry Pi 4B と [専用 microSD](./piecar/準備と更新.html#sd) |
 | 初回の接続 | リモコンで「AiDiy Tiny Bit」を選択。Windows では選んだ機体を初回に自動登録 | Bluetooth か Wi-Fi Direct を選び「接続」。Windows の承認画面が出たら機器名を確認 |
 | 起動モーション | 同梱の TB9 は光と音の後、距離・黒線に関係なく左右へ短く回転 | 車両ブート時に少し車輪が動きます。接続時に距離計が左・右・中央に動きます |
-| 車載映像 | Wi-Fi、対応版は顔追跡あり | 両方式とも走行中も更新。[Bluetooth](./piecar/2_デモ_camera/README.md) は白黒（初期値）とカラーを選択 |
+| 車載映像 | Wi-Fi、対応版は顔追跡あり | 両方式とも操縦中も更新。[Bluetooth](./piecar/2_デモ_camera/README.md) は白黒（初期値）とカラーを選択 |
 | 音声 | PC からの読み上げ・音声再生 | Wi-Fi Direct で [車載 USB マイクとスピーカー](./piecar/README.md#usb-マイクとスピーカー) を利用できます |
-| 距離とライン | 前方 20 cm 以内・距離未取得・黒 1 点以上で最大 20％。2 cm 以内は後退のみ | Tiny:bit と同じ。可動距離計を正面に戻して操作 |
+| 距離とライン | 前方 20 cm 以内・距離未取得・黒 1 点以上で指令上限 5％。2 cm 以内も同じ | Tiny:bit と同じ。可動距離計を正面に戻して操作 |
 | 終了 | 車体停止と切断を確認 | 停止して「切断」。車体は両方式の接続待機に戻る |
 
-方向ボタンや矢印キーを押している間だけ走行し、離すと停止します。走行継続の通信が途絶えると、車体側でも約2秒以内に停止します。診断の `bluetooth_le` が `ready` でも、ペアリングや実機からの応答は別に確認します。
+方向ボタンや矢印キーを押している間だけ操縦し、離すと停止します。操縦継続の通信が途絶えると、車体側でも約2秒以内に停止します。診断の `bluetooth_le` が `ready` でも、ペアリングや実機からの応答は別に確認します。
 
 ## PieCar の構成と起動
 
@@ -94,7 +94,7 @@ MakeCode のネイティブ HEX をまだ取得していない環境では、ビ
 
 **初めての方へ**　[写真付きの日本語ガイド](./tinybit/_index.html)を開いてください。Windows では [かんたん起動.cmd](./tinybit/aidiy_tinybit/かんたん起動.cmd) をダブルクリックすると、接続確認と書き込みができます。カメラ付きの Tiny:bit Plus にも対応しています。
 
-**パソコンで運転するとき**は「リモコン複合版」を書き込み、[aidiy_tinybit.cmd](./aidiy_tinybit.cmd) を開きます。[操作方法](./tinybit/aidiy_tinybit/_index.html#remote)と[プログラムの構成](./tinybit/aidiy_tinybit/remote/README.md)を参照してください。[男性音声での読み上げと短い音声ファイルの再生](./tinybit/aidiy_tinybit/_index.html#voice)にも対応しています。手動操作には Bluetooth を使います。[車載カメラ（Wi-Fi）と外部カメラの映像を切り替えられます](./tinybit/aidiy_tinybit/_index.html#camera)。[TB9 は起動時に車輪が回ります](./tinybit/aidiy_tinybit/_index.html#start)。最初は両輪を浮かせてください。車載カメラの映像を受信中は Bluetooth 未接続なら通常起動後に、Bluetooth 接続中なら操作が 5 秒途切れたときに自動で[顔追跡](./tinybit/aidiy_tinybit/_index.html#face)を行います。[両車共通の BT 走行コマンド](./protocol/Bluetooth走行コマンド.md) を使います。手動運転は[黒線](./tinybit/aidiy_tinybit/_index.html#edge)・[前方 20 cm 以内](./tinybit/aidiy_tinybit/_index.html#near)・距離未取得で減速し、2 cm 以内では後退以外を止めます。自動退避は顔追跡中に働きます。2 cm は超音波センサーの公称測定範囲外です。転落や接触を防げる保証はありません。
+**パソコンで操縦するとき**は「リモコン複合版」を書き込み、[aidiy_tinybit.cmd](./aidiy_tinybit.cmd) を開きます。[操作方法](./tinybit/aidiy_tinybit/_index.html#remote)と[プログラムの構成](./tinybit/aidiy_tinybit/remote/README.md)を参照してください。[男性音声での読み上げと短い音声ファイルの再生](./tinybit/aidiy_tinybit/_index.html#voice)にも対応しています。手動操作には Bluetooth を使います。[車載カメラ（Wi-Fi）と外部カメラの映像を切り替えられます](./tinybit/aidiy_tinybit/_index.html#camera)。[TB9 は起動時に車輪が回ります](./tinybit/aidiy_tinybit/_index.html#start)。最初は両輪を浮かせてください。車載カメラの映像を受信中は Bluetooth 未接続なら通常起動後に、Bluetooth 接続中なら操作が 5 秒途切れたときに自動で[顔追跡](./tinybit/aidiy_tinybit/_index.html#face)を行います。[両車共通の BT 操縦コマンド](./protocol/Bluetooth操縦コマンド.md) を使います。手動操縦は[黒線](./tinybit/aidiy_tinybit/_index.html#edge)・[前方 20 cm 以内](./tinybit/aidiy_tinybit/_index.html#near)・距離未取得で減速し、2 cm 以内でも指定した向きで微速を保ちます。自動退避は顔追跡中に働きます。2 cm は超音波センサーの公称測定範囲外です。転落や接触を防げる保証はありません。
 
 Electron は AiDiy 共通のセットアップ処理で、同じバージョンと OS・CPU に対応した `~/.aidiy/cache/electron` の ZIP を再利用します。展開先は `tinybit/.tinybit` です。`_cleanup.py` は共有 ZIP を残します。`frontend_robo` のみを別の PC にコピーし、共通スクリプトがない場合は Electron 標準のインストーラーを使います。
 
@@ -129,7 +129,7 @@ Yahboom のロボットカー Tiny:bit を Bluetooth で操作するための資
 
 1. micro:bit を車体に取り付けた状態で Tiny:bit の電源を入れます。
 2. スマートフォンの Bluetooth を有効にして、Yahboom の **Mbit** アプリを開きます。自動接続しない場合はアプリの **CONNECT** を押します。
-3. **Car light** で色を変えて、車体が反応するか確認します。公式ガイドの写真では緑ですが、同梱した V2 版の現行実装では接続時に赤、切断時に青を指定しています。走行テストは車輪を浮かせた状態で始めてください。
+3. **Car light** で色を変えて、車体が反応するか確認します。公式ガイドの写真では緑ですが、同梱した V2 版の現行実装では接続時に赤、切断時に青を指定しています。操縦テストは車輪を浮かせた状態で始めてください。
 
 [初回ガイド（英語）](./tinybit/1_デモ_bluetooth/First%20Trial.pdf)の 2～3 ページに接続時の表示、4～5 ページに操作画面があります。
 

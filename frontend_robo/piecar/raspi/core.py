@@ -55,7 +55,7 @@ def start_radio(args):
                 moved = check_motors()
             except Exception:
                 if history:
-                    history.event("走行部", "ブート確認失敗", level=logging.ERROR)
+                    history.event("操縦部", "ブート確認失敗", level=logging.ERROR)
                 raise
             args.announce_boot = moved
             if moved:
@@ -252,7 +252,7 @@ def supervise(args, managed=None, bridge=None):
         discovery_seconds = DISCOVERY_SECONDS
         mark = managed.report
     else:
-        discovery_seconds = 45
+        discovery_seconds = 31
 
     def check_network(network):
         try:
@@ -350,7 +350,7 @@ def supervise(args, managed=None, bridge=None):
                             mark(stage)
                             discovery_stage = stage
                     listening = True
-                    # 45 秒は探索の更新間隔。交渉中は discover() が送信を保留する。
+                    # 探索の更新間隔は未接続時だけ使う。交渉中は discover() が送信を保留する。
                     deadline = monotonic() + discovery_seconds
                 sleep(.2 if managed else .5)
                 continue

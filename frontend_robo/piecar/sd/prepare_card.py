@@ -189,7 +189,7 @@ def update_connection(boot, pc, *, drive=False, refresh_peers=None):
     """認証済みカードを更新。実車制御の有効化には明示的な指定が必要。"""
     original, line = boot_line(boot, updating=True)
     if type(drive) is not bool:
-        raise ValueError("走行設定が不正です")
+        raise ValueError("操縦設定が不正です")
     first = boot / "AIDIYDIR"
     public = (pc / "piecar-wifi-cert.pem").read_bytes()
     if (not public.startswith(b"-----BEGIN CERTIFICATE-----")
@@ -417,9 +417,9 @@ if __name__ == "__main__":
     parser.add_argument("--drive-letter", required=True)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--country", help="初回設定の国コード。実車用の --drive と一緒に指定")
-    mode.add_argument("--update-connection", action="store_true", help="登録と認証を維持して更新。走行設定は指定時のみ変更")
+    mode.add_argument("--update-connection", action="store_true", help="登録と認証を維持して更新。操縦設定は指定時のみ変更")
     mode.add_argument("--add-pc", action="store_true", help="設定済みSDで、このPCを2台目の操作PCとして登録")
-    parser.add_argument("--drive", action="store_true", help="V4.0のブート確認・実センサー・手動走行を有効にする。初回設定では必須")
+    parser.add_argument("--drive", action="store_true", help="V4.0のブート確認・実センサー・手動操縦を有効にする。初回設定では必須")
     parser.add_argument("--archive-existing", action="store_true", help="PCの以前の認証情報を退避し、新しいカードに切り替える")
     parser.add_argument("--refresh-pc-radio", action="store_true", help="初回設定PCの無線登録を追加し直す。--update-connection 専用")
     args = parser.parse_args()

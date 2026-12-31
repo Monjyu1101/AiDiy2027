@@ -8,7 +8,6 @@ const {connectRegistered,connectionMessage,btDiagnostic} = require("./transport.
 const {createConnectionLog} = require("./connection-log.cjs");
 const journal=createConnectionLog();
 const {decodeSpeech} = require("./audio.cjs");
-const {voiceTools} = require("./voice-tools.cjs");
 const {voicePilot} = require("./voice-pilot.cjs");
 const {matchesPreset}=require("./wheels.js");
 const {keys}=require("../../../protocol/robo_protocol.cjs");
@@ -22,6 +21,7 @@ function disconnect(job=current, reason="", recoverable=false) {
     !state.updating && state.program!=="testing") ? {peer:job.peer} : undefined;
   if (!job) return;
   stopped=reason;
+  job.pauseRepeat?.("切断");
   current=null;
   job.trace.end(reason,job.transport?.syncTiming?.());
   job.transport?.close();
@@ -42,10 +42,37 @@ function directFeatures({win,ipcMain,send,trusted,sdBusy}) {
     }
   });
   const decode=(bytes,signal)=>decodeSpeech(win.webContents,bytes,signal);
-  const voice=voiceTools({decode}),autonomy=voicePilot({decode,preloadText:true,log:(event,data)=>log("AI自律",event,data),
-    report:data=>send("wifi:pilotReport",data)});
+  const autonomy=voicePilot({decode,preloadText:true,expression:value=>current?.transport?.expression(value),log:(event,data)=>{
+      log("AI自律",event,data);
+      current?.trace?.pilot?.(event,data);
+    },
+    report:data=>send("wifi:pilotReport",data),repeatContext,onRepeat:(on,active,reason)=>send("wifi:repeatState",on,active,reason)});
   let asking=false;
   const closing=new AbortController();
+  function pauseRepeat(reason) {
+    if(autonomy.repeating()) autonomy.pauseRepeat(reason);
+  }
+  // 反復にも通常のテキスト依頼と同じ権限・観測を毎回取り直す。前回の操作関数は使い回さない。
+  function repeatContext(operation,stoppedAt) {
+    if(closing.signal.aborted || !win.isFocused() || bluetooth || sdBusy()) return null;
+    const job=current;
+    if(!job) return operation==="Codex" ? {signal:closing.signal} : null;
+    const state=job.transport?.status();
+    if(job.locked || !state || state.locked || state.updating || state.resetting || state.program==="testing") return {halt:"車体準備中"};
+    if(state.faces?.holding || state.blocked || state.rejection) return {halt:"保護停止"};
+    if(operation!=="Codex") {
+      const {faces,audio,telemetry}=state;
+      if(!faces?.automatic || !faces.voiceOnly || !state.cameraOn ||
+          audio?.mode!=="AI自律" || !audio.mic || !audio.speaker || audio.closed) return {halt:"自律操縦待ち"};
+      // 車輪の停止と距離計の正面復帰を待つ。途中の音声指令の優先判定は voicePilot で行う。
+      if(!faces.ready || !telemetry || state.motion!=="停止" || state.pointing || telemetry.操縦連動 ||
+          telemetry.角度変更中 || telemetry.角度!==0) return {wait:true};
+    }
+    const context=job.transport.prompt(stoppedAt,true);
+    if(operation!=="Codex" && !context?.execute) return {halt:"操作権限なし"};
+    if(operation!=="Codex" && !context.observation) return {wait:true};
+    return {...context,signal:job.abort.signal};
+  }
   // 起動時は設定のみ作成。失敗してもSD作成を妨げず、接続時に再試行して画面に理由を出す。
   const prepared = ensureProfile().catch(() => {});
   function receive(name, fn) {
@@ -58,7 +85,7 @@ function directFeatures({win,ipcMain,send,trusted,sdBusy}) {
     if (!bluetooth || current || sdBusy()) throw Error("BT 接続を選択してください");
     return bluetoothProof((await config()).token,challenge);
   });
-  receive("wifi:connect", async (recover=false,camera=true,mic=true)=>{
+  receive("wifi:connect", async (recover=false,camera=true,mic=true,wheels=true)=>{
     if (sdBusy()) throw Error("SD書き込み中です");
     if (bluetooth || current) throw Error("接続処理中です");
     if (recover && !resume) throw Error("再接続先の登録を確認できません。");
@@ -71,12 +98,12 @@ function directFeatures({win,ipcMain,send,trusted,sdBusy}) {
       const cfg=await config();
       cfg.camera=camera===true;
       cfg.mic=mic===true;
+      cfg.wheels=wheels===true;
       // 試用版の確定には本物の映像確認が必要。カメラオフなら保存済みの版を使う。
       cfg.latest=cfg.camera ? await latest(cfg.ca) : null;
       const power=await readMotorPower();
       cfg.focused=()=>current===job && !job.locked && win.isFocused();
       cfg.lowPower=Number(power[0])/100;
-      cfg.voice=voice;
       cfg.autonomy=autonomy;
       cfg.trace=job.trace;
       cfg.connectionLog=(event,data)=>{
@@ -90,9 +117,11 @@ function directFeatures({win,ipcMain,send,trusted,sdBusy}) {
       };
       if (current!==job) throw Error("Canceled");
       const progress=message=>{if(current===job) send("wifi:progress",message);};
+      job.trace.step?.("prepared");
       const t=await connectRegistered(job,cfg,progress,(reason,retry)=>disconnect(job,reason,retry));
       if (current!==job) {t.close();throw Error("Canceled");}
       job.transport=t;
+      job.pauseRepeat=pauseRepeat;
       autonomy.startConversation(job.abort.signal);
       const {mode,program,renewMs}=t.status();
       job.power = power.map(Number);
@@ -102,7 +131,7 @@ function directFeatures({win,ipcMain,send,trusted,sdBusy}) {
       if(current===job && !job.abort.signal.aborted) job.trace.failure(e);
       disconnect(job);
       if(retry) {
-        resume={peer:job.peer,pendingRelease:job.pendingRelease,connectUntil:job.connectUntil};
+        resume={peer:job.peer,pendingRelease:job.pendingRelease,connectUntil:job.connectUntil,useSaved:job.useSaved};
         return {recoverable:true,stopped:job.retryMessage,remainingMs:job.remainingMs,received:!confirming && !!job.pendingRelease};
       }
       throw job.link || e.code==="WFD_REGISTRATION_FAILED" || e.code?.startsWith("WFD_LINK_FAILED_")
@@ -110,29 +139,47 @@ function directFeatures({win,ipcMain,send,trusted,sdBusy}) {
     }
   });
   for(const mode of ["track","pilot","gesture","follow","echo"]) {
-    receive("wifi:"+mode,(enabled,holdOnly=false,gestures=true,audioMode,follow=true,echo=true)=>{
+    receive("wifi:"+mode,(enabled,holdOnly=false,gestures=true,audioMode,follow=true)=>{
       const job=current;
       if(!job?.transport || typeof enabled!=="boolean") return false;
       if(enabled && (!win.isFocused() || job.locked || sdBusy())) return false;
-      if(mode==="pilot") return job.transport.pilot(enabled,holdOnly===true,gestures===true,audioMode,follow===true,echo===true);
+      if(mode==="pilot" && (!enabled || holdOnly || audioMode!=="AI自律")) pauseRepeat("操縦切替");
+      if(mode==="pilot") return job.transport.pilot(enabled,holdOnly===true,gestures===true,audioMode,follow===true);
       return job.transport[mode](enabled);
     });
   }
+  receive("wifi:wheels",enabled=>{
+    if(!current?.transport || typeof enabled!=="boolean" ||
+       enabled && (!win.isFocused() || current.locked || sdBusy())) return false;
+    return current.transport.setWheels(enabled);
+  });
   receive("wifi:media",(device,enabled)=>{
     if(!current?.transport || !["車載カメラ","マイク"].includes(device) || typeof enabled!=="boolean" ||
        (enabled && (!win.isFocused() || current.locked || sdBusy()))) return false;
+    if(!enabled) pauseRepeat("機器休止");
     return current.transport.media(device,enabled);
   });
-  receive("wifi:audioMode",mode=>win.isFocused() && !current?.locked && !sdBusy() && (current?.transport?.audioMode(mode,true) ?? false));
+  receive("wifi:audioMode",mode=>{
+    if(mode!=="AI自律") pauseRepeat("解析切替");
+    return win.isFocused() && !current?.locked && !sdBusy() && (current?.transport?.audioMode(mode,true) ?? false);
+  });
+  receive("wifi:repeat",on=>{
+    if(typeof on!=="boolean" || on && (!win.isFocused() || bluetooth || sdBusy() || current?.locked ||
+        current && !current.transport || !autonomy.available())) return false;
+    return autonomy.repeat(on);
+  });
   receive("wifi:autonomyAvailable",()=>autonomy.probe());
-  receive("wifi:ask",async text=>{
+  receive("wifi:pauseRepeat",()=>pauseRepeat("画面操作"));
+  receive("wifi:ask",async (text,autonomous)=>{
     if(asking || !win.isFocused() || bluetooth || current?.locked || sdBusy() ||
-        current && !current.transport || typeof text!=="string" || !text.trim() || text.length>200) return false;
+        current && !current.transport || typeof autonomous!=="boolean" ||
+        typeof text!=="string" || !text.trim() || text.length>200 || /[\p{Cc}]/u.test(text)) return false;
     asking=true;
     try {
       const job=current,context=job?.transport?.prompt();
       const signal=job ? job.abort.signal : closing.signal;
-      return await autonomy.ask(text,signal,context);
+      // 選択を記憶していても、音声解析オフのテキスト依頼を勝手に反復しない。
+      return await autonomy.ask(text,signal,{...context,allowRepeat:autonomous});
     } catch { return false; }
     finally { asking=false; }
   });
@@ -146,12 +193,10 @@ function directFeatures({win,ipcMain,send,trusted,sdBusy}) {
     }
     return autonomy.resolve(id,accept);
   });
-  receive("wifi:toolsAvailable",async()=>{
-    const ready=await voice.probe();
-    if(!ready && current?.transport?.status().audio?.mode==="AIチャット") current.transport.audioMode("オフ");
-    return ready;
+  receive("wifi:initialize",()=>{
+    pauseRepeat("初期化");
+    return win.isFocused() ? current?.transport?.initialize() ?? null : null;
   });
-  receive("wifi:initialize",()=>win.isFocused() ? current?.transport?.initialize() ?? null : null);
   receive("wifi:getLogs",()=>current?.transport?.getLogs() ?? null);
   receive("wifi:testSpeaker",()=>win.isFocused() && !current?.locked && !sdBusy() &&
     (current?.transport?.testSpeaker() ?? false));
@@ -159,7 +204,7 @@ function directFeatures({win,ipcMain,send,trusted,sdBusy}) {
   receive("wifi:updateModule",device=>win.isFocused() ? current?.transport?.updateModule(device) ?? null : null);
   receive("wifi:removeModule",(device,expected)=>win.isFocused() && keys(expected,["version","highestVersion","sha"])
     ? current?.transport?.removeModule(device,expected) ?? null : null);
-  receive("wifi:disconnect",()=>disconnect());
+  receive("wifi:disconnect",()=>{pauseRepeat("切断");disconnect();});
   receive("wifi:frame", after=>{
     if (!Number.isInteger(after)) return null;
     const data=current?.transport?.frame(after);
@@ -179,11 +224,15 @@ function directFeatures({win,ipcMain,send,trusted,sdBusy}) {
     const point=keys(cmd,["命令","角度"]) && cmd.命令==="角度を指定" && sonar.valid(cmd.角度);
     const renew=keys(cmd,["method"]) && cmd.method==="renewAction";
     if (stop || (win.isFocused() && (point || renew || matchesPreset(cmd,current?.power)))) {
+      if(!renew) pauseRepeat(stop ? "停止操作" : "手動操作");
       return current?.transport?.command(cmd) ?? false;
     }
     return false;
   });
-  win.on("blur",()=>current?.transport?.command({命令:"停止"}));
+  win.on("blur",()=>{
+    pauseRepeat("画面離脱");
+    current?.transport?.command({命令:"停止"});
+  });
   // Close and crash must stop even if the renderer cannot send an IPC message.
   win.on("closed",()=>{closing.abort();disconnect();autonomy.close();});
   return {
@@ -191,6 +240,7 @@ function directFeatures({win,ipcMain,send,trusted,sdBusy}) {
     beginBluetooth() {
       if (current || sdBusy()) return false;
       resume=undefined;
+      pauseRepeat("接続変更");
       bluetooth=true;
       btTrace ??=journal.start("BT");
       return true;

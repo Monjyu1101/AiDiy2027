@@ -39,7 +39,7 @@ python _build.py --target piecar</code></pre>
   <section id="sd">
     <div class="tag">手順 2　｜　新しい microSD</div>
     <h2>専用 SD を書き込む</h2>
-    <p>リモコンの「SD書き込み」は、<b>OSOYOO V4.0（Model X ＋ PWM HAT V1.0）専用</b>です。この PC と接続するための初回設定（日本・チャンネル自動）も行い、実車のセンサーと手動走行を有効にします。</p>
+    <p>リモコンの「SD書き込み」は、<b>OSOYOO V4.0（Model X ＋ PWM HAT V1.0）専用</b>です。この PC と接続するための初回設定（日本・チャンネル自動）も行い、実車のセンサーと手動操縦を有効にします。</p>
     <div role="note"><strong>カード全体のデータ、車体の秘密鍵、無線登録が消えます。</strong> 必要なデータは退避します。USB メモリも候補に出るため、対象を特定できない場合は中止してください。</div>
     <figure>
       <a href="SD書き込み.png"><img src="SD書き込み.png" width="536" height="519" alt="起動イメージは piecar.img。例では E の SD カードを選択し、F の USB メモリは選択していない"></a>
@@ -57,7 +57,7 @@ python _build.py --target piecar</code></pre>
     <div class="tag">手順 3　｜　完了表示の確認</div>
     <h2>初回設定が済んだか確認する</h2>
     <dl>
-      <dt>「初回設定済み（実車・手動走行／日本・チャンネル自動）」と出た</dt>
+      <dt>「初回設定済み（実車・手動操縦／日本・チャンネル自動）」と出た</dt>
       <dd>カードの準備は完了です。手動設定は不要です。<a href="#start">最初の起動</a>へ進みます。</dd>
       <dt>「イメージ照合済み。初回設定は未確認」と出た</dt>
       <dd><b>再消去や起動をせず</b>、対象の <code>bootfs</code> を確認します。<code>AIDIYDIR</code> がなければ下の手動設定を使えます。すでにある場合は上書きせず、<code>cmdline.txt</code> の初回設定の指定と <code>FILES.SHA</code>、PC 側の登録との一致を確認します。</dd>
@@ -97,7 +97,7 @@ python _build.py --target piecar</code></pre>
       <pre><code>python sd/prepare_card.py --drive-letter E --update-connection --refresh-pc-radio</code></pre>
       <p>車体の証明書を照合し、現在の無線アダプター情報を既存の登録に追加します。鍵と Bluetooth 登録は維持します。対応するチャンネルを一つに特定できた場合だけ、次の接続でそのチャンネルを最初に試します。通常の Wi-Fi の接続先やパスワードは転送しません。<a href="#second-pc">別の PC を追加する場合はこちら</a>。</p>
     </details>
-    <p>通常の更新では走行設定を維持します。実車制御が無効なカードで実センサーと手動走行を有効にするときだけ、対応基板と配線を確認して <code>--drive</code> を追加します。</p>
+    <p>通常の更新では操縦設定を維持します。実車制御が無効なカードで実センサーと手動操縦を有効にするときだけ、対応基板と配線を確認して <code>--drive</code> を追加します。</p>
     <p>完了後は安全に取り外して車体へ戻します。次の起動で更新され、1 回再起動します。更新結果は <code>bootfs/PIECAR.LOG</code> で確認できます。</p>
     <a href="aidiy_piecar/_index.html#app">接続時に送る車体アプリとの違い →</a>
   </section>

@@ -7,10 +7,9 @@ const RoboVehicleBT=(()=>{
   const labels={F:"前進",B:"後退",L:"左折",R:"右折",SL:"左回転",SR:"右回転"};
   const keys={ArrowUp:"F",ArrowDown:"B",ArrowLeft:"L",ArrowRight:"R",
     KeyW:"F",KeyS:"B",KeyA:"L",KeyD:"R",KeyQ:"SL",KeyE:"SR"};
-  const crawlDistanceCm=20, stopDistanceCm=2;
-  const stopLabel="前方 "+stopDistanceCm+" cm 以内・後退以外を停止";
+  const crawlDistanceCm=20;
   function btPower(power) {
-    if(!Number.isInteger(power) || power<1 || power>100) throw Error("走行出力率が不正です");
+    if(!Number.isInteger(power) || power<1 || power>100) throw Error("操縦出力率が不正です");
     return String(power).padStart(2,"0");
   }
   // 前進の引数は必ず右輪、左輪の順。直進も両方指定する。
@@ -19,8 +18,16 @@ const RoboVehicleBT=(()=>{
   }
   const percent="(?:0[1-9]|[1-9][0-9]|100)";
   const motion=new RegExp("^(?:STEP,)?(?:F,"+percent+"|[BLR]|S[LR]),"+percent+"#$");
+  function videoLimit(age) {
+    return age>=1000 ? crawlPercent : age>=650 ? 10 : 100;
+  }
+  function btKeep(limit=100) {
+    if(limit===100) return "KEEP#";
+    if(limit!==crawlPercent && limit!==10) throw Error("継続時の速度上限が不正です");
+    return "KEEP,"+btPower(limit)+"#";
+  }
   function btMotion(command) {
-    return command==="KEEP#" || (typeof command==="string" && motion.test(command));
+    return typeof command==="string" && (/^KEEP(?:,05|,10)?#$/.test(command) || motion.test(command));
   }
   // 車体の休止時間は停止から 150 ms。停止の書き込み完了から少し余裕を取る。
   // 指令を蓄積せず、押下が続いている間だけリモコンが空きを再確認する。
@@ -32,7 +39,7 @@ const RoboVehicleBT=(()=>{
         if (command==="STOP#" || command==="END#") {
           if (moving) readyAt=now()+160;
           moving=false;
-        } else if (command!=="KEEP#" && btMotion(command)) moving=true;
+        } else if (btMotion(command) && !command.startsWith("KEEP")) moving=true;
       }
     };
   }
@@ -52,7 +59,7 @@ const RoboVehicleBT=(()=>{
     if(temp!==undefined && (+temp < -40 || +temp>125)) return null;
     const data={type:"sample",distance,lines};
     if(field!=="---") {
-      // PieCar の走行連動は L45 / R45、移動中は ~~~。手動指定の角度と区別する。
+      // PieCar の操縦連動は L45 / R45、移動中は ~~~。手動指定の角度と区別する。
       const linked=/^[LR~]/.test(field);
       if(linked && points!==5) return null;
       const 角度=/^[LR]/.test(field) ? Number(field.slice(1))*(field[0]==="L" ? -1 : 1) :
@@ -60,12 +67,12 @@ const RoboVehicleBT=(()=>{
       if(linked && 角度===0) return null;
       if(角度===null ? distance!=="--" : Math.abs(角度)>45) return null;
       data.sonar={角度,角度変更中:field==="***" || field==="~~~",近接:!!alert};
-      if(linked) data.sonar.走行連動=true;
+      if(linked) data.sonar.操縦連動=true;
     } else if(alert) return null;
     if(temp!==undefined) data.temperature=Number(temp);
     return data;
   }
-  // 画面の 0 番は微速。走行指令には速度 5 を使い、停止の 0 と区別する。
+  // 画面の 0 番は微速。操縦指令には速度 5 を使い、停止の 0 と区別する。
   const crawlPercent=5, crawlLabel="微速・指令上限 "+crawlPercent+"％";
   function buttonPower(direction,powers,forwardSpeed,slow=false) {
     if(forwardSpeed===0) return crawlPercent;
@@ -75,13 +82,17 @@ const RoboVehicleBT=(()=>{
   function speedTitle(powers,forwardSpeed) {
     return (forwardSpeed===0 ? "全方向 " : "前進 ")+buttonPower("前進",powers,forwardSpeed)+"％";
   }
-  function btCommand(dir,powers,forwardSpeed,slow=false,step=false) {
-    if(!Object.hasOwn(labels,dir)) throw Error("走行方向が不正です");
-    const power=buttonPower(labels[dir],powers,forwardSpeed,slow);
+  function btWheels(enabled) {
+    if(typeof enabled!=="boolean") throw Error("タイヤの指定が不正です");
+    return enabled ? "WHEEL,ON#" : "WHEEL,OFF#";
+  }
+  function btCommand(dir,powers,forwardSpeed,slow=false,step=false,limit=100) {
+    if(!Object.hasOwn(labels,dir)) throw Error("操縦方向が不正です");
+    const power=Math.min(limit,buttonPower(labels[dir],powers,forwardSpeed,slow));
     if(dir==="F") return btForward(power,power,step);
     return (step ? "STEP," : "")+dir+","+btPower(power)+"#";
   }
-  return {hello,sample,capabilities,labels,keys,driveGate,crawlPercent,crawlDistanceCm,stopDistanceCm,
-    crawlLabel,stopLabel,buttonPower,speedTitle,btCommand,btForward,btMotion};
+  return {hello,sample,capabilities,labels,keys,driveGate,crawlPercent,crawlDistanceCm,
+    crawlLabel,buttonPower,speedTitle,btCommand,btForward,btMotion,btKeep,videoLimit,btWheels};
 })();
 if(typeof module!=="undefined") module.exports=RoboVehicleBT;

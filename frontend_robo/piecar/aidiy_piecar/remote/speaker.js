@@ -28,7 +28,7 @@ function drawPieCarAudio(canvas,audio) {
   }
 }
 
-// PC でのモニター再生だけを制御。車載マイクの受信・自動操縦の返送はメインプロセスで続く。
+// PC でのモニター再生だけを制御。車載マイクの受信・自律操縦の返送はメインプロセスで続く。
 function createPieCarSpeaker() {
   let context, next=0, enabled=true, failed=false;
   const sources=new Set();

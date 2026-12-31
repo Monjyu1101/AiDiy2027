@@ -19,14 +19,20 @@ function Wait-WfdTask($task, [int]$milliseconds, [string]$timeout, $cancel, $obs
         if ($null -eq $observation) {
             $finished = $task.Wait($milliseconds)
         } else {
-            # 検索を一度だけ発行し、元の期限内で通常 Wi-Fi が途中で変わったかも確認する。
+            # 同じ WinRT 処理を待ちながら、元の期限内で通常 Wi-Fi の変化も確認する。
             $watch = [Diagnostics.Stopwatch]::StartNew()
             $finished = $false
             while (($left = $milliseconds - [int]$watch.ElapsedMilliseconds) -gt 0) {
                 $finished = $task.Wait([Math]::Min(1000, $left))
                 if ($finished -or $left -le 1000) { break }
                 $sample = Get-WfdChannel
-                if ($sample -eq -2 -or $sample -ne $observation.channel) { $observation.changed = $true }
+                if ($timeout -ceq 'WFD_LINK_TIMEOUT') {
+                    # 参加後のチャンネルは OS が選ぶ。変化だけを通知し、進行中の参加は中断・再発行しない。
+                    if ($sample -ne $observation.channel) {
+                        Write-WfdStage 'linkRadio' -channel $sample
+                        $observation.channel = $sample
+                    }
+                } elseif ($sample -eq -2 -or $sample -ne $observation.channel) { $observation.changed = $true }
             }
         }
     } catch {
@@ -39,6 +45,12 @@ function Wait-WfdTask($task, [int]$milliseconds, [string]$timeout, $cancel, $obs
     }
     if (-not $finished) {
         $cancel.Cancel()
+        # 解放が完了した場合だけ、同じプロセスで次の検索を受け付ける。
+        if ($timeout -ceq 'WFD_LINK_TIMEOUT' -and $null -ne $observation) {
+            try { [void]$task.Wait(1500) } catch { }
+            $observation.pending = -not ($task.IsCanceled -or $task.IsFaulted)
+            if ($task.Status -eq 'RanToCompletion' -and $null -ne $task.Result) { $task.Result.Dispose() }
+        }
         throw $timeout
     }
     $task.GetAwaiter().GetResult()
@@ -62,9 +74,22 @@ function Select-WfdTarget($rows, [string]$name) {
 function Write-WfdStage([string]$stage, [int]$attempt=0, [int]$limit=0, [int]$waitSeconds=0, [int]$channel=0) {
     [Console]::Out.WriteLine((ConvertTo-Json -Compress -InputObject @{stage=$stage; attempt=$attempt; limit=$limit; waitSeconds=$waitSeconds; channel=$channel}))
 }
-function Get-WfdScan([int]$timeout, $observation) {
+function Get-WfdScan([int]$timeout, $observation, [string]$name='', [string]$pinned='') {
     $selector = $wfd::GetDeviceSelector($selectorType::AssociationEndpoint)
     $props = [string[]]@('System.Devices.Aep.IsPaired', 'System.Devices.Aep.CanPair', 'System.Devices.Aep.IsPresent')
+    if ($pinned) {
+        # 直前に登録を確認した同一の相手だけ、出現通知を受け次第、探索を終了する。
+        # 監視を止めてから、下流で重複・在圏・登録済みIDを再照合し、交渉に進む。
+        $type = Get-WfdPairingType
+        $scan = $type::Watch($selector, $props, $name)
+        try {
+            $scan.Start()
+            $found = Wait-WfdTask $scan.Ready $timeout 'WFD_SCAN_TIMEOUT' $scan $observation
+            if (-not $found -or -not $scan.StopAndWait()) { throw 'WFD_WATCH_FAILED' }
+            return $scan.Results()
+        } finally { $scan.Dispose() }
+    }
+    # 初回は同名の複数台を見落とさないよう列挙完了まで待つ。
     Wait-Wfd ($info::FindAllAsync($selector, $props, $kind::AssociationEndpoint)) $collection $timeout 'WFD_SCAN_TIMEOUT' $observation
 }
 function Test-WfdPresent($target) {
@@ -86,17 +111,18 @@ function Get-WfdPeer($target, [string]$pinned) {
     if ($pinned -and ($pinned -cne $id -or -not $target.Pairing.IsPaired)) { throw 'WFD_PEER_CHANGED' }
     return $id
 }
-function Find-WfdTarget([string]$name, [string]$pinned='') {
-    # 空の結果が即時に戻っても車体の 45 秒の待機をまたぐ。検索にかかった時間は差し引く。
+function Find-WfdTarget([string]$name, [string]$pinned='', $linkRadio=$null) {
+    # 未検出時だけ開始から開始まで19秒。車体の31秒の巡回更新と毎回重ねない。
+    # 切替を検出した後の同一相手の照合と、登録・参加中の処理には周期を適用しない。
     $clock = [Diagnostics.Stopwatch]::StartNew()
-    $spacing = @(0,1000,2000,4000,8000,16000,16000,16000,16000,9000)
-    $limit = $spacing.Count
+    $spacing = 19000
     $budget = 90000
+    $limit = [int][Math]::Ceiling($budget / $spacing)
     $reason = 'WFD_NOT_FOUND'
     $seen = $null
     for ($attempt = 1; $attempt -le $limit; $attempt++) {
         if ($attempt -gt 1) {
-            $pause = [Math]::Max(750, ($spacing[$attempt-1] - [int]$round.ElapsedMilliseconds))
+            $pause = if ($seen) { 750 } else { [Math]::Max(750, ($spacing - [int]$round.ElapsedMilliseconds)) }
             if (-not $seen -and $clock.ElapsedMilliseconds + $pause -gt $budget - 1000) { break }
             Start-Sleep -Milliseconds $pause
         }
@@ -108,7 +134,7 @@ function Find-WfdTarget([string]$name, [string]$pinned='') {
         $baseline = @{channel=$channel; clock=$round; changed=$false}
         Write-WfdStage 'search' $attempt $limit
         try {
-            $rows = @(Get-WfdScan ([Math]::Min(18000, $remaining)) $baseline)
+            $rows = @(Get-WfdScan ([Math]::Min(18000, $remaining)) $baseline $name $pinned)
             $candidate = Select-WfdTarget $rows $name
             if (-not (Test-WfdPresent $candidate)) { throw 'WFD_NOT_FOUND' }
         } catch {
@@ -124,6 +150,7 @@ function Find-WfdTarget([string]$name, [string]$pinned='') {
         $radio = Wait-WfdRadio $baseline
         if (-not $radio.changed) {
             if ($seen -and $radio.channel -ne $seen.channel) { throw 'WFD_CHANNEL_UNSTABLE' }
+            if ($null -ne $linkRadio) { $linkRadio.channel = $radio.channel }
             Write-WfdStage 'radio' -channel $radio.channel
             return $candidate
         }
@@ -166,12 +193,18 @@ function Get-WfdPairingType {
     # 通知は別スレッドから届くため、PowerShell の Runspace に依存しないハンドラーを使う。
     $code = @"
 using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
 using System.Runtime.InteropServices;
 using Windows.Devices.Enumeration;
 using Windows.Devices.WiFiDirect;
 using Windows.Foundation;
 
 public sealed class PieCarPairing : IDisposable {
+    public static Task<string> ReadRelease() { return Task.Run(() => Console.ReadLine()); }
+    public static PieCarWatcher Watch(string selector, string[] props, string name) {
+        return new PieCarWatcher(DeviceInformation.CreateWatcher(selector, props, DeviceInformationKind.AssociationEndpoint), name);
+    }
     // Native Wi-Fi の読み取りのみ。接続先名の照会・再スキャン・設定変更は行わない。
     [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
     private struct InterfaceInfo {
@@ -223,6 +256,72 @@ public sealed class PieCarPairing : IDisposable {
         return source.PairAsync(DevicePairingKinds.ConfirmOnly, DevicePairingProtectionLevel.Default, settings);
     }
     public void Dispose() { source.PairingRequested -= OnRequest; }
+}
+
+// WinRT の通知スレッドから PowerShell を呼ばない。停止完了後だけ列挙結果を返す。
+public sealed class PieCarWatcher : IDisposable {
+    private readonly DeviceWatcher watcher;
+    private readonly string name;
+    private readonly Dictionary<string, DeviceInformation> devices = new Dictionary<string, DeviceInformation>();
+    private readonly TaskCompletionSource<bool> ready = new TaskCompletionSource<bool>();
+    private readonly TaskCompletionSource<bool> stopped = new TaskCompletionSource<bool>();
+    private volatile bool failed;
+    public Task<bool> Ready { get { return ready.Task; } }
+    public PieCarWatcher(DeviceWatcher watcher, string name) {
+        this.watcher = watcher;
+        this.name = name;
+        watcher.Added += Added;
+        watcher.Updated += Updated;
+        watcher.Removed += Removed;
+        watcher.EnumerationCompleted += Completed;
+        watcher.Stopped += Stopped;
+    }
+    private void Check(DeviceInformation item) {
+        object current;
+        if (item.Name == name && item.Pairing.IsPaired &&
+            item.Properties.TryGetValue("System.Devices.Aep.IsPresent", out current) && true.Equals(current))
+            ready.TrySetResult(true);
+    }
+    private void Added(DeviceWatcher sender, DeviceInformation item) {
+        try { lock (devices) { devices[item.Id] = item; Check(item); } }
+        catch (Exception) { failed = true; ready.TrySetResult(false); }
+    }
+    private void Updated(DeviceWatcher sender, DeviceInformationUpdate change) {
+        try {
+            lock (devices) {
+                DeviceInformation item;
+                if (devices.TryGetValue(change.Id, out item)) { item.Update(change); Check(item); }
+            }
+        } catch (Exception) { failed = true; ready.TrySetResult(false); }
+    }
+    private void Removed(DeviceWatcher sender, DeviceInformationUpdate change) {
+        lock (devices) { devices.Remove(change.Id); }
+    }
+    private void Completed(DeviceWatcher sender, object args) { ready.TrySetResult(true); }
+    private void Stopped(DeviceWatcher sender, object args) {
+        ready.TrySetResult(false);
+        stopped.TrySetResult(sender.Status == DeviceWatcherStatus.Stopped);
+    }
+    public void Start() { watcher.Start(); }
+    public void Cancel() {
+        var status = watcher.Status;
+        if (status == DeviceWatcherStatus.Started || status == DeviceWatcherStatus.EnumerationCompleted) watcher.Stop();
+    }
+    public bool StopAndWait() {
+        Cancel();
+        return stopped.Task.Wait(1500) && stopped.Task.Result && !failed;
+    }
+    public DeviceInformation[] Results() {
+        lock (devices) { return new List<DeviceInformation>(devices.Values).ToArray(); }
+    }
+    public void Dispose() {
+        Cancel();
+        watcher.Added -= Added;
+        watcher.Updated -= Updated;
+        watcher.Removed -= Removed;
+        watcher.EnumerationCompleted -= Completed;
+        watcher.Stopped -= Stopped;
+    }
 }
 "@
     $meta = Join-Path $env:SystemRoot 'System32\WinMetadata'
@@ -305,37 +404,78 @@ function Wait-WfdRadio($baseline=$null) {
     }
     throw 'WFD_CHANNEL_UNSTABLE'
 }
-function New-WfdLink($target, $parameters) {
-    if ($null -eq $parameters) {
-        # 再検索で同じ登録先を確認済み。Windows に保存された接続条件を使用する。
-        return Wait-Wfd ($wfd::FromIdAsync($target.Id)) $wfd 38000 'WFD_LINK_TIMEOUT'
+function Wait-WfdRelease([int]$channel) {
+    # IP 応答の後も、制御のタイムアウトより短い間隔で通常 Wi-Fi の変化だけを報告する。
+    # WlanQueryInterface は現在値の照会。探索、再接続、参加条件の変更は行わない。
+    try {
+        $type = Get-WfdPairingType
+        $release = $type::ReadRelease()
+    } catch {
+        [void][Console]::ReadLine()
+        return
     }
-    Wait-Wfd ($wfd::FromIdAsync($target.Id, $parameters)) $wfd 38000 'WFD_LINK_TIMEOUT'
+    while (-not $release.Wait(500)) {
+        $observed = Get-WfdChannel
+        if ($observed -ne $channel) {
+            Write-WfdStage 'sessionRadio' -channel $observed
+            $channel = $observed
+        }
+    }
 }
-function Open-WfdLink($target, $parameters) {
+function New-WfdLink($target, $parameters, $linkRadio=$null) {
+    if ($null -eq $parameters) {
+        # 同じ登録先での復旧時は、無線の接続後も WinRT が参加を確定するまで待つ。
+        # 初回の検索には適用せず、親の検出後 180 秒の期限も延ばさない。
+        return Wait-Wfd ($wfd::FromIdAsync($target.Id)) $wfd 60000 'WFD_LINK_TIMEOUT' $linkRadio
+    }
+    Wait-Wfd ($wfd::FromIdAsync($target.Id, $parameters)) $wfd 38000 'WFD_LINK_TIMEOUT' $linkRadio
+}
+function Open-WfdLink($target, $parameters, $linkRadio=$null) {
     # 登録済みの復旧は transport.cjs の再検索と保存済み条件で行う。ここで重ねて参加しない。
-    $link = New-WfdLink $target $parameters
+    $link = New-WfdLink $target $parameters $linkRadio
     if ($null -eq $link) { throw 'WFD_LINK_EMPTY' }
     return $link
 }
 $device = $null
 try {
+    # PC 内の型だけ先に用意。親から入力が来るまでは電波の照会・検索を始めない。
+    try { [void](Get-WfdPairingType) } catch { } # 照会非対応時の扱いは Get-WfdChannel と同じ
     $name = [Console]::ReadLine()
+    if ([string]::IsNullOrEmpty($name)) { return }
     $expected = [Console]::ReadLine()
     $pinned = [Console]::ReadLine()
     $useSaved = [Console]::ReadLine() -ceq 'saved'
     if ($useSaved -and -not $pinned) { throw 'WFD_PEER_CHANGED' }
-    $target = Find-WfdTarget $name $pinned
-    $peer = Get-WfdPeer $target $pinned
-    $parameters = if (-not $useSaved) { New-WfdClientParameters }
-    if (-not $target.Pairing.IsPaired) {
-        $pairingResult = [Windows.Devices.Enumeration.DevicePairingResult,Windows.Devices.Enumeration,ContentType=WindowsRuntime]
-        Write-WfdStage 'pairing'
-        Confirm-WfdTarget $target $pairingResult $parameters
+    # 同じ接続操作内の再検索だけ、初期化した WinRT の型を再利用する。
+    # 開始の判断、解放待ち、全体の期限は PC リモコン側。同じ登録済み機器以外は開かない。
+    while ($true) {
+        $linkRadio = @{}
+        $target = Find-WfdTarget $name $pinned $linkRadio
+        $peer = Get-WfdPeer $target $pinned
+        $parameters = if (-not $useSaved) { New-WfdClientParameters }
+        if (-not $target.Pairing.IsPaired) {
+            $pairingResult = [Windows.Devices.Enumeration.DevicePairingResult,Windows.Devices.Enumeration,ContentType=WindowsRuntime]
+            Write-WfdStage 'pairing'
+            Confirm-WfdTarget $target $pairingResult $parameters
+        }
+        [Console]::Out.WriteLine((ConvertTo-Json -Compress -InputObject @{stage='peer'; peer=$peer; registered=$true}))
+        Write-WfdStage 'link'
+        try {
+            $device = Open-WfdLink $target $parameters $linkRadio
+            break
+        } catch {
+            $failure = $_.Exception.Message
+            if ($pinned -or $useSaved -or $linkRadio.pending -or
+                $failure -cnotmatch '^WFD_LINK_(EMPTY|TIMEOUT|FAILED_[0-9A-F]{8})$') { throw }
+            $target = $parameters = $null
+            [Console]::Out.WriteLine((ConvertTo-Json -Compress -InputObject @{stage='linkFailed';reason=$failure}))
+            $instruction = [Console]::ReadLine()
+            if (-not $instruction) { return }
+            if ($instruction -cne ('saved ' + $peer)) { throw 'WFD_PEER_CHANGED' }
+            $pinned = $peer
+            $useSaved = $true
+        }
     }
-    [Console]::Out.WriteLine((ConvertTo-Json -Compress -InputObject @{stage='peer'; peer=$peer; registered=$true}))
-    Write-WfdStage 'link'
-    $device = Open-WfdLink $target $parameters
     Write-WfdStage 'ip'
     $deadline = [DateTime]::UtcNow.AddSeconds(18)
     do {
@@ -347,7 +487,7 @@ try {
         Start-Sleep -Milliseconds 150
     } while ([DateTime]::UtcNow -lt $deadline)
     ConvertTo-Json -InputObject @($pairs) -Compress
-    [void][Console]::ReadLine()
+    Wait-WfdRelease $linkRadio.channel
 } catch {
     $why = $_.Exception.Message
     if ($why -cnotmatch '^(WFD_[A-Za-z0-9_]+|Windows の(ペアリング|機器検索)に失敗しました（0x[0-9A-F]{8}）。)$') {

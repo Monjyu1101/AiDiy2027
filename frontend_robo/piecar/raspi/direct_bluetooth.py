@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from direct_methods import create_robot
 from direct_modules import Devices
 from direct_program import Application, Programs
-from piecar_control import BT_REPORT, SESSION_SECONDS, motion_request, sonar_request
+from piecar_control import BT_KEEP, BT_REPORT, SESSION_SECONDS, motion_request, sonar_request
 from piecar_devices import bluetooth_frame
 from piecar_gatt import Rx, run
 from piecar_history import BT_REGISTRATION_SECONDS
@@ -22,10 +22,11 @@ ECHO = {"オフ": b"ECHO,OFF#", "準備中": b"ECHO,START#", "待機中": b"ECHO
         "録音中": b"ECHO,REC#", "再生中": b"ECHO,PLAY#", "利用不可": b"ECHO,ERROR#"}
 SPEAKER_TEST = b"SPK,1233:1719,30#"
 MIC = (b"MIC,OFF#", b"MIC,ON#")
+WHEEL = (b"WHEEL,OFF#", b"WHEEL,ON#")
 
 
 def rejected(value):
-    for prefix in (b"SPK,", b"ECHO,", b"MIC,"):
+    for prefix in (b"SPK,", b"ECHO,", b"MIC,", b"WHEEL,"):
         if value.startswith(prefix):
             return prefix + b"NG#"
     return b"XB#"
@@ -39,6 +40,7 @@ class BluetoothRx(Rx):
         self.session, self.cert, self.keys, self.log = session, cert, keys, log
         self.challenge = self.ident = self.stamp = None
         self.app = self.modules = self.pending = None
+        self.disabling = None
         self.polling = False
         self.echo_report = None
         self.speaker_action = None
@@ -141,7 +143,7 @@ class BluetoothRx(Rx):
                 s.robot = create_robot(s, self.ident, self.modules, modules=self.modules,
                                        bt_camera=self.live.stop if self.live else None)
                 # Windows が通知を受け取り V4 を返すまでは停止したまま準備中。
-                # まだ接続の有効期限を開始せず、走行・カメラ・ログ操作も受け付けない。
+                # まだ接続の有効期限を開始せず、操縦・カメラ・ログ操作も受け付けない。
                 self.negotiating = asyncio.Event()
                 if "マイク" in s.robot.devices:
                     # PC の設定が届くまでは USB 入力を開かない。
@@ -196,8 +198,8 @@ class BluetoothRx(Rx):
             self.action = None
             pan = self.control.sonar
             if value == b"STOP#" and (pan and pan.following or self.session.audio and self.session.audio.echo):
-                # 車輪を止めても走行連動の正面復帰と音声設定は保つ。手動首振りは中断する。
-                self.session.robot.stop_now("走行部", ("左右車輪",))
+                # 車輪を止めても操縦連動の正面復帰と音声設定は保つ。手動首振りは中断する。
+                self.session.robot.stop_now("操縦部", ("左右車輪",))
                 if pan and not pan.following:
                     self.session.robot.stop_now("前方距離計", ("測距サーボ",))
             else:
@@ -211,17 +213,29 @@ class BluetoothRx(Rx):
         if value == b"V4#" and not self.control.standard:
             self.control.standard = True
             return b"V4#"
-        sound = value in (b"ECHO,ON#", b"ECHO,OFF#", SPEAKER_TEST, *MIC)
-        if not self.control.standard or not (sound or value in (b"PING#", b"KEEP#", b"INIT#")
+        if self.action and value in BT_KEEP:
+            value = self.control.limit_hold(value)
+        setting = value in (b"ECHO,ON#", b"ECHO,OFF#", SPEAKER_TEST, *MIC, *WHEEL)
+        if not self.control.standard or not (setting or value in (b"PING#", b"INIT#") or value in BT_KEEP
                                              or motion_request(value) or sonar_request(value) is not None):
             self.disconnect()
             return b"XE#"
         if self.pending and not self.pending.done():
             if value == b"PING#":
                 return None
+            if value == b"WHEEL,OFF#":
+                # 直前の操縦・継続が応答待ちでも即時停止する。設定は同じ接続内で一度だけ
+                # 標準の「車体／タイヤを設定」に渡し、停止や切断を越えて再始動させない。
+                if self.pending is not self.disabling:
+                    self.epoch += 1
+                    self.action = None
+                    self.polling = False
+                    self.session.robot.stop_now("操縦部", ("左右車輪",))
+                    self.pending = self.disabling = asyncio.create_task(self.disable_after(self.pending, self.ident))
+                return None
             # ATT の書き込み完了後も機器の状態取得が続く場合がある。
             # 測定中だけ 1 件を短時間待たせ、停止・切断をまたいだ指令は破棄する。
-            if not self.polling or not (sound or value == b"KEEP#" or motion_request(value)):
+            if not self.polling or not (setting or value == b"KEEP#" or motion_request(value)):
                 return rejected(value)
             self.polling = False
             end = self.session.clock() + .15
@@ -229,7 +243,14 @@ class BluetoothRx(Rx):
             return None
         self.polling = value == b"PING#"
         self.pending = asyncio.create_task(self.dispatch(value, self.epoch))
+        if value == b"WHEEL,OFF#":
+            self.disabling = self.pending
         return None
+
+    async def disable_after(self, previous, ident):
+        await previous
+        if self.owns and self.ident == ident:
+            await self.dispatch(b"WHEEL,OFF#", self.epoch)
 
     async def after_poll(self, poll, value, epoch, end):
         await poll
@@ -242,11 +263,13 @@ class BluetoothRx(Rx):
 
     async def dispatch(self, value, epoch):
         try:
-            if not self.owns or epoch != self.epoch:
+            if not self.owns or (epoch != self.epoch and value != b"WHEEL,OFF#"):
                 return
             reply = await self.invoke("heartbeat")
             if reply["result"] != "OK" or not self.owns:
                 raise ValueError("heartbeat")
+            if epoch != self.epoch and value != b"WHEEL,OFF#":
+                return
             self.control.session = self.session.clock() + SESSION_SECONDS
             sync = reply["data"]["sync"]
             if value == b"PING#":
@@ -264,6 +287,14 @@ class BluetoothRx(Rx):
                             self.tx.send(b"SPK,DONE#" if state == "completed" else b"SPK,NG#")
                 return
             if epoch != self.epoch:
+                return
+            if value in WHEEL:
+                params = {"有効": value == b"WHEEL,ON#"}
+                result = await self.invoke("executeCommand", device="車体", command="タイヤを設定",
+                                           params=params, sync=sync)
+                if self.owns and (epoch == self.epoch or value == b"WHEEL,OFF#"):
+                    ok = result["result"] == "OK" and result["data"] == params
+                    self.tx.send(value if ok else b"WHEEL,NG#")
                 return
             if value in MIC:
                 if value == b"MIC,ON#":
@@ -301,7 +332,7 @@ class BluetoothRx(Rx):
                         self.tx.send(b"ECHO,NG#")
                 return
             if value == b"INIT#":
-                # 初期化は共通の init。走行部リセットで消える BLE の通信状態だけを戻す。
+                # 初期化は共通の init。操縦部リセットで消える BLE の通信状態だけを戻す。
                 self.action = None
                 result = await self.invoke("init", device="車体", sync=sync)
                 if not self.owns or epoch != self.epoch:
@@ -317,18 +348,18 @@ class BluetoothRx(Rx):
             if angle is not None:
                 result = await self.invoke("executeCommand", device="前方距離計", command="角度を指定",
                                            params={"角度": angle}, sync=sync)
-            elif value == b"KEEP#":
+            elif value in BT_KEEP:
                 if not self.action:
                     self.tx.send(b"XB#")
                     return
-                result = await self.invoke("renewAction", device="走行部", action=self.action, sync=sync)
+                result = await self.invoke("renewAction", device="操縦部", action=self.action, sync=sync)
             else:
                 params, hold = motion_request(value)
-                result = await self.invoke("executeCommand", device="走行部", command="走行", params=params, sync=sync)
+                result = await self.invoke("executeCommand", device="操縦部", command="操縦", params=params, sync=sync)
             if not self.owns or self.epoch != epoch:
                 return
             if result["result"] == "OK":
-                if value != b"KEEP#":
+                if value not in BT_KEEP:
                     self.action = result["data"]["action"] if hold else None
                 self.tx.send(b"OK#")
             else:

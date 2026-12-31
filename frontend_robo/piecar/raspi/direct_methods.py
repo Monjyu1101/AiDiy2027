@@ -1,5 +1,6 @@
 """PieCar の固定側。署名アプリの翻訳結果を実行直前に制約と照合する。"""
 from piecar_control import MAX_PWM_PERCENT
+from piecar_lcd import valid_eyes
 from piecar_devices import COMMANDS, PARTS, check_plan, observation, paused_read, test_frame
 from piecar_monitor import STANDBY
 from robo_protocol import Fault, Operation, Robot, check
@@ -56,7 +57,12 @@ async def validate_translations(worker, *, only=None):
                 params = {"USB識別子": "1233:1719", "再生音量": 30}
                 check_plan(device, command, params, await worker.translate(device, command, params, sample))
                 continue
-            if device == "スピーカー" and command == "オウム返しを設定":
+            if device == "液晶":
+                for pair in ("通常", "➡ー"):
+                    params = {"表情": pair}
+                    check_plan(device, command, params, await worker.translate(device, command, params, sample))
+                continue
+            if (device, command) in (("スピーカー", "オウム返しを設定"), ("車体", "タイヤを設定")):
                 for enabled in (True, False):
                     params = {"有効": enabled}
                     check_plan(device, command, params, await worker.translate(device, command, params, sample))
@@ -74,7 +80,7 @@ async def validate_translations(worker, *, only=None):
                 continue
             for left, right in ((1, 1), (-1, -1), (0, 1), (1, 0), (-1, 1), (1, -1),
                                 (.2, .5), (.5, .45), (-.2, -.5)):
-                params = {"左輪推力": left, "右輪推力": right, "走行秒数": .5}
+                params = {"左輪推力": left, "右輪推力": right, "操縦秒数": .5}
                 plan = await worker.translate(device, command, params, sample)
                 check_plan(device, command, params, plan)
 
@@ -101,16 +107,18 @@ def create_robot(session, ident, worker, *, modules=None, allow_updates=False, b
         session.synchronize(ident, seen.get("車載カメラ", 0))
 
     def stop(device):
+        if device in (None, "液晶"):
+            session.eyes = None
         stop_audio = device in (None, "スピーカー", "マイク")
         if pilot and pilot.running and device != "スピーカー":
             pilot.pause()
             # 操縦権を失った場合は、車輪と距離計のどちらの指令も残さない。
             device = None
-        if device in (None, "走行部"):
+        if device in (None, "操縦部"):
             session.stop(ident)
         if device in (None, "前方距離計") and session.control.sonar:
             session.control.sonar.cancel()
-        # 自動操縦の休止に伴う走行停止では、独立した音声の選択を変更しない。
+        # 自律操縦の休止に伴う操縦停止では、独立した音声の選択を変更しない。
         if stop_audio and session.audio:
             session.audio.set_echo(False)
             if device != "マイク":
@@ -120,14 +128,16 @@ def create_robot(session, ident, worker, *, modules=None, allow_updates=False, b
         if pilot:
             if device == pilot.device:
                 return pilot.status() if command == "状態を取得" else params
-            if pilot.running and not pilot.issuing and device == "走行部" and command == "走行":
-                raise Fault("PRECONDITION", "手動走行の前に自動操縦を解除してください")
+            if pilot.running and not pilot.issuing and device == "操縦部" and command == "操縦":
+                raise Fault("PRECONDITION", "手動操縦の前に自律操縦を解除してください")
         if device in session.suspended:
             if command == PARTS.get(device):
                 return paused_read(device, snapshot(session))
             raise Fault("PRECONDITION", "休止中の機器は start で再開してください")
-        if device == "走行部" and command == "走行" and params["左輪推力"] == params["右輪推力"] == 0:
+        if device == "操縦部" and command == "操縦" and params["左輪推力"] == params["右輪推力"] == 0:
             raise Fault("INVALID_PARAMS", "両輪を止める場合は「停止」を使ってください")
+        if device == "液晶" and command == "表情を設定" and params["表情"] != "通常" and not valid_eyes(params["表情"]):
+            raise Fault("INVALID_PARAMS", "表情は左右の目を2文字で指定してください")
         # 読み取りは掲示板のロックを得てから観測する。先読みして順序を逆にしない。
         sample = None if modules and COMMANDS[device][command]["kind"] == "read" else snapshot(session)
         return await worker.translate(device, command, params, sample)
@@ -139,6 +149,14 @@ def create_robot(session, ident, worker, *, modules=None, allow_updates=False, b
             return pilot.accept(params)
         if device in session.suspended:
             raise Fault("PRECONDITION", "休止中の機器は start で再開してください")
+        if device == "車体" and command == "タイヤを設定":
+            enabled = check_plan(device, command, params, plan)
+            session.control.set_wheels(enabled)
+            return {"有効": enabled}
+        if device == "液晶" and command == "表情を設定":
+            pair = check_plan(device, command, params, plan)
+            session.eyes = None if pair == "通常" else pair
+            return {"表情": pair}
         if device == "スピーカー" and command == "試験再生":
             target = check_plan(device, command, params, plan)
             if (session.trial or session.init_failed or session.control.direction is not None
@@ -160,7 +178,7 @@ def create_robot(session, ident, worker, *, modules=None, allow_updates=False, b
         if device == "前方距離計":
             angle = check_plan(device, command, params, plan)
             if (not sonar or session.trial or session.init_failed or session.control.direction is not None
-                    or sonar.moving or session.require_video and not session.fresh()):
+                    or sonar.moving or session.require_video and not session.shown):
                 raise Fault("PRECONDITION", "車体を停止し、接続と映像を確認してください")
             if sonar.angle is None and angle:
                 raise Fault("PRECONDITION", "センサーを0度に戻してください")
@@ -173,24 +191,22 @@ def create_robot(session, ident, worker, *, modules=None, allow_updates=False, b
             return Operation(sonar.cancel, sonar.poll)
         thrust, seconds, limit = check_plan(device, command, params, plan)
         if not session.control.can_steer:
-            raise Fault("PRECONDITION", "センサーを0度に戻してから走行してください")
-        if ((session.require_video and (not session.fresh() or session.shown <= session.last_step))
-                or not measured(session.read_sensors())):
-            raise Fault("PRECONDITION", "走行には新しい映像とラインの測定が必要です")
+            raise Fault("PRECONDITION", "センサーを0度に戻してから操縦してください")
+        if not measured(session.read_sensors()):
+            raise Fault("PRECONDITION", "操縦にはラインの測定が必要です")
         if not session.drive(ident, thrust, seconds, limit=limit):
             raise Fault("PRECONDITION", "映像・測定値・休止時間・車体の制限を確認してください")
-        if session.audio:
+        if session.audio and (session.control.output_live or sonar and sonar.moving):
             session.audio.motion_started()
         if modules and sonar and sonar.following:
             modules.board.clear()
         control = session.control
-        session.last_step = session.shown
 
         def halt():
             control.halt(session.clock())
 
         def poll():
-            if session.blocked == "走行期限切れ":
+            if session.blocked == "操縦期限切れ":
                 return None  # 共通側でも同じ期限を監視し expired を返す。
             if session.blocked:
                 return "車体の保護停止"
@@ -203,11 +219,11 @@ def create_robot(session, ident, worker, *, modules=None, allow_updates=False, b
 
         def renew():
             if not session.renew(ident):
-                raise Fault("PRECONDITION", "走行を継続できません")
+                raise Fault("PRECONDITION", "操縦を継続できません")
 
         return Operation(halt, poll, renew, lambda: control.until)
 
-    resets = {"走行部": session.reset_wheels}
+    resets = {"操縦部": session.reset_wheels}
     if session.require_video:
         resets["車載カメラ"] = session.restart_camera
     elif bt_camera:
@@ -253,14 +269,14 @@ def create_robot(session, ident, worker, *, modules=None, allow_updates=False, b
     def lifecycle(device, starting):
         if session.id != ident:
             raise ValueError("expired controller")
-        # 共通側が全動作を停止してから呼ぶ。再開では過去の走行指令を復元しない。
+        # 共通側が全動作を停止してから呼ぶ。再開では過去の操縦指令を復元しない。
         if pilot and device == pilot.device:
             if starting:
                 pilot.resume()
             else:
                 pilot.pause()
             return dict(devices={device: dict(result="OK", message="")})
-        # 車体全体の start で自動操縦を再開しない。
+        # 車体全体の start で自律操縦を再開しない。
         names = tuple(k for k in devices if k != "車体" and k in COMMANDS) if device == "車体" else (device,)
         changed = {key for key in names if (key in session.suspended) == starting}
         if not starting:
@@ -276,6 +292,7 @@ def create_robot(session, ident, worker, *, modules=None, allow_updates=False, b
             elif bt_camera:
                 bt_camera()
         if "液晶" in changed and not starting:
+            session.eyes = None
             session.lcd.submit(STANDBY)
         if "マイク" in changed:
             session.audio.switch_microphone()

@@ -91,8 +91,8 @@ class DriveTest(unittest.TestCase):
         self.now += .09
         self.echo(.0001)
         self.assertEqual(fixed.telemetry(), b"S,34.87,00100,+00!#")
-        self.assertEqual(control.read().block("F"), "O")
-        self.assertIsNone(control.read().block("B"))
+        self.assertTrue(control.read().slow)
+        self.assertLessEqual(control.read().distance, 2)
         self.sensors.reset_distance()
         self.assertEqual(fixed.telemetry(), b"S,--,00100,+00#")
 
@@ -201,7 +201,9 @@ class DriveTest(unittest.TestCase):
         control.tick()
         self.assertEqual((pan.angle, channel.duty_cycle), (45, 0))
         self.echo(.0001)
-        self.assertEqual(control.tick(), b"XO#")
+        self.assertIsNone(control.tick())
+        self.assertEqual(control.wheel_outputs, (5, -5))
+        control.receive(b"STOP#")
         self.assert_stopped()
         self.assertEqual(control.receive(b"J-15#"), b"OK#")
         for _ in range(5):
@@ -271,7 +273,7 @@ class DriveTest(unittest.TestCase):
         reading = self.sensors.read()
         self.assertAlmostEqual(reading.distance, 171.5)
         self.assertEqual(reading.age_ms, 39)
-        self.assertIsNone(reading.block("F"))
+        self.assertTrue(reading.valid_distance)
         self.now += .22
         self.assertFalse(self.sensors.read().valid_distance)
 
@@ -304,7 +306,7 @@ class DriveTest(unittest.TestCase):
         self.edge(0, 10.001105)
         self.edge(1, 10.002)
         self.edge(0, 10.012)
-        self.assertEqual(self.sensors.read().block("F"), "O")
+        self.assertTrue(self.sensors.read().slow)
         self.assertAlmostEqual(self.sensors.read().distance, 1.80075)
         self.now += .05
         self.sensors.update()
@@ -320,7 +322,7 @@ class DriveTest(unittest.TestCase):
         self.now += .001
         self.edge(0)
         self.assertEqual(self.sensors.read().echoes[1:], (None, None))
-        self.assertEqual(self.sensors.read().block("F"), "O")
+        self.assertTrue(self.sensors.read().slow)
 
     def outputs(self):
         return [self.pwm.channels[n].duty_cycle for n in (0, 1)]
@@ -346,9 +348,11 @@ class DriveTest(unittest.TestCase):
         self.assertEqual(self.outputs(), [0, round(65535 * .30)])
         self.echo(.0001)
         self.state.tick()
-        self.assertEqual(self.state.blocked, "前方2cm以内")
+        self.assertFalse(self.state.blocked)
+        self.assertEqual(self.state.control.wheel_outputs, (0, 5))
+        self.assertTrue(self.state.renew(self.id))
+        self.state.stop(self.id)
         self.assert_stopped()
-        self.assertFalse(self.state.renew(self.id))
 
     def test_motor_duty_maps_only_nonzero_wheel_commands_once(self):
         for value, pwm, running in [(0, 0, 0), (.5, 30, 10.45), (1, 30, 10.9), (5, 30, 14.5),
@@ -499,9 +503,10 @@ class DriveTest(unittest.TestCase):
         self.echo(.000105)
         self.assertAlmostEqual(self.sensors.read().distance, 1.80075)
         self.state.tick()
+        self.assertFalse(self.state.blocked)
+        self.assertEqual(self.state.control.wheel_outputs, (5, 4.5))
+        self.state.stop(self.id)
         self.assert_stopped()
-        self.assertEqual(self.state.blocked, "前方2cm以内")
-        self.assertEqual(self.state.control.wheel_outputs, (0, 0))
 
     def test_new_echo_slows_a_running_curve_before_averaged_display_catches_up(self):
         self.set_lines("00000")
@@ -525,6 +530,10 @@ class DriveTest(unittest.TestCase):
         self.now += .09
         self.echo(.0001)
         self.state.tick()
+        self.assertEqual(c.wheel_outputs, (2.5, 5))
+        self.assertEqual(self.outputs(), [round(65535 * .1225), round(65535 * .145)])
+        self.assertEqual(c.until, before)
+        self.state.stop(self.id)
         self.assert_stopped()
 
     def test_risk_during_curve_limits_both_wheels_until_release_without_renewing(self):

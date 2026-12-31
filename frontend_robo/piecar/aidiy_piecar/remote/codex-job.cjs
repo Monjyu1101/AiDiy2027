@@ -10,10 +10,10 @@ const {Worker,isMainThread,parentPort,workerData}=require("node:worker_threads")
 const {motorSettings,motorValues,speedNames}=require("../../../desktop/piecar-speed.cjs");
 const root=path.resolve(__dirname,"../../raspi");
 const executable=path.join(os.homedir(),".aidiy","bin","codex",process.platform==="win32"?"aidiy_codex.exe":"aidiy_codex");
-const sourceNames=new Map(["走行部","車体","車載カメラ","前方距離計","床面センサー","マイク","スピーカー"]
+const sourceNames=new Map(["操縦部","車体","車載カメラ","前方距離計","床面センサー","マイク","スピーカー"]
   .map(name=>[name,"機器/"+name+".py"]));
 sourceNames.set("液晶","piecar_monitor.py");
-sourceNames.set("自動操縦","自動操縦/顔追従.py");
+sourceNames.set("自律操縦","自律操縦/顔追従.py");
 const sourceLimit=32768;
 const fields=properties=>({type:"object",properties,required:Object.keys(properties),additionalProperties:false});
 const string={type:"string"};

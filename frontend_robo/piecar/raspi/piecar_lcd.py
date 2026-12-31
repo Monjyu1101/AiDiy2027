@@ -1,5 +1,7 @@
 """固定側の ST7789V 出力。表示プログラムには GPIO も SPI も渡さない。"""
 from contextlib import contextmanager, ExitStack
+from functools import lru_cache
+from math import isqrt
 from threading import Event, Thread
 from time import monotonic, sleep
 from piecar_monitor import STANDBY, _title
@@ -40,6 +42,8 @@ LATIN = {
     "W": (17, 17, 17, 21, 21, 21, 10), "M": (17, 27, 21, 21, 17, 17, 17),
 }
 KANJI = {
+    "自": (0x060, 0x080, 0x3fe, 0x202, 0x202, 0x3fe, 0x202, 0x3fe, 0x202, 0x3fe, 0x202),
+    "律": (0x108, 0x27e, 0x40a, 0x17f, 0x20a, 0x67e, 0x208, 0x27e, 0x208, 0x2ff, 0x208),
     "登": (0x392, 0x28d, 0x10a, 0x2fa, 0x401, 0x1fc, 0x104, 0x1fc, 0x088, 0x050, 0x7ff),
     "録": (0x11e, 0x282, 0x45e, 0x382, 0x13f, 0x7c4, 0x125, 0x55e, 0x50d, 0x1e4, 0x60c),
     "確": (0x024, 0x7bf, 0x129, 0x112, 0x3af, 0x2ca, 0x6af, 0x2aa, 0x2af, 0x3aa, 0x03f),
@@ -114,6 +118,66 @@ def connection_frame(transport, code, failed=False, channel=None):
     return draw
 
 
+def valid_eyes(pair):
+    return type(pair) is str and len(pair) == 2 and all(ch in "⭕Xxー➡⬅⬆⬇v^><" for ch in pair)
+
+
+@lru_cache(maxsize=12)
+def _eye(symbol, mirror=False):
+    """固定サイズの片目。絵文字フォントは使わず、同じ目は一度だけ生成する。"""
+    side = 108
+    tile = bytearray(COLORS[0] * side * side)
+
+    def disk(x, y, radius, ink, oval=False):
+        for dy in range(-radius, radius + 1):
+            half = isqrt(radius * radius - dy * dy)
+            if oval:
+                half = (half * 3 + 2) // 4
+            start = ((y + dy) * side + x - half) * 2
+            tile[start:start + 4 * half + 2] = ink * (2 * half + 1)
+
+    if symbol == "X":
+        for dx in range(-39, 40):
+            dy = dx // 2
+            disk(54 + dx, 54 + dy, 6, COLORS[5])
+            disk(54 + dx, 54 - dy, 6, COLORS[5])
+    elif symbol in "><":
+        for dx in range(-32, 33):
+            dy = (32 - dx if symbol == ">" else 32 + dx) * 3 // 8
+            disk(54 + dx, 54 + dy, 6, COLORS[4])
+            disk(54 + dx, 54 - dy, 6, COLORS[4])
+    elif symbol == "^":
+        for offset in range(-34, 35):
+            disk(54 + offset, 38 + offset * offset // 34, 7, COLORS[4])
+    elif symbol == "ー":
+        for x in range(17, 92):
+            disk(x, 54, 7, COLORS[4])
+    else:
+        # 車体の右は正面から見た画面の左。上・下は反転させない。
+        angry = symbol == "v"
+        dx, dy = {"⭕": (0, 0), "v": (-4 if mirror else 4, 7), "➡": (-13, 0), "⬅": (13, 0),
+                  "⬆": (0, -17), "⬇": (0, 17)}[symbol]
+        x, y = 54 + dx, 54 + dy
+        disk(54, 54, 52, COLORS[1], True)
+        disk(54, 54, 49, COLORS[3], True)
+        disk(x, y, 32, b"\x04\x51", True)
+        disk(x, y, 29, COLORS[5 if angry else 4], True)
+        disk(x, y - 2, 25, COLORS[0], True)
+        disk(x - 7, y - (7 if angry else 13), 8, COLORS[3])
+        disk(x + 9, y + 8, 4, COLORS[3])
+        if angry:
+            # 上まぶたを鼻側へ傾ける。左右で反転するのは傾きと瞳の寄せ方だけ。
+            slope = -1 if mirror else 1
+            for col in range(13, 96):
+                lid = 43 + slope * (col - 54) // 2
+                for row in range(lid + 3):
+                    at = (row * side + col) * 2
+                    tile[at:at + 2] = COLORS[0]
+            for col in range(16, 93):
+                disk(col, 43 + slope * (col - 54) // 2, 5, COLORS[5])
+    return bytes(tile)
+
+
 def validate(draw):
     """受信した描画命令の種類・座標・文字量を制限する。デバイス命令は受け付けない。"""
     if not isinstance(draw, list) or not 1 <= len(draw) <= 32:
@@ -130,6 +194,11 @@ def validate(draw):
                 if has_preview or (w, h) != PREVIEW_SIZE:
                     raise ValueError("invalid LCD camera viewport")
                 has_preview = True
+        elif kind == "e":
+            if has_preview or (x, y, a, b) != (0, 46, SIDE, 132) or not valid_eyes(c):
+                raise ValueError("invalid LCD eyes viewport")
+            has_preview = True
+            w, h, color = a, b, 0
         elif kind == "a":
             if has_meter or (x, y) != (0, 180):
                 raise ValueError("invalid LCD meter viewport")
@@ -197,6 +266,13 @@ def render(draw, preview=None):
 
     meter = False
     for kind, x, y, a, b, c in draw:
+        if kind == "e":
+            for left, symbol in zip((8, 124), c):
+                tile = _eye("X" if symbol == "x" else symbol, symbol == "v" and left == 124)
+                for row in range(108):
+                    start = ((y + 12 + row) * SIDE + left) * 2
+                    frame[start:start + 216] = tile[row * 216:(row + 1) * 216]
+            continue
         if kind == "a":
             # 下段の背景だけに赤（入力）とシアン（再生）を積む。方向・速度は後で前面に描く。
             rect(x, y, SIDE, 60, c)
@@ -287,7 +363,7 @@ def panel():
 
 
 class Display:
-    """走行監視側は最新の一枚だけを渡す。SPI の開閉・描画・待機は専用スレッド。"""
+    """操縦監視側は最新の一枚だけを渡す。SPI の開閉・描画・待機は専用スレッド。"""
 
     def __init__(self, output=panel, *, on_display=None):
         self.on_display = on_display
@@ -346,7 +422,7 @@ class Display:
                     self.changed.wait(None if previous is STANDBY else .10)
                     self.changed.clear()
                     item = self.latest
-                    # 切断時や表示プログラムが止まったときは古い走行状態を消す。
+                    # 切断時や表示プログラムが止まったときは古い操縦状態を消す。
                     if item and len(item) == 4:
                         draw = item[1] if monotonic() < item[2] else STANDBY
                     else:

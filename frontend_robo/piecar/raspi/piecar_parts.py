@@ -1,6 +1,6 @@
 """開発ツリー用。配布時の同名ファイルは parts_bundle.py で同じソースを連結する。"""
 from piecar_monitor import monitor
-from 機器.走行部 import 走行部
+from 機器.操縦部 import 操縦部
 from 機器.前方距離計 import 前方距離計
 from 機器.床面センサー import 床面センサー
 from 機器.車体 import 車体

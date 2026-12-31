@@ -27,14 +27,30 @@ def program_paths():
 
 
 def runtime_source(name, source):
-    """program.cjs の runtimeSource と共通。単独の説明コメントを空行にして行番号を保つ。"""
+    """program.cjs と同じ処理。起動部と資材はそのまま、Python の行番号は保つ。"""
+    if name == "commands.json":
+        return re.sub(r'"(?:\\.|[^"\\])*"|[ \t\r\n]+', lambda m: m[0] if m[0][0] == '"' else "", source)
     if not name.endswith(".py") or re.search(r"copyright|SPDX-|licen[cs]e|著作権|利用条件", source, re.I):
         return source
     lines = source.split("\n")
-    for line in lines:
+    runner = False
+    for i, line in enumerate(lines):
+        if runner:
+            runner = line != '""".encode("utf-8")'
+            continue
+        if line == 'RUNNER = """' and name in ("direct_modules.py", "direct_pilot.py"):
+            runner = True
+            continue
         if line.endswith("\\") or (('"""' in line or "'''" in line) and not re.fullmatch(r' *"""[^"\\]*""" *', line)):
             return source  # 複数行文字列や継続行があり得る場合はファイル全体を保つ。
-    return "\n".join("" if i >= 2 and re.match(r" *# [^!]", line) else line for i, line in enumerate(lines))
+        if i >= 2 and re.match(r" *# [^!]", line):
+            lines[i] = ""
+        elif i >= 2 and "  # " in line:
+            # 文字列やエスケープが手前にあれば一切触らない。
+            code, _, comment = line.partition("  # ")
+            if comment and not comment.startswith("!") and not re.search(r"""['"\\#]""", code):
+                lines[i] = code.rstrip(" ")
+    return source if runner else "\n".join(lines)
 
 
 def programs():

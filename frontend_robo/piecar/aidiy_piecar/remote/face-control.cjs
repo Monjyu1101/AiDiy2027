@@ -10,7 +10,6 @@ const MODEL=path.resolve(__dirname,"../../../esp32dsp/aidiy_esp32dsp/firmware/as
 const SHA="d8014993e7298c7b1865d1f8b855d6dbf4ec5c808bf879e2091ab6837abf90cd";
 const STALE=650, TURN_CLEARANCE=25;
 const TOO_CLOSE="正面の距離が25 cm未満";
-const VOICE_CLOSE="正面の距離が2 cm以内";
 async function readModel() {
   const model=await readFile(MODEL);
   if(model.length!==239632 || createHash("sha256").update(model).digest("hex")!==SHA)
@@ -29,13 +28,15 @@ function readFaces(bytes) {
 }
 
 function obstacle(data,positioning=false,byVoice=false) {
-  if(!data || data.試用中 || data.強制停止中 || !data.映像確認 || data.停止理由) return "車体・映像を確認";
-  if(data.ライン?.length!==5 || data.ライン.some(n=>n!==0)) return "ライン検出または未取得";
+  if(!data || data.試用中 || data.強制停止中 || !byVoice && !data.映像確認 || data.停止理由) return "車体・映像を確認";
+  if(data.ライン?.length!==5 || data.ライン.some(n=>n!==0 && (!byVoice || n!==1))) return "ライン検出または未取得";
   if(positioning) return "";
   if(data.角度!==0 || data.角度変更中) return "距離計を正面へ";
+  // 距離計の欠測は標準の微速対象。古い測定値と矛盾したデータは利用しない。
+  if(byVoice && data.距離===null && data.経過時間===null) return "";
   if(!Number.isFinite(data.距離) || !Number.isFinite(data.経過時間) || data.経過時間>500) return "距離未取得";
-  // 音声の単発走行は標準の近接判定。追従・巡回のための余裕は車載操縦にだけ適用する。
-  if(byVoice) return data.近接 || data.距離<=2 ? VOICE_CLOSE : "";
+  // 音声の単発操縦は標準の近接判定。追従・巡回のための余裕は車載操縦にだけ適用する。
+  if(byVoice) return "";
   if(data.近接 || data.距離<TURN_CLEARANCE) return TOO_CLOSE;
   return "";
 }
@@ -43,19 +44,20 @@ function obstacle(data,positioning=false,byVoice=false) {
 const signs=new Map([[-2,"上"],[-1,"左"],[0,"なし"],[1,"右"],[2,"下"]]);
 
 // PC は確認済みの画像番号と指差しを通知する。進路も出力も車載モジュールが決める。
-function faceControl({control,write,focused,prepare,remove,fail,onPilot,canEcho=()=>false,startHands,lowPower=.10,clock=()=>performance.now(),model=readModel}) {
+function faceControl({control,write,focused,prepare,remove,fail,onPilot,audioReady=()=>false,startHands,lowPower=.10,clock=()=>performance.now(),model=readModel}) {
   let serial=0, enabled=false, pending=false, closed=false, label="";
   let shown=0, used=0, waiting, noticeUntil=0, generation=0;
   let automatic=false, installing=null, removing=null, sending=false, firstDetection=null;
-  // 保留中も選択と解析は維持し、走行用の登録と観測は再度の明示操作まで開始しない。
+  // 保留中も選択と解析は維持し、操縦用の登録と観測は再度の明示操作まで開始しない。
   let holding="", voiceOnly=false;
   let following=true, gestures=true, hands=null;
   const frames=new Map();
   const valid=frame=>frame && frame.serial===serial && clock()-frame.at<STALE;
-  const available=()=>enabled && valid(frames.get(shown));
+  let imageAt;
+  const available=()=>enabled ? valid(frames.get(shown)) : imageAt!==undefined && clock()-imageAt<STALE;
   const busy=()=>!!(installing || removing);
   const engaged=()=>automatic || !!installing;
-  // 顔の検出は車体側。PCのワーカーは自動操縦と解析オプションが両方オンの間だけ動かす。
+  // 顔の検出は車体側。PCのワーカーは自律操縦と解析オプションが両方オンの間だけ動かす。
   function updateHands(selected) {
     if(selected && gestures && !voiceOnly) {
       if(!hands && startHands) {
@@ -93,7 +95,7 @@ function faceControl({control,write,focused,prepare,remove,fail,onPilot,canEcho=
     holding="";
     setSelection(false);
   }
-  function disarm(reason="自動操縦を解除",stopCommand="停止",keepSelection=false) {
+  function disarm(reason="自律操縦を解除",stopCommand="停止",keepSelection=false) {
     firstDetection?.(false);
     if(!keepSelection) clearHold();
     const emergency=stopCommand==="強制停止";
@@ -109,7 +111,7 @@ function faceControl({control,write,focused,prepare,remove,fail,onPilot,canEcho=
     const upload=installing;
     label=reason;
     noticeUntil=clock()+2000;
-    // stop は検証中の候補や走行も先に中断する。カタログの変更は停止応答の後だけ。
+    // stop は検証中の候補や操縦も先に中断する。カタログの変更は停止応答の後だけ。
     removing=(async()=>{
       try {
         if(emergency) return true; // ロック中は変更禁止。切断時にこの接続の登録を破棄。
@@ -126,13 +128,13 @@ function faceControl({control,write,focused,prepare,remove,fail,onPilot,canEcho=
     })().finally(()=>{removing=null;});
     return removing;
   }
-  function stopTracking() {
-    const stopped=disarm();
+  function stopTracking(keepVoice=false) {
+    const stopped=keepVoice && voiceOnly ? Promise.resolve(true) : disarm();
     const notify=enabled;
     enabled=pending=false;
     frames.clear();
-    shown=used=noticeUntil=0;
-    label="";
+    used=noticeUntil=0;
+    label=voiceOnly ? "音声指示待ち" : "";
     serial++;
     if(notify && !closed) {
       const bytes=Buffer.alloc(5);
@@ -143,7 +145,7 @@ function faceControl({control,write,focused,prepare,remove,fail,onPilot,canEcho=
   }
   async function track(on) {
     if(closed || typeof on!=="boolean") return false;
-    if(!on) return stopTracking();
+    if(!on) return stopTracking(true);
     if(!focused() || enabled || pending || busy()) return false;
     const ticket=++serial;
     pending=true;
@@ -155,7 +157,7 @@ function faceControl({control,write,focused,prepare,remove,fail,onPilot,canEcho=
       header[4]=1;
       write(Buffer.concat([header,bytes]));
       enabled=true;
-      label="顔検出を準備中";
+      if(!voiceOnly) label="顔検出を準備中";
       return true;
     } catch {
       if(ticket===serial) label="顔検出データを確認できません";
@@ -163,13 +165,13 @@ function faceControl({control,write,focused,prepare,remove,fail,onPilot,canEcho=
     } finally { if(ticket===serial) pending=false; }
   }
   function pilotBlock(state,byVoice=false) {
-    if(!state.pilotAvailable) return "車載の自動操縦に未対応";
+    if(!state.pilotAvailable) return "車載の自律操縦に未対応";
     if(frames.get(shown)?.state===2) return "複数の顔を検出";
     if(state.locked || state.updating || state.resetting || state.pointing || state.motion!=="停止")
       return "車体の停止を確認";
     return obstacle(state.telemetry,!byVoice && state.telemetry?.角度!==0,byVoice);
   }
-  // 画像認識の有効化だけでは走行しない。切り替え後の判定付き画像をPCが表示するまで待つ。
+  // 画像認識の有効化だけでは操縦しない。切り替え後の判定付き画像をPCが表示するまで待つ。
   function startTrackingForPilot() {
     return new Promise(resolve=>{
       const timeout=setTimeout(()=>finish(false),5000);
@@ -189,33 +191,32 @@ function faceControl({control,write,focused,prepare,remove,fail,onPilot,canEcho=
     automatic=voiceOnly=true;
     setSelection(true);
     label="音声指示待ち";
-    watch();
     return true;
   }
   async function pilot(on,holdOnly=false,analyze=gestures,byVoice=false,followFaces=following) {
     if(on===false) return disarm();
     if(closed || on!==true || automatic || holding || busy() || firstDetection || pending || !focused()) return false;
-    if(typeof analyze!=="boolean" || typeof followFaces!=="boolean" || (byVoice && !canEcho())) return false;
+    if(typeof analyze!=="boolean" || typeof followFaces!=="boolean" || (byVoice && !audioReady())) return false;
     gestures=!byVoice && analyze;
     following=!byVoice && followFaces;
-    const near=byVoice ? VOICE_CLOSE : TOO_CLOSE;
-    if(!enabled) {
+    const near=TOO_CLOSE;
+    if(!enabled && !byVoice) {
       const blocked=pilotBlock(control.status(),byVoice);
-      if(blocked && (blocked!==near || !canEcho())) return false;
+      if(blocked && (blocked!==near || !audioReady())) return false;
       holdOnly=holdOnly || blocked===near;
       if(!await startTrackingForPilot()) return false;
     }
-    if(closed || !focused() || !available()) return false;
+    if(closed || !focused() || (byVoice ? imageAt===undefined : !available())) return false;
     const reason=pilotBlock(control.status(),byVoice);
-    // 表示後に距離が変わっても、走行保留を選んだ操作で車輪を動かさない。
+    // 表示後に距離が変わっても、操縦保留を選んだ操作で車輪を動かさない。
     if(holdOnly || reason===near) {
-      if(!canEcho() || (reason && reason!==near)) return false;
-      holding=reason || "走行保留を選択";
+      if(!audioReady() || (reason && reason!==near)) return false;
+      holding=reason || "操縦保留を選択";
       setSelection(true);
       return true;
     }
     if(reason) { label=reason;return false; }
-    if(byVoice) return canEcho() && waitForVoice();
+    if(byVoice) return audioReady() && waitForVoice();
     const ticket=++generation;
     const validStart=()=>ticket===generation && !closed && focused() && available() &&
       frames.get(shown).state!==2;
@@ -242,33 +243,39 @@ function faceControl({control,write,focused,prepare,remove,fail,onPilot,canEcho=
     if(closed || busy() || firstDetection) return false;
     if(!automatic || voiceOnly===on) return true;
     // 操縦の切替で二つの発行元を重ねない。音声から追従へ戻すときも勝手に発進させない。
-    if(!await pause("再開は自動操縦をオフ→オン")) return false;
-    if(on && holding && !closed && focused() && available() && canEcho() &&
+    if(!await pause("再開は自律操縦をオフ→オン")) return false;
+    if(on && holding && !closed && focused() && available() && audioReady() &&
         !pilotBlock(control.status(),true)) return waitForVoice();
     return !closed;
   }
-  async function voiceCommand(operation,onMotion) {
+  async function voiceCommand(operation,onMotion,confirmed) {
     if(closed || (!voiceOnly && !holding)) return null;
     if(operation==="停止") {
       const ok=await control.command({命令:"停止"});
+      if(ok) confirmed?.();
       return ok ? "停止しました。" : "停止を確認できません。";
     }
     const state=control.status(), data=state.telemetry;
     if(operation==="状態確認") {
-      return data?.角度===0 && !data.角度変更中 && Number.isFinite(data.距離) && Number.isFinite(data.経過時間) && data.経過時間<=500
-        ? "前方の距離は約"+Math.round(data.距離)+"センチです。" : "前方の距離を確認できません。";
+      if(data?.角度!==0 || data.角度変更中 || !Number.isFinite(data.距離) ||
+          !Number.isFinite(data.経過時間) || data.経過時間>500) return "前方の距離を確認できません。";
+      confirmed?.();
+      return "前方の距離は約"+Math.round(data.距離)+"センチです。";
     }
     if(!["左回転","右回転","前進"].includes(operation)) return null;
-    if(!automatic || !voiceOnly || holding || busy() || !focused() || !available() ||
-        pilotBlock(state,true) || !canEcho())
+    if(!automatic || !voiceOnly || holding || busy() || !focused() || imageAt===undefined ||
+        pilotBlock(state,true) || !audioReady())
       return "安全を確認できないので動きません。";
-    // AI は音声の意図だけを選ぶ。実行時の新しい観測で一回だけ判定し、失効時は再試行しない。
+    // AI は一手だけを選ぶ。実行時の新しい観測で判定し、失効時は再試行しない。
     if(!Number.isFinite(lowPower) || lowPower<=0) return "低速の設定を確認してください。";
     const power=Math.min(.30,lowPower);
-    const step={命令:"走行",左輪推力:operation==="左回転"?-power:power,
-      右輪推力:operation==="右回転"?-power:power,走行秒数:operation==="前進" ? .10 : .16};
-    onMotion?.(step.走行秒数);
-    const ok=await control.observe().実行(step);
+    const step={命令:"操縦",左輪推力:operation==="左回転"?-power:power,
+      右輪推力:operation==="右回転"?-power:power,操縦秒数:operation==="前進" ? .10 : .16};
+    onMotion?.(step.操縦秒数);
+    const ok=await control.observe({指示:true}).実行(step);
+    if(ok) confirmed?.();
+    if(ok && (state.wheels===false || control.status().wheels===false))
+      return "タイヤはオフです。"+operation+"の指令を確認しました。";
     return ok ? operation+"の指示を送りました。" : "車体の操作を確認できません。";
   }
   function watch() {
@@ -277,19 +284,27 @@ function faceControl({control,write,focused,prepare,remove,fail,onPilot,canEcho=
     waiting=setTimeout(()=>void pause("映像の期限切れ・停止"),Math.max(0,remaining));
   }
   function receive(id,face,at) {
-    if(!enabled || face?.serial!==serial) return null;
-    if(face.state===3) { void stopTracking();label="車体の顔検出エラー";return null; }
+    if(!enabled) return null;
+    if(face?.serial!==serial) return null;
+    if(face.state===3) { void stopTracking(true);label="車体の顔検出エラー";return null; }
     const frame={...face,at:at-face.age};
     if(!gestures || !(automatic || holding)) frame.point=null;
     frames.set(id,frame);
     if(frames.size>24) frames.delete(frames.keys().next().value);
     return frame;
   }
-  function displayed(id) {
-    if(!enabled || id<=shown) return;
-    shown=id;
+  function displayed(id,at) {
+    if(id<=shown) return;
     const frame=frames.get(id);
+    if(!frame && !Number.isFinite(at) && !enabled) return;
+    shown=id;
+    imageAt=frame?.at ?? at;
+    if(!enabled) return;
     if(firstDetection && valid(frame)) firstDetection(focused());
+    if(voiceOnly) {
+      if(!focused() || frame?.state===2) void pause("画面または顔を確認・停止");
+      return;
+    }
     // 判定なしの画像も表示済みにする。直前の顔を操縦に使わない。
     if(!frame) {
       if(engaged()) void pause("顔判定なし・停止");
@@ -307,8 +322,8 @@ function faceControl({control,write,focused,prepare,remove,fail,onPilot,canEcho=
     if(!automatic) return;
     const state=control.status();
     // 車輪と連動した測距の間は角度変更を手動操作と取り違えない。
-    const reason=obstacle(state.telemetry,!voiceOnly || state.telemetry?.走行連動,voiceOnly);
-    if(reason || !focused() || !available() || state.locked || state.updating || state.resetting)
+    const reason=obstacle(state.telemetry,!voiceOnly || state.telemetry?.操縦連動,voiceOnly);
+    if(reason || !focused() || !voiceOnly && !available() || state.locked || state.updating || state.resetting)
       return void pause((reason || "表示を確認")+"・停止");
     if(voiceOnly) return;
     const id=state.sampledFrame;
@@ -328,18 +343,13 @@ function faceControl({control,write,focused,prepare,remove,fail,onPilot,canEcho=
   return {
     track,pilot,gesture,follow,detect,observe,receive,displayed,stopTracking,changeVoiceMode,voiceCommand,
     async pauseForMedia(camera) {
-      if(closed || !await pause("入力切替・再開は自動操縦をオフ→オン")) return false;
+      if(closed || !await pause("入力切替・再開は自律操縦をオフ→オン")) return false;
       if(camera) {
         frames.clear();
         shown=used=0;
+        imageAt=undefined;
       }
       return !closed;
-    },
-    audioOnly() {
-      if(closed || automatic || holding || busy() || !focused() || !canEcho()) return false;
-      holding="カメラオフ・音声のみ";
-      setSelection(true);
-      return true;
     },
     command(cmd) {
       if(firstDetection) {
@@ -355,7 +365,7 @@ function faceControl({control,write,focused,prepare,remove,fail,onPilot,canEcho=
       if(cmd?.命令==="停止" && !focused()) return pause("画面を離れたため停止");
       if(automatic && !voiceOnly && cmd?.命令==="角度を指定" && !sending) return control.command(cmd);
       const stop=["停止","全体停止","強制停止"].includes(cmd?.命令);
-      const stopped=disarm("手動操作・自動操縦解除",stop ? cmd.命令 : "停止");
+      const stopped=disarm("手動操作・自律操縦解除",stop ? cmd.命令 : "停止");
       return stop ? stopped : false;
     },
     status() {
@@ -365,8 +375,8 @@ function faceControl({control,write,focused,prepare,remove,fail,onPilot,canEcho=
       const voiceBlocked=state ? pilotBlock(state,true) : "";
       return {enabled,pending:pending || !!firstDetection || busy(),ready:!!available(),automatic:selected,voiceOnly,
         following,gestures,hands:selected && gestures && !voiceOnly ? hands?.state ?? "unavailable" : undefined,
-        voice:{blocked:voiceBlocked,canHold:voiceBlocked===VOICE_CLOSE && canEcho()},
-        holding,label:holding ? "走行保留・"+holding : label,blocked,canHold:blocked===TOO_CLOSE && canEcho()};
+        voice:{blocked:voiceBlocked,canHold:false},
+        holding,label:holding ? "操縦保留・"+holding : label,blocked,canHold:blocked===TOO_CLOSE && audioReady()};
     },
     close(){
       closed=true;

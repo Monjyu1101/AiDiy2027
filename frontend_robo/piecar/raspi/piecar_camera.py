@@ -159,7 +159,7 @@ class FaceFinder:
         else:
             self._python_scan(gray, groups)
 
-        # 重なった検出をまとめ、複数人なら表示だけにして自動操縦へは渡さない。
+        # 重なった検出をまとめ、複数人なら表示だけにして自律操縦へは渡さない。
         valid = [g for g in groups if g[3] >= 2 and g[4] >= 5]
         if not valid:
             return FACE_EMPTY
@@ -237,7 +237,7 @@ class VideoFaces:
             return b""
         else:
             # 時間内に終わらない画像は枠なしで返す。同じ検出を重ねず、
-            # 遅れて出た結果は次の画像にも自動操縦にも渡さない。
+            # 遅れて出た結果は次の画像にも自律操縦にも渡さない。
             if self.pending is not None and not self.pending.done():
                 return b""
             task = self.pending = asyncio.create_task(asyncio.to_thread(self.detector.find, jpeg))

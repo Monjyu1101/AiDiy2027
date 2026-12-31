@@ -79,6 +79,9 @@ section{background:var(--panel);border:1px solid var(--border);border-radius:16p
 .tinybit .controller #status.error{color:#ff9298}
 .tinybit .controller #initialize{padding:0;height:100%}
 .row,.speed{justify-content:space-between}
+.wheel-option{display:inline-flex;align-items:center;gap:5px;font-size:14px;margin-right:auto;white-space:nowrap;cursor:pointer}
+.wheel-option input{appearance:auto;accent-color:var(--cyan);width:16px;height:16px;margin:0;padding:0;cursor:pointer}
+.wheel-option:has(input:not(:checked)){color:#ffc36b}
 h1,h2{font-size:18px;margin:0}
 .state{color:var(--dim);font-size:13px;gap:7px}
 .state:before{content:"";background:#75879f;width:8px;height:8px;border-radius:50%}

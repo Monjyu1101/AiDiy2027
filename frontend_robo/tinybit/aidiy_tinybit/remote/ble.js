@@ -8,12 +8,13 @@ const ログ仕様 = typeof module === 'undefined' ? RoboLogs : require('../../.
 const 車体通信 = typeof module === 'undefined' ? RoboVehicleBT : require('../../../protocol/robo_vehicle_bt.js')
 const ログ項目 = [
   null, ['車体','起動'], ['BT','接続'], ['車体','接続初期化'], ['BT','切断'],
-  ['走行部','出力開始','DEBUG'], ['走行部','停止','DEBUG'], ['床面センサー','黒線検出','WARNING'],
-  ['前方距離計','接近検出','WARNING'], ['走行部','保持期限切れ','WARNING'], ['走行部','停止要求'],
+  ['操縦部','出力開始','DEBUG'], ['操縦部','停止','DEBUG'], ['床面センサー','黒線検出','WARNING'],
+  ['前方距離計','接近検出','WARNING'], ['操縦部','保持期限切れ','WARNING'], ['操縦部','停止要求'],
   ['音声','再生'], ['車体','出力失敗','ERROR'], ['車体','本体ボタンで停止','WARNING'],
   ['車体','停止・消灯'], ['BT','通信期限切れ','WARNING'], ['演出','設定反映','DEBUG'],
-  ['走行部','距離未取得で減速'], ['走行部','ライン検出で減速'], ['BT','走行 V4 開始'],
-  ['走行部','前方接近で減速']
+  ['操縦部','距離未取得で減速'], ['操縦部','ライン検出で減速'], ['BT','操縦 V4 開始'],
+  ['操縦部','前方接近で減速'], ['操縦部','タイヤオン'], ['操縦部','タイヤオフ'],
+  ['操縦部','操縦指令のみ','DEBUG']
 ]
 function ログ復元(番号,本体,時刻) {
   const code=parseInt(本体.slice(2,4),16)
@@ -32,7 +33,7 @@ function ログ復元(番号,本体,時刻) {
 const 通信エラー = typeof module === 'undefined' ? roboTransientBluetooth : require('../../../desktop/reconnect.js').roboTransientBluetooth
 const 通信エラー種別 = typeof module === 'undefined' ? roboBluetoothError : require('../../../desktop/reconnect.js').roboBluetoothError
 
-// 点灯・表示・音だけを組み立てる。画像判断からも走行命令や区切りは渡せない。
+// 点灯・表示・音だけを組み立てる。画像判断からも操縦命令や区切りは渡せない。
 function 演出命令(指定) {
   if (!指定 || typeof 指定 !== 'object') return null
   const 範囲 = (n,max) => Number.isInteger(n) && n >= 0 && n <= max
@@ -74,9 +75,9 @@ class 車体 {
     this.予約 = []
     this.受信文字 = ''
     this.ログ通番 = 0
-    this.走行待機 = 車体通信.driveGate()
+    this.操縦待機 = 車体通信.driveGate()
     this.測定 = null
-    this.走行応答 = null
+    this.操縦応答 = null
     this.微速保持 = false
   }
 
@@ -85,7 +86,7 @@ class 車体 {
     this.記録('connect',段階)
   }
 
-  async 接続(device, 進捗 = () => {}, 復旧 = false) {
+  async 接続(device, 進捗 = () => {}, 復旧 = false, タイヤ = true) {
     this.device = device
     接続所有者.set(device,this)
     // Windows の手動再接続は直前の切断処理を待つ。通信断の再試行は共通の 4・8・16 秒だけ。
@@ -122,7 +123,7 @@ class 車体 {
     this.段階を記録('notifications_enabled')
     this.識別中 = true
     進捗('リモコン複合版からの応答を待っています。')
-    await this.通信開始(復旧)
+    await this.通信開始(復旧,タイヤ)
   }
 
   // micro:bit を再起動せず、複合版の停止・消灯とセッションの初期化を確認する。
@@ -133,7 +134,7 @@ class 車体 {
     clearInterval(this.監視)
     this.音声終了('車体リセットのため転送を中止しました。')
     this.測定 = null
-    this.走行応答 = null
+    this.操縦応答 = null
     this.顔状態 = 0
     this.接近通知 = false
     this.微速保持 = false
@@ -167,7 +168,7 @@ class 車体 {
         const 時間切れ = () => reject(接続エラー(理由,説明))
         this.待ち = setTimeout(時間切れ,2500)
         this.設定待ち = {応答,受理:()=>performance.now()>=期限 ? 時間切れ() : resolve()}
-        this.予約 = [cmd]
+        this.予約 = [...this.予約.filter(v=>v==='STOP#' || v==='END#'),cmd]
         this.書込()
       })
     } finally {
@@ -176,9 +177,24 @@ class 車体 {
     }
   }
 
-  async 通信開始(停止維持) {
+  async タイヤを設定(有効) {
+    if (!this.有効 || this.切断中 || this.設定待ち || this.初期化中 || this.音声 || this.ログ取得中)
+      throw Error('タイヤを設定できません。')
+    const cmd = 車体通信.btWheels(有効)
+    this.記録('write',有効 ? 'wheel_on' : 'wheel_off')
+    try {
+      await this.設定確認(cmd,cmd.slice(0,-1),'wheel_timeout','タイヤ設定の応答がありません。同梱のリモコン複合版に更新してください。')
+    } catch (e) {
+      this.記録('write',['wheel_timeout','wheel_rejected'].includes(e?.理由) ? e.理由 : 'wheel_write_failed')
+      throw e
+    }
+    this.記録('write','wheel_confirmed')
+    this.タイヤ = 有効
+  }
+
+  async 通信開始(停止維持,タイヤ=true) {
     this.ログ対応 = false
-    this.走行機能 = new Set()
+    this.操縦機能 = new Set()
     await new Promise((resolve,reject) => {
       const 識別 = ['HG','TB9','VO1']
       const 期限 = performance.now()+4500
@@ -202,9 +218,9 @@ class 車体 {
       this.書込()
     })
     if (!this.有効) return
-    // PieCar と共通の方向表記。車体からの V4 応答までは走行を許可しない。
-    if (!車体通信.capabilities.every(v=>this.走行機能.has(v)))
-      throw 接続エラー('protocol_mismatch','複合版の走行機能が一致しません。車体を最新版に更新してください。')
+    // PieCar と共通の方向表記。車体からの V4 応答までは操縦を許可しない。
+    if (!車体通信.capabilities.every(v=>this.操縦機能.has(v)))
+      throw 接続エラー('protocol_mismatch','複合版の操縦機能が一致しません。車体を最新版に更新してください。')
     this.記録('notify','TB9')
     await this.設定確認('V4#','V4','V4_timeout','複合版の V4 応答がありません。')
     if (!this.有効) return
@@ -216,6 +232,8 @@ class 車体 {
       this.顔状態 = 0
       this.段階を記録('stopped')
     }
+    await this.タイヤを設定(タイヤ)
+    if (!this.有効) return
     // 先頭の LED を右側に指定し、機体の応答を受けるまで操作を受け付けない。
     await this.設定確認(演出命令({種類:'左右反転',有効:true}),'XK','indicator_timeout','ウィンカーの設定に応答がありません。')
     if (!this.有効) return
@@ -232,7 +250,7 @@ class 車体 {
       const now = performance.now()
       if (!this.応答期限内(now)) return
       // 停止直後の押し直しに長い照会が重ならないよう、必要なら監視を1回だけ次の周期に譲る。
-      const 照会時期 = now - 前回 >= 850 && (!this.走行待機.resting() || now - 前回 >= 1100)
+      const 照会時期 = now - 前回 >= 850 && (!this.操縦待機.resting() || now - 前回 >= 1100)
       // 分割ログの書き込みが連続しても次のページの前に1件だけ照会する。STOP は予約を破棄できる。
       if (!this.音声 && (!this.busy || this.ログ取得中) && 照会時期 && now-this.最終応答 < 1200 &&
           !this.予約.includes('PING#')) {
@@ -264,7 +282,7 @@ class 車体 {
       if (msg.startsWith('M,')) {
         const m = /^M,(\d{1,3}),(-?\d{1,10}),(-?\d{1,10})$/.exec(msg)
         if (m && !this.切断中 && !this.初期応答 && !this.確認) {
-          this.走行応答 = Object.freeze({駆動番号:+m[1],駆動結果:+m[2],停止結果:+m[3]})
+          this.操縦応答 = Object.freeze({駆動番号:+m[1],駆動結果:+m[2],停止結果:+m[3]})
         }
         continue
       }
@@ -292,7 +310,11 @@ class 車体 {
         continue
       }
       if (this.確認 && 車体通信.capabilities.includes(msg)) {
-        this.走行機能.add(msg)
+        this.操縦機能.add(msg)
+        continue
+      }
+      if (msg === 'WHEEL,NG' && this.設定待ち?.応答.startsWith('WHEEL,')) {
+        this.中止?.(接続エラー('wheel_rejected','タイヤの切り替えに失敗しました。本体の停止を確認してください。'))
         continue
       }
       if (msg === this.設定待ち?.応答) {
@@ -308,11 +330,11 @@ class 車体 {
         this.ログ待ち.accept(msg)
         continue
       }
-      if (/^X[OTBCE]$/.test(msg)) {
+      if (/^X[TBCE]$/.test(msg)) {
         this.微速保持 = false
         if (msg === 'XC') return this.失敗('車体の通信期限が切れました。',true,'heartbeat_timeout')
-        if (msg === 'XE') return this.失敗('走行命令を確認できません。車体を停止しました。',false,'drive_failed')
-        this.境界検出(msg === 'XO' ? '前方接近' : msg === 'XT' ? '保持期限' : '休止中')
+        if (msg === 'XE') return this.失敗('操縦命令を確認できません。車体を停止しました。',false,'drive_failed')
+        this.境界検出(msg === 'XT' ? '保持期限' : '休止中')
         continue
       }
       if (/^AUDIO[01]{2}$/.test(msg)) this.起動音確認 = msg === 'AUDIO01'
@@ -441,23 +463,27 @@ class 車体 {
     return true
   }
 
-  送る(cmd, 正常終了 = false) {
+  送る(cmd, 正常終了 = false, 上限 = 100) {
     if (!this.有効 || this.切断中 || !this.接続済) return false
-    // 走行は予約しない。送信中に受け付けるのは停止だけ。
+    // 操縦は予約しない。送信中に受け付けるのは停止だけ。
     if (cmd !== 'STOP#' && (this.busy || this.音声 || this.ログ取得中 || !this.応答期限内())) return false
     if (cmd === 'STOP#') {
       this.cancelLogs()
       this.音声終了('転送を中止しました。')
       this.微速保持 = false
-      this.走行応答 = null
-    } else if (cmd !== 'KEEP#') {
+      this.操縦応答 = null
+    } else if (cmd === 'KEEP#') {
+      if (上限 === 車体通信.crawlPercent) this.微速保持 = true
+      cmd = 車体通信.btKeep(上限)
+    } else {
       if (!cmd || typeof cmd !== 'object' || !Object.hasOwn(車体通信.labels,cmd.方向) ||
           !['0','1','2','3'].includes(cmd.速度) || typeof cmd.単発 !== 'boolean' || !this.出力率) return false
-      this.走行応答 = null
-      this.微速保持 = this.微速条件()
-      cmd = 車体通信.btCommand(cmd.方向,this.出力率,Number(cmd.速度),this.微速保持,cmd.単発)
+      this.操縦応答 = null
+      this.微速保持 = 上限 === 車体通信.crawlPercent || this.微速条件()
+      cmd = 車体通信.btCommand(cmd.方向,this.出力率,Number(cmd.速度),this.微速保持,cmd.単発,上限)
     }
-    this.予約 = [cmd === 'STOP#' && 正常終了 ? 'END#' : cmd]
+    const 未送信設定 = this.予約.filter(v=>v.startsWith('WHEEL,'))
+    this.予約 = [cmd === 'STOP#' && 正常終了 ? 'END#' : cmd,...未送信設定]
     this.書込()
     return true
   }
@@ -472,7 +498,7 @@ class 車体 {
         const data = 送信用.encode(cmd)
         if (this.tx.properties.write) await this.tx.writeValueWithResponse(data)
         else await this.tx.writeValueWithoutResponse(data)
-        this.走行待機.written(cmd)
+        this.操縦待機.written(cmd)
         if (cmd[0] === 'J' && this.音声) {
           this.音声待ち()
           this.音声.進捗(this.音声.件数 - this.予約.length + 1, this.音声.件数)
@@ -497,13 +523,13 @@ class 車体 {
     this.切断中 = true
     this.接続済 = false
     clearInterval(this.監視)
-    // 走行を新たに受理せず、送信中の書き込みの直後に停止・消灯する。
+    // 操縦を新たに受理せず、送信中の書き込みの直後に停止・消灯する。
     let timer
     try {
       return await new Promise(resolve => {
         this.消灯結果 = resolve
         timer = setTimeout(()=>resolve(false),900)
-        this.予約 = 追跡継続 && !this.busy ? ['!F#'] : ['STOP#','!#']
+        this.予約 = 追跡継続 && this.タイヤ !== false && !this.設定待ち && !this.busy ? ['!F#'] : ['STOP#','!#']
         this.書込()
       })
     } finally {
@@ -527,7 +553,7 @@ class 車体 {
     this.音声終了('接続が終了しました。')
     this.有効 = this.接続済 = false
     this.測定 = null
-    this.走行応答 = null
+    this.操縦応答 = null
     clearTimeout(this.待ち)
     clearInterval(this.監視)
     this.中止?.(Error('接続を中止しました。'))

@@ -363,7 +363,7 @@ class Card(unittest.TestCase):
         (self.boot / "PIECAR.LOG").write_text("Direct setup complete\n", encoding="ascii")
         (app / "serve.py").write_bytes(b"old")
         unit = self.pc / "10-pc.conf"
-        # 設定変更を要求しない更新では、走行を無効にしてある端末もそのまま保つ。
+        # 設定変更を要求しない更新では、操縦を無効にしてある端末もそのまま保つ。
         original_config = card.service_config()
         if not was_driving:
             original_config = original_config.replace(b" --drive\n", b"\n")
@@ -730,7 +730,7 @@ class Radio(unittest.TestCase):
             self.assertFalse(unit.abandoned())
 
     def test_idle_renewal_and_late_negotiation_success_protect_group_formation(self):
-        # 45秒の巡回期限直前に登録、さらに20秒の期限直前にGO交渉が成功したケース。
+        # 31秒の巡回期限直前に登録、さらに20秒の期限直前にGO交渉が成功したケース。
         other = "02:aa:bb:cc:dd:11"
         unit = radio.Radio(Mock(), "wlan0", {PEER, other}, Mock(), second={"無線": [other]})
         unit.process.poll.return_value = None
@@ -742,31 +742,31 @@ class Radio(unittest.TestCase):
 
         with patch.object(radio, "monotonic", return_value=0) as now, patch.object(radio, "mark") as log:
             self.assertTrue(unit.discover())
-            now.return_value = 44.9
+            now.return_value = 30.9
             deliver(f"P2P-PROV-DISC-PBC-REQ {PEER}")
             unit.command.reset_mock()
-            now.return_value = 45.1
+            now.return_value = 31.1
             self.assertIsNone(unit.discover())
-            now.return_value = 63.9
+            now.return_value = 49.9
             deliver(f"P2P-GO-NEG-SUCCESS role=GO freq=2437 peer_dev={other}")
-            self.assertAlmostEqual(unit.negotiating_until, 64.9)
-            now.return_value = 64.8
+            self.assertAlmostEqual(unit.negotiating_until, 50.9)
+            now.return_value = 50.8
             success = f"P2P-GO-NEG-SUCCESS role=GO freq=2437 ht40=0 peer_dev={PEER}"
             deliver(success)
-            self.assertAlmostEqual(unit.negotiating_until, 84.8)
-            for instant in (64.9, 72.7, 79.0, 84.7):
+            self.assertAlmostEqual(unit.negotiating_until, 70.8)
+            for instant in (50.9, 58.7, 65.0, 70.7):
                 now.return_value = instant
                 deliver(success)
                 deliver(f"P2P-INVITATION-RECEIVED sa={other} persistent=0")
                 unit.prefer(other)
                 self.assertIsNone(unit.discover())
                 self.assertEqual(unit.choice, "81:6")
-                self.assertAlmostEqual(unit.negotiating_until, 84.8)
+                self.assertAlmostEqual(unit.negotiating_until, 70.8)
             unit.command.assert_not_called()
-            now.return_value = 84.8
+            now.return_value = 70.8
             self.assertTrue(unit.discover())
             log.assert_any_call("formation expired")
-            unit.command.assert_called_once_with("p2p_find", "45", "type=progressive", "delay=250")
+            unit.command.assert_called_once_with("p2p_find", "31", "type=progressive", "delay=250")
 
     def test_ranked_preferences_rotate_on_real_failure_only_and_return_to_winner(self):
         other = "02:aa:bb:cc:dd:11"
@@ -828,7 +828,7 @@ class Radio(unittest.TestCase):
             self.assertTrue(unit.discover())
 
     def test_negotiation_phase_sweep_and_recovery_with_no_airtime(self):
-        # 45秒の更新に対して要求が届く位置を0.1秒ずつ動かす。GO成立直前も検査する。
+        # 31秒の更新に対して要求が届く位置を0.1秒ずつ動かす。GO成立直前も検査する。
         from types import SimpleNamespace
         now = [0.]
         process = SimpleNamespace(poll=lambda: None)
@@ -840,7 +840,7 @@ class Radio(unittest.TestCase):
             commands.append(args)
             return "OK"
         with patch.object(radio, "monotonic", lambda: now[0]), patch.object(radio, "mark", lambda stage: None):
-            for index in range(450):
+            for index in range(radio.DISCOVERY_SECONDS * 10):
                 for delay in (1., 19.9):
                     commands = []
                     queue = []
@@ -852,8 +852,8 @@ class Radio(unittest.TestCase):
                     queue.append(f"<3>P2P-PROV-DISC-PBC-REQ {PEER}".encode())
                     unit.poll()
                     go = first + delay
-                    if go >= 45:
-                        now[0] = 45.
+                    if go >= radio.DISCOVERY_SECONDS:
+                        now[0] = radio.DISCOVERY_SECONDS
                         self.assertIsNone(unit.discover())
                     now[0] = go
                     queue.append(f"<3>P2P-GO-NEG-SUCCESS role=GO freq=2462 peer_dev={PEER}".encode())
@@ -896,7 +896,7 @@ class Radio(unittest.TestCase):
         unit = radio.Radio(Mock(), "wlan0", {PEER}, Mock())
         unit.command = Mock(return_value="OK")
         self.assertTrue(unit.discover())
-        unit.command.assert_called_once_with("p2p_find", "45", "type=progressive", "delay=250")
+        unit.command.assert_called_once_with("p2p_find", "31", "type=progressive", "delay=250")
         unit.command.reset_mock()
         unit.negotiating_until = float("inf")
         self.assertIsNone(unit.discover())
@@ -914,32 +914,32 @@ class Radio(unittest.TestCase):
             self.assertTrue(unit.discover())
         self.assertEqual([c.args[0] for c in unit.command.call_args_list], ["p2p_find","p2p_listen","p2p_listen"])
 
-    def test_scan_recovery_keeps_a_45_second_cadence_until_success(self):
-        find = ("p2p_find", "45", "type=progressive", "delay=250")
-        listen = ("p2p_listen", "45")
+    def test_scan_recovery_keeps_a_31_second_cadence_until_success(self):
+        find = ("p2p_find", "31", "type=progressive", "delay=250")
+        listen = ("p2p_listen", "31")
         for failure in ("FAIL", "FAIL-BUSY", "UNKNOWN COMMAND", subprocess.TimeoutExpired("wpa_cli", 5)):
             with self.subTest(failure=type(failure).__name__), patch.object(radio, "mark") as log, \
                  patch.object(radio, "monotonic", return_value=0.) as now:
                 unit = radio.Radio(Mock(), "wlan0", {PEER}, Mock())
                 def command(*args):
-                    if args == find and now.return_value < 45 * 100:
+                    if args == find and now.return_value < radio.DISCOVERY_SECONDS * 100:
                         if isinstance(failure, Exception):
                             raise failure
                         return failure
                     return "OK"
                 unit.command = Mock(side_effect=command)
                 for n in range(100):
-                    now.return_value = n * 45.
+                    now.return_value = n * radio.DISCOVERY_SECONDS
                     self.assertTrue(unit.discover())
                     self.assertTrue(unit.passive)
                     self.assertEqual([c.args for c in unit.command.call_args_list], [find, listen])
                     unit.command.reset_mock()
                 log.assert_called_once_with("discovery retry deferred")
-                now.return_value = 45 * 100 - .1
+                now.return_value = radio.DISCOVERY_SECONDS * 100 - .1
                 self.assertTrue(unit.discover())
                 self.assertEqual(unit.command.call_args.args, listen)
                 unit.reserve_step(PEER, "auth")
-                now.return_value = 45 * 100
+                now.return_value = radio.DISCOVERY_SECONDS * 100
                 self.assertIsNone(unit.discover())
                 unit.begin_group("p2p-wlan0-0")
                 now.return_value += 20
@@ -956,9 +956,9 @@ class Radio(unittest.TestCase):
         unit.command = Mock(side_effect=["FAIL", "OK", "FAIL", "FAIL", "OK"])
         with patch.object(radio, "mark"), patch.object(radio, "monotonic", return_value=0.) as now:
             self.assertTrue(unit.discover())
-            now.return_value = 45.
+            now.return_value = 31.
             self.assertFalse(unit.discover())
-            now.return_value = 47.
+            now.return_value = 33.
             self.assertTrue(unit.discover())
             self.assertTrue(unit.passive)
             self.assertEqual([c.args[0] for c in unit.command.call_args_list],
@@ -1232,8 +1232,8 @@ class Radio(unittest.TestCase):
             self.assertEqual([m.args for m in unit.command.call_args_list], [
                 ("set", "p2p_pref_chan",
                  "81:11,81:1,115:36,115:44,115:40,115:48,81:2,81:3,81:4,81:5,81:7,81:8,81:9,81:10"),
-                ("p2p_listen", "45"),
-                ("p2p_find", "45", "type=progressive", "delay=250")])
+                ("p2p_listen", "31"),
+                ("p2p_find", "31", "type=progressive", "delay=250")])
 
     def test_explicit_wps_failure_without_port_fields_does_not_change_ip_allocation(self):
         for recovered in (False, True):

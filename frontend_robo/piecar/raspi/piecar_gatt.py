@@ -15,7 +15,7 @@ from dbus_next.errors import DBusError
 from dbus_next.service import ServiceInterface, dbus_property, method
 from dbus_next.constants import PropertyAccess
 
-from piecar_control import Control, MockMotor, Reading, motion_request
+from piecar_control import BT_KEEP, Control, MockMotor, Reading, motion_request
 from piecar_camera import Snapshot, capture_jpeg
 from piecar_stream import LiveStream, camera_frames
 from piecar_motor import CameraPan, SonarPan, camera_pan, connect_sonar
@@ -230,7 +230,7 @@ class Rx(Characteristic):
                     self.tx.send(b"XE#")
                     return
             value = b"?#"
-        # 初回の正規の接続要求だけで開始。再送と走行要求は保留・再生しない。
+        # 初回の正規の接続要求だけで開始。再送と操縦要求は保留・再生しない。
         if not self.prepared:
             if value == b"?#" and not self.aligning and not self.failed:
                 self.sweep = asyncio.create_task(self.prepare())
@@ -256,6 +256,7 @@ class Rx(Characteristic):
         if self.live:
             if value == b"\xf1":
                 self.live.stop()
+                self.control.image_at = None
                 return
             # 0xf0、白黒 0 / カラー 1、従来の一時鍵 16 バイト。ATT の最小 20 バイト以内。
             if value[:1] == b"\xf0":
@@ -269,14 +270,16 @@ class Rx(Characteristic):
                 self.live.start(value[2:], mtu, color=value[1] == 1)
                 return
             if self.live.active and len(value) >= 6 and value.endswith(b"#"):
-                # 走行・継続・通信確認のみ、区切りの直前に表示済み画像番号を付けられる。
+                # 操縦・継続・通信確認のみ、区切りの直前に表示済み画像番号を付けられる。
                 command = value[:-5] + b"#"
-                if command in (b"PING#", b"KEEP#") or motion_request(command):
-                    self.live.confirm(unpack("<I", value[-5:-1])[0])
+                if command == b"PING#" or command in BT_KEEP or motion_request(command):
+                    captured = self.live.confirm(unpack("<I", value[-5:-1])[0])
+                    if captured is not None:
+                        self.control.image_at = captured
                     value = command
         if value == b"?#":
             self.tx.log("rx", "hello_received")
-        if self.pan and self.pan.moving and (value == b"KEEP#" or motion_request(value)):
+        if self.pan and self.pan.moving and (value in BT_KEEP or motion_request(value)):
             self.tx.send(b"XB#")
         else:
             reply = self.receive(value)
@@ -608,7 +611,7 @@ async def run(args, control, sample, pan=None, *, on_ready=None, diagnostics=Non
         advertising = adapter_obj.get_interface("org.bluez.LEAdvertisingManager1")
         tx = Tx(lambda: rx.disconnect(), diagnostics)
         if snapshot:
-            live = LiveStream(tx, source=lambda queue: camera_frames(queue, rx.camera))
+            live = LiveStream(tx, source=lambda: camera_frames(rx.camera))
         sonar = sample if args.drive and getattr(args, "sonar", True) and pan is None else None
         rx = rx_factory(control, tx, snapshot, pan, live, sonar=sonar)
         export_gatt(bus, rx, tx, snapshot, diagnostics)
@@ -696,7 +699,7 @@ async def run(args, control, sample, pan=None, *, on_ready=None, diagnostics=Non
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--pairing", action="store_true", help="走行コマンドを受け付けず広告する")
+    mode.add_argument("--pairing", action="store_true", help="操縦コマンドを受け付けず広告する")
     mode.add_argument("--peer", type=str.upper, help="ペアリング・信頼設定済み PC の Bluetooth アドレス")
     parser.add_argument("--adapter", default="hci0")
     parser.add_argument("--drive", choices=["osoyoo-v4"], help="対象基板でモーターを有効にする")

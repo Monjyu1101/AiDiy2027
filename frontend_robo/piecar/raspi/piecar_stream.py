@@ -51,29 +51,39 @@ def compact_jpeg(source, budget, *, color=False):
     raise ValueError("Preview exceeds BLE budget")
 
 
-async def camera_frames(queue, spec=None):
-    """1回の起動で連続撮影。送信を待つ間もパイプを空にし、最新の1枚だけ保持。"""
-    spec = spec or {"幅": LIVE_WIDTH, "高さ": LIVE_HEIGHT, "毎秒枚数": 6, "形式": "JPEG"}
-    fps = spec.get("毎秒枚数")
-    if (type(fps) is not int or not 1 <= fps <= 6
-            or spec != {"幅": LIVE_WIDTH, "高さ": LIVE_HEIGHT, "毎秒枚数": fps, "形式": "JPEG"}):
-        raise ValueError("BLE camera format")
+async def camera_frames(spec=None, *, session=None):
+    """送信側の anext ごとに一枚だけ JPEG 化する。縮小画像の終端は混ぜない。"""
+    if session is not None:
+        w, h, fps, quality = 640, 400, session.fps, session.quality
+    else:
+        w, h, quality = LIVE_WIDTH, LIVE_HEIGHT, 40
+        fps = spec.get("毎秒枚数") if spec else 6
+        if (type(fps) is not int or not 1 <= fps <= 6
+                or spec is not None and spec != {"幅": w, "高さ": h, "毎秒枚数": fps, "形式": "JPEG"}):
+            raise ValueError("BLE camera format")
     process = await asyncio.create_subprocess_exec(
-        "rpicam-vid", "--nopreview", "--timeout", "0", "--codec", "mjpeg",
-        "--width", str(spec["幅"]), "--height", str(spec["高さ"]), "--framerate", str(spec["毎秒枚数"]),
-        "--quality", "40", "--output", "-", "--flush",
-        stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
+        "rpicam-still", "--nopreview", "--timeout", "0", "--keypress", "--zsl", "--thumb", "none",
+        "--width", str(w), "--height", str(h), "--viewfinder-width", str(w), "--viewfinder-height", str(h),
+        "--quality", str(quality), "--output", "/dev/stdout",
+        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.DEVNULL, limit=RAW_LIMIT,
     )
+    if session is not None:
+        session.camera_process = process
     try:
+        due = 0
         while True:
-            raw = await process.stdout.readuntil(b"\xff\xd9")
+            await asyncio.sleep(max(0, due-monotonic()))
+            due = monotonic() + 1/fps
+            process.stdin.write(b"\n")
+            await process.stdin.drain()
+            raw = await asyncio.wait_for(process.stdout.readuntil(b"\xff\xd9"), 3)
             if not raw.startswith(b"\xff\xd8") or len(raw) > RAW_LIMIT:
-                raise ValueError("Invalid MJPEG frame")
-            if queue.full():
-                queue.get_nowait()
-            queue.put_nowait((monotonic(), raw))
+                raise ValueError("Invalid JPEG frame")
+            yield monotonic(), raw
     finally:
+        if session is not None:
+            session.camera_process = None
         if process.returncode is None:
             try:
                 process.kill()
@@ -106,9 +116,9 @@ class LiveStream:
         self.number = 0
 
     def confirm(self, number):
-        # 表示確認は転送の流量調整専用。運転可否には使わない。
-        if self.active and self.ack is not None and number == self.number:
+        if self.active and self.ack and not self.ack.is_set() and number == self.number:
             self.ack.set()
+            return self.captured
 
     def start(self, key, mtu, *, color=False):
         self.stop()
@@ -130,29 +140,25 @@ class LiveStream:
     async def _send(self, key, mtu, previous, color):
         if previous is not None:
             await asyncio.gather(asyncio.shield(previous), return_exceptions=True)
-        queue = asyncio.Queue(maxsize=1)
-        producer = None
+        source = None
         try:
             cipher = await asyncio.to_thread(_live_cipher, key)
-            producer = asyncio.create_task(self.source(queue))
+            source = self.source()
             self.tx.log("camera", f"live mtu={mtu} mode={'color' if color else 'mono'}")
             missed = 0
             while self.active and self.tx.active:
-                if producer.done():
-                    producer.result()
-                    raise OSError("Camera stopped")
-                captured, raw = await asyncio.wait_for(queue.get(), 6)
-                if self.clock() - captured > 0.35:
-                    continue
+                self.captured, raw = await asyncio.wait_for(anext(source), 6)
                 # BLE 用の再圧縮前の同じ一枚を、接続中のローカル表示にも使う。
                 if self.preview and self.active and self.task is asyncio.current_task():
                     self.preview(raw)
                 budget = live_budget(mtu, color)
                 jpeg = await asyncio.to_thread(compact_jpeg, raw, budget, color=color)
                 self.number = self.number % 0xffffffff + 1
-                self.ack = asyncio.Event()
                 due = self.clock()
                 for packet in packets(cipher, self.number, jpeg, mtu):
+                    offset, total = unpack("<HH", packet[5:9])
+                    if offset + len(packet) - HEADER == total:
+                        self.ack = asyncio.Event()
                     self.tx.send(packet)
                     # 小さい分割ごとのタイマー誤差を蓄積しない。遅れても毎回制御に譲り、
                     # 一度に多数の通知を流さないよう、追い付くのは次の 1 回までとする。
@@ -175,14 +181,15 @@ class LiveStream:
         finally:
             if self.preview and self.task is asyncio.current_task():
                 self.preview(None)
-            if producer is not None:
-                producer.cancel()
-                await asyncio.gather(producer, return_exceptions=True)
+            if source is not None:
+                await source.aclose()
 
 
 # 車体共通の音声。Wi-Fi Direct では PC へも送信。長い無音は送らず、最後にしきい値に達した時点から無音も含めて送る。
 AUDIO_FORMAT = "pcm16-wav-v1"
 AUDIO_RATE, FRAME_MS = 16000, 40
+# PC の音声認識と同じく、最初の検出から最後の検出まで 1 秒以上。
+MIN_SPEECH_MS = 1000
 MOTION_QUIET_SECONDS = .4
 PCM_BYTES = AUDIO_RATE * FRAME_MS // 1000 * 2
 MAX_WAV = 44 + 12 * AUDIO_RATE * 2
@@ -413,26 +420,38 @@ def _pcm_peak(pcm):
 
 class MicrophoneGate:
     def __init__(self, spec):
-        self.levels = deque([0] * 50, maxlen=50)
+        self.levels = deque(maxlen=2000 // FRAME_MS)
         self.threshold = spec["音量しきい値"]
         self.hold = (spec["送信継続時間"] + FRAME_MS - 1) // FRAME_MS
         self.remaining = 0
+        self.frames = 0
+        self.excluded = False
 
-    def feed(self, pcm):
+    def feed(self, pcm, *, playback=False):
         """True はしきい値以上、False は継続期間、None は送信休止。"""
         if len(pcm) != PCM_BYTES:
             raise ValueError("invalid microphone frame")
-        # AIコアのピーク平均を参考に、待機時だけ環境音を更新する。
-        # 発話中は開始時の基準を保ち、長い声を環境音に含めて途中で切らない。
+        if not self.remaining:
+            self.frames = 0
+            self.excluded = False
+        self.excluded |= playback
         self.peak = peak = _pcm_peak(pcm)
-        self.boundary = sum(self.levels) / len(self.levels) + self.threshold
+        # 未測定分を 0 で埋めない。変動する環境音の上側を見て、単発の外れ値を除く。
+        levels = sorted(self.levels)
+        self.floor = levels[(len(levels) - 1) * 9 // 10] if levels else 0
+        self.boundary = self.floor + self.threshold
+        # 継続中も声の切れ目で学習する。全区間がしきい値以上の定常音に変わった場合も
+        # WAV の上限を超えたら再測定する。スピーカーの音や減衰させた音は学習しない。
+        if not playback and (peak < self.boundary or self.frames >= (MAX_WAV - 44) // PCM_BYTES):
+            self.levels.append(peak)
+        self.frames += 1
         if peak >= self.boundary:
             self.remaining = self.hold
             return True
         if self.remaining:
-            self.remaining -= 1
+            # 回り込んだ再生音の番号を、再生後の最初の静かな区間で閉じる。
+            self.remaining = 0 if self.excluded and not playback else self.remaining - 1
             return False
-        self.levels.append(peak)
         return None
 
 
@@ -593,7 +612,7 @@ class HardwareVoice:
 
 
 class VehicleAudio:
-    """認証済みの制御セッションごとに一つ。走行や映像を音声の待ち時間に巻き込まない。"""
+    """認証済みの制御セッションごとに一つ。操縦や映像を音声の待ち時間に巻き込まない。"""
 
     def __init__(self, session, devices):
         # listDevices で公開する接続開始時の構成を保持。抜去後も別の機器へ振り替えない。
@@ -673,6 +692,9 @@ class VehicleAudio:
             self.capture = self.mic_frame = None
             self.mic_ready = False
 
+    def _echo_duration_ms(self):
+        return self.voiced // PCM_BYTES * FRAME_MS if self.clip is not None else 0
+
     def _echo_frame(self, pcm, loud, first, last, blocked):
         # 最初から最後まで同じ設定で取得できた発話だけを再生する。音声は保存しない。
         if not self.echo or blocked or self.session.suspended.intersection(("マイク", "スピーカー")):
@@ -688,6 +710,11 @@ class VehicleAudio:
             if loud:
                 self.voiced = len(self.clip)
         if last:
+            duration = self._echo_duration_ms()
+            if duration < MIN_SPEECH_MS:
+                self.clip = None
+                self.session.history.event("マイク", "短音除外", 発話番号=self.sequence, 音声ms=duration)
+                return
             # 語間はそのまま。末尾の無音は120 msだけ残す。
             body = bytes(self.clip[:self.voiced + 3 * PCM_BYTES])
             self.clip = None
@@ -724,7 +751,7 @@ class VehicleAudio:
 
     def _motion_quiet(self, now):
         control = self.session.control
-        if (self.session.aligning or control.direction is not None
+        if (self.session.aligning or control.direction is not None and getattr(control, "output_live", True)
                 or control.sonar and control.sonar.moving):
             self.motion_started()
             return False
@@ -808,10 +835,11 @@ class VehicleAudio:
                                     self.writer.write(pack(">II", 0, 0))
                                     await asyncio.wait_for(self.writer.drain(), .35)
                             continue
-                        blocked = self.playing or now < self.quiet_until
+                        playback = self.playing or now < self.quiet_until
                         first = not gate.remaining
                         filtered = suppress_echo(pcm, self._output_level())
-                        loud = gate.feed(filtered)
+                        loud = gate.feed(filtered, playback=playback)
+                        blocked = gate.excluded
                         raw = gate.peak if filtered is pcm else _pcm_peak(pcm)
                         if self.output is not None:
                             self.output_mic_peak = max(self.output_mic_peak or 0, raw)
@@ -821,7 +849,8 @@ class VehicleAudio:
                         excluded += int(blocked)
                         if frames_read >= 5000 // FRAME_MS:
                             self.session.history.event("マイク", "入力集計", 区間ms=frames_read * FRAME_MS,
-                                                       入力ピーク=peak, 抑制後ピーク=filtered_peak, 判定値=round(gate.boundary),
+                                                       入力ピーク=peak, 抑制後ピーク=filtered_peak,
+                                                       環境音=gate.floor, 判定値=round(gate.boundary),
                                                        検出ms=loud_frames * FRAME_MS, 再生除外ms=excluded * FRAME_MS)
                             frames_read = peak = filtered_peak = loud_frames = excluded = 0
                         if interrupted and loud:
@@ -857,7 +886,7 @@ class VehicleAudio:
                         if not gate.remaining:
                             self.session.history.event("マイク", "発話終了", 発話番号=self.sequence,
                                                        区間ms=utterance_frames * FRAME_MS, 抑制後ピーク=utterance_peak,
-                                                       返送対象=self.clip is not None and not blocked)
+                                                       返送対象=not blocked and self._echo_duration_ms() >= MIN_SPEECH_MS)
                         self._echo_frame(filtered, loud, first, not gate.remaining, blocked)
                         if not self.connected:
                             continue  # BT では PCM を送らず、車体の USB 機器だけで完結。

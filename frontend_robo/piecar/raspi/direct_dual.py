@@ -126,7 +126,7 @@ class SharedSession(serve.Session):
 
     def end(self):
         connected = getattr(self, "id", None) is not None
-        super().end()  # 走行とアプリの音声を先に止める。重複した終了処理は発声しない。
+        super().end()  # 操縦とアプリの音声を先に止める。重複した終了処理は発声しない。
         if connected and self.voice:
             self.voice.say("切断しました")
 

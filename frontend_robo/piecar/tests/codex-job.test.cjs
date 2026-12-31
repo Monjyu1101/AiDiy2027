@@ -105,7 +105,7 @@ test("音声から次のテキストへ接続中の会話と照合した値を�
     return Buffer.from(JSON.stringify(mode==="listen" ? {...query,対象:"マイク",発話:"マイクの送信継続時間は？"} :
       {...update,対象:"マイク",発話:input.toString(),previous:{設定値:999}}));
   };
-  const api=voicePilot({run,typed:run,decode:()=>Buffer.alloc(1280),feedback:async()=>Buffer.from("OK"),
+  const api=voicePilot({run,speech:run,typed:run,decode:()=>Buffer.alloc(1280),feedback:async()=>Buffer.from("OK"),
     job:async call=>{calls.push(call);return calls.length===1?result:{状態:"確認待ち",報告:"変更案を確認してください。"};}});
   t.after(()=>api.close());
   assert.ok(await api.probe());
@@ -167,7 +167,7 @@ test("Codexを呼ぶかはOAuthの関数で選ぶ。両入力とも受付後は�
       histories.push(history);
       return Buffer.from(JSON.stringify(choice));
     };
-    const api=voicePilot({run,typed:run,clock:()=>now,decode:()=>Buffer.alloc(1280),report:r=>reports.push(r),
+    const api=voicePilot({run,speech:run,typed:run,clock:()=>now,decode:()=>Buffer.alloc(1280),report:r=>reports.push(r),
       job:call=>{calls.push(call);return new Promise(r=>complete=r);},
       feedback:async(mode,body)=>{assert.equal(mode,"notify");notifications.push(body);return Buffer.from("OK");}});
     const execute=async op=>{operated.push(op);return "停止しました。";};
@@ -222,7 +222,7 @@ test("未接続の入力、前回の会話、切断後の完了を次の接続�
     sent.push({previous,history});
     return Buffer.from(JSON.stringify(choice));
   };
-  const api=voicePilot({run,typed:run,decode:()=>Buffer.alloc(1280),
+  const api=voicePilot({run,speech:run,typed:run,decode:()=>Buffer.alloc(1280),
     job:call=>{calls.push(call);return new Promise(r=>complete=r);},
     feedback:async(_,data)=>{notified=data;return Buffer.from("OK");}});
   t.after(()=>api.close());

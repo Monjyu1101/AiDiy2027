@@ -55,6 +55,31 @@ test("Windowsの分割・連結された検索進捗と最終アドレスを分�
    assert.throws(()=>discoveryMessages(()=>assert.fail())(line+'\n'),/Wi-Fi Direct/);
  }
 });
+test("参加中の通常Wi-Fi変化は診断だけに使い、参加やIP取得の代用にしない",()=>{
+ const before=[firstSearch,"settle",radioSample,paired], observed=[],progress=[];
+ const radio=channel=>({stage:"linkRadio",channel,private:"secret"});
+ const parse=discoveryMessages(s=>progress.push(s),undefined,undefined,(k,d)=>{if(k==="linkRadio") observed.push(d);});
+ assert.deepEqual(parse(encodeSteps([...before,"link",radio(0),radio(6),"ip",testEndpoints])),testEndpoints);
+ assert.deepEqual(observed,[{channel:0},{channel:6}]);
+ assert.equal(progress.length,4);
+ for(const rest of [[radio(6)],["link","ip",radio(0)],["link",radio(0),testEndpoints],
+    ["link",radio(0),radio(0)],...[11,-3,234,1.5,null,"private"].map(c=>["link",radio(c)])])
+   assert.throws(()=>discoveryMessages(()=>{})(encodeSteps([...before,...rest])),/接続段階/);
+});
+test("IP 応答後の通常 Wi-Fi の変化は診断のみ。連結・分割されても次の参加を開始しない",()=>{
+ const before=[firstSearch,"settle",radioSample,paired,"link","ip"];
+ const report=channel=>({stage:"sessionRadio",channel,unused:"private"});
+ const captures=[];
+ const parse=discoveryMessages(()=>{},undefined,undefined,(k,d)=>{if(k==="sessionRadio") captures.push(d);});
+ const wire=encodeSteps([...before,testEndpoints,report(0),report(6)]);
+ assert.deepEqual(parse(wire.slice(0,-4)),testEndpoints);
+ assert.equal(parse(wire.slice(-4)),undefined);
+ assert.deepEqual(captures,[{channel:0},{channel:6}]);
+ assert.throws(()=>parse(encodeSteps([report(6)])),/接続段階/);
+ for(const invalid of [...[11,234,-3,null,"private"].map(report),testEndpoints])
+   assert.throws(()=>discoveryMessages(()=>{})(encodeSteps([...before,testEndpoints,invalid])),/接続段階/);
+ assert.throws(()=>discoveryMessages(()=>{})(encodeSteps([...before,report(1),testEndpoints])),/接続段階/);
+});
 test("登録直前のチャンネルと変化だけを示し、不正な値・旧再試行要求は受け付けない",()=>{
  const stages=[], radio=[];
  const parser=()=>discoveryMessages(text=>stages.push(text),assert.fail,data=>radio.push(data));
@@ -152,12 +177,80 @@ test("参加失敗を解消後、同一の登録先を再検索。途中の中�
  }
 });
 
+test("登録確認後にWindowsが30秒以上待ってから時間切れを返した場合だけ解放待ちを6秒にする",async()=>{
+ const {connectRegistered,windowsFailure}=require("../aidiy_piecar/remote/transport.cjs");
+ const peer="C".repeat(64);
+ for(const [code,elapsed,wait] of [
+   ["WFD_LINK_FAILED_800705B4",29999,17000],
+   ["WFD_LINK_FAILED_800705B4",30000,6000],
+   ["WFD_LINK_FAILED_800705B4",35000,6000],
+   ["WFD_LINK_TIMEOUT",38000,17000],
+   ["WFD_LINK_FAILED_80070288",35000,17000],
+ ]) {
+   const job={abort:new AbortController()}, waits=[];
+   let ms=0,scans=0;
+   const opts={
+     clock:()=>ms,
+     link:async(_name,_ip,_signal,_progress,{peer:old,saved,identify,detected})=>{
+       // 実測に近い検索時間。登録確認前の時間を30秒に含めない。
+       ms+=10250;
+       detected();
+       ms+=550;
+       if(scans++) {
+         assert.equal(old,peer);
+         assert.equal(saved,true);
+         identify(peer,true);
+         return {child:{exitCode:null,signalCode:null,once(){}},close(){}};
+       }
+       identify(peer,true);
+       ms+=elapsed;
+       throw windowsFailure(code);
+     },
+     pause:async delay=>{waits.push(delay);ms+=delay;},
+     open:async()=>"connected",
+   };
+   assert.equal(await connectRegistered(job,{},()=>{},assert.fail,opts),"connected");
+   assert.deepEqual(waits,[wait],code+" "+elapsed);
+   assert.equal(job.connectUntil,190250);
+ }
+});
+
+test("IP喪失後の再検索で参加に失敗したら画面からの復旧でも参加条件を変え、期限は引き継ぐ",async()=>{
+ const {connectRegistered}=require("../aidiy_piecar/remote/transport.cjs");
+ const peer="C".repeat(64), seen=[];
+ const opts={
+   link:async(_name,_ip,_signal,_progress,{peer:old,saved,identify})=>{
+     if(seen.length) assert.equal(old,peer);
+     identify(peer,true);
+     seen.push(saved);
+     if([2,3].includes(seen.length)) throw Object.assign(Error("join"),{code:"WFD_LINK_TIMEOUT"});
+     return {child:{exitCode:null,signalCode:null,once(){}},close(){}};
+   },
+   open:async()=>{
+     if(seen.length===1) throw Object.assign(Error("lost"),{code:"EADDRNOTAVAIL"});
+     return "connected";
+   },
+   pause:async ms=>assert.equal(ms,6000),
+ };
+ let job={abort:new AbortController()};
+ const run=()=>connectRegistered(job,{},()=>{},assert.fail,opts);
+ await assert.rejects(run(),{code:"WFD_LINK_TIMEOUT"});
+ const until=job.connectUntil;
+ const resume=()=>({abort:new AbortController(),peer:job.peer,connectUntil:job.connectUntil,useSaved:job.useSaved});
+ job=resume();
+ await assert.rejects(run(),{code:"WFD_LINK_TIMEOUT"});
+ job=resume();
+ assert.equal(await run(),"connected");
+ assert.equal(job.connectUntil,until);
+ assert.deepEqual(seen,[false,false,true,false]);
+});
+
 test("Windowsのアドレス取得後は入力を閉じて解放し、検索中止時だけ直ちに終了する",async()=>{
  const {EventEmitter}=require("node:events");
  const {PassThrough}=require("node:stream");
  const filename=require.resolve("../aidiy_piecar/remote/transport.cjs");
  const local=require("node:module").createRequire(filename);
- for(const mode of ["stop","ip","abort","order"]) {
+ for(const mode of ["stop","ip","abort","order","warm","warmAbort"]) {
    let killed=0,ended=0,detected=0;
    const child=Object.assign(new EventEmitter(),{stdin:new PassThrough(),stdout:new PassThrough(),stderr:new PassThrough(),
        kill(){killed++;queueMicrotask(()=>child.emit("close"));}});
@@ -169,8 +262,19 @@ test("Windowsのアドレス取得後は入力を閉じて解放し、検索中�
      require:s=>s==="node:child_process"?{spawn:()=>child}:local(s)
    });
    const abort=new AbortController();
-   const p=mod.exports.windowsLink("mock","192.0.2.1",abort.signal,()=>{},{detected(){detected++;}});
-   if(mode==="abort") {
+   let resume;
+   const beforeSearch=mode.startsWith("warm") ? ()=>new Promise(resolve=>{resume=resolve;}) : undefined;
+   const channels=[];
+   const trace={step(key,data){if(key==="sessionRadio") channels.push(data.channel);}};
+   const p=mod.exports.windowsLink("mock","192.0.2.1",abort.signal,()=>{},{beforeSearch,trace,detected(){detected++;}});
+   if(beforeSearch) {
+     assert.equal(child.stdin.readableLength,0,"準備中は車体名も検索指示も送らない");
+     if(mode==="warmAbort") abort.abort();
+     resume();
+     await Promise.resolve();
+     assert.equal(child.stdin.read()?.toString(),mode==="warmAbort" ? undefined : "mock\n192.0.2.1\n\nclient\n");
+   }
+   if(mode==="abort" || mode==="warmAbort") {
      abort.abort();
      await assert.rejects(p);
    } else if(mode==="order") {
@@ -179,18 +283,136 @@ test("Windowsのアドレス取得後は入力を閉じて解放し、検索中�
    } else {
      const pairs=mode==="ip" ? [] : [{remote:"192.0.2.1",local:"192.0.2.2"}];
      child.stdout.write(encodeSteps([firstSearch,"settle",radioSample,paired,"link","ip",pairs]));
-     if(mode==="stop") {
+     if(mode==="stop" || mode==="warm") {
        const current=await p;
+       child.stdout.write(encodeSteps([{stage:"sessionRadio",channel:6}]));
+       assert.deepEqual(channels,[6]);
+       child.stdout.write("malformed radio update\n");
+       assert.deepEqual([killed,ended,detected],[0,0,1]);
        const release=current.close();
        abort.abort();
        await release;
        await current.close();
      } else await assert.rejects(p,e=>e.code==="WFD_NO_IP");
    }
-   const received=mode==="stop"||mode==="ip";
+   const received=mode==="stop"||mode==="ip"||mode==="warm";
    assert.deepEqual([ended,killed,detected],received?[1,0,1]:[0,1,0],mode);
  }
 });
+test("参加失敗後の再検索は同じWindowsプロセスで一度だけ。中止、期限、別機器は通さない",async()=>{
+ const {EventEmitter}=require("node:events"),{PassThrough}=require("node:stream");
+ const file=require.resolve("../aidiy_piecar/remote/transport.cjs"),local=require("node:module").createRequire(file);
+ for(const scenario of ["saved","abort","change","failedAgain","expired","invalid","blocked"]) {
+   let now=0,timer,resume,killed=0,spawns=0;
+   const events=[],pauses=[],limits=[],child=Object.assign(new EventEmitter(),{
+     stdin:new PassThrough(),stdout:new PassThrough(),stderr:new PassThrough(),exitCode:null,signalCode:null,
+     kill(){killed++;queueMicrotask(()=>child.emit("close"));}
+   });
+   child.stdin.on("finish",()=>queueMicrotask(()=>child.emit("close")));
+   const mod={exports:{}};
+   require("node:vm").runInNewContext(require("node:fs").readFileSync(file,"utf8"),{
+     module:mod,__dirname:require("node:path").dirname(file),process:{platform:"win32",env:{}},
+     setTimeout,clearTimeout,AbortSignal,AbortController,
+     require:s=>s==="node:child_process"?{spawn:()=>{spawns++;return child;}}:local(s)
+   });
+   const trace={step:(step,data)=>events.push([step,data]),failure(){},reset(){},connectionDeadline:t=>limits.push(t)};
+   const job={abort:new AbortController()};
+   const run=mod.exports.connectRegistered(job,{name:"mock",address:"172.31.250.1",trace},()=>{},assert.fail,{
+     clock:()=>now,open:async()=>"connected",
+     pause:ms=>{pauses.push(ms);return new Promise(done=>{resume=done;});},
+     schedule:(fire,ms)=>timer={fire,until:now+ms},cancel:t=>{if(timer===t)timer=null;}
+   });
+   assert.equal(child.stdin.read().toString(),"mock\n172.31.250.1\n\nclient\n");
+   const fail={stage:"linkFailed",reason:scenario==="invalid"?"WFD_PEER_CHANGED":scenario==="blocked"?"WFD_LINK_FAILED_80070005":"WFD_LINK_TIMEOUT"};
+   now=56000;
+   child.stdout.write(encodeSteps([firstSearch,"settle",radioSample,paired,"link"]));
+   now+=70000;
+   child.stdout.write(encodeSteps([fail]));
+   if(scenario==="invalid"||scenario==="blocked") {
+     await assert.rejects(run,e=>scenario==="invalid"?e.diagnosis==="WFD_ORDER":e.code==="WFD_LINK_FAILED_80070005");
+     assert.deepEqual(pauses,[]);
+   } else {
+     assert.deepEqual(pauses,[17000]);
+     assert.equal(child.stdin.readableLength,0);
+     if(scenario==="abort"||scenario==="expired") run.catch(()=>{});
+     if(scenario==="abort") job.abort.abort();
+     if(scenario==="expired") {now=timer.until;timer.fire();}
+     now+=17000;
+     resume();
+     await new Promise(done=>setImmediate(done));
+     if(scenario==="abort"||scenario==="expired") {
+       await assert.rejects(run,e=>scenario==="abort"?e.name==="AbortError":e.diagnosis==="WFD_CONNECT_TIMEOUT");
+       assert.equal(child.stdin.readableLength,0);
+     } else {
+       assert.equal(child.stdin.read().toString(),"saved "+testPeer+"\n");
+       assert.equal(timer.until,236000);
+       child.stdout.write(encodeSteps([firstSearch,"settle",radioSample,
+          scenario==="change"?{...paired,peer:"B".repeat(64)}:paired,"link"]));
+       if(scenario==="change") await assert.rejects(run,e=>e.diagnosis==="WFD_ORDER");
+       else {
+         assert.deepEqual(events.filter(x=>x[0]==="link").map(x=>x[1].saved),[false,true]);
+         if(scenario==="failedAgain") {
+           child.stdout.write(encodeSteps([fail]));
+           await assert.rejects(run,e=>e.code==="WFD_LINK_TIMEOUT");
+           assert.equal(job.useSaved,false);
+         } else {
+           child.stdout.write(encodeSteps(["ip",testEndpoints]));
+           assert.equal(await run,"connected");
+           await job.link.close();
+         }
+       }
+     }
+   }
+   assert.equal(killed,scenario==="saved"?0:1);
+   assert.equal(spawns,1);
+   assert.deepEqual(limits,[236000]);
+ }
+});
+test("Windows準備の86.6秒は検索時間を消費せず、検索2回目と検出後は延長しない",async()=>{
+ const {EventEmitter}=require("node:events"),{PassThrough}=require("node:stream");
+ const file=require.resolve("../aidiy_piecar/remote/transport.cjs"),local=require("node:module").createRequire(file);
+ for(const scenario of ["prepare","search","detected"]) {
+   let time=0,timer,deadline,ended=false;
+   const events=[],scheduled=[];
+   const child=Object.assign(new EventEmitter(),{stdin:new PassThrough(),stdout:new PassThrough(),stderr:new PassThrough(),
+     kill(){ended=true;queueMicrotask(()=>child.emit("close"));}});
+   const mod={exports:{}};
+   require("node:vm").runInNewContext(require("node:fs").readFileSync(file,"utf8"),{
+     module:mod,__dirname:require("node:path").dirname(file),process:{platform:"win32",env:{}},
+     setTimeout,clearTimeout,AbortSignal,AbortController,
+     require:s=>s==="node:child_process"?{spawn:()=>child}:local(s)
+   });
+   const trace={step:key=>events.push(key),connectionDeadline:t=>{deadline=t;}};
+   const run=mod.exports.connectRegistered({abort:new AbortController()},{name:"mock",address:"192.0.2.1",trace},()=>{},assert.fail,{
+     clock:()=>time,
+     schedule:(fire,ms)=>{scheduled.push(time+ms);return timer={fire,until:time+ms};},
+     cancel:t=>{if(timer===t)timer=null;}
+   });
+   assert.equal(timer.until,90000);
+   assert.equal(events[0],"prepareRadio");
+   if(scenario!=="prepare") {
+     time=86600;
+     child.stdout.write(encodeSteps([firstSearch]));
+     assert.equal(timer.until,176600);
+     time=105600;
+     child.stdout.write(encodeSteps([{...firstSearch,attempt:2}]));
+     assert.deepEqual(scheduled,[90000,176600]);
+     if(scenario==="detected") {
+       time=108000;
+       child.stdout.write(encodeSteps(["settle","roaming",{...firstSearch,attempt:3},"settle"]));
+       assert.deepEqual(scheduled,[90000,176600,288000]);
+       assert.equal(deadline,timer.until);
+     }
+   }
+   time=timer.until;
+   timer.fire();
+   const expected={prepare:"WFD_PREPARE_TIMEOUT",search:"WFD_DISCOVERY_TIMEOUT",detected:"WFD_CONNECT_TIMEOUT"};
+   await assert.rejects(run,e=>e.diagnosis===expected[scenario]);
+   assert.equal(ended,true);
+   assert.equal(timer,null);
+ }
+});
+
 test("検出90秒と接続180秒は別枠。再検索と更新の再起動で延ばさない",async()=>{
  const {connectRegistered}=require("../aidiy_piecar/remote/transport.cjs");
  for (const scenario of ["search","boundary","justInTime","repeat","restart","expired","timeout","cancel"]) {
@@ -329,6 +551,7 @@ test("登録後の無応答とアドレス消失では登録を維持し再接�
    if(code!=="EADDRNOTAVAIL")assert.match(msg.message,/IP取得後に応答なし.*36ch/);
  }
  assert.match((await connectionMessage({code:"ECONNREFUSED"})).message,/ペアリング済み.*待ち受け/);
+ assert.match((await connectionMessage({code:"ECONNABORTED"})).message,/ペアリング済み.*IP取得後.*途切れ/);
 });
 
 test("TCPの無応答とTLS開始後の無応答を区別し、認証後に通信が切れても再認証しない",async t=>{

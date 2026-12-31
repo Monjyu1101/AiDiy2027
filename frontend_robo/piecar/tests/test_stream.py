@@ -1,4 +1,4 @@
-"""Bluetooth映像と走行の模擬試験。モーター・カメラ・無線を使わない。"""
+"""Bluetooth映像と操縦の模擬試験。モーター・カメラ・無線を使わない。"""
 import asyncio
 from io import BytesIO
 from pathlib import Path
@@ -80,18 +80,23 @@ class Streaming(unittest.IsolatedAsyncioTestCase):
                     self.assertLessEqual(decoded.width, COLOR_SIZE[0] if color else LIVE_WIDTH)
 
     async def test_camera_captures_the_higher_resolution_before_encoding(self):
-        class Done(Exception):
-            pass
         raw = fixture()
         process = Mock(returncode=0, communicate=AsyncMock())
-        process.stdout.readuntil = AsyncMock(side_effect=[raw, Done()])
-        queue = asyncio.Queue(1)
+        process.stdin.drain = AsyncMock()
+        process.stdout.readuntil = AsyncMock(return_value=raw)
         with patch("asyncio.create_subprocess_exec", return_value=process) as launch:
-            with self.assertRaises(Done):
-                await camera_frames(queue)
+            source = camera_frames()
+            self.assertEqual((await anext(source))[1], raw)
+            await asyncio.sleep(0)
+            process.stdin.write.assert_called_once_with(b"\n")
+            self.assertEqual((await anext(source))[1], raw)
+            self.assertEqual(process.stdin.write.call_count, 2)
+            await source.aclose()
         args = launch.await_args.args
+        self.assertEqual(args[0], "rpicam-still")
+        self.assertIn("--keypress", args)
         self.assertEqual((args[args.index("--width")+1],args[args.index("--height")+1]), ("320","200"))
-        self.assertEqual(queue.get_nowait()[1], raw)
+        process.communicate.assert_awaited_once()
 
     async def test_slow_camera_setup_leaves_the_gatt_control_loop_free(self):
         loop = asyncio.get_running_loop()
@@ -100,10 +105,11 @@ class Streaming(unittest.IsolatedAsyncioTestCase):
         def slow_setup(key):
             loop.call_soon_threadsafe(started.set)
             self.assertNotEqual(get_ident(), main_thread)
-            self.assertTrue(release.wait(3))
+            self.assertTrue(release.wait(15))
             return AESGCM(key)
         tx, source = Mock(active=True), AsyncMock()
-        control = Control(MockMotor())
+        # 通信期限は模擬時計で検証。ホストのスレッド起動待ちでは進めない。
+        control = Control(MockMotor(), clock=lambda: 10.)
         live = LiveStream(tx, source=source)
         rx = Rx(control, tx, Snapshot(lambda: True), live=live)
         rx.update_peer("/pc")
@@ -114,7 +120,7 @@ class Streaming(unittest.IsolatedAsyncioTestCase):
             send(b"V4#")
             with patch("piecar_stream._live_cipher", side_effect=slow_setup):
                 send(b"\xf0\x00" + bytes(16))
-                await asyncio.wait_for(started.wait(), 2)
+                await asyncio.wait_for(started.wait(), 10)
                 self.assertFalse(live.task.done())
                 send(b"F,30,30#")
                 send(b"KEEP#")
@@ -142,9 +148,11 @@ class Streaming(unittest.IsolatedAsyncioTestCase):
 
     async def test_live_transfer_and_motion_are_independent_watchdog_still_works(self):
         raw = fixture()
-        async def source(queue):
-            await queue.put((monotonic(),raw))
-            await asyncio.Event().wait()
+        captures = []
+        async def source():
+            while True:
+                captures.append(monotonic())
+                yield captures[-1], raw
         motor = MockMotor()
         now = [10.]
         control = Control(motor,clock=lambda:now[0])
@@ -170,11 +178,22 @@ class Streaming(unittest.IsolatedAsyncioTestCase):
         send(b"\xf0\x00"+bytes(16))  # Start streaming while moving.
         self.assertEqual(motor.motion,(1,1))
         # Do not acknowledge the frame; renew the motor without an image.
-        for _ in range(120):
+        for _ in range(600):
             if live.ack:
                 break
             await asyncio.sleep(0.005)
         self.assertIsNotNone(live.ack)
+        self.assertEqual(len(captures), 1)
+        self.assertIsNone(live.confirm(2))
+        self.assertFalse(live.ack.is_set())
+        send(b"PING" + pack("<I", 1) + b"#")
+        self.assertEqual(control.image_at, captures[0])
+        self.assertIsNone(live.confirm(1))
+        for _ in range(500):
+            if len(captures) > 1:
+                break
+            await asyncio.sleep(.005)
+        self.assertEqual(len(captures), 2)
         live.preview.assert_called_with(raw)
         now[0]+=1
         send(b"PING#"); send(b"KEEP#")

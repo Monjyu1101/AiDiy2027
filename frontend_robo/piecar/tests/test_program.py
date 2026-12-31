@@ -295,8 +295,8 @@ class Transmission(Fixture, unittest.IsolatedAsyncioTestCase):
         await self.command(reader, writer, 1, "listDevices")
         seen = {"車載カメラ": self.state.serial} if displayed else {}
         reply = await self.command(reader, writer, 2, "heartbeat", seen=seen)
-        return await self.command(reader, writer, 3, "executeCommand", device="走行部", command="走行",
-                                  sync=reply["data"]["sync"], params={"左輪推力": 25/100, "右輪推力": 25/100, "走行秒数": 1.95})
+        return await self.command(reader, writer, 3, "executeCommand", device="操縦部", command="操縦",
+                                  sync=reply["data"]["sync"], params={"左輪推力": 25/100, "右輪推力": 25/100, "操縦秒数": 1.95})
 
     @unittest.skipUnless(shutil.which("node"), "requires Node.js")
     async def test_node_live_updates_over_one_tls_session(self):
@@ -315,7 +315,7 @@ const pair={remote:"127.0.0.1",local:"127.0.0.1"};
   const versions={};
   try {
     const devices=t.status().moduleDevices;
-    assert.deepEqual([...devices].sort(),["前方距離計","走行部","車体","床面センサー","車載カメラ","液晶"].sort());
+    assert.deepEqual([...devices].sort(),["前方距離計","操縦部","車体","床面センサー","車載カメラ","液晶"].sort());
     await assert.rejects(t.updateModule("../前方距離計"));
     for(const device of devices){
       for(let i=0;i<100 && !t.status().telemetry?.映像確認;i++) await wait(20);
@@ -324,7 +324,7 @@ const pair={remote:"127.0.0.1",local:"127.0.0.1"};
       assert.equal(prev.version,0);
       const pending=t.updateModule(device);
       assert.equal(t.status().updating,true);
-      assert.equal(await t.command({命令:"走行",左輪推力:20/100,右輪推力:20/100,走行秒数:1.95}),false);
+      assert.equal(await t.command({命令:"操縦",左輪推力:20/100,右輪推力:20/100,操縦秒数:1.95}),false);
       const updated=await pending;
       assert.equal(updated.state,"updated");
       assert.notEqual(updated.sha,prev.sha);
@@ -400,7 +400,7 @@ const pair={remote:"127.0.0.1",local:"127.0.0.1"};
 
     @unittest.skipUnless(shutil.which("node"), "requires Node.js")
     async def test_node_pilot_registers_loops_back_then_stops_and_removes_over_tls(self):
-        # 接続先も署名鍵も一時の試験用。カメラ検出だけを差し替え、走行は MockMotor で観測。
+        # 接続先も署名鍵も一時の試験用。カメラ検出だけを差し替え、操縦は MockMotor で観測。
         from unittest.mock import patch
         from piecar_camera import VideoFaces
         self.state.control.read = lambda: Reading(102.9, "00000", 5, 6000)
@@ -423,8 +423,8 @@ const pair={remote:"127.0.0.1",local:"127.0.0.1"};
  };
  try {
    assert.equal(t.status().pilotAvailable,true);
-   assert.equal(t.status().moduleDevices.includes("自動操縦"),false);
-   await assert.rejects(t.updateModule("自動操縦"));
+   assert.equal(t.status().moduleDevices.includes("自律操縦"),false);
+   await assert.rejects(t.updateModule("自律操縦"));
    await until(s=>s.telemetry?.映像確認,"camera");
    assert.equal(t.status().faces.enabled,false);
    assert.equal(await t.pilot(true),true);
@@ -441,7 +441,7 @@ const pair={remote:"127.0.0.1",local:"127.0.0.1"};
    assert.equal(t.status().faces.enabled,true);
    await until(s=>s.motion==="停止"&&!s.updating,"stop");
    const entries=await t.getLogs();
-   assert.ok(entries.some(i=>i.機器名==="自動操縦" && i.イベント==="部品除去"));
+   assert.ok(entries.some(i=>i.機器名==="自律操縦" && i.イベント==="部品除去"));
    await until(s=>s.faces.ready&&!s.faces.blocked,"reactivate");
    assert.equal(await t.pilot(true),true);
    assert.equal(await t.track(false),true);
@@ -485,7 +485,7 @@ const pair={remote:"127.0.0.1",local:"127.0.0.1"};
             self.assertGreaterEqual(drive.call_count, 2)
             self.assertEqual({call.args for call in drive.call_args_list}, {(25., 25.)})
             events = [json.loads(row) for row in self.state.history.store.events]
-            self.assertEqual(sum(e["機器名"] == "自動操縦" and e["イベント"] == "部品除去" for e in events), 2)
+            self.assertEqual(sum(e["機器名"] == "自律操縦" and e["イベント"] == "部品除去" for e in events), 2)
             self.assertEqual(list(self.pi.glob("module-v1-*.json")), [])
         finally:
             task.cancel()
@@ -514,7 +514,7 @@ const pair={remote:"127.0.0.1",local:"127.0.0.1"};
         self.assertEqual((await self.hold(reader, writer))["data"]["state"], "running")
         self.assertIn("program confirmed", self.stages)
         self.assertEqual(self.state.control.direction, "F")
-        # 最初のサンプルが走行直前の場合もある。接続中の実際の出力率を待つ。
+        # 最初のサンプルが操縦直前の場合もある。接続中の実際の出力率を待つ。
         expected = monitor("S15.25,00100#", "F", 5, "mock")
         for _ in range(4):
             if await asyncio.wait_for(frames.get(), .6) == expected:
@@ -687,7 +687,7 @@ const dir=process.argv[2], wait=ms=>new Promise(r=>setTimeout(r,ms));
    assert.equal(t.status().protocol,"aidiy.robo");
    assert.equal(t.status().version,"0.10.0");
    assert.equal(t.status().programHash,sha.slice(0,8));
-   assert.equal(await t.command({命令:"走行",左輪推力:25/100,右輪推力:25/100,走行秒数:1.95}),false);
+   assert.equal(await t.command({命令:"操縦",左輪推力:25/100,右輪推力:25/100,操縦秒数:1.95}),false);
    for(let i=0;i<100 && !t.frame(0);i++) await wait(20);
    assert.ok(t.frame(0));
    t.acknowledge(t.frame(0).id);
@@ -697,7 +697,7 @@ const dir=process.argv[2], wait=ms=>new Promise(r=>setTimeout(r,ms));
    assert.equal(t.status().limit,20);
    assert.equal(t.status().telemetry.距離,15.25);
    assert.deepEqual(t.status().telemetry.ライン,[0,0,1,0,0]);
-   assert.ok(await t.command({命令:"走行",左輪推力:25/100,右輪推力:25/100,走行秒数:1.95}));
+   assert.ok(await t.command({命令:"操縦",左輪推力:25/100,右輪推力:25/100,操縦秒数:1.95}));
    for(let i=0;i<30 && t.status().motion!=="前進";i++) await wait(10);
    assert.equal(t.status().motion,"前進");
    assert.ok(await t.command({命令:"停止"}));

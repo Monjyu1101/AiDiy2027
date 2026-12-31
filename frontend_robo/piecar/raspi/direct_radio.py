@@ -15,7 +15,8 @@ RUN = Path("/run/aidiy-direct-wpa")
 LOG = Path("/boot/firmware/PIECAR.LOG")
 MAC = r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}"
 PC2 = LOG.parent / "AIDIYDIR" / "PC2.JSON"
-DISCOVERY_SECONDS = 45
+# 未接続時の探索の更新周期。PC の検索開始間隔は19秒。交渉の期限とは独立。
+DISCOVERY_SECONDS = 31
 NEGOTIATION_SECONDS = 20
 # 同じ PID 内で制御一式を exec するときだけ使う。値は PID、チャンネル番号、割当方式の 3 数値。
 TRIAL_LINK = "AIDIY_PIECAR_TRIAL_LINK"
@@ -243,7 +244,7 @@ class Radio:
     def reserve_step(self, peer, step):
         self.negotiating_peer, self.negotiating_step = peer, step
         self.negotiating_until = monotonic() + NEGOTIATION_SECONDS
-        # p2p_connect が探索を中断する。GO ができずに終わった場合も旧 45 秒枠を捨てる。
+        # p2p_connect が探索を中断する。GO ができずに終わった場合も旧探索枠を捨てる。
         self.needs_discovery = True
 
     def release_wait(self):

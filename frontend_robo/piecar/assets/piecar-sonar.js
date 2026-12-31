@@ -6,10 +6,10 @@ const PieCarSonar = (() => {
   const buttons=[["sonar-left",-1],["sonar-home",0],["sonar-right",1]];
   const valid = angle => Number.isInteger(angle) && Math.abs(angle)<=limit;
   function canDrive(state) {
-    return !state || state.走行連動===true || (state.角度===0 && !state.角度変更中);
+    return !state || state.操縦連動===true || (state.角度===0 && !state.角度変更中);
   }
   function followHint(driving) {
-    return driving ? "センサーが走行方向に連動中" : "センサーは停止の2秒後に正面へ戻ります";
+    return driving ? "センサーが操縦方向に連動中" : "センサーは停止の2秒後に正面へ戻ります";
   }
   function render(doc,angle,moving,enabled) {
     const label=doc.getElementById("sonar-angle");

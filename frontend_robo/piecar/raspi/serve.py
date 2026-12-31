@@ -2,7 +2,7 @@
 import argparse
 import asyncio
 from collections import deque
-from contextlib import ExitStack
+from contextlib import ExitStack, aclosing
 from dataclasses import replace
 from hashlib import sha256
 from ipaddress import IPv4Address
@@ -26,7 +26,7 @@ from piecar_control import Control, MockMotor, Reading, MAX_PWM_PERCENT, HOLD_SE
 from piecar_lcd import Display
 from piecar_monitor import STANDBY
 from piecar_camera import FACE_FORMAT, VideoFaces
-from piecar_stream import AUDIO_FORMAT, VehicleAudio, report_usb_audio, usb_audio_devices
+from piecar_stream import AUDIO_FORMAT, VehicleAudio, camera_frames, report_usb_audio, usb_audio_devices
 from piecar_motor import SonarPan, connect_sonar
 from piecar_history import History, WIFI_EVENTS
 from direct_program import Application, ERRORS, Programs, Worker, factory_source
@@ -56,6 +56,8 @@ class Session:
         self.latest = None
         self.serial = 0
         self.changed = asyncio.Event()
+        self.displayed = asyncio.Event()
+        self.video_output = asyncio.Lock()
         self.session_ready = asyncio.Event()
         self.suspended = set()
         self.sent = deque(maxlen=32)
@@ -68,12 +70,9 @@ class Session:
         self.session_ready.clear()
         self.video_attached = False
         self.suspended.clear()
+        self.eyes = None
         self.id = self.peer = None
         self.received = 0.0
-        self.shown = 0
-        self.last_step = 0
-        self.shown_at = 0.0
-        self.sent.clear()
         self.blocked = ""
         self.init_failed = False
         self.preparing = self.trial = False
@@ -171,12 +170,9 @@ class Session:
             self.control.halt(self.clock(), "通信期限切れ")
             self.end()
             return
-        if self.require_video and not self.fresh() and self.control.direction is not None:
-            self.blocked = "車載映像の更新なし"
-            self.control.halt(self.clock(), self.blocked)
         held = self.control.holding
         reason = self.control.monitor()
-        if reason and (held or reason != "走行期限切れ"):
+        if reason and (held or reason != "操縦期限切れ"):
             self.blocked = reason
         if self.policy and self.control.direction:
             pair = self.control.thrust
@@ -198,10 +194,13 @@ class Session:
 
     def synchronize(self, ident, number):
         self._check(ident)
-        # Only a newer, recent frame sent in this session may renew the video indication.
+        # 遅着しても撮影時刻は更新しない。遅延中の指令には車体側で速度上限を掛ける。
         timestamp = next((at for num, at in self.sent if num == number), None)
-        if number > self.shown and timestamp is not None and self.clock() - timestamp < FRESH:
+        if number > self.shown and timestamp is not None:
             self.shown, self.shown_at = number, timestamp
+            self.control.image_at = timestamp
+            if self.latest and number == self.latest[0]:
+                self.displayed.set()
         self.received = self.clock()
 
     def invalidate_frames(self):
@@ -210,17 +209,22 @@ class Session:
         self.latest = None
         self.sent.clear()
         self.min_frame = self.serial + 1
-        self.shown = self.last_step = 0
+        self.shown = 0
         self.shown_at = 0.0
+        self.control.image_at = None
+        self.displayed.set()
         self.changed.set()
 
     def reset_wheels(self):
         rest = self.control.rest
         self.control.reset()
         self.control.rest = rest
+        if self.shown:
+            self.control.image_at = self.shown_at
 
     def restart_camera(self):
         self.camera_generation += 1
+        self.displayed.set()
         process = self.camera_process
         if process is not None and process.returncode is None:
             try:
@@ -247,6 +251,7 @@ class Session:
         return reading if distance else Reading(lines=reading.lines)
 
     def reset_lcd(self):
+        self.eyes = None
         if self.lcd.closed:
             raise OSError("LCD unavailable")
         self.lcd.submit(None)
@@ -259,9 +264,9 @@ class Session:
     def can_drive(self, ident):
         self._check(ident)
         return not (self.trial or self.init_failed or self.blocked or (self.robot and self.robot.locked)
-                    or self.suspended.intersection(("走行部", "前方距離計", "床面センサー", "車載カメラ"))
+                    or self.suspended.intersection(("操縦部", "前方距離計", "床面センサー", "車載カメラ"))
                     or (self.robot and self.robot.modules and self.robot.modules.pending)
-                    or (self.require_video and not self.fresh()))
+                    or (self.require_video and not self.shown))
 
     def forbidden(self, direction, thrust):
         blocked = self.policy["block"]
@@ -283,7 +288,7 @@ class Session:
                 return False
             limit = min(limit, self.policy["pwm"])
         reason = self.control.start_motion(motor, pwm_percent=limit, seconds=seconds, thrust=thrust)
-        if reason and reason != "走行中または休止中":
+        if reason and reason != "操縦中または休止中":
             self.blocked = reason
         return reason is None
 
@@ -316,7 +321,7 @@ async def receive_requests(reader, queue, session, ident, robot):
 
 
 async def confirm_trial(session, ident, app, modules, runtime, proof, report):
-    """映像を確認した接続で一度だけ確定する。走行の許可は要求ループで行う。"""
+    """映像を確認した接続で一度だけ確定する。操縦の許可は要求ループで行う。"""
     started = monotonic()
     try:
         if session.id != ident or not session.fresh() or app.worker.process.returncode is not None:
@@ -522,7 +527,7 @@ def handler(session, token, report=None, open_programs=None, *, one_session=Fals
                             and result["result"] == "OK" and app.worker.process.returncode is None):
                         if confirmation is None:
                             # 通常の保存なら最初の表示応答までに完了する。遅い SD では次の通信確認を
-                            # 待たせず、試用中のまま走行・機器更新を拒否する。期限は延長しない。
+                            # 待たせず、試用中のまま操縦・機器更新を拒否する。期限は延長しない。
                             confirmation = asyncio.create_task(
                                 confirm_trial(session, ident, app, modules, runtime, proof, report))
                             await asyncio.wait({confirmation}, timeout=TIMING["syncMs"] / 1000)
@@ -560,22 +565,23 @@ def handler(session, token, report=None, open_programs=None, *, one_session=Fals
                     session.changed.clear()
                     item = session.latest
                     if item and item[0] >= session.min_frame and item[0] != num and session.clock() - item[1] < FRESH:
-                        num, captured, jpeg = item
-                        # 検出は当該 JPEG のみを使い、制御と定期確認を待たせない。古い画像の枠は流用しない。
-                        meta = await faces.metadata(jpeg, captured, session.clock) if faces else b""
-                        if (meta is None or session.id != ident_video or num < session.min_frame
-                                or session.clock() - captured >= FRESH or writer.is_closing()):
-                            continue
-                        session.sent_frame(ident_video, num, captured)
-                        devices = session.robot.modules if session.robot else None
-                        if devices and devices.pilot:
-                            devices.pilot.remember(num, captured, meta)
-                        size = len(jpeg) | (0x80000000 if meta else 0)
-                        writer.write(struct.pack(">II", num, size) + meta + jpeg)
-                        await asyncio.wait_for(writer.drain(), .35)
-                        if report and not sent:
-                            sent = True
-                            report("first frame sent")
+                        async with session.video_output:
+                            num, captured, jpeg = item
+                            # 検出は当該 JPEG のみを使い、制御と定期確認を待たせない。古い画像の枠は流用しない。
+                            meta = await faces.metadata(jpeg, captured, session.clock) if faces else b""
+                            if (meta is None or session.id != ident_video or num < session.min_frame
+                                    or session.clock() - captured >= FRESH or writer.is_closing()):
+                                continue
+                            session.sent_frame(ident_video, num, captured)
+                            devices = session.robot.modules if session.robot else None
+                            if devices and devices.pilot:
+                                devices.pilot.remember(num, captured, meta)
+                            size = len(jpeg) | (0x80000000 if meta else 0)
+                            writer.write(struct.pack(">II", num, size) + meta + jpeg)
+                            await asyncio.wait_for(writer.drain(), .35)
+                            if report and not sent:
+                                sent = True
+                                report("first frame sent")
                     else:
                         try:
                             await asyncio.wait_for(session.changed.wait(), .3)
@@ -636,29 +642,30 @@ async def camera(session):
             await asyncio.sleep(.1)
             continue
         ident, generation = session.id, session.camera_generation
-        process = await asyncio.create_subprocess_exec(
-            "rpicam-vid", "-n", "-t", "0", "--codec", "mjpeg", "--width", "640", "--height", "400",
-            "--framerate", str(session.fps), "--quality", str(session.quality),
-            "--flush", "-o", "-", stdout=asyncio.subprocess.PIPE,
-            limit=MAX_FRAME, stderr=asyncio.subprocess.DEVNULL,
-        )
-        session.camera_process = process
+        def current():
+            return session.id == ident and session.camera_generation == generation and session.video_attached
+
         try:
-            while session.id == ident and session.camera_generation == generation:
-                frame = await asyncio.wait_for(process.stdout.readuntil(b"\xff\xd9"), 2)
-                if session.id == ident and session.camera_generation == generation:
+            async with aclosing(camera_frames(session=session)) as source:
+                while current():
+                    # 表示待ちが失効しても、認識や前の書き出しが続く間は撮影しない。
+                    async with session.video_output:
+                        if not current():
+                            break
+                        _, frame = await anext(source)
+                    if not current():
+                        break
+                    session.displayed.clear()
                     session.publish(frame)
-        except (asyncio.IncompleteReadError, asyncio.LimitOverrunError, TimeoutError):
-            if session.id == ident and session.camera_generation == generation:
+                    # 未表示の一枚は期限で破棄。同期・停止・音声は待たせない。
+                    try:
+                        await asyncio.wait_for(session.displayed.wait(), FRESH)
+                    except TimeoutError:
+                        pass
+        except (OSError, ValueError, asyncio.LimitOverrunError, asyncio.IncompleteReadError) as exc:
+            if current():
+                session.history.event("車載カメラ", "撮影失敗", 理由=type(exc).__name__)
                 session.invalidate_frames()
-        finally:
-            if process.returncode is None:
-                try:
-                    process.kill()
-                except ProcessLookupError:
-                    pass
-            await process.communicate()
-            session.camera_process = None
         if session.camera_generation == generation:
             await asyncio.sleep(1)
 
@@ -818,7 +825,7 @@ def main():
                     motor = OsoyooV4()
                 except Exception:
                     if args.one_session:
-                        History(WIFI_EVENTS).event("走行部" if component == "motor" else "車体",
+                        History(WIFI_EVENTS).event("操縦部" if component == "motor" else "車体",
                                                    "機器初期化失敗", level=logging.ERROR, 対象=component)
                     print(f"[Direct] {component} initialization failed", flush=True)
                     print("[Direct] hardware initialization failed", flush=True)

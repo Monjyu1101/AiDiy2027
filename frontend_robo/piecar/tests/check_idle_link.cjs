@@ -1,5 +1,5 @@
 "use strict";
-// check_idle_link.py 専用。接続先は同じ PC の模擬車体に固定し、走行・更新命令は送らない。
+// check_idle_link.py 専用。接続先は同じ PC の模擬車体に固定し、操縦・更新命令は送らない。
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const {setTimeout:wait}=require("node:timers/promises");

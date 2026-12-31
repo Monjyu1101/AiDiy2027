@@ -71,7 +71,7 @@ class CarDisplay(unittest.TestCase):
                     self.assertGreater(badge[1], 162)
                     self.assertEqual(badge[1]+(len(label)*6-1)*badge[3], 228)
 
-    def test_display_follows_accepted_motion_and_sensor_stop(self):
+    def test_display_follows_accepted_motion_and_sensor_limit(self):
         sample = [Reading(34.5, "01000")]
         control = Control(MockMotor(), lambda: sample[0])
         self.assertEqual(lcd_frame(control, "drive-v4"), monitor("S34.50,01000#", "stop", 0, "idle"))
@@ -80,8 +80,8 @@ class CarDisplay(unittest.TestCase):
         expected = monitor("S34.50,01000#", "F", 5, "drive-v4", "BT")
         self.assertEqual(render(lcd_frame(control, "drive-v4")), render(expected))
         sample[0] = Reading(1.5, "00100")
-        self.assertEqual(control.tick(), b"XO#")
-        self.assertEqual(lcd_frame(control, "drive-v4"), monitor("S1.50,00100#", "stop", 0, "drive-v4", "BT"))
+        self.assertIsNone(control.tick())
+        self.assertEqual(lcd_frame(control, "drive-v4"), monitor("S1.50,00100#", "F", 5, "drive-v4", "BT"))
         control.reset()
         self.assertEqual(lcd_frame(control, "drive-v4"), monitor("S1.50,00100#", "stop", 0, "idle"))
 
@@ -136,7 +136,10 @@ class Motion(unittest.TestCase):
         self.control.receive(b"?#")
         self.control.receive(b"V4#")
         self.sample = Reading(1)
-        self.assertEqual(self.control.receive(b"F,25,25#"), b"XO#")
+        self.assertEqual(self.control.receive(b"F,25,25#"), b"OK#")
+        self.assertEqual(self.motor.pwm_percent, 5)
+        self.control.receive(b"STOP#")
+        self.now += .2
         self.sample = Reading(45)
         self.assertEqual(self.control.receive(b"F,25,25#"), b"OK#")
         self.assertEqual(self.motor.pwm_percent,25)
@@ -196,7 +199,10 @@ class Motion(unittest.TestCase):
                 self.control.receive(b"?#")
                 self.control.receive(b"V4#")
                 self.sample = Reading(2)
-                self.assertEqual(self.control.receive(frame), b"XO#")
+                self.assertEqual(self.control.receive(frame), b"OK#")
+                self.assertEqual(self.motor.pwm_percent, 5)
+                self.control.receive(b"STOP#")
+                self.now += .2
                 self.sample = Reading(None, "11111")
                 self.assertEqual(self.control.receive(frame), b"OK#")
                 self.assertEqual(self.motor.pwm_percent, 5)
@@ -323,29 +329,41 @@ class Motion(unittest.TestCase):
         self.assertEqual(self.motor.motion, (0, 0))
 
     def test_boundary_before_rounding(self):
-        for distance, expected in [(1.99, "O"), (2.0, "O"), (2.0001, None), (2.01, None)]:
+        for distance, expected in [(1.99, True), (2.0, True), (2.0001, True), (20, True), (20.01, False)]:
             with self.subTest(distance=distance):
                 pulse = distance / 17150
-                self.assertEqual(Reading(cm_from_pulse(pulse)).block("F"), expected)
+                self.assertEqual(Reading(cm_from_pulse(pulse)).slow, expected)
 
     def test_missing_readings_independent(self):
         cases = [
-            (Reading(2, "-----"), "O"), (Reading(None, "11111"), None),
-            (Reading(None, "1111-"), None), (Reading(None, "-----"), None),
-            (Reading(0, "00000"), None), (Reading(float("nan")), None),
+            (Reading(2, "-----"), "前方接近"), (Reading(45, "11111"), "ライン検出"),
+            (Reading(None, "1111-"), "距離未取得"), (Reading(None, "-----"), "距離未取得"),
+            (Reading(0, "00000"), "距離未取得"), (Reading(float("nan")), "距離未取得"),
         ]
         for sample, expected in cases:
             with self.subTest(sample=sample):
-                self.assertEqual(sample.block("R"), expected)
-        self.assertIsNone(Reading(2, "00000").block("B"))
+                self.assertEqual(sample.slow_reason, expected)
 
-    def test_stop_on_sensor_change_during_motion(self):
+    def test_bt_limited_keep_never_starts_or_accelerates(self):
+        self.control.receive(b"?#")
+        self.control.receive(b"V4#")
+        self.sample = Reading(35, "00000")
+        self.assertEqual(self.control.receive(b"F,40,80#"), b"OK#")
+        for command, expected in [(b"KEEP,10#", (10,5)), (b"KEEP,05#", (5,2.5)), (b"KEEP#", (5,2.5))]:
+            self.assertEqual(self.control.receive(command), b"OK#")
+            self.assertEqual(self.control.wheel_outputs, expected)
+        self.control.receive(b"STOP#")
+        self.assertEqual(self.control.receive(b"KEEP,05#"), b"XB#")
+        self.assertEqual(self.motor.motion, (0,0))
+
+    def test_crawl_on_sensor_change_during_motion(self):
         self.control.receive(b"?#")
         self.control.receive(b"V4#")
         self.control.receive(b"STEP,F,25,25#")
         self.sample = Reading(2.0)
-        self.assertEqual(self.control.tick(), b"XO#")
-        self.assertEqual(self.motor.motion, (0, 0))
+        self.assertIsNone(self.control.tick())
+        self.assertEqual(self.motor.motion, (1, 1))
+        self.assertEqual(self.motor.pwm_percent, 5)
 
     def test_reject_partial_combined_or_unsupported_packets(self):
         for frame in (b"P", b"STEP,F25#STEP,B25#", b"PF2#", b"foo"):
@@ -378,7 +396,7 @@ class SensorInput(unittest.TestCase):
         sensors.echoes = [(9.9, 100)]
         reading = sensors.read()
         self.assertEqual(reading.lines, "1111-")
-        self.assertEqual(reading.block("F"), "O")
+        self.assertTrue(reading.slow)
         sensors.lines = [None] * 5  # アクセスすれば失敗するピン
         distance_only = sensors.read(lines_enabled=False)
         self.assertEqual((distance_only.lines, distance_only.distance), ("-----", reading.distance))
@@ -386,7 +404,7 @@ class SensorInput(unittest.TestCase):
         sensors.echoes = [(9.0, 100)]
         reading = sensors.read()
         self.assertIsNone(reading.distance)
-        self.assertIsNone(reading.block("F"))
+        self.assertEqual(reading.slow_reason, "距離未取得")
 
 
 class Bluetooth(unittest.TestCase):

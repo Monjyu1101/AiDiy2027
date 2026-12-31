@@ -2,7 +2,7 @@
 <html lang="ja"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>スマホで運転する ｜ Tiny:bit Plus</title>
+<title>スマホで操縦する ｜ Tiny:bit Plus</title>
 <style>
 *{box-sizing:border-box}
 :root{--accent:#1656b9;--ink:#142942;--border:#d5e0ea}
@@ -59,7 +59,7 @@ td span{display:inline-block;margin-right:9px}input{max-width:100%;padding:10px;
 </style>
 </head><body><main>
 <header><a href="../_index.html">← Tiny:bit Plus 総合ガイド</a><b>Yahboom 教材　｜　1</b></header>
-<h1>スマホで運転する</h1>
+<h1>スマホで操縦する</h1>
 
 <p>Bluetooth で車体を操作し、前方の超音波センサーが測った距離をスマホで確認できます。カメラと Wi-Fi は不要です。</p>
 <section class="file">
@@ -98,17 +98,17 @@ td span{display:inline-block;margin-right:9px}input{max-width:100%;padding:10px;
         <figure><img loading="lazy" src="disconnected.png" alt="LED に泣き顔を表示"><figcaption><b>切断</b> 泣き顔の表示</figcaption></figure>
       </div>
       <p><a href="https://www.yahboom.net/study/Tiny_bit/2669">公式の初回ガイド（英語）</a> ／ <a href="https://www.yahboom.net/software/app">公式アプリ一覧</a></p></section><section id="commands"><h2>通信コマンド</h2>
-      <p>この表はメーカーのスマホ用 Bluetooth 版専用です。スマホで操作するだけなら入力は不要です。コマンドとは、アプリから車体に送る短い命令です。末尾の <code>#</code> も含めます。走行停止は <b>数字のゼロ</b> を使う <code>0#</code>、消音は英字の <code>O#</code> です。</p>
+      <p>この表はメーカーのスマホ用 Bluetooth 版専用です。スマホで操作するだけなら入力は不要です。コマンドとは、アプリから車体に送る短い命令です。末尾の <code>#</code> も含めます。操縦停止は <b>数字のゼロ</b> を使う <code>0#</code>、消音は英字の <code>O#</code> です。</p>
       <label class="search" hidden><input type="search" id="filter" placeholder="操作名・コマンドで絞り込み" aria-label="操作名・コマンドで絞り込み"></label>
       <table id="codes"><thead><tr><th scope="col">操作</th><th scope="col">送信する文字列</th></tr></thead>
         <tbody>
-          <tr><th scope="row">走行停止</th><td><b>停止</b> <code>0#</code>（数字のゼロ）</td></tr>
+          <tr><th scope="row">操縦停止</th><td><b>停止</b> <code>0#</code>（数字のゼロ）</td></tr>
           <tr><th scope="row">前進・後退</th><td><span>前進 <code>A#</code></span> <span>後退 <code>B#</code></span></td></tr>
           <tr><th scope="row">旋回</th><td><span>左折 <code>C#</code></span> <span>右折 <code>D#</code></span></td></tr>
           <tr><th scope="row">その場で回転</th><td><span>左回転 <code>E#</code></span> <span>右回転 <code>F#</code></span></td></tr>
           <tr><th scope="row">ライト</th><td><span>赤 <code>G#</code></span> <span>緑 <code>H#</code></span> <span>青 <code>I#</code></span> <span>黄 <code>J#</code></span> <span>シアン <code>K#</code></span> <span>マゼンタ <code>L#</code></span> <span>消灯 <code>M#</code></span></td></tr>
           <tr><th scope="row">RGB 演出</th><td><span>流れる光 <code>N#</code></span> <span>順次点灯 <code>P#</code></span> <span>明滅 <code>Q#</code></span> <span>色変更 <code>R#</code></span> <span>終了 <code>W#</code></span></td></tr>
-          <tr><th scope="row">自動走行</th><td><span>ライントレース <code>S#</code></span> <span>障害物回避 <code>T#</code></span> <span>追従 <code>U#</code></span> <span>モード終了 <code>V#</code></span></td></tr>
+          <tr><th scope="row">自律操縦</th><td><span>ライントレース <code>S#</code></span> <span>障害物回避 <code>T#</code></span> <span>追従 <code>U#</code></span> <span>モード終了 <code>V#</code></span></td></tr>
           <tr><th scope="row">音階</th><td><span>ド <code>1#</code></span> <span>レ <code>2#</code></span> <span>ミ <code>3#</code></span> <span>ファ <code>4#</code></span> <span>ソ <code>5#</code></span> <span>ラ <code>6#</code></span> <span>シ <code>7#</code></span> <span>高いド <code>8#</code></span></td></tr>
           <tr><th scope="row">音楽</th><td><span>消音 <code>O#</code>（英字のオー）</span> <span>追加ボタン <code>B1#</code> <code>B2#</code> <code>B3#</code> <code>B4#</code> <code>B5#</code></span></td></tr>
         </tbody>

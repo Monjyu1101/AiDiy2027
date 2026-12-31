@@ -7,14 +7,14 @@ const {preset,matchesPreset}=require("../aidiy_piecar/remote/wheels.js");
 const commands=require("../../piecar/raspi/commands.json");
 const timing={syncMs:150,timeoutMs:750,validMs:450};
 const info={protocol:"aidiy.robo",version:"0.10.0",profile:"PieCar Wi-Fi",timing,next:null};
-const step={命令:"走行",左輪推力:0.5,右輪推力:0.45,走行秒数:0.5};
-const start={命令:"走行",左輪推力:25/100,右輪推力:25/100,走行秒数:1.95};
+const step={命令:"操縦",左輪推力:0.5,右輪推力:0.45,操縦秒数:0.5};
+const start={命令:"操縦",左輪推力:25/100,右輪推力:25/100,操縦秒数:1.95};
 const flush=()=>new Promise(setImmediate);
 
 function fixture(t,{program,expectedFailures=[],sound=[]}={}) {
   let now=10, seq=0;
   const log=[], failures=[];
-  const sample={方向:"停止",出力率:0,左輪出力率:0,右輪出力率:0,停止理由:"",角度:0,角度変更中:false,走行連動:false,オウム返し:"オフ",再生レベル:null,近接:false,距離:38.5,経過時間:14,ライン:[0,0,0,0,0],
+  const sample={方向:"停止",出力率:0,左輪出力率:0,右輪出力率:0,停止理由:"",角度:0,角度変更中:false,操縦連動:false,オウム返し:"オフ",再生レベル:null,近接:false,距離:38.5,経過時間:14,ライン:[0,0,0,0,0],
     映像確認:true,試用中:false,強制停止中:false,出力上限:100,通知:"",モード:"模擬"};
   const devices=Object.fromEntries(Object.entries(commands).map(([name,items])=>
     [name,{language:"ja",commands:Object.keys(items)}]));
@@ -34,6 +34,7 @@ function fixture(t,{program,expectedFailures=[],sound=[]}={}) {
       if(method==="executeCommand") {
         const {command,device}=fields;
         const spec=commands[device][command];
+        if(spec.kind==="set") return {...fields.params};
         if(command==="音声仕様を取得") return device==="マイク"
           ? {形式:"PCM_S16LE",サンプリング周波数:16000,チャンネル数:1,音量しきい値:2500,送信継続時間:2000}
           : {形式:"WAV",サンプリング周波数:16000,チャンネル数:1,量子化ビット数:16,最大秒数:12};
@@ -42,7 +43,7 @@ function fixture(t,{program,expectedFailures=[],sound=[]}={}) {
         if(spec.kind==="read") return {...sample};
         if(spec.kind==="stop") return {};
         if(device==="前方距離計") return {action:47,state:"running",remainingMs:650};
-        return {action:45,state:"running",remainingMs:Math.ceil(fields.params.走行秒数*1000)};
+        return {action:45,state:"running",remainingMs:Math.ceil(fields.params.操縦秒数*1000)};
       }
       throw Error("unexpected request");
     }
@@ -51,6 +52,132 @@ function fixture(t,{program,expectedFailures=[],sound=[]}={}) {
   t.after(()=>{use.dispose();assert.deepEqual(failures,expectedFailures);});
   return {use,rpc,log,sample,devices,advance:ms=>{now+=ms;}};
 }
+
+test("タイヤは車体で設定する。オフでも同じ操縦命令を送り、違う設定の応答を成功にしない",async t=>{
+  t.mock.timers.enable({apis:["setInterval"]});
+  const {use,rpc,log}=fixture(t);
+  await use.start();
+  assert.equal(await use.setWheels(false),true);
+  assert.equal(use.status().wheels,false);
+  const item=log.find(r=>r.method==="executeCommand" && r.command==="タイヤを設定");
+  assert.equal(item.device,"車体");
+  assert.deepEqual(item.params,{有効:false});
+  assert.ok(item.sync>0);
+  use.acknowledge(1);
+  await flush();
+  assert.equal(await use.command(start),true);
+  assert.equal(log.filter(r=>r.method==="executeCommand" && r.command==="操縦").length,1);
+  assert.equal(await use.setWheels(1),false);
+  const original=rpc.request;
+  rpc.request=(method,fields)=>fields?.command==="タイヤを設定" ? {有効:false} : original(method,fields);
+  assert.equal(await use.setWheels(true),false);
+  assert.equal(use.status().wheels,false);
+});
+
+test("液晶に正規化した2文字だけを送り、描画待ちの間も同期と停止を通す",async t=>{
+  t.mock.timers.enable({apis:["setInterval"]});
+  const {use,rpc,log,advance}=fixture(t);
+  const original=rpc.request,gate=Promise.withResolvers(),sent=[];
+  rpc.request=(method,fields,priority)=>{
+    if(method==="executeCommand" && fields?.command==="表情を設定"){
+      assert.equal(fields.device,"液晶");
+      assert.ok(fields.sync>0);
+      sent.push(fields.params.表情);
+      if(sent.length===1) return gate.promise;
+    }
+    return original(method,fields,priority);
+  };
+  const tick=async()=>{advance(150);t.mock.timers.tick(150);await flush();};
+  await use.start();
+  assert.equal(use.status().lcd,true);
+  for(const bad of [null,1,{},["^","^"],"❌","..","前進","^🙂","^^^"]) assert.equal(use.setEyes(bad),false);
+  assert.equal(use.setEyes("⭕️➡️"),true);
+  await tick();
+  assert.deepEqual(sent,["⭕➡"]);
+  assert.equal(use.setEyes("vv"),true);
+  await tick();
+  assert.equal(use.setEyes("><"),true);
+  await tick();
+  assert.deepEqual(sent,["⭕➡"]);
+  assert.equal(await use.command({命令:"停止"}),true);
+  assert.ok(log.filter(r=>r.method==="heartbeat").length>=4);
+  gate.resolve({表情:"⭕➡"});
+  await flush();await tick();await tick();
+  assert.deepEqual(sent,["⭕➡","><"]);
+  for(const pair of ["^^","xx","XX","通常"]) {
+    assert.equal(use.setEyes(pair),true);
+    await tick();
+  }
+  assert.deepEqual(sent,["⭕➡","><","^^","XX","通常"]);
+});
+
+test("液晶なしでは表情を送信せず機器の起動とタイヤ設定を妨げない",async t=>{
+  const {use,devices,log}=fixture(t);
+  delete devices.液晶;
+  await use.start();
+  assert.equal(use.setEyes("^^"),false);
+  assert.equal(await use.setWheels(false),true);
+  assert.equal(log.some(e=>e.device==="液晶"),false);
+});
+
+test("自律中だけ目を表示。確定済みの短い右旋回、会話、保留、解除を切り替える",()=>{
+  let now=0;
+  const eyes=require("../aidiy_piecar/remote/transport.cjs").autonomousEyes(()=>now);
+  const read=(方向="停止",sound={})=>eyes.read(true,{},{方向},sound);
+  assert.equal(eyes.read(false),"通常");
+  assert.equal(read(),"⭕⭕");
+  assert.equal(eyes.show("vv"),true);
+  assert.equal(read(),"vv");
+  assert.equal(read("前進"),"⬆⬆");
+  eyes.movement("右回転");
+  now=1200;
+  assert.equal(read(),"➡➡");
+  now=2500;
+  assert.equal(read("停止",{playing:true}),"⭕ー");
+  assert.equal(read("左折"),"⬅⬅");
+  assert.equal(read("後退"),"⬇⬇");
+  assert.equal(eyes.read(true,{holding:"停止"}),"XX");
+  assert.equal(eyes.read(false),"通常");
+  assert.equal(read(),"⭕⭕");
+  assert.equal(eyes.show("通常"),false);
+});
+
+test("操縦中の定形表示が終わると最新の表情だけを出し、解除時に破棄する",()=>{
+  let now=0;
+  const eyes=require("../aidiy_piecar/remote/transport.cjs").autonomousEyes(()=>now);
+  const read=方向=>eyes.read(true,{},{方向});
+  assert.equal(read("右回転"),"➡➡");
+  eyes.show("vv");
+  now=50;
+  assert.equal(read("右回転"),"➡➡");
+  assert.equal(eyes.show("><"),true);
+  now=100;
+  assert.equal(read("右回転"),"➡➡");
+  now=200;
+  assert.equal(read("停止"),"><");
+  assert.equal(eyes.read(false),"通常");
+  assert.equal(read("停止"),"⭕⭕");
+});
+
+test("旋回後の反復は停止時刻より新しい測距だけを使い、古い測距と通信期限切れを除く",async t=>{
+  t.mock.timers.enable({apis:["setInterval"]});
+  const {use,advance,sample}=fixture(t);
+  await use.start();
+  assert.equal(use.measuredAfter(10),false);
+  sample.経過時間=150;
+  advance(150);
+  t.mock.timers.tick(150);
+  await flush();
+  assert.equal(use.measuredAfter(10),false);
+  sample.経過時間=20;
+  advance(150);
+  t.mock.timers.tick(150);
+  await flush();
+  assert.equal(use.measuredAfter(289),true);
+  assert.equal(use.measuredAfter(290),false);
+  advance(750);
+  assert.equal(use.measuredAfter(10),false);
+});
 
 test("定期処理は749msまで継続し、750msで送信せず停止して判定時点の計測値を残す",async t=>{
   t.mock.timers.enable({apis:["setInterval"]});
@@ -241,8 +368,8 @@ test("全ボタンとAIは同じ左右推力・時間なら通信内容も同一
   // 両者の仮想時計に合わせ、実行負荷で片方だけ定期送信が進むのを防ぐ。
   t.mock.timers.enable({apis:["setInterval"]});
   const signs={前進:[1,1],後退:[-1,-1],左折:[0,1],右折:[1,0],左回転:[-1,1],右回転:[1,-1]};
-  const powers=[30,60,90,100];
-  assert.deepEqual(Object.keys(commands.走行部).filter(k=>commands.走行部[k].kind==="action"),["走行"]);
+  const powers=[5,10,40,80,30,60,90,100];
+  assert.deepEqual(Object.keys(commands.操縦部).filter(k=>commands.操縦部[k].kind==="action"),["操縦"]);
   assert.equal(matchesPreset(step,powers),false);
   for(const [dir,[left,right]] of Object.entries(signs)) for(const pwm of powers) {
     const remote=fixture(t), ai=fixture(t);
@@ -250,7 +377,7 @@ test("全ボタンとAIは同じ左右推力・時間なら通信内容も同一
     remote.use.acknowledge(1);
     ai.use.acknowledge(1);
     await flush();
-    const cycles=powers.indexOf(pwm);
+    const cycles=powers.indexOf(pwm)%4;
     for(let i=0;i<cycles;i++) {
       remote.advance(timing.syncMs);
       ai.advance(timing.syncMs);
@@ -258,14 +385,14 @@ test("全ボタンとAIは同じ左右推力・時間なら通信内容も同一
       await flush();
     }
     const input=preset(dir,pwm);
-    const params={左輪推力:left*pwm/100,右輪推力:right*pwm/100,走行秒数:1.95};
-    // リモコンからの受け付けだけを制限し、共通の走行命令や AI の指定は制限しない。
+    const params={左輪推力:left*pwm/100,右輪推力:right*pwm/100,操縦秒数:1.95};
+    // リモコンからの受け付けだけを制限し、共通の操縦命令や AI の指定は制限しない。
     assert.equal(matchesPreset(input,powers),dir==="前進" || pwm===powers[0]);
     assert.equal(matchesPreset(preset(dir,5),powers),true);
     assert.equal(await remote.use.command(input),true);
-    assert.equal(await ai.use.observe().実行({命令:"走行",...params}),true);
+    assert.equal(await ai.use.observe().実行({命令:"操縦",...params}),true);
     assert.deepEqual(remote.log.at(-1),ai.log.at(-1));
-    assert.deepEqual(remote.log.at(-1),{method:"executeCommand",device:"走行部",command:"走行",sync:2+cycles,params,priority:false});
+    assert.deepEqual(remote.log.at(-1),{method:"executeCommand",device:"操縦部",command:"操縦",sync:2+cycles,params,priority:false});
     assert.equal(await ai.use.command({method:"renewAction"}),false);
     remote.use.dispose(); ai.use.dispose();
   }
@@ -275,17 +402,38 @@ test("AI と共通の入口で左右別の範囲・欠測・前方の近接を�
   const {use,log,sample}=fixture(t);
   await use.start();
   for(const bad of [{左輪推力:NaN},{右輪推力:Infinity},{左輪推力:true},{左輪推力:1.0001},
-                    {右輪推力:-1.01},{左輪推力:0,右輪推力:0},{速度倍率:1},{命令:"走行を保持"}]) {
+                    {右輪推力:-1.01},{左輪推力:0,右輪推力:0},{速度倍率:1},{命令:"操縦を保持"}]) {
     assert.equal(await use.command({...step,...bad}),false);
   }
   sample.距離=1.9;
   use.acknowledge(1);
   await flush();
-  assert.equal(use.observe().後退のみ,true);
-  assert.equal(await use.observe().実行(step),false);
-  assert.equal(await use.command({...step,右輪推力:-.2}),false);
-  assert.equal(log.some(x=>x.method==="executeCommand" && x.command==="走行"),false);
-  assert.equal(await use.observe().実行({...step,左輪推力:-.2,右輪推力:-.5}),true);
+  assert.ok(use.observe().候補.includes("操縦"));
+  assert.equal(await use.observe().実行(step),true);
+  const params=log.find(x=>x.method==="executeCommand" && x.command==="操縦").params;
+  assert.equal(params.左輪推力,.05);
+  assert.ok(Math.abs(params.右輪推力-.045)<1e-9);
+  assert.equal(params.操縦秒数,step.操縦秒数);
+});
+
+test("映像遅延中も新しい通信確認と測定があれば左右比を保って低速・微速に制限する",async t=>{
+  t.mock.timers.enable({apis:["setInterval"]});
+  for(const [ms,limit] of [[649,.5],[650,.1],[999,.1],[1000,.05],[3600,.05]]) {
+    const {use,sample,log,advance}=fixture(t);
+    await use.start();
+    use.acknowledge(1);
+    await flush();
+    sample.映像確認=ms<1000;
+    for(let i=0;i<ms;i+=150) {
+      advance(Math.min(ms-i,150));
+      t.mock.timers.tick(150);
+      await flush();
+    }
+    assert.equal(await use.command({...step,右輪推力:-.25}),true);
+    const params=log.find(x=>x.method==="executeCommand" && x.command==="操縦").params;
+    assert.deepEqual(params,{左輪推力:limit,右輪推力:-limit/2,操縦秒数:.5});
+    use.dispose();
+  }
 });
 
 test("三つの停止はすべて日本語の宛先・命令と空の引数。継続は動作番号を維持する",async t=>{
@@ -294,8 +442,8 @@ test("三つの停止はすべて日本語の宛先・命令と空の引数。�
   assert.equal(use.status().renewMs,1000);
   assert.equal(await use.command(start),true);
   assert.equal(await use.command({method:"renewAction"}),true);
-  assert.deepEqual(log.at(-1),{method:"renewAction",device:"走行部",action:45,sync:1,priority:false});
-  for(const [device,command] of [["走行部","停止"],["車体","全体停止"],["車体","強制停止"]]) {
+  assert.deepEqual(log.at(-1),{method:"renewAction",device:"操縦部",action:45,sync:1,priority:false});
+  for(const [device,command] of [["操縦部","停止"],["車体","全体停止"],["車体","強制停止"]]) {
     const first=log.length;
     assert.equal(await use.command({命令:command}),true);
     assert.deepEqual(log[first],{method:"executeCommand",device,command,params:{},priority:true});
@@ -309,24 +457,24 @@ test("三つの停止はすべて日本語の宛先・命令と空の引数。�
   assert.equal(await use.command(start),false);
 });
 
-test("走行開始の応答より先に停止でき、遅れた受理・継続から再発進しない",async t=>{
+test("操縦開始の応答より先に停止でき、遅れた受理・継続から再発進しない",async t=>{
   const {use,rpc,log}=fixture(t);
   await use.start();
   const original=rpc.request;
   let reply;
   rpc.request=async (...args)=>{
     const result=original(...args);
-    if(args[1]?.command==="走行") await new Promise(r=>{reply=r;});
+    if(args[1]?.command==="操縦") await new Promise(r=>{reply=r;});
     return result;
   };
   const pending=use.command(start);
   const stop=use.command({命令:"停止"});
-  assert.deepEqual(log.slice(-2).map(x=>x.command),["走行","停止"]);
+  assert.deepEqual(log.slice(-2).map(x=>x.command),["操縦","停止"]);
   assert.equal(await stop,true);
   reply();
   assert.equal(await pending,false);
   assert.equal(await use.command({method:"renewAction"}),false);
-  assert.equal(log.filter(row=>row.method==="executeCommand" && row.command==="走行").length,1);
+  assert.equal(log.filter(row=>row.method==="executeCommand" && row.command==="操縦").length,1);
 });
 
 test("AI は一回の観測で一回だけ実行。余分な引数や期限切れを拒否し、停止は常時可能",async t=>{
@@ -334,7 +482,7 @@ test("AI は一回の観測で一回だけ実行。余分な引数や期限切�
   await use.start();
   use.acknowledge(1);
   await flush();
-  for(const bad of [{...step,autoStopMs:5000},{...step,左輪推力:"0.5"},{...step,走行秒数:0},
+  for(const bad of [{...step,autoStopMs:5000},{...step,左輪推力:"0.5"},{...step,操縦秒数:0},
                     {...step,命令:"右"},{...step,命令:"前進"},{...step,出力率:25}]) {
     assert.equal(await use.observe().実行(bad),false);
   }
@@ -348,9 +496,9 @@ test("AI は一回の観測で一回だけ実行。余分な引数や期限切�
   assert.equal(choice.観測.後方距離,null);
   assert.equal(await choice.実行(step),true);
   assert.equal(await choice.実行(step),false);
-  const steps=log.filter(x=>x.command==="走行" && x.method==="executeCommand");
+  const steps=log.filter(x=>x.command==="操縦" && x.method==="executeCommand");
   assert.equal(steps.length,1);
-  assert.deepEqual(steps[0].params,{走行秒数:0.5,左輪推力:0.5,右輪推力:0.45});
+  assert.deepEqual(steps[0].params,{操縦秒数:0.5,左輪推力:0.5,右輪推力:0.45});
   assert.equal(await old.実行({命令:"停止"}),true);
 });
 
@@ -428,7 +576,7 @@ test("新しい映像や同期だけでは前の観測を延命しない",async 
   const pending=use.observe();
   assert.deepEqual(pending.候補,["停止"]);
   assert.equal(await pending.実行(step),false);
-  assert.equal(log.some(x=>x.method==="executeCommand" && x.command==="走行"),false);
+  assert.equal(log.some(x=>x.method==="executeCommand" && x.command==="操縦"),false);
   use.acknowledge(19);
   resume();
   await flush();
@@ -438,12 +586,12 @@ test("新しい映像や同期だけでは前の観測を延命しない",async 
   assert.equal(log.at(-1).sync,2);
 });
 
-test("追加の引数規則や動作条件を読み飛ばして走行しない", async t=>{
+test("追加の引数規則や動作条件を読み飛ばして操縦しない", async t=>{
   const {use,rpc,log}=fixture(t);
   const request=rpc.request;
   rpc.request=async (...args)=>{
     const result=await request(...args);
-    if(args[1]?.command==="走行") result.conditions="ここでは別の観測も必要です。";
+    if(args[1]?.command==="操縦") result.conditions="ここでは別の観測も必要です。";
     return result;
   };
   await assert.rejects(use.start(),/命令定義/);
@@ -465,7 +613,7 @@ test("複数ページと別言語。循環、重複、版違い、正規化さ�
 test("初期化直前の同期応答が期限切れならリセットせず、監視の再開でも二重切断しない",async t=>{
   t.mock.timers.enable({apis:["setInterval"]});
   const {use,rpc,devices,log,advance}=fixture(t,{expectedFailures:["制御の応答なし・停止"]});
-  devices.車体.init=devices.走行部.init=true;
+  devices.車体.init=devices.操縦部.init=true;
   await use.start();
   const request=rpc.request;
   let respond;
@@ -485,12 +633,12 @@ test("初期化直前の同期応答が期限切れならリセットせず、�
 
 test("車体リセットは全体停止後に新同期で1回だけ行い、観測から呼べない",async t=>{
   const {use,rpc,devices,log}=fixture(t);
-  devices.車体.init=devices.走行部.init=true;
+  devices.車体.init=devices.操縦部.init=true;
   const request=rpc.request;
   rpc.request=async(method,fields,priority)=>{
     if(method==="init"){
       log.push({method,...fields});
-      return {devices:{走行部:{result:"OK",message:"初期化しました"}}};
+      return {devices:{操縦部:{result:"OK",message:"初期化しました"}}};
     }
     return request(method,fields,priority);
   };
@@ -500,7 +648,7 @@ test("車体リセットは全体停止後に新同期で1回だけ行い、観�
   assert.equal(use.observe().initialize,undefined);
   assert.equal(await use.command(start),true);
   const from=log.length;
-  assert.deepEqual(await use.initialize(),[{device:"走行部",result:"OK",message:"初期化しました"}]);
+  assert.deepEqual(await use.initialize(),[{device:"操縦部",result:"OK",message:"初期化しました"}]);
   assert.deepEqual(log.slice(from,from+3),[
     {method:"executeCommand",device:"車体",command:"全体停止",params:{},priority:true},
     {method:"heartbeat",priority:false},
@@ -528,12 +676,12 @@ test("旧カードでは一覧だけを従来形式で再取得し、初期化�
   assert.equal(await use.command(start),true);
 });
 
-test("初期化失敗後に同一接続で走行を再開しない",async t=>{
+test("初期化失敗後に同一接続で操縦を再開しない",async t=>{
   const {use,rpc,devices}=fixture(t);
-  devices.車体.init=devices.走行部.init=true;
+  devices.車体.init=devices.操縦部.init=true;
   const request=rpc.request;
   rpc.request=(method,...args)=>method==="init" ?
-    Promise.resolve({devices:{走行部:{result:"NG",message:"未確認"}}}) : request(method,...args);
+    Promise.resolve({devices:{操縦部:{result:"NG",message:"未確認"}}}) : request(method,...args);
   await use.start();
   assert.equal((await use.initialize())[0].result,"NG");
   await flush();
@@ -543,7 +691,7 @@ test("初期化失敗後に同一接続で走行を再開しない",async t=>{
 
 test("試用中は車体リセットの要求を送らない",async t=>{
   const {use,devices,sample,log}=fixture(t,{program:"testing"});
-  devices.車体.init=devices.走行部.init=true;
+  devices.車体.init=devices.操縦部.init=true;
   sample.試用中=true;
   await use.start();
   const first=log.length;
@@ -553,10 +701,10 @@ test("試用中は車体リセットの要求を送らない",async t=>{
 
 test("広告された機器の個別結果が欠けていたら未確認で切断する",async t=>{
   const {use,devices,rpc}=fixture(t,{expectedFailures:["初期化を確認できないため切断しました"]});
-  devices.車体.init=devices.走行部.init=devices.車載カメラ.init=true;
+  devices.車体.init=devices.操縦部.init=devices.車載カメラ.init=true;
   const request=rpc.request;
   rpc.request=(method,...args)=>method==="init" ?
-    Promise.resolve({devices:{走行部:{result:"OK",message:""}}}) : request(method,...args);
+    Promise.resolve({devices:{操縦部:{result:"OK",message:""}}}) : request(method,...args);
   await use.start();
   assert.equal(await use.initialize(),null);
 });
@@ -564,7 +712,7 @@ test("広告された機器の個別結果が欠けていたら未確認で切�
 test("初期化応答待ちの停止・切断後に以前の応答を採用しない",async t=>{
   for(const ending of ["stop","dispose"]){
     const {use,devices,rpc,log}=fixture(t);
-    devices.車体.init=devices.走行部.init=true;
+    devices.車体.init=devices.操縦部.init=true;
     const request=rpc.request;
     let finish;
     rpc.request=(method,...args)=>method==="init" ?
@@ -573,7 +721,7 @@ test("初期化応答待ちの停止・切断後に以前の応答を採用し�
     const reset=use.initialize();await flush();
     if(ending==="stop") await use.command({命令:"強制停止"}); else use.dispose();
     const length=log.length;
-    finish({devices:{走行部:{result:"OK",message:""}}});
+    finish({devices:{操縦部:{result:"OK",message:""}}});
     assert.equal(await reset,null);
     if(ending==="dispose") assert.equal(log.length,length);
   }
@@ -586,16 +734,19 @@ test("近接の実測、未取得、ライン検出を区別し、減速して�
     await use.start();
     assert.equal(matchesPreset(preset("前進",5),[30,60,90]),true);
     assert.equal(await use.command(preset("左折",90)),true);
-    assert.deepEqual(log.at(-1).params,{左輪推力:0,右輪推力:.05,走行秒数:1.95});
+    assert.deepEqual(log.at(-1).params,{左輪推力:0,右輪推力:.05,操縦秒数:1.95});
     await use.command({命令:"停止"});await flush();
     assert.equal(await use.command({...step,左輪推力:-.4,右輪推力:-.8}),true);
-    assert.deepEqual(log.at(-1).params,{左輪推力:-.025,右輪推力:-.05,走行秒数:.5});
+    assert.deepEqual(log.at(-1).params,{左輪推力:-.025,右輪推力:-.05,操縦秒数:.5});
   }
-  const {use,sample}=fixture(t);
+  const {use,sample,log}=fixture(t);
   Object.assign(sample,{距離:42,近接:true});
   await use.start();
-  assert.equal(await use.command(preset("前進",90)),false);
+  assert.equal(await use.command(preset("前進",90)),true);
+  assert.equal(log.at(-1).params.左輪推力,.05);
+  await use.command({命令:"停止"});await flush();
   assert.equal(await use.command(preset("後退",30)),true);
+  assert.equal(log.at(-1).params.左輪推力,-.05);
 });
 
 test("センサー角度はリモコンとAIで同一の絶対角度。横向きの値は前方距離にしない",async t=>{
