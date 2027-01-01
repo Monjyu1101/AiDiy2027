@@ -392,6 +392,95 @@ test("BT の認証準備に失敗したら内部エラーを出さず、SD の�
   } finally {page.close();}
 });
 
+test("登録済み BT がサービス検出前に毎回すぐ切れた場合に限り、再試行後に SD と再登録を案内する",async t=>{
+  t.mock.timers.enable({apis:["Date","setTimeout"],now:Date.UTC(2026,0,1)});
+  const doc=new Element(),device=new Element(),events=new Element(),history=[];
+  const fields=Object.fromEntries(["connect","disconnect","status","range","lines"].map(id=>[id,new Element()]));
+  doc.getElementById=id=>fields[id];
+  doc.querySelectorAll=()=>[];
+  device.id="selected";
+  let attempts=0,auth=0;
+  device.gatt={disconnect(){},connect:async()=>{
+    attempts++;
+    return {getPrimaryService:()=>new Promise(()=>{})};
+  }};
+  const page=setupPage(doc,{requestDevice:async()=>device},{events,
+    record:(stage,value)=>history.push([stage,value]),pairSelected:async()=>{auth++;return "paired";},
+    dual:{active:()=>true,released(){},proof:assert.fail}});
+  try {
+    for(const delay of [225,3000]) {
+      const first=page.connect();
+      await new Promise(setImmediate);
+      for(const seconds of [4,8,16,0]) {
+        t.mock.timers.tick(delay);
+        device.fire("gattserverdisconnected");
+        await new Promise(setImmediate);
+        if(!seconds) break;
+        assert.match(fields.status.textContent,new RegExp(seconds+"秒後に再接続"));
+        t.mock.timers.tick(seconds*1000);
+        await new Promise(setImmediate);
+      }
+      await first;
+      if(delay===225) assert.match(fields.status.textContent,/SD.*Windows.*AiDiy PieCar BT.*再接続/);
+      else assert.match(fields.status.textContent,/自動復旧を終了/);
+    }
+    assert.deepEqual([attempts,auth],[8,2]);
+    assert.equal(history.filter(([,v])=>v==="early_gatt_disconnect").length,1);
+  } finally {page.close();}
+});
+
+test("BT 登録の照合は一度だけ。準備中の XE・XB や送信失敗を操縦エラーや無応答と混同しない",async t=>{
+  t.mock.timers.enable({apis:["Date","setInterval","setTimeout"],now:Date.UTC(2026,0,1)});
+  for(const [mode,reason,message] of [
+    ["XE#","registration_or_prepare_failed",/登録照合.*車体の準備/],
+    ["XB#","control_busy",/車体を使用中/],
+    ["prepare","prepare_failed",/制御準備/],
+    ["fail","write_proof NotSupportedError",/送信できません/],
+    ["timeout","registration_timeout",/応答がありません/],
+    ["drop","registration_disconnected",/準備中に切断/],
+  ]) {
+    const doc=new Element(),device=new Element(),tx=new Element(),events=new Element();
+    const fields=Object.fromEntries(["connect","disconnect","status","range","lines"].map(id=>[id,new Element()]));
+    doc.getElementById=id=>fields[id];
+    doc.querySelectorAll=()=>[];
+    const writes=[],log=[];
+    device.id="selected";
+    tx.startNotifications=async()=>{};
+    const rx={writeValueWithResponse:async bytes=>{
+      writes.push(bytes[0]===0xf3?"proof":readCommand(bytes));
+      if(mode==="fail" && bytes[0]===0xf3) throw new DOMException("private","NotSupportedError");
+    }};
+    const service={getCharacteristic:async uuid=>uuid.startsWith("6e400002") ? rx : tx};
+    device.gatt={disconnect(){},connect:async()=>({getPrimaryService:async()=>service})};
+    const page=setupPage(doc,{requestDevice:async()=>device},{events,pairSelected:async()=>"paired",
+      record:(stage,value)=>log.push([stage,value]),
+      dual:{active:()=>true,released(){},proof:async()=>new Uint8Array(16)}});
+    const frame=value=>tx.fire("characteristicvaluechanged",{target:{value}});
+    const text=value=>frame(new TextEncoder().encode(value));
+    try {
+      await page.connect();
+      const challenge=new DataView(new ArrayBuffer(17));
+      challenge.setUint8(0,0xf2);
+      frame(challenge);
+      await new Promise(setImmediate);
+      frame(challenge);
+      t.mock.timers.tick(1200);
+      await new Promise(setImmediate);
+      if(mode==="prepare") {text("LOG#");text("XE#");}
+      else if(mode==="drop") device.fire("gattserverdisconnected");
+      else if(mode.endsWith("#")) text(mode);
+      if(mode!=="timeout") assert.equal(fields.connect.disabled,false);
+      t.mock.timers.tick(35000);
+      await new Promise(setImmediate);
+      assert.match(fields.status.textContent,message);
+      assert.deepEqual(writes,["?#","proof"]);
+      assert.deepEqual(log.filter(([stage])=>stage==="error"||stage==="retry"),[["error",reason]]);
+      assert.equal(log.filter(([,v])=>v==="challenge").length,1);
+      assert.equal(log.filter(([,v])=>v==="proof_sent").length,mode==="fail"?0:1);
+    } finally {page.close();}
+  }
+});
+
 test("統合リモコンは登録済み BT の接続失敗時に SD 再作成後の確認先を案内する",async()=>{
   const doc=new Element(),device=new Element(),events=new Element();
   const fields=Object.fromEntries(["connect","disconnect","status","range","lines"].map(id=>[id,new Element()]));
@@ -1534,7 +1623,7 @@ test("BT の微速は全方向、低速以上は前進だけに適用し、欠�
   } finally {page.close();}
 });
 
-test("BTはV4後にタイヤの選択を照合してマイクを開始し、入力値を転送しない",async()=>{
+test("BTは登録照合に一度応答し、V4後に車輪の選択を照合してマイクを開始する",async()=>{
   for(const [hasMic,enabled] of [[true,true],[true,false],[false,true]]) {
     const doc=new Element(),events=new Element(),device=new Element(),tx=new Element();
     const fields=Object.fromEntries(["connect","disconnect","status","range","lines","photo-status","motion",
@@ -1548,8 +1637,13 @@ test("BTはV4後にタイヤの選択を照合してマイクを開始し、入�
     let ready,echo,answer=true;
     const writes=[];
     const rx={writeValueWithResponse:async bytes=>{
-      const cmd=readCommand(bytes);
+      const cmd=bytes[0]===0xf3?"proof":readCommand(bytes);
       writes.push(cmd);
+      if(cmd==="?#") {
+        const value=new DataView(new ArrayBuffer(17));
+        value.setUint8(0,0xf2);
+        await tx.fire("characteristicvaluechanged",{target:{value}});
+      }
       if(cmd==="V4#") await frame("V4#");
       if(cmd.startsWith("MIC,")) await frame(answer ? cmd : "MIC,NG#");
       if(cmd.startsWith("WHEEL,")) await frame(answer ? cmd : "WHEEL,NG#");
@@ -1559,15 +1653,19 @@ test("BTはV4後にタイヤの選択を照合してマイクを開始し、入�
     device.gatt={connect:async()=>({getPrimaryService:async()=>service}),disconnect(){}};
     const ui=setupPage(doc,{requestDevice:async()=>device},{events,dual:{
       active:()=>true,wheels:()=>false,microphone:()=>enabled,echoState:value=>echo=value,
+      proof:async()=>new Uint8Array(16),
       state:value=>ready=value.ready,released(){}}});
     try {
       await ui.connect();
+      await new Promise(setImmediate);
+      assert.deepEqual(writes,["?#","proof"]);
+      assert.equal(ready,false);
       if(hasMic) await frame("MIC#");
       for(const s of ["LOG#",...capabilities,"PC1#"]) await frame(s);
       await new Promise(setImmediate);
       assert.equal(ready,true);
       assert.equal(echo,"OFF");
-      assert.deepEqual(writes,["?#","V4#","WHEEL,OFF#",...hasMic && enabled ? ["MIC,ON#"] : [],"PING#"]);
+      assert.deepEqual(writes,["?#","proof","V4#","WHEEL,OFF#",...hasMic && enabled ? ["MIC,ON#"] : [],"PING#"]);
       assert.equal(await ui.setWheels(true),true);
       assert.equal(await ui.setWheels(false),true);
       assert.deepEqual(writes.filter(s=>s.startsWith("WHEEL,")),["WHEEL,OFF#","WHEEL,ON#","WHEEL,OFF#"]);

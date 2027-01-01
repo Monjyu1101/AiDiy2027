@@ -254,9 +254,12 @@ def prepare_piecar_hands(work, root):
                          8 * 1024 * 1024, "*/*", 25, "指差し認識モデル")
 
 
-def setup_piecar(root=PIECAR):
-    from piecar.pc_auth import prepare_pc
+def _prepare_piecar_pc(root):
+    from piecar.pc_auth import prepare_project
+    ok(prepare_project(root))
 
+
+def setup_piecar(root=PIECAR):
     label, program, owner = "PieCar", launcher.PIECAR, OWNER
     with _排他(root) as work:
         requirements = root / "requirements-build.txt"
@@ -268,32 +271,30 @@ def setup_piecar(root=PIECAR):
             (work / ".owner").write_text(owner, encoding="utf-8")
         _環境確認(work, root, owner)
         python = _python(work, root)
-        # 接続設定と認証キーは依存関係のキャッシュとは別に、毎回確認する。
-        profile = root.parents[1] / "_AIDIY/aidiy_piecar/piecar_wifi.json"
-        ok(prepare_pc(profile, Path.home() / ".aidiy/frontend_robo"))
-        cache, message = setup_reuse(root, work, outputs=(work / "venv/pyvenv.cfg",))
-        if python.is_file() and cache.ready():
-            if sys.platform == "win32":
-                prepare_piecar_hands(work, root)
-            warn(message)
-            launcher.install(root, program)
-            return
-        check_closed(work, label)
-        cache.begin()
-        if not python.is_file():
-            venv.create(work / "venv", with_pip=True, symlinks=False)
-        info(f"実行中: {python} -m pip install -r {requirements}")
-        subprocess.run([python, "-B", "-m", "pip", "install",
-                        "--disable-pip-version-check", "-r", requirements], cwd=root, check=True)
-        subprocess.run([python, "-B", "-c", "from pyfatfs.PyFatFS import PyFatFS"], cwd=root, check=True)
-        ok(f"{label} の Python 環境を準備しました。")
-        install_piecar(work)
+        _prepare_piecar_pc(root)
+        cache, _ = setup_reuse(root, work, outputs=(work / "venv/pyvenv.cfg",))
+        reused = python.is_file() and cache.ready()
+        if reused:
+            warn("ソース変更なし。Python と Electron を再利用し、資材と起動コマンドを確認します。")
+        else:
+            check_closed(work, label)
+            cache.begin()
+            if not python.is_file():
+                venv.create(work / "venv", with_pip=True, symlinks=False)
+            info(f"実行中: {python} -m pip install -r {requirements}")
+            subprocess.run([python, "-B", "-m", "pip", "install",
+                            "--disable-pip-version-check", "-r", requirements], cwd=root, check=True)
+            subprocess.run([python, "-B", "-c", "from pyfatfs.PyFatFS import PyFatFS"], cwd=root, check=True)
+            ok(f"{label} の Python 環境を準備しました。")
+            install_piecar(work)
+        # 資材は個別に照合し、欠けたものだけを補う。依存モジュールの再作成は不要。
         if prepare_piecar_photo(work, root):
             ok(f"{label} の製品写真をローカルに準備しました。")
         if sys.platform == "win32" and prepare_piecar_hands(work, root):
             ok(f"{label} の指差し認識モデルをローカルに準備しました。")
         launcher.install(root, program)
-        cache.save()
+        if not reused:
+            cache.save()
 
 
 def build_piecar(replace=False, root=PIECAR):
@@ -307,7 +308,8 @@ def build_piecar(replace=False, root=PIECAR):
         _確認(builder, root=root)
         if not python.is_file() or not builder.is_file():
             raise ValueError("ビルド環境または _build.py がありません。")
-        args = [python, "-B", "-X", "utf8", builder]
+        _prepare_piecar_pc(root)
+        args = [python, "-B", "-X", "utf8", builder, "--image-only"]
         if replace:
             args.append("--replace")
         info(f"実行中: {builder}" + (" --replace" if replace else ""))

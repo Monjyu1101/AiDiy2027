@@ -43,8 +43,14 @@ def pending_token(pc):
     return _token(path) if os.path.lexists(path) else None
 
 
+def prepare_project(root):
+    """setup と build で共通。PC の認証情報はビルド先やイメージに含めない。"""
+    profile = root.parents[1] / "_AIDIY/aidiy_piecar/piecar_wifi.json"
+    return prepare_pc(profile, Path.home() / ".aidiy/frontend_robo")
+
+
 def prepare_pc(profile, pc):
-    """登録済み・登録待ちを区別し、セットアップの再実行で車体との組み合わせを変えない。"""
+    """登録済み・登録待ちを区別し、再実行で車体との組み合わせを変えない。"""
     if profile.resolve() != profile or pc.resolve() != pc:
         raise ValueError("PieCar の接続設定または認証情報の保存先にリンクがあります。")
     if not profile.exists():
@@ -62,10 +68,14 @@ def prepare_pc(profile, pc):
             raise ValueError("PieCar の登録済み証明書と認証キーが揃っていません。元の組を復元してください。")
         _token(token)
         return "PieCar の登録済み証明書と認証キーを保持しました。"
-    if not pending.exists():
+    if pending.exists():
+        result = "登録待ちの PC 用認証キーを保持しました。"
+    else:
         _create(pending, (secrets.token_urlsafe(32) + "\n").encode("ascii"))
+        result = "PC 用認証キーを作成しました。"
     _token(pending)
-    return "PieCar の PC 用認証キーを準備しました。SD の初回設定または 2 台目の PC 登録で使用します。"
+    return (f"PieCar の {result}Bluetooth・Wi-Fi Direct ともに車体への登録はまだです。"
+            "新しい SD は初回設定、設定済みの SD は「2 台目の PC」の追加登録（--add-pc）を行ってください。")
 
 
 def registration_token(pc, previous):

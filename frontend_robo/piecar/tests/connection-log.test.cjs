@@ -533,6 +533,24 @@ test("BTログ取得の中断箇所と確認間隔は制御開始後だけ記録
   assert.equal(rows.at(-1).失敗箇所,"READY");
 });
 
+test("BT 登録の照合は段階だけ記録し、応答データやエラーの本文を残さない",async t=>{
+  const {log,read}=await fixture(t);
+  const trace=log.start("BT");
+  trace.bluetooth("notify","challenge");
+  trace.bluetooth("notify","challenge private");
+  trace.bluetooth("write","proof_sent");
+  trace.bluetooth("write","proof_sent private");
+  for(const code of ["registration_or_prepare_failed","write_proof NotSupportedError","early_gatt_disconnect","write_proof private"])
+    trace.bluetooth("error",code);
+  trace.end();
+  const rows=await read();
+  assert.deepEqual(rows.filter(r=>r.イベント.includes("照合")).map(r=>r.イベント),["登録照合要求受信","登録照合応答送信"]);
+  const errors=rows.filter(r=>r.失敗箇所);
+  assert.deepEqual(errors.map(r=>r.理由),["registration_or_prepare_failed","write_proof NotSupportedError","early_gatt_disconnect","通信エラー"]);
+  assert.equal(errors[0].直前確認,"照合応答送信");
+  assert.doesNotMatch(JSON.stringify(rows),/private/);
+});
+
 test("BTは開始応答と書込だけを許可。時刻以外に生の応答や不正な識別子を含めない",async t=>{
   const {log,read}=await fixture(t);
   const trace=log.start("BT");

@@ -382,7 +382,8 @@ def create_image(entry, aidiy, output, sources, *, replace):
         def wslpath(file):
             return command("wsl.exe", "--exec", "wslpath", "-a", "-u", str(file)).decode("utf-8").strip()
 
-        args = ["wsl.exe", "--exec", "python3", "-B", "-X", "utf8", wslpath(entry), "--aidiy", wslpath(aidiy)]
+        args = ["wsl.exe", "--exec", "python3", "-B", "-X", "utf8", wslpath(entry), "--image-only",
+                "--aidiy", wslpath(aidiy)]
         if replace:
             args.append("--replace")
         subprocess.run(args, check=True, env=wsl_download_environment())

@@ -20,6 +20,7 @@ const bt={
   gatt_connected:["GATT","GATT接続","GATT接続"], service_found:["GATT","サービス確認","サービス確認"],
   characteristics_found:["GATT","入出力確認","入出力確認"], notifications_enabled:["BT","通知開始","通知開始"],
   hello_accepted:["BT","登録要求送信","書込完了"], PC1:["V4","規約応答待ち","PC1受信"],
+  challenge:["BT","登録照合要求受信","照合要求受信"], proof_sent:["BT","登録照合応答送信","照合応答送信"],
   TB9:["V4","規約応答待ち","TB9・VO1受信"], version_ok:["V4","操縦規約確認","V4受信"],
   stopped:["V4","停止確認","停止応答"], display_check:["BT","表示規約確認開始"],
   display_version:["BT","表示規約確認","表示版3確認"],
@@ -33,14 +34,15 @@ function btDiagnostic(stage,value) {
     case "disconnect":
       return /^(select|device_selected|gatt_connected|service_found|characteristics_found|notifications_enabled|version_ok|stopped|display_check|display_version|ready|established|gatt_disconnected)$/.test(value) ? value : null;
     case "pairing": return /^(checking|paired|registered|failed|timeout|mismatch|cancelled|unavailable|unknown|busy|denied|rejected|authentication)$/.test(value) ? value : null;
-    case "write": return value==="hello_accepted" || /^wheel_(on|off|confirmed|busy|cancelled|write_failed|rejected|timeout)$/.test(value) ? value : null;
+    case "write": return ["hello_accepted","proof_sent"].includes(value) || /^wheel_(on|off|confirmed|busy|cancelled|write_failed|rejected|timeout)$/.test(value) ? value : null;
     case "audio": return /^(mic|echo)_(on|off|confirmed|busy|cancelled|write_failed|rejected|timeout)$/.test(value) ? value : null;
     case "btlogs": return /^(complete|cancelled|interrupted)\/(service|select|read|ping)\/([0-9]|[1-5][0-9]|6[0-4])\/[0-9]{1,5}$/.test(value) ? value : null;
-    case "notify": return ["PC1","TB9"].includes(value) ? value : null;
+    case "notify": return ["PC1","TB9","challenge"].includes(value) ? value : null;
     case "retry": return ["4","8","16"].includes(value) ? value : null;
     case "error":
       if(/^(V4_timeout|heartbeat_timeout|hello_no_reply|hello_rejected|write_timeout|prepare_timeout|proof_failed|protocol_mismatch|stop_timeout|wheel_timeout|wheel_rejected|indicator_timeout|log_timeout|display_timeout|device_stop|drive_failed|speed_invalid)$/.test(value)) return value;
-      return /^(?:write(_hello|_heartbeat|_start)?|select|device_selected|gatt_connected|service_found|characteristics_found|notifications_enabled|ready|display_check|display_version|logs|display) (TimeoutError|NotFoundError|authentication|not_permitted|disconnected|busy|NetworkError|InvalidStateError|NotSupportedError|SecurityError|OperationError|UnknownError|AbortError|Error)$/.test(value) ? value : "通信エラー";
+      if(/^(early_gatt_disconnect|registration_disconnected|registration_or_prepare_failed|registration_timeout|control_busy|prepare_failed)$/.test(value)) return value;
+      return /^(?:write(_hello|_proof|_heartbeat|_start)?|select|device_selected|gatt_connected|service_found|characteristics_found|notifications_enabled|ready|display_check|display_version|logs|display) (TimeoutError|NotFoundError|authentication|not_permitted|disconnected|busy|NetworkError|InvalidStateError|NotSupportedError|SecurityError|OperationError|UnknownError|AbortError|Error)$/.test(value) ? value : "通信エラー";
     default: return null;
   }
 }

@@ -41,6 +41,7 @@ class BuildOutput(unittest.TestCase):
                 stem = "piecar"
             sd.create_image("/repo/_build_sd.py", "/aidiy", Image(), "sources", replace=False)
             child = execute.call_args.kwargs["env"]
+            self.assertIn("--image-only", execute.call_args.args[0])
             self.assertEqual(child["WSLENV"], "AIDIY_OTHER/p:HTTPS_PROXY/u:NO_PROXY/u")
             self.assertEqual(child["HTTPS_PROXY"], supplied["HTTPS_PROXY"])
             self.assertEqual(child["NO_PROXY"], supplied["NO_PROXY"])

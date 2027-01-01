@@ -2549,6 +2549,8 @@ test("車体リセットは対応車体の実クリックだけで呼び出し�
 test("BT 選択中は Wi-Fi と SD を止め、選択中止・切断後に両方へ復帰する",async()=>{
  const {get,win,context,document,forward,emit,flush,sent}=remote();
  let release,btCount=0,wifiCount=0,ended=0;
+ let opened=0;
+ win.リモコン.Bluetooth設定=()=>opened++;
  win.リモコン.PieCarBT終了=()=>ended++;
  const direct=win.piecar.connect;
  win.piecar.connect=(...args)=>{wifiCount++;return direct(...args);};
@@ -2569,6 +2571,11 @@ test("BT 選択中は Wi-Fi と SD を止め、選択中止・切断後に両方
  };
  get("connect-bt").checked=true;
  get("connect-bt").onchange();
+ assert.equal(get("bt-settings").hidden,false);
+ get("bt-settings").onclick({isTrusted:false});
+ assert.equal(opened,0);
+ get("bt-settings").onclick({isTrusted:true});
+ assert.equal(opened,1);
  assert.equal(get("audio-echo").disabled,false);
  get("audio-echo").checked=false;
  await get("audio-echo").onchange({isTrusted:true});
@@ -2583,6 +2590,9 @@ test("BT 選択中は Wi-Fi と SD を止め、選択中止・切断後に両方
  assert.equal(get("speed2").disabled,true);
  assert.equal(get("audio-echo").disabled,true);
  assert.equal(btCount,1);
+ assert.equal(get("bt-settings").hidden,true);
+ get("bt-settings").onclick({isTrusted:true});
+ assert.equal(opened,1);
  assert.equal(get("connect").disabled,true);
  assert.equal(get("transfer").disabled,true);
  assert.equal(forward.disabled,true);
@@ -2596,8 +2606,10 @@ test("BT 選択中は Wi-Fi と SD を止め、選択中止・切断後に両方
  assert.equal(get("audio-echo").checked,false);
  assert.equal(get("connect").disabled,false);
  assert.equal(get("connect-bt").disabled,false);
+ assert.equal(get("bt-settings").hidden,false);
  get("connect-bt").checked=false;
  get("connect-wifi").onchange();
+ assert.equal(get("bt-settings").hidden,true);
  await get("connect").onclick();
  await flush();
  assert.equal(wifiCount,1);

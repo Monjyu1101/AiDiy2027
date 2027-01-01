@@ -300,6 +300,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
   }
   let connection = null;
   const recovery = reconnectFactory({hidden:()=>doc.hidden});
+  let earlyDrops = 0;
   const owners = new WeakMap();
   const pcReport = get("pcReport"), readLog = get("readLog"), pcCheck = get("pcCheck");
   const show = (id,text) => { const el=get(id); if (el && el.textContent!==text) el.textContent = text; };
@@ -480,6 +481,13 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
 
   function lost(c,label) {
     if (!active() || c!==connection) return;
+    // SD を書き直すと PC だけに以前のペアリングが残る。単発の電波断では判断しない。
+    const early = c.wasPaired && c.stage==="gatt_connected" && Date.now()-c.gattAt<2000;
+    earlyDrops = early ? earlyDrops+1 : 0;
+    if (dual && !c.ready && c.challenge && !c.switching) {
+      record("error","registration_disconnected");
+      return close("BT 登録照合・車体準備中に切断されました。SD に登録した PC か確認してください");
+    }
     // 登録確認と機体選択はユーザー操作時だけ。復帰時も同じ機体へ新しい認証を要求する。
     if (!dual || doc.hidden || !c.device?.id || !(c.ready || c.wasPaired) ||
         c.ending || c.resetting || c.resetFailed || (!c.ready && (c.challenge || c.switching))) return close(label);
@@ -489,7 +497,13 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
       connection=null;
       void connectDevice(device);
     },()=>close("再接続を中止しました"));
-    if (!plan) return close(label+"。自動復旧を終了しました");
+    if (!plan) {
+      if (earlyDrops>=2) {
+        record("error","early_gatt_disconnect");
+        return close("BT 接続直後に切断が続きました。SD 書き換え後は Windows で対象の「AiDiy PieCar BT」だけを削除し、再接続してください");
+      }
+      return close(label+"。自動復旧を終了しました");
+    }
     record("retry",String(plan.seconds));
     const message=label+"。"+plan.seconds+"秒後に再接続（"+plan.attempt+"/"+plan.limit+"）";
     close(message,message,waiting);
@@ -541,6 +555,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
   async function write(c, command) {
     if (!c.rx || c.busy || c !== connection || (command === "PING#" && c.motionWaiting)) return;
     c.busy = true;
+    const proof = dual && command instanceof Uint8Array && command[0]===0xf3;
     if (command==="PING#") {
       const now=Date.now();
       if(c.logTransfer && c.lastPing!=null)
@@ -564,9 +579,14 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
         c.helloSent = true;
         record("write","hello_accepted");
       }
+      if (proof && c===connection && !c.switching && !c.ready) record("write","proof_sent");
     } catch (e) {
       if (c !== connection) return;
       const reason = errorKind(e);
+      if (proof && !c.ready && !c.switching) {
+        record("error","write_proof "+reason);
+        return close("BT の登録照合を送信できませんでした。車体が待機に戻ってから再接続してください");
+      }
       const stage=command==="?#" ? "write_hello" : command==="PING#" ? "write_heartbeat" :
         command==="V4#" ? "write_start" : "write";
       if (c.writeError !== reason) record("error",stage+" "+reason);
@@ -692,7 +712,10 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
       c.stage = value;
       record("connect",value);
     };
-    if (!recovering) stage("select");
+    if (!recovering) {
+      earlyDrops=0;
+      stage("select");
+    }
     show("bootResult","接続後に「Pi ログを取得」を押してください。");
     show("logResult","");
     status("接続中…");
@@ -747,6 +770,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
         if (owners.get(c.device)===c) c.device.gatt.disconnect();
         return;
       }
+      c.gattAt=Date.now();
       stage("gatt_connected");
       c.onDisconnect = () => {
         if (!stillHere()) return;
@@ -770,6 +794,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
       });
       if (!stillHere()) return;
       c.service = service;
+      earlyDrops=0;
       stage("service_found");
       c.rx = await service.getCharacteristic(piecarUUID(2));
       c.tx = await service.getCharacteristic(piecarUUID(3));
@@ -844,9 +869,9 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
         if (!stillHere()) return;
         const v = event.target.value;
         if (v.byteLength === 17 && v.getUint8?.(0) === 0xf2) {
-          if (!dual || c.ready || c.switching || c.proving) return;
+          if (!dual || c.ready || c.switching || c.challenge) return;
           c.challenge=true;
-          c.proving=true;
+          record("notify","challenge");
           const challenge=new Uint8Array(v.buffer,v.byteOffset+1,16).slice();
           status("登録を照合中…");
           void dual.proof(challenge).then(bytes=>{
@@ -858,7 +883,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
               record("error","proof_failed");
               close("車体への PC 登録を確認してください。新しい SD は「SD書き込み」、設定済みの SD は「使い方」の「2 台目の PC」を参照してください。");
             }
-          }).finally(()=>{ c.proving=false; });
+          });
           return;
         }
         if (v.byteLength && v.getUint8?.(0) === 255) {
@@ -968,6 +993,19 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
           show("range", c.point || frame.distance === "--" ? "未取得" : `${frame.distance} cm`);
           show("lines",frame.lines);
         } else if (frame?.type === "status") {
+          // 車体は PC 登録の拒否と部品の起動失敗にも XE を返す。操縦前は命令エラーと区別する。
+          if (dual && !c.ready && (frame.code==="XE" || frame.code==="XB")) {
+            if (frame.code==="XB") {
+              record("error","control_busy");
+              return close("車体を使用中です。ほかの接続を終了してから再接続してください");
+            }
+            if (c.switching || c.features || c.hasMic) {
+              record("error","prepare_failed");
+              return close("BT の制御準備に失敗しました。車体の起動ログを確認してください");
+            }
+            record("error","registration_or_prepare_failed");
+            return close("PC の登録照合または車体の準備に失敗しました。SD の初回設定か追加登録をした PC で接続してください");
+          }
           if (frame.expired) {
             lost(c,frame.label);
           } else {
@@ -998,6 +1036,10 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
           return;
         }
         if (Date.now() - (c.lastRx || started) > (c.ready ? 1400 : dual ? 18000 : 4500)) {
+          if (dual && !c.ready && c.challenge) {
+            record("error","registration_timeout");
+            return close("BT の登録照合・車体準備の応答がありません。SD の PC 登録と車体の起動状態を確認してください");
+          }
           record("error",c.ready ? "heartbeat_timeout" : c.helloSent ? "hello_no_reply" : c.writeError ? "hello_rejected" : "write_timeout");
           if (dual && c.ready) return lost(c,"BT の応答が途絶えました");
           close(c.ready ? "応答が途絶えました" : dual ? "車体の BT 待機・認証を確認してください" : c.helloSent ? "Pi から応答なし。「PC環境」でログを保存できます" :
@@ -1007,7 +1049,8 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
           return;
         }
         if (dual && !c.ready) {
-          if (c.proving || Date.now()<c.nextHello) return;
+          // 照合開始後は 1 回の応答で車体の起動を待つ。登録要求を重ねて送らない。
+          if (c.challenge || Date.now()<c.nextHello) return;
           c.nextHello=Date.now()+300;
         }
         // ログ取得中は各 ATT 操作の間に step が通信確認を送る。

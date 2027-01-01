@@ -96,7 +96,8 @@
       let detail = 'Windows で安全に取り外してください。'
       if (result.configured === true) {
         detail = '初回設定済み（実車・手動操縦／日本・チャンネル自動）\n' + detail +
-          '\n車両ブート時に少し車輪が動きます。自動再起動後に「Wi-Fi Direct で接続」を押してください。'
+          '\n起動時に少し車輪が動きます。自動再起動と微動が終わってから Bluetooth か Wi-Fi Direct で接続してください。' +
+          '\nSD 書き換え後に BT 接続がすぐ切れる場合は、Windows で対象の「AiDiy PieCar BT」だけを削除してからリモコンで再接続してください。'
       }
       message('書き込みと読み戻し照合が完了しました。\n' + detail +
         '\nフォーマットを求められたらキャンセルします。', 'ok')

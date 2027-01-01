@@ -215,6 +215,7 @@
 .piecar.direct #status{margin:0;background:#101926;color:var(--dim);border:1px solid #2b3b51;border-radius:9px;display:flex;align-items:safe center;overflow:auto;text-align:left;justify-content:start;min-width:0;font-size:13px;line-height:18px;padding:3px 10px;overflow-wrap:anywhere;user-select:text;scrollbar-width:thin}
 .piecar.direct #status:focus-visible{outline:1px solid var(--cyan)}
 .piecar.direct #initialize{padding:0;height:100%}
+.piecar.direct #bt-settings{font-size:13px;padding:0 10px;height:100%;white-space:nowrap;color:var(--cyan)}
 .piecar.direct #session-state{color:var(--cyan);min-width:0;display:block;white-space:nowrap;text-align:right;overflow:hidden;text-overflow:ellipsis;font-weight:600}
 .piecar.direct #session-state:before{display:inline-block;background:var(--cyan);margin-right:6px}
 .piecar.direct main>section>.row{height:26px;min-width:0}

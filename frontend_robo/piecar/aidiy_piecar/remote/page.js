@@ -152,10 +152,17 @@ get("speaker").onclick=event=>{
 api.音声受信((pcm,at)=>{
   if(connected && !btMode && !initializing && mediaPrefs.マイク) speaker.play(pcm,at);
 });
+function showBluetoothSettings() {
+  get("bt-settings").hidden=!desktop.Bluetooth設定 || !get("connect-bt").checked || get("connect-bt").disabled;
+}
+get("bt-settings").onclick=event=>{
+  if(event.isTrusted && !get("bt-settings").hidden) desktop.Bluetooth設定();
+};
 function connectionState(ready, waiting, resetReady, logReady) {
   btConnected=btMode && ready;
   mediaUi();
   get("connect-bt").disabled=get("connect-wifi").disabled=ready||waiting;
+  showBluetoothSettings();
   get("session-state").hidden=!ready;
   get("status").hidden=ready;
   get("initialize").hidden=!ready;
@@ -168,6 +175,7 @@ function connectionState(ready, waiting, resetReady, logReady) {
 function selectTransport() {
   if (connected || busy || btMode) return;
   const bluetooth=get("connect-bt").checked;
+  showBluetoothSettings();
   if(bluetooth) pauseRepeat();
   speakerUi();
   trackingUi();
