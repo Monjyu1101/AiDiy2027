@@ -1445,7 +1445,7 @@ test("再接続中は反復のチェックと待機理由を残し、以前の�
  win.oauthReady=true;
  const audio={mic:true,speaker:true,mode:"AI自律",echo:"オフ"};
  win.piecar.status=async()=>({connected:true,replySeq:0,audio,faces:{enabled:false,ready:false,automatic:false}});
- win.piecar.connect=async recover=>{connects++;assert.equal(recover,connects>1);return {power:[10,40,80],renewMs:1200};};
+ win.piecar.connect=async recover=>{connects++;assert.equal(recover,connects>1);return {power:[25,40,80],renewMs:1200};};
  await flush();await step(10000);
  for(const id of ["audio-autonomy","pilot-repeat"]) {
    get(id).checked=true;
@@ -1475,7 +1475,7 @@ test("反復目的を保持している再接続中は復旧待ちを示し、�
  win.oauthReady=true;
  const audio={mic:true,speaker:true,mode:"AI自律",echo:"オフ"};
  win.piecar.status=async()=>({connected:true,replySeq:0,audio,faces:{enabled:false,ready:false,automatic:false}});
- win.piecar.connect=async()=>({power:[10,40,80],renewMs:1200});
+ win.piecar.connect=async()=>({power:[25,40,80],renewMs:1200});
  await flush();await step(10000);
  get("pilot-repeat").checked=true;
  await get("pilot-repeat").onchange({isTrusted:true});
@@ -1923,7 +1923,7 @@ test("通信断は同じ Wi-Fi Direct 機体へだけ復帰し、前の操縦と
 test("ログを開いたまま同じ車体に復帰したら、前の記録を残して明示的な再取得を受け付ける",async()=>{
  const {get,win,step,flush,sent}=remote();
  let online=true,reads=0,saved;
- win.piecar.connect=async()=>{online=true;return {power:[5,10,40,80],renewMs:1000};};
+ win.piecar.connect=async()=>{online=true;return {power:[25,40,80],renewMs:1000};};
  win.piecar.status=async()=>({connected:online,recoverable:!online,replySeq:0});
  win.piecar.getLogs=async()=>[{時刻:++reads,レベル:"INFO",機器名:"スピーカー",イベント:"USB機器確認",USB識別子:"1233:1719"}];
  win.piecar.saveLogs=async rows=>{saved=rows;return "saved";};
@@ -2164,7 +2164,7 @@ test("映像遅延でも長押しを維持し、PCに速度上限を表示して
  sendFrames(false);
  await step(1200);
  assert.deepEqual(sent.at(-1),renew);
- assert.match(get("photo-status").textContent,/微速5％/);
+ assert.match(get("photo-status").textContent,/微速15％/);
  assert.equal(forward.disabled,false);
  sendFrames(true);await step(1100);
  emit(win,"keydown",{code:"ArrowUp",repeat:true});await flush();
@@ -2186,7 +2186,7 @@ test("Direct sends numeric power only after negotiation, and never repeats the s
 });
 
 test("接続前に選んだ速度は失敗時に残り、Wi-Fi接続後に手動で押すまで操縦しない",async()=>{
- const {get,win,flush,emit,sent}=remote(undefined,[10,40,80]);
+ const {get,win,flush,emit,sent}=remote(undefined,[25,40,80]);
  await flush();
  const connect=win.piecar.connect;
  assert.equal(get("speed2").disabled,false);
@@ -2206,7 +2206,7 @@ test("接続前に選んだ速度は失敗時に残り、Wi-Fi接続後に手動
 });
 
 test("Wi-Fi で前回の高速・微速を引き継がず、次の接続は低速に戻る",async()=>{
- const {get,flush}=remote(undefined,[10,40,80]);
+ const {get,flush}=remote(undefined,[25,40,80]);
  for(const stage of [3,0,2]) {
    await get("connect").onclick();await flush();
    assert.equal(get("speed1")["aria-pressed"],"true");
@@ -2220,7 +2220,7 @@ test("Wi-Fi の微速は全方向、低速以上は前進のみ選択速度、�
  const {get,win,emit,forward,sent,flush,step}=remote(undefined,[32,65,95]);
  await flush();
  assert.equal(get("speed1")["aria-pressed"],"true");
- assert.deepEqual([0,1,2,3].map(n=>get("speed"+n).dataset.percent),["5%","32%","65%","95%"]);
+ assert.deepEqual([0,1,2,3].map(n=>get("speed"+n).dataset.percent),["15%","32%","65%","95%"]);
  await get("connect").onclick();await flush();
  assert.equal(get("speed1")["aria-pressed"],"true");
  const check=async(code,left,right)=>{
@@ -2229,10 +2229,10 @@ test("Wi-Fi の微速は全方向、低速以上は前進のみ選択速度、�
    emit(win,"keyup",{code});await flush();
    assert.deepEqual(sent.at(-1),release);
  };
- for(const [speed,value] of [[0,.05],[1,.32],[2,.65],[3,.95]]){
+ for(const [speed,value] of [[0,.15],[1,.32],[2,.65],[3,.95]]){
    get("speed"+speed).onclick();
    assert.equal(get("speed"+speed).dataset.percent,value*100+"%");
-   const side=speed===0 ? .05 : .32;
+   const side=speed===0 ? .15 : .32;
    await check("ArrowUp",value,value);
    await check("KeyS",-side,-side);
    await check("ArrowLeft",0,side);
@@ -2247,8 +2247,32 @@ test("Wi-Fi の微速は全方向、低速以上は前進のみ選択速度、�
  win.piecar.status=async()=>({connected:true,replySeq:1,telemetry:{角度:0,角度変更中:false,近接:false,
    方向:"停止",距離:18,ライン:[0,1,0,0,0]}});
  await step(100);
- await check("KeyW",.05,.05);
- await check("KeyD",.05,0);
+ await check("KeyW",.15,.15);
+ await check("KeyD",.15,0);
+});
+
+test("Wi-Fi の旋回中は角度と距離を区別し、実測があれば未取得や微速と表示しない",async()=>{
+ const {get,win,emit,sent,flush,step}=remote(undefined,[25,40,80]);
+ const telemetry={角度:0,角度変更中:false,近接:false,操縦連動:false,方向:"停止",距離:55,ライン:[0,0,0,0,0]};
+ win.piecar.status=async()=>({connected:true,replySeq:1,motion:telemetry.方向,telemetry});
+ await get("connect").onclick();await flush();
+ assert.deepEqual([0,1,2,3].map(n=>get("speed"+n).dataset.percent),["15%","25%","40%","80%"]);
+ emit(win,"keydown",{code:"ArrowLeft"});await flush();
+ assert.deepEqual(sent,[{命令:"操縦",左輪推力:0,右輪推力:.25,操縦秒数:1.95}]);
+ Object.assign(telemetry,{方向:"左折",角度:null,角度変更中:true,操縦連動:true,距離:48.25});
+ await step(100);
+ assert.equal(get("sonar-angle").textContent,"移動中");
+ assert.equal(get("range").textContent,"48.25 cm");
+ assert.doesNotMatch(get("drive-hint").textContent,/微速/);
+ telemetry.距離=17;
+ await step(100);
+ assert.match(get("drive-hint").textContent,/微速・指令上限 15％/);
+ Object.assign(telemetry,{角度:-30,角度変更中:false,距離:65});
+ await step(100);
+ assert.equal(get("range").textContent,"65.00 cm");
+ assert.match(get("drive-hint").textContent,/微速/);
+ emit(win,"keyup",{code:"ArrowLeft"});await flush();
+ assert.deepEqual(sent.at(-1),release);
 });
 
 test("操縦中の20 cm・黒線・2 cmでは減速表示し、キーを離して停止する",async()=>{
@@ -2262,18 +2286,18 @@ test("操縦中の20 cm・黒線・2 cmでは減速表示し、キーを離し�
  telemetry.方向="前進";
  telemetry.距離=20;
  await step(100);
- assert.equal(get("drive-hint").textContent,"微速・指令上限 5％");
+ assert.equal(get("drive-hint").textContent,"微速・指令上限 15％");
  telemetry.距離=40;
  telemetry.ライン[0]=1;
  await step(100);
  telemetry.ライン[0]=0;
  await step(100);
  assert.deepEqual(sent,[forwardAt(90)]);
- assert.equal(get("drive-hint").textContent,"微速・指令上限 5％");
+ assert.equal(get("drive-hint").textContent,"微速・指令上限 15％");
  telemetry.距離=2;
  await step(100);
  assert.deepEqual(sent,[forwardAt(90)]);
- assert.equal(get("drive-hint").textContent,"微速・指令上限 5％");
+ assert.equal(get("drive-hint").textContent,"微速・指令上限 15％");
  emit(win,"keyup",{code:"ArrowUp"});await flush();
  assert.deepEqual(sent,[forwardAt(90),release]);
  telemetry.距離=45;telemetry.方向="停止";
@@ -2328,14 +2352,14 @@ test("車体アプリ試用や保護停止では発進しない。欠測なら�
  emit(win,"keydown",{code:"ArrowUp"});await flush();
  state.motion="前進";await step(80);
  assert.equal(get("motion").textContent,"前進");
- assert.equal(get("drive-hint").textContent,"微速・指令上限 5％");
- assert.deepEqual(sent,[forwardAt(5)]);
+ assert.equal(get("drive-hint").textContent,"微速・指令上限 15％");
+ assert.deepEqual(sent,[forwardAt(15)]);
  Object.assign(state,{motion:"停止",telemetry:{角度:0,角度変更中:false,近接:false,方向:"停止",距離:null,ライン:[1,1,1,1,1]},blocked:"車体アプリの停止条件"});
  await step(100);
  assert.equal(get("range").textContent,"未取得");
  assert.equal(get("lines").classList.warn,true);
  assert.match(get("drive-hint").textContent,/車体アプリの停止条件/);
- assert.deepEqual(sent,[forwardAt(5),release]);
+ assert.deepEqual(sent,[forwardAt(15),release]);
  state.telemetry={角度:0,角度変更中:false,近接:false,方向:"停止",距離:null,ライン:[null,null,null,null,null]};state.blocked="";
  await step(2400);
  assert.equal(get("lines").classList.warn,true);
@@ -2343,18 +2367,18 @@ test("車体アプリ試用や保護停止では発進しない。欠測なら�
  assert.match(get("drive-hint").textContent,/微速/);
  emit(win,"keydown",{code:"ArrowUp"});
  await step(60);
- assert.deepEqual(sent,[forwardAt(5),release,forwardAt(5)]);
+ assert.deepEqual(sent,[forwardAt(15),release,forwardAt(15)]);
  for(const value of [null,1,0]) {
    Object.assign(state.telemetry,{距離:80,ライン:[0,0,value,0,0]});
    await step(100);
    assert.equal(forward.disabled,false);
    assert.match(get("drive-hint").textContent,/微速/);
-   assert.deepEqual(sent,[forwardAt(5),release,forwardAt(5)]);
+   assert.deepEqual(sent,[forwardAt(15),release,forwardAt(15)]);
  }
  state.telemetry=null;
  await step(100);
  assert.equal(forward.disabled,true);
- assert.deepEqual(sent,[forwardAt(5),release,forwardAt(5),release]);
+ assert.deepEqual(sent,[forwardAt(15),release,forwardAt(15),release]);
  await get("disconnect").onclick();
  assert.equal(get("motion").textContent,"未接続");
  assert.doesNotMatch(get("onboard-source").textContent,/Mbps/);

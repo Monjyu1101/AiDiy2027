@@ -326,7 +326,7 @@ class Car(Requests, unittest.IsolatedAsyncioTestCase):
         value = await self.ok("executeCommand", device="床面センサー", command="ラインを取得", params={})
         self.assertEqual(value["ライン"], [0, None, None, 0, 1])
         await self.ok("executeCommand", **self.step, sync=self.tag)
-        self.assertEqual(self.session.control.wheel_outputs, (5, 5))
+        self.assertEqual(self.session.control.wheel_outputs, (15, 15))
         await self.ok("executeCommand", device="操縦部", command="停止", params={})
         await self.ng("INVALID_REQUEST", "heartbeat", seen={"別のカメラ": 1})
 
@@ -376,7 +376,7 @@ class Car(Requests, unittest.IsolatedAsyncioTestCase):
         job = await drive(.20, .75)
         data = await status(.12)
         self.assertTrue(data["操縦連動"] and data["角度変更中"])
-        self.assertIsNone(data["距離"])
+        self.assertEqual((data["距離"], data["角度"], data["経過時間"]), (80., None, 12))
         self.assertEqual((await status(.35))["角度"], -22)
         await self.ok("renewAction", device="操縦部", action=job["action"], sync=await self.fresh())
         self.assertIsNone(pan.return_at)
@@ -386,7 +386,7 @@ class Car(Requests, unittest.IsolatedAsyncioTestCase):
         await status(.18)
         await drive(.45, .25)
         self.assertEqual(pan.target, 13)
-        self.assertLessEqual(self.motor.pwm_percent, 5)
+        self.assertLessEqual(self.motor.pwm_percent, 15)
         await status(.12)
         await self.ok("executeCommand", **stop)
         stopped = self.time
@@ -403,9 +403,9 @@ class Car(Requests, unittest.IsolatedAsyncioTestCase):
     async def test_curve_limit_renewal_and_status(self):
         self.session.policy = dict(pwm=20, block="", note="")
         self.sample = Reading(35.5, "00000", 15)
-        # 1回目はアプリ上限20。続く2回は距離計の正面復帰前なので上限5で左右比を保つ。
-        for left, right, label, outputs in ((.5, .45, "右折", (10, 9)), (.2, .5, "左折", (2, 5)),
-                                            (.5, .5, "前進", (5, 5))):
+        # アプリ上限20により各輪は最大10。正面復帰前も微速上限15まで引き上げない。
+        for left, right, label, outputs in ((.5, .45, "右折", (10, 9)), (.2, .5, "左折", (4, 10)),
+                                            (.5, .5, "前進", (10, 10))):
             params = dict(左輪推力=left, 右輪推力=right, 操縦秒数=.4)
             result = await self.ok("executeCommand", **dict(self.step, params=params), sync=await self.fresh())
             self.time += .25
@@ -525,10 +525,10 @@ class Car(Requests, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.motor.pwm_percent, 20)
         self.sample = Reading(None, "00000")
         self.session.tick()
-        self.assertEqual(self.session.control.wheel_outputs, (5, 5))
+        self.assertEqual(self.session.control.wheel_outputs, (15, 15))
         self.sample = Reading(None, "00-00")
         self.session.tick()
-        self.assertEqual(self.session.control.wheel_outputs, (5, 5))
+        self.assertEqual(self.session.control.wheel_outputs, (15, 15))
         self.assertEqual(self.session.blocked, "")
 
     async def test_line_gaps_slow_without_stopping_or_accelerating_on_recovery(self):
@@ -536,7 +536,7 @@ class Car(Requests, unittest.IsolatedAsyncioTestCase):
         for lines in ("00-00", "-----", "00001", "11111"):
             self.sample = Reading(70, lines, 10)
             await self.ok("executeCommand", **self.step, sync=await self.fresh())
-            self.assertEqual(self.session.control.wheel_outputs, (5, 5))
+            self.assertEqual(self.session.control.wheel_outputs, (15, 15))
             self.assertEqual(self.session.blocked, "")
             await self.ok("executeCommand", device="車体", command="全体停止", params={})
             self.time += .2
@@ -546,7 +546,7 @@ class Car(Requests, unittest.IsolatedAsyncioTestCase):
         for lines in ("0-000", "-----", "00000"):
             self.sample = Reading(70, lines, 10)
             self.session.tick()
-            self.assertEqual(self.session.control.wheel_outputs, (2.5, 5))
+            self.assertEqual(self.session.control.wheel_outputs, (7.5, 15))
             self.assertEqual(self.session.blocked, "")
         self.sample = Reading(70, "000?", 10)
         self.session.tick()
@@ -557,7 +557,7 @@ class Car(Requests, unittest.IsolatedAsyncioTestCase):
         # 前方 2 cm 以内でも指令は微速上限。ラインと独立に確認する。
         self.sample = Reading(1, "00000")
         await self.ok("executeCommand", **self.step, sync=self.tag)
-        self.assertEqual(self.session.control.wheel_outputs, (5, 5))
+        self.assertEqual(self.session.control.wheel_outputs, (15, 15))
         await self.ok("executeCommand", device="車体", command="全体停止", params={})
         self.assertEqual(self.motor.motion, (0, 0))
         self.time += .2
@@ -569,7 +569,7 @@ class Car(Requests, unittest.IsolatedAsyncioTestCase):
         reverse = dict(self.step, params=dict(PARAMS, 左輪推力=-.5, 右輪推力=-.5))
         await self.ok("executeCommand", **reverse, sync=await self.fresh())
         self.assertEqual(self.motor.motion, (-1, -1))
-        self.assertEqual(self.session.control.wheel_outputs, (-5, -5))
+        self.assertEqual(self.session.control.wheel_outputs, (-15, -15))
         await self.ok("executeCommand", device="車体", command="全体停止", params={})
         # 停止直後の休止期間と、カメラ再開後の表示確認を別々に検証する。
         await self.ng("PRECONDITION", "executeCommand", **reverse, sync=await self.fresh())

@@ -2,7 +2,7 @@ const {test} = require("node:test");
 const assert = require("node:assert/strict");
 const {hello, sample, capabilities, keys, btCommand, btForward, btMotion, driveGate} = require("./robo_vehicle_bt.js");
 
-test("PieCar と Tiny:bit の共通速度は 5/10/40/80。微速は全方向で 05",()=>{
+test("Tiny:bit の標準速度は 5/10/40/80。微速は全方向で 05",()=>{
   const powers=[10,40,80];
   for (const direction of Object.values(keys)) {
     const cmd=direction==="F" ? "F,05,05#" : direction+",05#";
@@ -20,6 +20,27 @@ test("PieCar と Tiny:bit の共通速度は 5/10/40/80。微速は全方向で 
   assert.equal(btCommand("F",[2,40,80],1,true),"F,02,02#");
   assert.equal(btForward(5,3),"F,05,03#");
   assert.equal(btCommand("F",[30,60,90],1,true),"F,05,05#");
+});
+
+test("PieCar は全方向の微速15、低速25、中速40、高速80。Tiny:bit の減速値とは独立",()=>{
+  const tinybit=require("./robo_vehicle_bt.js"), {piecar}=tinybit;
+  const powers=Object.values(piecar.defaultSpeeds);
+  assert.deepEqual(powers,[25,40,80]);
+  for (const [stage,power] of [15,25,40,80].entries()) {
+    assert.equal(piecar.btCommand("F",powers,stage),`F,${power},${power}#`);
+    for(const dir of ["B","L","R","SL","SR"]) {
+      assert.equal(piecar.btCommand(dir,powers,stage),dir+(stage===0?",15#":",25#"));
+      assert.equal(piecar.btCommand(dir,powers,stage,true),dir+",15#");
+    }
+  }
+  for(const [age,limit,keep] of [[649,100,"KEEP#"],[650,25,"KEEP,25#"],[999,25,"KEEP,25#"],[1000,15,"KEEP,15#"]]) {
+    assert.equal(piecar.videoLimit(age),limit);
+    assert.equal(piecar.btKeep(limit),keep);
+    assert.equal(piecar.btMotion(keep),true);
+    if(limit<100) assert.equal(tinybit.btMotion(keep),false);
+  }
+  assert.equal(piecar.btCommand("F",[8,40,80],1,true),"F,08,08#");
+  assert.throws(()=>piecar.btKeep(40));
 });
 
 test("停止後の押し直しだけを160ms待ち、接続時の停止・重複停止で待ちを延長しない",()=>{
@@ -90,6 +111,11 @@ test("BT のセンサーは同じ並びで復元し、存在しないセンサ�
   assert.deepEqual(sample("S,--,--,---,-5#", 2),
     {type:"sample", distance:"--", lines:"--", temperature:-5});
   assert.deepEqual(sample("S,--,-----,***#", 5).sonar, {角度:null, 角度変更中:true, 近接:false});
+  assert.deepEqual(sample("S,35.40,00000,~~~#", 5),{type:"sample",distance:"35.40",lines:"00000",
+    sonar:{角度:null,角度変更中:true,操縦連動:true,近接:false}});
+  assert.equal(sample("S,1.70,00000,~~~!#", 5).sonar.近接,true);
+  assert.equal(sample("S,35.40,00000,???#", 5),null);
+  assert.equal(sample("S,35.40,00,~~~#", 2),null);
   assert.deepEqual(sample("S,--,-----,???#", 5).sonar, {角度:null, 角度変更中:false, 近接:false});
   assert.deepEqual(sample("S,12.00,00-00,-30!#", 5).sonar, {角度:-30, 角度変更中:false, 近接:true});
   assert.equal(sample("S,500.00,01,---,-40#", 2).temperature, -40);

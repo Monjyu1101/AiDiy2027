@@ -11,7 +11,9 @@ export type { GoogleAiUltraClient };
  * Google AI Ultra plan provider, signing in with the app's own Google client. Not part of `builtinProviders()`:
  * Google approves each app's client separately, so an app must register its own and add this provider itself.
  */
-export function googleAiUltraProvider(client: GoogleAiUltraClient): Provider<"google-interactions"> {
+export function googleAiUltraProvider(
+	client: GoogleAiUltraClient | (() => GoogleAiUltraClient),
+): Provider<"google-interactions"> {
 	return createProvider({
 		id: "google-ai-ultra",
 		name: "Google AI Ultra plan",
@@ -22,7 +24,8 @@ export function googleAiUltraProvider(client: GoogleAiUltraClient): Provider<"go
 				isSubscription: true,
 				loginLabel: "Sign in with Google (AI Ultra)",
 				signedInLabel: "Google AI Ultra plan connected",
-				load: () => loadGoogleAiUltraOAuth(client),
+				// AiDiy は OAuth を選択するまで共通設定を読み込まない。
+				load: () => loadGoogleAiUltraOAuth(typeof client === "function" ? client() : client),
 			}),
 		},
 		models: Object.values(GOOGLE_AI_ULTRA_MODELS),

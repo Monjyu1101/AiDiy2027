@@ -43,9 +43,9 @@ const switchable = !headless && process.stdin.isTTY && process.stdout.isTTY;
 const oauthCatalog = args.length === 1 && args[0] === '--list-oauth-models';
 if (oauthCatalog) {
   // Same process: a cancelled Diag probe must not leave an OAuth subprocess behind.
-  delete process.env.AIDIY_GEMINI_PROVIDER;
+  // 通常起動と同じ許可リストに限定し、GEMINI_CLI_HOME で共有ログイン先を変更させない。
   for (const name of Object.keys(process.env)) {
-    if (name.toUpperCase() === 'NO_PROXY') delete process.env[name];
+    if (!Object.hasOwn(env, name) || name.toUpperCase() === 'NO_PROXY') delete process.env[name];
   }
   process.env.NO_PROXY = env.NO_PROXY;
   process.env.AIDIY_GEMINI_ROOT = env.AIDIY_GEMINI_ROOT;

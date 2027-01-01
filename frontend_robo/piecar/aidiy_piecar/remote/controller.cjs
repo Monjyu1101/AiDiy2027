@@ -6,8 +6,7 @@ const sonar=require("../../assets/piecar-sonar.js");
 const logs=require("../../../protocol/robo_logs.js");
 const definitions=require("../../raspi/commands.json");
 
-const {directions,crawlPercent,needsCrawl}=require("./wheels.js");
-const crawlThrust=crawlPercent/100;
+const {directions,crawlPercent,needsCrawl,videoLimit}=require("./wheels.js");
 const drive="操縦部", pilot="自律操縦";
 const stops=new Map([["停止",drive],["全体停止","車体"],["強制停止","車体"]]);
 const timing={syncMs:150,timeoutMs:750,validMs:450};
@@ -33,7 +32,8 @@ function validSample(data) {
       data.再生レベル.length===64 && data.再生レベル.every(x=>Number.isInteger(x) && x>=0 && x<=255))) &&
     typeof data.操縦連動==="boolean" && (!data.操縦連動 || data.角度変更中 || (data.角度!==null && data.角度!==0)) &&
     typeof data.近接==="boolean" && (!data.近接 || data.距離!==null) && typeof data.角度変更中==="boolean" && (data.角度===null ?
-      data.距離===null && data.経過時間===null : sonar.valid(data.角度) && !data.角度変更中) &&
+      (data.距離===null && data.経過時間===null || data.操縦連動 && data.角度変更中 && data.距離>0) :
+      sonar.valid(data.角度) && !data.角度変更中) &&
     (data.距離===null || (Number.isFinite(data.距離) && data.距離>=0 && data.距離<=515)) &&
     (data.経過時間===null || (Number.isInteger(data.経過時間) && data.経過時間>=0 && data.経過時間<=1250)) &&
     Array.isArray(data.ライン) && data.ライン.length===5 && data.ライン.every(x=>x===null || x===0 || x===1) &&
@@ -571,8 +571,8 @@ function controller(rpc,{program,close,clock=()=>performance.now(),onObservation
     if(!sonar.canDrive(sample)) return false;
     const params={左輪推力,右輪推力,操縦秒数};
     const age=shown ? clock()-shownAt : 0;
-    const crawl=sample.操縦連動 || needsCrawl(sample) || !sample.映像確認 || age>=1000;
-    const limit=crawl ? crawlThrust : age>=650 ? .10 : 1;
+    const crawl=sample.操縦連動 || needsCrawl(sample) || !sample.映像確認;
+    const limit=(crawl ? crawlPercent : videoLimit(age))/100;
     const peak=Math.max(Math.abs(左輪推力),Math.abs(右輪推力));
     if(peak>limit) {
       params.左輪推力=左輪推力/peak*limit;

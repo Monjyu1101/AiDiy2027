@@ -3,6 +3,7 @@ from collections import Counter, deque
 from contextlib import ExitStack
 from threading import Lock
 from time import monotonic, sleep
+from typing import NamedTuple
 
 from piecar_control import Reading
 
@@ -10,6 +11,12 @@ LINE_GPIO = (5, 6, 13, 19, 26)
 ECHO_WINDOW = 0.030
 PING_EVERY = 0.080
 STALE = 0.250
+
+
+class Ping(NamedTuple):
+    sent: float
+    completed: float
+    width_us: float | None
 
 
 def cm_from_pulse(seconds):
@@ -38,9 +45,27 @@ class OsoyooSensors:
             self.cleanup = scope.pop_all()
 
     def _record(self, at, width=None):
-        if self.echoes and at - self.echoes[-1][0] > STALE:
+        if self.echoes and at - self.echoes[-1].completed > STALE:
             self.echoes.clear()
-        self.echoes.append((at, width))
+        # 指令角度が確定する直前に送ったパルスは、確定後に届いても別の向きの測定。
+        self.echoes.append(Ping(self.triggered, at, width))
+
+    def _recent(self, now):
+        return tuple(self.echoes) if self.echoes and 0 <= now - self.echoes[-1].completed <= STALE else ()
+
+    def finish_turn(self, settled_at):
+        """旋回中の実測を途切れさせず、確定角度で送ったパルスだけを次の平均に使う。"""
+        with self.lock:
+            events = self._recent(self.clock())
+            latest = next((ping for ping in reversed(events) if ping.width_us is not None), None)
+            if latest is not None and latest.sent < settled_at:
+                # 新しい角度の反射が届くか、本当に欠測するまでは角度未確定のまま。
+                return False
+            while self.echoes and self.echoes[0].sent < settled_at:
+                self.echoes.popleft()
+            if self.triggered is not None and self.triggered < settled_at:
+                self.start_tick = self.rise = None
+            return True
 
     def _echo_changed(self, ticks, level):
         # lgpio がまとめて通知した場合も、信号の幅は GPIO の時刻同士で測る。
@@ -114,14 +139,14 @@ class OsoyooSensors:
         bits = "".join(lines) if lines_enabled else "-----"
         with self.lock:
             now = self.clock()
-            events = tuple(self.echoes) if self.echoes and 0 <= now - self.echoes[-1][0] <= STALE else ()
+            events = self._recent(now)
         # 固定側の近接判定には最新の有効パルスを使う。平均は前方距離計の部品だけが計算する。
-        last = next(((at, us) for at, us in reversed(events) if us is not None), None)
-        widths = tuple(us for _, us in events)
+        last = next((ping for ping in reversed(events) if ping.width_us is not None), None)
+        widths = tuple(ping.width_us for ping in events)
         if last is None:
             return Reading(None, bits, echoes=widths)
-        at, us = last
-        return Reading(cm_from_pulse(us / 1_000_000), bits, round((now - at) * 1000), us, widths)
+        return Reading(cm_from_pulse(last.width_us / 1_000_000), bits,
+                       round((now - last.completed) * 1000), last.width_us, widths)
 
     def reset_distance(self):
         with self.lock:

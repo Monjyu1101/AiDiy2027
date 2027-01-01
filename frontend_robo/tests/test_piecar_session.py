@@ -303,10 +303,10 @@ class Board(unittest.TestCase):
         self.assertEqual(c.receive(b"KEEP#"), b"XB#")
         self.assertEqual(c.receive(b"PING#"), b"S,18.50,01010,---#")
         # 前方近接時の上限は微速。液晶と掲示板はモーター補正前の速度を使う。
-        self.assertEqual(c.devices.display(), monitor("S18.50,01010#", "F", 5, "drive-v4", "BT"))
+        self.assertEqual(c.devices.display(), monitor("S18.50,01010#", "F", 15, "drive-v4", "BT"))
         self.assertEqual(c.devices.board.read()["掲示板"]["車体"], {"通信": "BT"})
         drive = c.devices.board.read()["掲示板"]["操縦部"]
-        self.assertEqual((drive["左輪出力率"], drive["右輪出力率"]), (5, 5))
+        self.assertEqual((drive["左輪出力率"], drive["右輪出力率"]), (15, 15))
         self.assertAlmostEqual(drive["左輪推力"], 25/100)
         self.assertIsNone(drive["車速"])
         sample = Reading()

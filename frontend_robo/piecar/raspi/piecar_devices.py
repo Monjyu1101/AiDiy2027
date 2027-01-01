@@ -20,14 +20,16 @@ MODES = {"drive-v4": "実車", "mock": "模擬", "sensors-v4": "計測", "unavai
 def observation(control, reading):
     left, right = control.thrust or tuple(v / MAX_PWM_PERCENT for v in control.wheel_outputs)
     angle = control.sonar.angle if control.sonar else 0
-    if angle is None:
+    following = bool(control.sonar and control.sonar.following)
+    if angle is None and not following:
         reading = Reading(None, reading.lines)
     return dict(角度=angle, 角度変更中=bool(control.sonar and control.sonar.moving),
-                操縦連動=bool(control.sonar and control.sonar.following),
+                操縦連動=following,
                 車輪指令=control.direction, 出力率=control.pwm_percent, 左輪推力=left, 右輪推力=right,
                 左輪出力率=control.wheel_outputs[0], 右輪出力率=control.wheel_outputs[1],
                 距離=reading.distance if reading.valid_distance else None, 反射マイクロ秒=reading.echo_us,
-                反射履歴=reading.echoes, 近接=reading.valid_distance and reading.distance <= 2,
+                # 旋回中は異なる角度を平均せず、最新の有効な実測とその経過時間を渡す。
+                反射履歴=reading.echoes if angle is not None else (), 近接=reading.valid_distance and reading.distance <= 2,
                 経過時間=reading.age_ms if reading.valid_distance else None, ライン=reading.lines)
 
 

@@ -7,7 +7,7 @@
 import type { OAuthCredential, Provider } from "@earendil-works/pi-ai";
 import { registerLazyBedrockProvider } from "@earendil-works/pi-ai/lazy-bedrock-provider";
 import { registerLazyOAuthFlows } from "@earendil-works/pi-ai/lazy-oauth";
-import type { GoogleAiUltraClient } from "@earendil-works/pi-ai/providers/google-ai-ultra";
+import { aidiyGoogleOAuthClient } from "@earendil-works/pi-ai/utils/aidiy-google-client";
 
 registerLazyOAuthFlows();
 registerLazyBedrockProvider();
@@ -94,17 +94,6 @@ function withDefaultIssuer(provider: Provider): Provider {
 	};
 }
 
-/**
- * The Google OAuth client the Google AI Ultra plan's sign-in uses: pi's own (`PI_GOOGLE_AI_ULTRA_CLIENT`,
- * `packages/coding-agent/src/core/client-identity.ts`), copied because Pi Roam doesn't depend on the coding agent; a
- * test holds the two equal. Forks register their own client with Google. The secret is public by design: an installed
- * app can't keep one (RFC 8252 8.5).
- */
-const GOOGLE_AI_ULTRA_CLIENT: GoogleAiUltraClient = {
-	clientId: "AIDIY_REDACTED_HISTORICAL_VALUE",
-	clientSecret: "AIDIY_REDACTED_HISTORICAL_VALUE",
-};
-
 /** Each built-in provider's module, by provider id (the module's name), and its factory. */
 const BUILT_IN: Readonly<Record<string, () => Promise<Provider>>> = {
 	"amazon-bedrock": async () =>
@@ -128,7 +117,7 @@ const BUILT_IN: Readonly<Record<string, () => Promise<Provider>>> = {
 	google: async () => (await import("@earendil-works/pi-ai/providers/google")).googleProvider(),
 	// Not one of pi-ai's `builtinProviders()`: the app passes its Google client.
 	"google-ai-ultra": async () =>
-		(await import("@earendil-works/pi-ai/providers/google-ai-ultra")).googleAiUltraProvider(GOOGLE_AI_ULTRA_CLIENT),
+		(await import("@earendil-works/pi-ai/providers/google-ai-ultra")).googleAiUltraProvider(aidiyGoogleOAuthClient),
 	"google-vertex": async () => (await import("@earendil-works/pi-ai/providers/google-vertex")).googleVertexProvider(),
 	groq: async () => (await import("@earendil-works/pi-ai/providers/groq")).groqProvider(),
 	huggingface: async () => (await import("@earendil-works/pi-ai/providers/huggingface")).huggingfaceProvider(),
@@ -168,7 +157,7 @@ const BUILT_IN: Readonly<Record<string, () => Promise<Provider>>> = {
 	typesafe: async () => (await import("@earendil-works/pi-ai/providers/typesafe")).typesafeProvider(),
 	"vercel-ai-gateway": async () =>
 		(await import("@earendil-works/pi-ai/providers/vercel-ai-gateway")).vercelAIGatewayProvider(),
-	xai: async () => (await import("@earendil-works/pi-ai/providers/xai")).xaiProvider(),
+	xai: async () => (await import("@earendil-works/pi-ai/providers/grok")).grokProvider("xai"),
 	xiaomi: async () => (await import("@earendil-works/pi-ai/providers/xiaomi")).xiaomiProvider(),
 	"xiaomi-token-plan-ams": async () =>
 		(await import("@earendil-works/pi-ai/providers/xiaomi-token-plan-ams")).xiaomiTokenPlanAmsProvider(),

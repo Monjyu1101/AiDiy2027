@@ -56,6 +56,59 @@ class BackupLocalTest(unittest.TestCase):
         os.utime(path, (mtime, mtime))
         return path
 
+    def test_oauth_and_key_files_with_custom_home_are_not_backed_up(self):
+        hidden = ['_config/AiDiy_key.json', 'custom/oauth_creds.json', 'other/.oauth_creds.json.23.56.0.tmp',
+                  'custom/mcp-oauth-tokens.json', 'other/google_accounts.json', 'custom/auth.json.tmp.3.4',
+                  'custom/.auth-a123bc', 'custom/.credentials.json', 'custom/gemini-credentials.json',
+                  'custom/gateway_oauth.json', 'other/AUTH.JSON', 'agent/mcp-auth.json',
+                  'other/mcp-tokens/service.json', 'profile/google_chat_user_tokens/example.json']
+        keep = {'custom/settings.json', 'auth.example.json', '_config/AiDiy_key.example.json'}
+        for name in [*hidden, *keep]:
+            self.write(name)
+        scans = (self.native._全ファイルスキャン(str(self.root)), folder_status.状態走査(self.root)['ファイル一覧'])
+        for scan in scans:
+            self.assertEqual({entry['パス'] for entry in scan}, keep)
+        result = self.saver.run()
+        self.assertTrue(result['ok'])
+        target = Path(result['バックアップ先'])
+        self.assertEqual({p.relative_to(target).as_posix() for p in target.rglob('*') if p.is_file()}, keep)
+
+    def test_backup_skips_link_to_credentials_and_rechecks_queued_files(self):
+        self.write('main.txt')
+        secret = self.write('.gemini/oauth_creds.json', 'fixture')
+        alias = self.root / 'alias.txt'
+        # Windows でリンク作成権限がない場合も、走査とコピーの両方の判定を実行する。
+        try:
+            alias.symlink_to(secret)
+        except OSError as exc:
+            if getattr(exc, 'winerror', None) != 1314:
+                raise
+            self.write('alias.txt')
+            original = os.path.islink
+            mocked = patch.object(os.path, 'islink', side_effect=lambda p: Path(p) == alias or original(p))
+            mocked.start()
+            self.addCleanup(mocked.stop)
+        scan = self.native._全ファイルスキャン(str(self.root))
+        self.assertEqual([f['パス'] for f in scan], ['main.txt'])
+        result = self.saver.run()
+        self.assertTrue(result['ok'])
+        self.assertFalse((Path(result['バックアップ先']) / alias.name).exists())
+        # バッチの走査後に通常ファイルがリンクに変わっていた場合もコピーさせない。
+        output = self.root / 'copy'
+        for name in ['alias.txt', '.gemini/oauth_creds.json']:
+            self.assertFalse(self.native._ファイルコピー実行(str(self.root), [name], str(output)))
+            self.assertFalse((output / name).exists())
+
+    def test_backup_does_not_descend_into_a_junction_or_copy_from_it(self):
+        self.write('main.txt')
+        self.write('alias/data.txt')
+        with patch.object(os.path, 'isjunction', side_effect=lambda p: Path(p) == self.root / 'alias'):
+            scan = self.native._全ファイルスキャン(str(self.root))
+            self.assertEqual([f['パス'] for f in scan], ['main.txt'])
+            output = self.root / 'copy'
+            self.assertFalse(self.native._ファイルコピー実行(str(self.root), ['alias/data.txt'], str(output)))
+            self.assertFalse((output / 'alias/data.txt').exists())
+
     def test_internal_credentials_never_enter_snapshots(self):
         for relative in ('internal_auth.json', 'nested/internal_auth.json',
                          '_AIDIY/backend_core/internal_auth.json',

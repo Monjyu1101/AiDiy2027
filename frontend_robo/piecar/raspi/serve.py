@@ -703,9 +703,8 @@ async def watch(session):
         session.tick()
         if not session.session_ready.is_set():
             continue
-        sonar = session.control.sonar
         if (session.sensors and not session.aligning and "前方距離計" not in session.suspended
-                and (not sonar or sonar.angle is not None)):
+                and session.control.can_measure):
             session.sensors.update()
             session.sensors.report(session.history)
         await asyncio.sleep(.02)

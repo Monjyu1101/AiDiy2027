@@ -22,6 +22,7 @@ def module(name, source):
 
 
 card = module("prepare_card", "sd/prepare_card.py")
+auth = module("pc_auth", "pc_auth.py")
 radio = module("direct_radio", "raspi/direct_radio.py")
 startup = module("start_direct", "raspi/core.py")
 PEER = "02:10:22:33:44:55"
@@ -63,6 +64,50 @@ class Card(unittest.TestCase):
         self.assertEqual(identity, {"piecar_wifi.json": card.PROFILE.read_bytes()})
         self.assertEqual(list(pc.iterdir()), [])
         self.assertEqual(list(card.PROFILE.parent.iterdir()), [card.PROFILE])
+
+    def test_pc_setup_key_is_used_once_for_first_card_and_never_rotated_by_setup(self):
+        card.PROFILE.unlink()
+        message = auth.prepare_pc(card.PROFILE, self.pc)
+        pending = self.pc / auth.PENDING
+        token = pending.read_bytes()
+        self.assertRegex(token, rb"^[A-Za-z0-9_-]{43}\n$")
+        self.assertNotIn(token.strip().decode("ascii"), message)
+        self.assertNotIn(token.strip(), card.PROFILE.read_bytes())
+        self.assertEqual(list(self.pc.iterdir()), [pending])
+        auth.prepare_pc(card.PROFILE, self.pc)
+        self.assertTrue(pending.read_bytes() == token)
+        card.prepare(self.boot, self.pc, {PEER}, "JP")
+        self.assertFalse(pending.exists())
+        self.assertTrue((self.boot / "AIDIYDIR/token.txt").read_bytes() == token)
+        self.assertTrue((self.pc / card.TOKEN).read_bytes() == token)
+        self.assertFalse((self.pc / "key.pem").exists())
+        before = {path: path.read_bytes() for path in self.pc.iterdir()}
+        self.assertIn("登録済み", auth.prepare_pc(card.PROFILE, self.pc))
+        self.assertTrue(before == {path: path.read_bytes() for path in self.pc.iterdir()})
+        self.assertTrue(token.strip() != auth.registration_token(self.pc, card.pc_identity(self.pc, True)))
+
+    def test_damaged_registration_key_is_detected_before_media_is_touched(self):
+        pending = self.pc / auth.PENDING
+        pending.write_bytes(b"invalid")
+        with self.assertRaisesRegex(ValueError, "認証キー"):
+            card.pc_identity(self.pc, True)
+        with self.assertRaisesRegex(ValueError, "認証キー"):
+            auth.prepare_pc(card.PROFILE, self.pc)
+        self.assertEqual(pending.read_bytes(), b"invalid")
+        self.assertFalse((self.boot / "AIDIYDIR").exists())
+
+    def test_pc_setup_never_replaces_partial_credentials_or_custom_settings(self):
+        cert = self.pc / card.CERT
+        cert.write_bytes(b"existing certificate")
+        with self.assertRaisesRegex(ValueError, "揃っていません"):
+            auth.prepare_pc(card.PROFILE, self.pc)
+        self.assertEqual(cert.read_bytes(), b"existing certificate")
+        self.assertEqual(list(self.pc.iterdir()), [cert])
+        custom = json.dumps({**auth.DEFAULTS, "tokenFile": "other.txt"})
+        card.PROFILE.write_text(custom, encoding="utf-8")
+        self.assertIn("独自", auth.prepare_pc(card.PROFILE, self.pc))
+        self.assertEqual(card.PROFILE.read_text(encoding="utf-8"), custom)
+        self.assertEqual(list(self.pc.iterdir()), [cert])
 
     def test_refresh_radio_is_opt_in_and_checks_registered_card_before_merging(self):
         from unittest.mock import patch
@@ -171,7 +216,12 @@ class Card(unittest.TestCase):
         previous = {n: (self.pc / n).read_bytes() for n in (card.TOKEN, card.CERT, card.SIGNER)}
         with self.assertRaises(FileExistsError):
             card.add_pc(self.boot, self.pc, other)
+        auth.prepare_pc(card.PROFILE, pc2)
+        prepared = (pc2 / auth.PENDING).read_bytes()
         card.add_pc(self.boot, pc2, other)
+        self.assertFalse((pc2 / auth.PENDING).exists())
+        self.assertTrue((pc2 / card.TOKEN).read_bytes() == prepared)
+        auth.prepare_pc(card.PROFILE, pc2)
         self.assertFalse((pc2 / card.SIGNER).exists())
         self.assertEqual((pc2 / card.CERT).read_bytes(), previous[card.CERT])
         with self.assertRaisesRegex(ValueError, "初回設定に使ったPC"):
@@ -288,6 +338,8 @@ class Card(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "requires Linux shell tools")
     def test_full_firstboot_with_resize_in_isolated_directories(self):
+        auth.prepare_pc(card.PROFILE, self.pc)
+        prepared = (self.pc / auth.PENDING).read_bytes()
         original = self.original.rstrip() + b" resize\n"
         line = self.boot / "cmdline.txt"
         line.write_bytes(original)
@@ -315,7 +367,7 @@ class Card(unittest.TestCase):
         cfg = etc / "aidiy/piecar-wifi"
         self.assertNotIn(b"p2p_oper_channel", (cfg / "wpa.conf").read_bytes())
         self.assertEqual((self.pc / card.CERT).read_bytes(), (cfg / "cert.pem").read_bytes())
-        self.assertEqual((self.pc / card.TOKEN).read_bytes(), (cfg / "token.txt").read_bytes())
+        self.assertTrue(prepared == (self.pc / card.TOKEN).read_bytes() == (cfg / "token.txt").read_bytes())
         self.assertTrue((units / "multi-user.target.wants/aidiy-piecar-wifi.service").is_file())
         self.assertEqual((cfg / "update.pub").read_bytes(), card.update_public_key(self.pc))
         self.assertEqual((units / "aidiy-piecar-wifi.service.d/10-pc.conf").read_bytes(), card.service_config())

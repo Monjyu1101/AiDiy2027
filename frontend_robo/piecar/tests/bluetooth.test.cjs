@@ -27,7 +27,7 @@ test("diagnostics distinguish actual startup reasons from live sensor values", (
 });
 
 test("前進の推力は右、左の順で2つ。直進・曲進・単発とも同じ形式を使う",()=>{
-  const {btCommand,btForward,btMotion}=require("../../protocol/robo_vehicle_bt.js");
+  const {btCommand,btForward,btMotion}=require("../../protocol/robo_vehicle_bt.js").piecar;
   assert.equal(btForward(30,60),"F,30,60#");
   assert.equal(btForward(60,30,true),"STEP,F,60,30#");
   assert.equal(btForward(1,100),"F,01,100#");
@@ -369,6 +369,29 @@ test("SD 再作成後の接続失敗、サービス検索の時間切れ、映�
   } finally {page.close();}
 });
 
+test("BT の認証準備に失敗したら内部エラーを出さず、SD の登録方法を案内する", async()=>{
+  const doc=new Element(),device=new Element(),tx=new Element(),events=new Element();
+  const fields=Object.fromEntries(["connect","disconnect","status","range","lines"].map(id=>[id,new Element()]));
+  doc.getElementById=id=>fields[id];
+  doc.querySelectorAll=()=>[];
+  tx.startNotifications=async()=>{};
+  const rx={writeValueWithResponse:async()=>{}};
+  const service={getCharacteristic:async uuid=>uuid.startsWith("6e400002") ? rx : tx};
+  device.gatt={disconnect(){},connect:async()=>({getPrimaryService:async()=>service})};
+  const page=setupPage(doc,{requestDevice:async()=>device},{events,pairSelected:async()=>"paired",
+    dual:{active:()=>true,released(){},proof:async()=>{throw Error("internal error");}}});
+  try {
+    await page.connect();
+    const value=new DataView(new ArrayBuffer(17));
+    value.setUint8(0,0xf2);
+    await tx.fire("characteristicvaluechanged",{target:{value}});
+    await new Promise(setImmediate);
+    assert.match(fields.status.textContent,/PC 登録.*SD書き込み.*2 台目/);
+    assert.doesNotMatch(fields.status.textContent,/internal error/);
+    assert.equal(fields.connect.disabled,false);
+  } finally {page.close();}
+});
+
 test("統合リモコンは登録済み BT の接続失敗時に SD 再作成後の確認先を案内する",async()=>{
   const doc=new Element(),device=new Element(),events=new Element();
   const fields=Object.fromEntries(["connect","disconnect","status","range","lines"].map(id=>[id,new Element()]));
@@ -463,11 +486,11 @@ test("no camera service allows manual controls, and sensor stop messages follow 
     assert.match(fields["drive-hint"].textContent,/微速/);
     assert.doesNotMatch(fields.status.textContent,/黒い停止線/);
     await frame("S,29.63,10001,---#");
-    assert.match(fields["drive-hint"].textContent,/指令上限 5％/);
+    assert.match(fields["drive-hint"].textContent,/指令上限 15％/);
     assert.equal(forward.disabled,false);
     assert.ok(!written.some(value=>value.startsWith("STEP,")));
     await forward.fire("pointerdown",{button:0,pointerId:1});
-    assert.equal(written.at(-1),"F,05,05#");
+    assert.equal(written.at(-1),"F,15,15#");
     await fields.disconnect.fire("click");
     assert.equal(forward.disabled,true);
     assert.equal(fields["pause-video"].hidden,false);
@@ -628,7 +651,7 @@ function liveRemote(onWrite, frameGapMs=40, {power=["25","28","31"], features=ca
     let command=data[0]===0xf0 ? "start" : data[0]===0xf1 ? "end" : readCommand(data);
     if(data.length>=6 && data.at(-1)===35) {
       const plain=new TextDecoder().decode(data.slice(0,-5))+"#";
-      if(plain==="PING#" || require("../../protocol/robo_vehicle_bt.js").btMotion(plain)) {
+      if(plain==="PING#" || require("../../protocol/robo_vehicle_bt.js").piecar.btMotion(plain)) {
         command=plain;
         acks.push([command,new DataView(data.buffer,data.byteOffset).getUint32(data.length-5,true)]);
       }
@@ -983,7 +1006,7 @@ test("BT 白黒・カラーとも操縦中に画像を更新し、長押し継�
       assert.equal(fields["photo-image"].hidden,false);
       await until(()=>writes.slice(offset).some(cmd=>cmd.startsWith("KEEP")));
       const keep=writes.slice(offset).find(cmd=>cmd.startsWith("KEEP"));
-      assert.match(keep,/^KEEP,(05|10)#$/);
+      assert.match(keep,/^KEEP,(15|25)#$/);
       assert.ok(acks.some(([cmd,id])=>cmd==="F,25,25#" && id===1+n*2));
       assert.ok(acks.some(([cmd,id])=>cmd===keep && id===2+n*2));
       await events.fire("pointerup",{pointerId:1});
@@ -1045,7 +1068,7 @@ test("ATT が空けば次の再試行を待たず左折する。解放済み・�
     let finish,block=false;
     const {page,events,writes,fields}=liveRemote(cmd=>{
       if(cmd==="PING#" && block) return new Promise(resolve=>{finish=resolve;});
-    },40,{logs:{},cameraEnabled:false,power:["10","40","80"]});
+    },40,{logs:{},cameraEnabled:false,power:["25","40","80"]});
     try {
       await page.connect();
       await flush();
@@ -1069,12 +1092,12 @@ test("ATT が空けば次の再試行を待たず左折する。解放済み・�
       finish();
       await flush();
       const controls=()=>writes.slice(at).filter(cmd=>cmd!=="PING#");
-      assert.deepEqual(controls(),state==="held"?["L,10#"]:["STOP#"],state);
+      assert.deepEqual(controls(),state==="held"?["L,25#"]:["STOP#"],state);
       if(state==="held") await events.fire("keyup",{code:"ArrowLeft"});
       now+=1000;
       t.mock.timers.tick(1000);
       await flush();
-      assert.deepEqual(controls(),state==="held"?["L,10#","STOP#"]:["STOP#"],state);
+      assert.deepEqual(controls(),state==="held"?["L,25#","STOP#"]:["STOP#"],state);
     } finally { block=false;finish?.();page.close(); }
   }
 });
@@ -1439,7 +1462,7 @@ test("renderer requires V4 before sending a direction and two-digit power", asyn
   } finally { page.close(); }
 });
 
-test("BT の微速は全方向、低速以上は前進だけに適用し、欠測時は指令を 5％までにする",async t=>{
+test("BT の微速は全方向、低速以上は前進だけに適用し、欠測時は指令を 15％までにする",async t=>{
   let now=1000;
   t.mock.method(performance,"now",()=>now);
   const doc=new Element(),events=new Element(),device=new Element(),tx=new Element(),writes=[];
@@ -1465,11 +1488,11 @@ test("BT の微速は全方向、低速以上は前進だけに適用し、欠�
     await page.connect();
     for(const text of ["LOG#",...capabilities,"PC1#","V4#","S,34.00,00000,+00#"]) await frame(text);
     await new Promise(setImmediate);
-    assert.deepEqual(speeds.map(b=>b.title),["全方向 5％","前進 32％","前進 65％","前進 95％"]);
+    assert.deepEqual(speeds.map(b=>b.title),["全方向 15％","前進 32％","前進 65％","前進 95％"]);
     assert.deepEqual(speeds.map(b=>b["aria-pressed"]),["false","true","false","false"]);
-    assert.deepEqual(speeds.map(b=>b.dataset.percent),["5%","32%","65%","95%"]);
-    for(const [index,power] of [[0,"05"],[1,"32"],[2,"65"],[3,"95"]]){
-      const side=index===0?"05":"32";
+    assert.deepEqual(speeds.map(b=>b.dataset.percent),["15%","32%","65%","95%"]);
+    for(const [index,power] of [[0,"15"],[1,"32"],[2,"65"],[3,"95"]]){
+      const side=index===0?"15":"32";
       await speeds[index].fire("click");
       await check("KeyW","F,"+power+","+power+"#");
       await check("ArrowDown","B,"+side+"#");
@@ -1481,15 +1504,21 @@ test("BT の微速は全方向、低速以上は前進だけに適用し、欠�
     }
     await frame("S,20.01,00000,+00#");
     await check("ArrowUp","F,95,95#");
+    await frame("S,46.50,00000,~~~#");
+    assert.equal(fields.range.textContent,"46.50 cm");
+    await check("ArrowLeft","L,32#");
+    await frame("S,1.60,00000,~~~!#");
+    assert.equal(fields.range.textContent,"1.60 cm");
+    await check("ArrowLeft","L,15#");
     await frame("S,20.00,00000,+00#");
-    await check("ArrowUp","F,05,05#");
+    await check("ArrowUp","F,15,15#");
     await frame("S,--,00000,+00#");
-    await check("ArrowUp","F,05,05#");
-    await check("ArrowLeft","L,05#");
+    await check("ArrowUp","F,15,15#");
+    await check("ArrowLeft","L,15#");
     for(const text of ["S,80.00,00-00,+00#","S,80.00,-----,+00#","S,--,-----,+00#"]) {
       await frame(text);
-      await check("ArrowUp","F,05,05#");
-      await check("KeyE","SR,05#");
+      await check("ArrowUp","F,15,15#");
+      await check("KeyE","SR,15#");
     }
     await frame("S,80.00,00000,+00#");
     await check("ArrowUp","F,95,95#");
@@ -1617,7 +1646,7 @@ test("BT 共通接続で初期同期、車体 init、ログの複数ページと
     assert.ok(writes.includes("STOP#"));
     assert.equal(writes.some(s=>s.startsWith("F")),false);
     await forward.fire("pointerdown",{button:0,pointerId:2});
-    assert.equal(writes.at(-1),"F,05,05#");
+    assert.equal(writes.at(-1),"F,15,15#");
     await events.fire("pointerup",{pointerId:2});
     await frame("S,35.00,00000,-15#");
     assert.equal(forward.disabled,true);

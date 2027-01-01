@@ -3,8 +3,8 @@ const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 
-const defaults = {"低速":10,"中速":40,"高速":80};
-const speedNames=Object.keys(defaults);
+const vehicleBT=require("../protocol/robo_vehicle_bt.js");
+const speedNames=Object.keys(vehicleBT.piecar.defaultSpeeds);
 
 function motorValues(data,fileName="piecar_speed.json") {
   const values=speedNames.map(key=>data?.[key]);
@@ -17,6 +17,7 @@ function motorValues(data,fileName="piecar_speed.json") {
 // 調査は設定を作成しない。接続時だけ初回の標準値を保存する。
 async function motorSettings(dir = path.join(os.homedir(), ".aidiy", "frontend_robo"), create=false,kind="piecar") {
   const fileName=kind==="tinybit" ? "tinybit_speed.json" : "piecar_speed.json";
+  const defaults=(kind==="tinybit" ? vehicleBT : vehicleBT.piecar).defaultSpeeds;
   const file = path.join(dir, fileName);
   let raw, data;
   try {

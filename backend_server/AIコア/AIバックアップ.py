@@ -12,8 +12,9 @@ import os
 import shutil
 import ctypes
 import json
+import re
 import time
-from fnmatch import fnmatchcase
+from fnmatch import fnmatchcase, translate
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -26,8 +27,9 @@ logger = get_logger("バックアップ")
 _フォルダ除外規則 = json.loads(
     (Path(__file__).resolve().parents[1] / "core_router" / "フォルダ除外規則.json").read_text(encoding="utf-8")
 )
-_一時フォルダ名 = frozenset(_フォルダ除外規則["temporaryDirectories"])
+_一時または認証フォルダ名 = frozenset(_フォルダ除外規則["temporaryDirectories"] + _フォルダ除外規則["credentialDirectories"])
 _一時ファイルの接頭辞 = tuple(_フォルダ除外規則["temporaryFilePrefixes"])
+_認証ファイル = re.compile("|".join(map(translate, _フォルダ除外規則["credentialFilePatterns"])), re.IGNORECASE)
 
 _バックアップ除外フォルダ = (
     "__pycache__",
@@ -193,16 +195,20 @@ def _全ファイルスキャン(ベースパス: str, 最大件数: Optional[in
         # ディレクトリ名の完全一致で除外（サブストリング一致は "dialog" → "log" のような誤除外を招く）
         dirs[:] = [
             d for d in dirs
-            if d not in _除外フォルダセット and d.lower() not in _一時フォルダ名 and not d.startswith(".")
+            if d not in _除外フォルダセット and d.lower() not in _一時または認証フォルダ名 and not d.startswith(".")
             and not _バックアップ除外フォルダ判定(root_parts[-1], d)
+            and not os.path.isjunction(os.path.join(root, d))
         ]
         for file_name in file_names:
             # 一時ファイルは、件数判定・差分判定・コピーのすべてから除外する。
             if (file_name.startswith("~$")
                     or file_name.lower().startswith(_一時ファイルの接頭辞)
-                    or (file_name.startswith((".internal_auth.json.", ".internal_auth_keys.json.")) and file_name.endswith(".tmp"))):
+                    or _認証ファイル.fullmatch(file_name)):
                 continue
             file_path = os.path.join(root, file_name)
+            # 別名のリンク経由で認証ファイルを保存しない。通常のディレクトリリンクは os.walk が除外する。
+            if os.path.islink(file_path):
+                continue
 
             # Windows予約デバイス名 + null チェック（削除不可能/問題ファイルのため警告のみ）
             base_name = os.path.splitext(file_name)[0].lower()
@@ -384,7 +390,20 @@ def _ファイルコピー実行(base_path: str, file_list: List[str], target_di
     try:
         os.makedirs(target_dir, exist_ok=True)
         targets: List[Tuple[str, str]] = []
+        checked_dirs = set()
         for rel_path in file_list:
+            # バッチの実行前に親フォルダがリンクに差し替わった場合もコピーしない。
+            path = Path(rel_path)
+            if path.anchor or ".." in path.parts or _認証ファイル.fullmatch(path.name):
+                return False
+            parent = Path(base_path)
+            for part in path.parts[:-1]:
+                parent /= part
+                if parent in checked_dirs:
+                    continue
+                if part.lower() in _一時または認証フォルダ名 or parent.is_symlink() or os.path.isjunction(parent):
+                    return False
+                checked_dirs.add(parent)
             src_path = os.path.join(base_path, rel_path.replace("/", os.sep))
             if not os.path.exists(src_path):
                 continue
@@ -409,7 +428,9 @@ def _ファイルコピー実行(base_path: str, file_list: List[str], target_di
 def _単一ファイルコピー(src_path: str, dest_path: str) -> bool:
     try:
         os.makedirs(os.path.dirname(dest_path), exist_ok=True)
-        shutil.copy2(src_path, dest_path)
+        if os.path.islink(src_path):
+            return False
+        shutil.copy2(src_path, dest_path, follow_symlinks=False)
         return True
     except Exception as e:
         logger.error(f"ファイルコピー失敗: {src_path} -> {dest_path}, エラー: {e}")

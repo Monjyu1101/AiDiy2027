@@ -1,3 +1,87 @@
+diff --git a/apps/roam/src/api/v1/shared/providers.ts b/apps/roam/src/api/v1/shared/providers.ts
+index aa1d29850e36c94ad576daa0290361c7e7e6d358..e73b67e9a568748908738f9089a2d6d3aa522e38 100644
+--- a/apps/roam/src/api/v1/shared/providers.ts
++++ b/apps/roam/src/api/v1/shared/providers.ts
+@@ -7,7 +7,7 @@
+ import type { OAuthCredential, Provider } from "@earendil-works/pi-ai";
+ import { registerLazyBedrockProvider } from "@earendil-works/pi-ai/lazy-bedrock-provider";
+ import { registerLazyOAuthFlows } from "@earendil-works/pi-ai/lazy-oauth";
+-import type { GoogleAiUltraClient } from "@earendil-works/pi-ai/providers/google-ai-ultra";
++import { aidiyGoogleOAuthClient } from "@earendil-works/pi-ai/utils/aidiy-google-client";
+
+ registerLazyOAuthFlows();
+ registerLazyBedrockProvider();
+@@ -94,17 +94,6 @@ function withDefaultIssuer(provider: Provider): Provider {
+ 	};
+ }
+
+-/**
+- * The Google OAuth client the Google AI Ultra plan's sign-in uses: pi's own (`PI_GOOGLE_AI_ULTRA_CLIENT`,
+- * `packages/coding-agent/src/core/client-identity.ts`), copied because Pi Roam doesn't depend on the coding agent; a
+- * test holds the two equal. Forks register their own client with Google. The secret is public by design: an installed
+- * app can't keep one (RFC 8252 8.5).
+- */
+-const GOOGLE_AI_ULTRA_CLIENT: GoogleAiUltraClient = {
+-	clientId: "",
+-	clientSecret: "",
+-};
+-
+ /** Each built-in provider's module, by provider id (the module's name), and its factory. */
+ const BUILT_IN: Readonly<Record<string, () => Promise<Provider>>> = {
+ 	"amazon-bedrock": async () =>
+@@ -128,7 +117,7 @@ const BUILT_IN: Readonly<Record<string, () => Promise<Provider>>> = {
+ 	google: async () => (await import("@earendil-works/pi-ai/providers/google")).googleProvider(),
+ 	// Not one of pi-ai's `builtinProviders()`: the app passes its Google client.
+ 	"google-ai-ultra": async () =>
+-		(await import("@earendil-works/pi-ai/providers/google-ai-ultra")).googleAiUltraProvider(GOOGLE_AI_ULTRA_CLIENT),
++		(await import("@earendil-works/pi-ai/providers/google-ai-ultra")).googleAiUltraProvider(aidiyGoogleOAuthClient),
+ 	"google-vertex": async () => (await import("@earendil-works/pi-ai/providers/google-vertex")).googleVertexProvider(),
+ 	groq: async () => (await import("@earendil-works/pi-ai/providers/groq")).groqProvider(),
+ 	huggingface: async () => (await import("@earendil-works/pi-ai/providers/huggingface")).huggingfaceProvider(),
+@@ -168,7 +157,7 @@ const BUILT_IN: Readonly<Record<string, () => Promise<Provider>>> = {
+ 	typesafe: async () => (await import("@earendil-works/pi-ai/providers/typesafe")).typesafeProvider(),
+ 	"vercel-ai-gateway": async () =>
+ 		(await import("@earendil-works/pi-ai/providers/vercel-ai-gateway")).vercelAIGatewayProvider(),
+-	xai: async () => (await import("@earendil-works/pi-ai/providers/xai")).xaiProvider(),
++	xai: async () => (await import("@earendil-works/pi-ai/providers/grok")).grokProvider("xai"),
+ 	xiaomi: async () => (await import("@earendil-works/pi-ai/providers/xiaomi")).xiaomiProvider(),
+ 	"xiaomi-token-plan-ams": async () =>
+ 		(await import("@earendil-works/pi-ai/providers/xiaomi-token-plan-ams")).xiaomiTokenPlanAmsProvider(),
+diff --git a/packages/ai/src/providers/google-ai-ultra.ts b/packages/ai/src/providers/google-ai-ultra.ts
+index 13dc0ecda13dc2306c42f130ea2783d2d145632b..ab09dc0cc8c77591ec6c91f52915f382d8cedc31 100644
+--- a/packages/ai/src/providers/google-ai-ultra.ts
++++ b/packages/ai/src/providers/google-ai-ultra.ts
+@@ -11,7 +11,9 @@ export type { GoogleAiUltraClient };
+  * Google AI Ultra plan provider, signing in with the app's own Google client. Not part of `builtinProviders()`:
+  * Google approves each app's client separately, so an app must register its own and add this provider itself.
+  */
+-export function googleAiUltraProvider(client: GoogleAiUltraClient): Provider<"google-interactions"> {
++export function googleAiUltraProvider(
++	client: GoogleAiUltraClient | (() => GoogleAiUltraClient),
++): Provider<"google-interactions"> {
+ 	return createProvider({
+ 		id: "google-ai-ultra",
+ 		name: "Google AI Ultra plan",
+@@ -22,7 +24,8 @@ export function googleAiUltraProvider(client: GoogleAiUltraClient): Provider<"go
+ 				isSubscription: true,
+ 				loginLabel: "Sign in with Google (AI Ultra)",
+ 				signedInLabel: "Google AI Ultra plan connected",
+-				load: () => loadGoogleAiUltraOAuth(client),
++				// AiDiy は OAuth を選択するまで共通設定を読み込まない。
++				load: () => loadGoogleAiUltraOAuth(typeof client === "function" ? client() : client),
+ 			}),
+ 		},
+ 		models: Object.values(GOOGLE_AI_ULTRA_MODELS),
+diff --git a/packages/coding-agent/README.md b/packages/coding-agent/README.md
+index 90609b610f018b24b84919fb46d3996f3d3dec44..556df84829d7031be887d9d141c6cd6c11f348e2 100644
+--- a/packages/coding-agent/README.md
++++ b/packages/coding-agent/README.md
+@@ -96,4 +96,4 @@ MIT
+
+ ### Forks and the Google AI Ultra plan sign-in
+
+-pi's Google AI Ultra plan sign-in uses a Google OAuth client that Google approved for pi only (`PI_GOOGLE_AI_ULTRA_CLIENT` in [`packages/coding-agent/src/core/client-identity.ts`](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/client-identity.ts)). Forks and other apps built on pi's packages must register their own Google OAuth client and replace pi's. `@earendil-works/pi-ai` ships no client; see [OAuth Providers](https://github.com/earendil-works/pi/blob/main/packages/ai/README.md#oauth-providers) in its README.
++AiDiy には本家 Pi 専用の Google OAuth クライアントを同梱しません。Google AI Ultra の認証を使う場合は、対象アプリで利用が許可されたクライアントを [共通設定](../../../_AIDIY/knowledge/command_pi,AiDiy連携.md) に登録します。個人の OAuth トークンは登録しません。
 diff --git a/packages/coding-agent/src/core/auth-guidance.ts b/packages/coding-agent/src/core/auth-guidance.ts
 index 9782cdaffa30bf598f11fd662ea024119d972346..9b5246d50109a5eb5e015a4c91fe418d573b7456 100644
 --- a/packages/coding-agent/src/core/auth-guidance.ts
@@ -16,10 +100,50 @@ index 9782cdaffa30bf598f11fd662ea024119d972346..9b5246d50109a5eb5e015a4c91fe418d
  	return [
  		"Use /login to log into a provider via OAuth or API key. See:",
  		`  ${join(getDocsPath(), "providers.md")}`,
+diff --git a/packages/coding-agent/src/core/client-identity.ts b/packages/coding-agent/src/core/client-identity.ts
+index a1e209d8fa9c613aacafb148d246a9c58548d57a..3b812ca102c8e0cef484722f7abe66679f8f1c5f 100644
+--- a/packages/coding-agent/src/core/client-identity.ts
++++ b/packages/coding-agent/src/core/client-identity.ts
+@@ -1,19 +1,6 @@
+ import { type ClientIdentity, PI_ATTRIBUTION } from "@earendil-works/pi-ai";
+-import type { GoogleAiUltraClient } from "@earendil-works/pi-ai/providers/google-ai-ultra";
+ import { VERSION } from "../config.ts";
+
+-/**
+- * pi's Google `Desktop app` OAuth client for the Google AI Ultra plan. Pi Roam signs in with the same client and keeps
+- * its own copy (`apps/roam/src/api/v1/shared/providers.ts`): change both together. Google approved it for pi only: forks
+- * and other apps must register their own client. The secret is public by design: an installed app's secret cannot be kept
+- * secret (RFC 8252 8.5), and Google treats it as non-confidential. Loopback redirect, PKCE and DPoP protect the
+- * user's sign-in.
+- */
+-export const PI_GOOGLE_AI_ULTRA_CLIENT: GoogleAiUltraClient = {
+-	clientId: "",
+-	clientSecret: "",
+-};
+-
+ /**
+  * How pi's requests identify it to providers: a detailed `User-Agent` with pi's version, and attribution to pi as a
+  * CLI agent.
 diff --git a/packages/coding-agent/src/core/model-runtime.ts b/packages/coding-agent/src/core/model-runtime.ts
-index e8d94515e1492394b05e2748de82bc6c2b7e4fa9..c03096026b56e74bfd649f3b29ebafb136800457 100644
+index e8d94515e1492394b05e2748de82bc6c2b7e4fa9..1085fe7992a1aece8d35b3eb6c735495ce64d8b4 100644
 --- a/packages/coding-agent/src/core/model-runtime.ts
 +++ b/packages/coding-agent/src/core/model-runtime.ts
+@@ -59,6 +59,7 @@ import {
+ } from "@earendil-works/pi-ai";
+ import * as builtinProviderCatalog from "@earendil-works/pi-ai/providers/all";
+ import { personalizeOpenRouterCatalog } from "@earendil-works/pi-ai/providers/openrouter";
++import { aidiyGoogleOAuthClient } from "@earendil-works/pi-ai/utils/aidiy-google-client";
+ import {
+ 	assertChatModel,
+ 	assertClassifierInputSupported,
+@@ -70,7 +71,6 @@ import {
+ import { getAgentDir } from "../config.ts";
+ import { operationSignal, raceWithAbortSignal } from "../utils/abort.ts";
+ import { AuthStorage as DefaultAuthStorage } from "./auth-storage.ts";
+-import { PI_GOOGLE_AI_ULTRA_CLIENT } from "./client-identity.ts";
+ import { ModelConfig } from "./model-config.ts";
+ import { FileModelsStore, InMemoryCodingAgentModelsStore } from "./models-store.ts";
+ import {
 @@ -85,6 +85,8 @@ import {
  } from "./provider-composer.ts";
  import { withPersonalizedCatalog, withRemoteCatalog } from "./remote-catalog-provider.ts";
@@ -44,6 +168,15 @@ index e8d94515e1492394b05e2748de82bc6c2b7e4fa9..c03096026b56e74bfd649f3b29ebafb1
  		const config = await ModelConfig.load(modelsPath);
  		const modelsStore =
  			options.modelsStore ??
+@@ -231,7 +236,7 @@ export class ModelRuntime implements Models {
+ 		const builtinModelDataGeneratedAt = builtinProviderCatalog.getBuiltinModelDataGeneratedAt();
+ 		const providers = [
+ 			...builtinProviderCatalog.builtinProviders(),
+-			builtinProviderCatalog.googleAiUltraProvider(PI_GOOGLE_AI_ULTRA_CLIENT),
++			builtinProviderCatalog.googleAiUltraProvider(aidiyGoogleOAuthClient),
+ 		].map((provider) => {
+ 			if (provider.id === "radius") return provider;
+ 			// OpenRouter narrows the catalog to the models, limits and prices of the user's key.
 @@ -313,6 +318,13 @@ export class ModelRuntime implements Models {
 
  	/** The provider without virtual models, or undefined when nothing defines it. */

@@ -363,6 +363,11 @@ class VoicePilot(unittest.TestCase):
             single = dict(画像=request["画像"], センサー=request["センサー"], テキスト="右を見て")
             self.assertNotIn(pilot.voice_sonar.AFTER_SCAN, pilot.listen(single, typed=True)["instructions"])
             self.assertIn("速度45", req["tools"][0]["description"])
+            tools = {tool["name"]: tool for tool in req["tools"]}
+            speeds = "微速15、低速25、中速40、高速80"
+            self.assertIn(speeds, tools["piecar_control"]["parameters"]["properties"]["速度"]["description"])
+            self.assertIn(speeds, tools["piecar_drive"]["description"])
+            self.assertIn("角度が未確定", req["instructions"])
             self.assertNotIn("猫", req["instructions"])
             fn, output, user = req["input"]
             self.assertEqual((fn["name"], fn["call_id"]), ("piecar_sonar", output["call_id"]))

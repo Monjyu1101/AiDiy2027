@@ -16,9 +16,12 @@ SESSION_SECONDS = 1.5
 REST_SECONDS = 0.15
 HOLD_SECONDS = 1.95  # Allow time for the independent Pi watchdog tick.
 MAX_PWM_PERCENT = 100  # 車体内・通信上の推力指令の上限。
-CRAWL_PERCENT = 5  # 推力指令。PWM への変換はハードウェア出力時だけ。
+CRAWL_PERCENT = 15  # 推力指令。PWM への変換はハードウェア出力時だけ。
+LOW_PERCENT = 25
 CRAWL_DISTANCE_CM = 20
-BT_KEEP = {b"KEEP#": 100, b"KEEP,05#": 5, b"KEEP,10#": 10}
+BT_KEEP = {b"KEEP#": MAX_PWM_PERCENT,
+           b"KEEP,%02d#" % CRAWL_PERCENT: CRAWL_PERCENT,
+           b"KEEP,%02d#" % LOW_PERCENT: LOW_PERCENT}
 MAX_TURN_ANGLE = 30
 INVALID_LINES = "床面センサーの形式が不正です"
 BT_REPORT = {"通信期限切れ": b"XC#", "操縦期限切れ": b"XT#", "操縦中または休止中": b"XB#",
@@ -175,6 +178,11 @@ class Control:
     def can_steer(self):
         return not self.sonar or self.sonar.angle == 0 or self.sonar.following
 
+    @property
+    def can_measure(self):
+        # 角度の変更中も測距する。中断で向きが分からなくなったときだけ復帰を待つ。
+        return not self.sonar or self.sonar.angle is not None or self.sonar.moving
+
     def _steer(self, angle):
         pan = self.sonar
         previous = pan.target if pan.moving else pan.angle
@@ -231,7 +239,7 @@ class Control:
         age = self.clock() - self.image_at if self.image_at is not None else 0
         if reading.slow or age >= 1:
             return CRAWL_PERCENT
-        return 10 if age >= .65 else MAX_PWM_PERCENT
+        return LOW_PERCENT if age >= .65 else MAX_PWM_PERCENT
 
     @staticmethod
     def slow_pair(pair, limit=CRAWL_PERCENT):

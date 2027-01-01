@@ -193,10 +193,73 @@ julius/
 _MCP/
 
 # Secrets / sensitive
-# ローカル AWS / Codex の資格情報。ソース・伏せ字処理のテストは除外しない。
+# CLI の共有ログイン・OAuth 更新中の一時ファイル。ホームの変更や別名の作業コピーにも適用する。
+# backend_server/core_router/フォルダ除外規則.json の credentialFilePatterns と合わせる。
 .aws/
-**/.codex/auth.json
-**/.codex/auth.json.*
+oauth_creds.json
+oauth_creds.json.*
+.oauth_creds.json.*
+google_accounts.json
+google_accounts.json.*
+.google_accounts.json.*
+gemini-credentials.json
+gemini-credentials.json.*
+.gemini-credentials.json.*
+mcp-oauth-tokens.json
+mcp-oauth-tokens.json.*
+.mcp-oauth-tokens.json.*
+a2a-oauth-tokens.json
+a2a-oauth-tokens.json.*
+.a2a-oauth-tokens.json.*
+auth.json
+auth.json.*
+.auth.json.*
+.auth-*
+.auth_*.tmp
+.credentials.json
+.credentials.json.*
+credentials.json
+credentials.json.*
+gateway_oauth.json
+gateway_oauth.json.*
+.gateway_oauth.json.*
+application_default_credentials.json
+application_default_credentials.json.*
+AiDiy_key.json
+AiDiy_key.json.*
+.AiDiy_key.json.*
+# Pi の MCP と旧 OAuth、Hermes のプロファイル別の OAuth 保存先。
+mcp-tokens/
+google_chat_user_tokens/
+google_chat_user_oauth_pending/
+mcp-auth.json
+mcp-auth.json.*
+.mcp-auth.json.*
+oauth.json
+oauth.json.*
+.oauth.json.*
+.anthropic_oauth.json*
+.copilot_jwt.json*
+google_oauth.json*
+google_token.json*
+google_oauth_pending.json*
+google_client_secret.json*
+google_chat_user_token.json*
+google_chat_user_oauth_pending.json*
+google_chat_user_client_secret.json*
+slack_tokens.json*
+nous_auth.json*
+gateway-connection-tokens.json*
+honcho.json*
+.google_token_*.tmp
+.google_oauth_*.tmp
+.google_chat_user_*.tmp
+.slack_tokens_*.tmp
+.nous_auth_*.tmp
+.gateway-connection-tokens_*.tmp
+..anthropic_oauth_*.tmp
+..copilot_jwt_*.tmp
+.honcho_*.tmp
 # 全階層の内部認証情報と、同一ディレクトリで原子的に保存する際の一時ファイル。
 internal_auth.json
 .internal_auth.json.*.tmp

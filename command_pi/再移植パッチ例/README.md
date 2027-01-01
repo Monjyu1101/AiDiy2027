@@ -17,7 +17,7 @@ AiDiy2027 ルートから Python と Git で実行します。Node.js、認証�
 python -B -X utf8 command_pi/再移植パッチ例/verify.py
 ```
 
-[verify.py](verify.py) は `coding-agent` の版と、パッチから参照する追加・改名ファイルの有無を確認します。次に現行の対象ファイルを一時フォルダに複製し、逆適用 → 正適用の順に往復します。各段階で `index` 行の完全な Git blob ID とファイル全体を照合します。テキストの CRLF は LF にそろえます。手元の作業ツリーと Git のステージは変更しません。
+[verify.py](verify.py) は `coding-agent` の版と、パッチから参照する追加・改名ファイルの有無を確認します。次に現行の対象ファイルを一時フォルダに複製し、逆適用 → 正適用の順に往復します。各段階で `index` 行の完全な Git blob ID とファイル全体を照合します。テキストの CRLF は LF にそろえます。004 の 2 ファイルだけは本家専用の Google クライアント ID とシークレットを空文字に置き換えてから基準の blob を計算します。手元の作業ツリーと Git のステージは変更しません。
 
 本家の実ファイルから検証する場合は、[手引き](../再移植の進め方.md) で用意した `$piRef`（タグを保持するローカル Git リポジトリ）を指定します。`--history` は AiDiy の旧コミットがある場合だけ追加します。
 
@@ -31,13 +31,13 @@ python -B -X utf8 command_pi/再移植パッチ例/verify.py --upstream "$piRef"
 
 ## 現行版の差分
 
-本家と共通のファイルのうち、5,013 件は内容が同じです。差がある 67 件を「以下の 59 件」「AiDiy の入口文書 3 件」「空白調整 5 件」に分けています。各ファイルは 1 本だけに含め、複数機能が集まる `interactive-mode.ts` は 006 にまとめています。
+本家と共通のファイルのうち、5,009 件は内容が同じです。差がある 71 件を「以下の 63 件」「AiDiy の入口文書 3 件」「空白調整 5 件」に分けています。各ファイルは 1 本だけに含め、複数機能が集まる `interactive-mode.ts` は 006 にまとめています。
 
 | 差分 | 件数 | 着目点 | 一緒に確認するソース・試験 |
 | --- | ---: | --- | --- |
 | [002-workspace](002-workspace.patch) | 8 | MIT 表示、Git hooks の除外、`ignore` 依存、両ロック、型検査、fixture 参照 | [セットアップ](../_setup.py)・[構成の試験](../scripts/aidiy-layout.test.mjs) |
 | [003-grok-and-api](003-grok-and-api.patch) | 15 | `xai` と `grok` の対応、カタログ展開、OAuth の読込、Responses、リクエスト容量超過判定 | [Grok 接続](../aidiy/aidiy-grok.test.ts)・[容量超過](../scripts/aidiy-upstream-1.8.test.mjs) |
-| [004-auth-and-payload](004-auth-and-payload.patch) | 4 | 認証元の限定、保存認証の移行抑止、拡張の変換後に送信コピーを保護 | [認証方針](../packages/coding-agent/src/core/aidiy-auth-policy.ts)・[A保護](../packages/coding-agent/src/core/aidiy-security.ts) |
+| [004-auth-and-payload](004-auth-and-payload.patch) | 8 | Google 固定値の除去と[共通設定の遅延読込](../packages/ai/src/utils/aidiy-google-client.ts)、Roam の `xai` と同梱 Grok の対応、認証元の限定、保存認証の移行抑止、拡張の変換後に送信コピーを保護 | [認証方針](../packages/coding-agent/src/core/aidiy-auth-policy.ts)・[A保護](../packages/coding-agent/src/core/aidiy-security.ts) |
 | [005-cli-and-update](005-cli-and-update.patch) | 7 | `--agent-dir`、ヘルプ、表示版、本体の自己更新と通知の抑止 | [起動入口](../aidiy/aidiy_pi.ts)・[自己更新の試験](../scripts/aidiy-self-update.test.mjs) |
 | [006-model-and-interactive](006-model-and-interactive.patch) | 10 | 一覧と選択順、思考レベル、端末幅に合わせたロゴと版表示、フッター、ログイン抑止、再開時の権限 | [モデル順](../packages/coding-agent/src/core/aidiy-model-order.ts)・[思考レベルの経路](../packages/coding-agent/src/core/aidiy-effort-routes.ts)・[再開の試験](../scripts/aidiy-upstream-1.12.test.mjs) |
 | [007-node-search](007-node-search.patch) | 4 | `find`、`grep`、ファイル名補完、TUI の検索関数の公開 | [ファイル走査](../packages/tui/src/file-search.ts)・[本文検索](../packages/coding-agent/src/utils/node-grep.ts)・[検索の試験](../scripts/aidiy-node-search.test.mjs) |
@@ -47,34 +47,17 @@ python -B -X utf8 command_pi/再移植パッチ例/verify.py --upstream "$piRef"
 
 ## 004 を元ソースから再作成する例
 
-PowerShell で AiDiy2027 ルートから実行します。`$piRef` は本家タグを取得したローカルリポジトリです。比較用の新規フォルダに対象だけを取り出し、その中で現行ファイルとの比較を行います。`--output` を使い、シェルのリダイレクトによる文字コード・改行の変換を避けます。
+AiDiy2027 ルートで実行します。`$piRef` は本家タグを取得したローカルリポジトリです。通常の `git diff` では削除行にも本家の固定値が残るため、004 には [verify.py](verify.py) の専用手順を使います。
 
 ```powershell
-$base = "v1.12.0"
-$paths = @(
-    "packages/coding-agent/src/core/auth-guidance.ts",
-    "packages/coding-agent/src/core/model-runtime.ts",
-    "packages/coding-agent/src/core/sdk.ts",
-    "packages/coding-agent/src/migrations.ts"
-)
-$work = Join-Path ([IO.Path]::GetTempPath()) ("pi-sample-" + [guid]::NewGuid())
-git clone --quiet --no-checkout --no-local --depth=1 --branch $base $piRef $work
-if ($LASTEXITCODE) { throw "比較用コピーの作成に失敗" }
-git -C $work -c core.autocrlf=false restore --source=$base --staged --worktree -- $paths
-if ($LASTEXITCODE) { throw "対象ファイルの構成を再確認" }
-$sample = (Resolve-Path "command_pi/再移植パッチ例/004-auth-and-payload.patch").Path
-git -C $work -c core.autocrlf=false apply --check $sample
-if ($LASTEXITCODE) { throw "差分を手動で確認" }
-foreach ($path in $paths) {
-    Copy-Item -LiteralPath (Join-Path "command_pi" $path) -Destination (Join-Path $work $path) -ErrorAction Stop
-}
-$out = Join-Path $work "004-auth-and-payload.patch"
-git -C $work -c core.autocrlf=input -c core.safecrlf=false -c diff.suppressBlankEmpty=true diff --full-index --no-ext-diff --no-textconv --no-renames --no-color --src-prefix=a/ --dst-prefix=b/ --output=$out -- $paths
-if ($LASTEXITCODE) { throw "差分作成に失敗" }
+$sample = "command_pi/再移植パッチ例/004-auth-and-payload.patch"
+$out = Join-Path ([IO.Path]::GetTempPath()) ("pi-auth-" + [guid]::NewGuid() + ".patch")
+python -B -X utf8 command_pi/再移植パッチ例/verify.py --upstream "$piRef" --write-auth-sample "$out"
+if ($LASTEXITCODE) { throw "認証の差分を確認してください" }
 (Get-FileHash -LiteralPath $sample).Hash -eq (Get-FileHash -LiteralPath $out).Hash
 ```
 
-この版の 004 では最後の結果が `True` になります。`$out` は確認用に一時フォルダに残ります。別の版に更新するときは、まず本家に同等機能が入った箇所を外し、新しい版のソースに必要な処理を移してから差分を再作成します。古いパッチの `apply --check` が失敗したら、その理由を読み、対象と実装を見直します。
+同じ基準とソースでは `True` になります。`baseline()` はタグのコミットを基に、`client-identity.ts` と Roam の `shared/providers.ts` にある `clientId`・`clientSecret` の宣言を確認して空文字にします。処理済みの基準で一時 Git の差分を作り、正逆の検証を終えたものだけを新規ファイルに書きます。未処理の本家には 004 を直接適用できません。上流の宣言が変わったら固定値を出力せず、対象と置換方法を見直します。
 
 新しい基準を採用したら、[verify.py](verify.py) の `TAG`・`COMMIT` とファイルの区分、`SAMPLES`・`SUPPORT`、上表と手引きの対応をそろえます。Git の完全な blob ID と LF を維持し、個人設定・認証情報・実行時データを含めません。登録していないパッチや重複した対象は通常の検証で検出できます。パッチに含まれない本家ファイルの変更は `--upstream` で確認してください。
 

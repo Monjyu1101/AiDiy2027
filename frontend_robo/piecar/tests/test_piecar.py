@@ -22,7 +22,7 @@ from piecar_gatt import (ADV, APP, IMAGE_CHAR, IMAGE_CTRL, IMAGE_META, IMAGE_PAN
 from piecar_control import Control, HOLD_SECONDS, MockMotor, Reading
 from piecar_motor import CameraPan, OsoyooV4
 from piecar_camera import Snapshot
-from piecar_sensors import OsoyooSensors, cm_from_pulse
+from piecar_sensors import OsoyooSensors, Ping, cm_from_pulse
 from piecar_lcd import render
 from piecar_monitor import monitor
 
@@ -77,11 +77,11 @@ class CarDisplay(unittest.TestCase):
         self.assertEqual(lcd_frame(control, "drive-v4"), monitor("S34.50,01000#", "stop", 0, "idle"))
         for value in (b"?#", b"V4#", b"F,25,25#"):
             control.receive(value)
-        expected = monitor("S34.50,01000#", "F", 5, "drive-v4", "BT")
+        expected = monitor("S34.50,01000#", "F", 15, "drive-v4", "BT")
         self.assertEqual(render(lcd_frame(control, "drive-v4")), render(expected))
         sample[0] = Reading(1.5, "00100")
         self.assertIsNone(control.tick())
-        self.assertEqual(lcd_frame(control, "drive-v4"), monitor("S1.50,00100#", "F", 5, "drive-v4", "BT"))
+        self.assertEqual(lcd_frame(control, "drive-v4"), monitor("S1.50,00100#", "F", 15, "drive-v4", "BT"))
         control.reset()
         self.assertEqual(lcd_frame(control, "drive-v4"), monitor("S1.50,00100#", "stop", 0, "idle"))
 
@@ -137,7 +137,7 @@ class Motion(unittest.TestCase):
         self.control.receive(b"V4#")
         self.sample = Reading(1)
         self.assertEqual(self.control.receive(b"F,25,25#"), b"OK#")
-        self.assertEqual(self.motor.pwm_percent, 5)
+        self.assertEqual(self.motor.pwm_percent, 15)
         self.control.receive(b"STOP#")
         self.now += .2
         self.sample = Reading(45, "00000")
@@ -154,9 +154,9 @@ class Motion(unittest.TestCase):
         self.assertEqual(self.motor.motion, (0,0))
 
     def test_forward_right_then_left_latches_crawl_without_changing_deadline(self):
-        for frame, full, slow in [(b"F,30,60#", (60, 30), (5, 2.5)),
-                                  (b"F,60,30#", (30, 60), (2.5, 5)),
-                                  (b"STEP,F,10,05#", (5, 10), (2.5, 5))]:
+        for frame, full, slow in [(b"F,30,60#", (60, 30), (15, 7.5)),
+                                  (b"F,60,30#", (30, 60), (7.5, 15)),
+                                  (b"STEP,F,10,05#", (5, 10), (5, 10))]:
             for sensor in [Reading(20, "00000"), Reading(35, "10000"), Reading(35, "00001"),
                            Reading(35, "00-00"), Reading(35, "-----"), Reading()]:
                 with self.subTest(frame=frame, sensor=sensor):
@@ -201,12 +201,12 @@ class Motion(unittest.TestCase):
                 self.control.receive(b"V4#")
                 self.sample = Reading(2)
                 self.assertEqual(self.control.receive(frame), b"OK#")
-                self.assertEqual(self.motor.pwm_percent, 5)
+                self.assertEqual(self.motor.pwm_percent, 15)
                 self.control.receive(b"STOP#")
                 self.now += .2
                 self.sample = Reading(None, "11111")
                 self.assertEqual(self.control.receive(frame), b"OK#")
-                self.assertEqual(self.motor.pwm_percent, 5)
+                self.assertEqual(self.motor.pwm_percent, 15)
                 self.control.receive(b"STOP#")
                 self.now += .2
                 self.sample = Reading(None, "-----")
@@ -351,11 +351,11 @@ class Motion(unittest.TestCase):
         self.control.receive(b"V4#")
         self.sample = Reading(35, "00000")
         self.assertEqual(self.control.receive(b"F,40,80#"), b"OK#")
-        for command, expected in [(b"KEEP,10#", (10,5)), (b"KEEP,05#", (5,2.5)), (b"KEEP#", (5,2.5))]:
+        for command, expected in [(b"KEEP,25#", (25,12.5)), (b"KEEP,15#", (15,7.5)), (b"KEEP#", (15,7.5))]:
             self.assertEqual(self.control.receive(command), b"OK#")
             self.assertEqual(self.control.wheel_outputs, expected)
         self.control.receive(b"STOP#")
-        self.assertEqual(self.control.receive(b"KEEP,05#"), b"XB#")
+        self.assertEqual(self.control.receive(b"KEEP,15#"), b"XB#")
         self.assertEqual(self.motor.motion, (0,0))
 
     def test_crawl_on_sensor_change_during_motion(self):
@@ -365,7 +365,7 @@ class Motion(unittest.TestCase):
         self.sample = Reading(2.0)
         self.assertIsNone(self.control.tick())
         self.assertEqual(self.motor.motion, (1, 1))
-        self.assertEqual(self.motor.pwm_percent, 5)
+        self.assertEqual(self.motor.pwm_percent, 15)
 
     def test_reject_partial_combined_or_unsupported_packets(self):
         for frame in (b"P", b"STEP,F25#STEP,B25#", b"PF2#", b"foo"):
@@ -395,7 +395,7 @@ class SensorInput(unittest.TestCase):
         sensors = object.__new__(OsoyooSensors)
         sensors.clock, sensors.lock = lambda: 10.0, Lock()
         sensors.lines = [SimpleNamespace(is_active=False)] * 4 + [MissingPin()]
-        sensors.echoes = [(9.9, 100)]
+        sensors.echoes = [Ping(9.899, 9.9, 100)]
         reading = sensors.read()
         self.assertEqual(reading.lines, "1111-")
         self.assertTrue(reading.slow)
@@ -403,7 +403,7 @@ class SensorInput(unittest.TestCase):
         distance_only = sensors.read(lines_enabled=False)
         self.assertEqual((distance_only.lines, distance_only.distance), ("-----", reading.distance))
         sensors.lines = [SimpleNamespace(is_active=True)] * 5
-        sensors.echoes = [(9.0, 100)]
+        sensors.echoes = [Ping(8.999, 9.0, 100)]
         reading = sensors.read()
         self.assertIsNone(reading.distance)
         self.assertEqual(reading.slow_reason, "距離未取得")
@@ -528,7 +528,7 @@ class Bluetooth(unittest.TestCase):
                 self.assertEqual(self.tx.value, b"V4#")
                 await api.call_write_value(b"STEP,SR,31#", self.options)
                 self.assertEqual(self.motor.motion, (1, -1))
-                self.assertEqual(self.motor.pwm_percent, 5)
+                self.assertEqual(self.motor.pwm_percent, 15)
                 await api.call_write_value(b"STOP#", self.options)
                 self.assertEqual(self.motor.motion, (0, 0))
                 await asyncio.sleep(.17)  # The stop-to-restart guard also covers a new handshake.

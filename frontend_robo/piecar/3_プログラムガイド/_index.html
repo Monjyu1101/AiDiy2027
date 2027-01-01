@@ -40,7 +40,7 @@ print(Reading(distance=30.0, lines="00-00").slow_reason)</code></pre>
     <pre><code>for ライン in ("00000", "00100", "11111", "00-00", "-----"):
     値 = Reading(distance=30.0, lines=ライン)
     print(ライン, 値.slow)</code></pre>
-    <p><b>結果</b>　最初だけ False、残りは True です。床面に黒または未取得が 1 点でもあれば、左右の比を保って推力を最大 0.05 に抑えます。前方 20 cm 以内や距離未取得でも同じ制限がかかります。</p>
+    <p><b>結果</b>　最初だけ False、残りは True です。床面に黒または未取得が 1 点でもあれば、左右の比を保って推力を最大 0.15 に抑えます。前方 20 cm 以内や距離未取得でも同じ制限がかかります。</p>
     <details>
       <summary>練習問題　距離がちょうど 20 cm なら？</summary>
       <p><code>lines="00000"</code> で <code>distance=20.0</code> と <code>distance=20.1</code> を比べます。20.0 は微速、20.1 は通常速度です。</p>

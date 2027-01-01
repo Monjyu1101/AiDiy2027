@@ -876,7 +876,8 @@ function render() {
   speeds.forEach(b=>{b.disabled=busy || initializing || testing || moduleOpen;
     b.setAttribute("aria-pressed",String(Number(b.dataset.speed)===speed));});
   const age=performance.now()-accepted;
-  const delay=url && (age>=1000 || sonarState?.映像確認===false ? "映像遅延・微速5％以下" : age>=650 ? "映像遅延・低速10％以下" : "");
+  const limit=sonarState?.映像確認===false ? PieCarWheels.crawlPercent : PieCarWheels.videoLimit(age);
+  const delay=url && limit<100 ? "映像遅延・"+(limit===PieCarWheels.crawlPercent ? "微速" : "低速")+limit+"％以下" : "";
   updateText("photo-status",!mediaPrefs.車載カメラ ? "車載カメラ オフ" : !connected ? "未接続" : delay || (url ? "映像受信中" : "映像待ち"));
   updateText("activity",connected ? "Wi‑Fi Direct 接続中" : busy ? "接続確認中" : "待機中");
   get("drive-hint").classList.toggle("warn",connected && (!wheels || locked || sensorWait || needsSlow() || reduced || !!warning || !!appNote));
@@ -890,7 +891,7 @@ function render() {
     !mediaPrefs.車載カメラ ? "車載カメラ オフ・Wi-Fi操縦は映像確認後に操作できます" :
     changing && featureMessage ? featureMessage :
     moduleOpen ? (warning || (moduleBusy ? "機器を更新中・操縦停止" : "機器の確認中・操縦停止")) :
-    sonarState?.操縦連動 ? needsSlow() ? PieCarWheels.crawlLabel : PieCarSonar.followHint(!!drive.active || sonarState.方向!=="停止") :
+    sonarState?.操縦連動 ? reduced || needsSlow() ? PieCarWheels.crawlLabel : PieCarSonar.followHint(!!drive.active || sonarState.方向!=="停止") :
     moving ? "センサーの向きを変更中・操縦停止" :
     !driveReady() ? automatic() ? "センサー測距中・自動で正面に戻ります" : "操縦するにはセンサーを 0° に戻してください" :
     warning ? warning :
@@ -935,7 +936,7 @@ function showStatus(status) {
   initAvailable=status.initAvailable===true;
   testing=status.program==="testing";
   if(!pointing) sonarState=status.telemetry;
-  const distance=pointing || status.telemetry?.角度変更中 ? null : status.telemetry?.距離;
+  const distance=pointing || (status.telemetry?.角度変更中 && !status.telemetry.操縦連動) ? null : status.telemetry?.距離;
   const lines=status.telemetry?.ライン.map(v=>v??"-").join("") ?? "-----";
   sensorWait=driveMode && !status.telemetry;
   reduced=!!drive.active && (reduced || needsSlow());

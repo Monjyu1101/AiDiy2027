@@ -385,7 +385,7 @@ class Both(Fixture, unittest.IsolatedAsyncioTestCase):
         rx.disconnect()
         s.release("BT")
         self.assertEqual((s.owner, s.id), ("Wi-Fi", first))
-        self.assertEqual(s.control.wheel_outputs, (2.5, 5))  # 前方 17.15 cm。Wi-Fi でも左右比は維持。
+        self.assertEqual(s.control.wheel_outputs, (7.5, 15))  # 前方 17.15 cm。Wi-Fi でも左右比は維持。
         s.end()
         self.assertEqual(self.motor.motion, (0, 0))
         s.release("Wi-Fi")
@@ -458,12 +458,12 @@ class Both(Fixture, unittest.IsolatedAsyncioTestCase):
         self.sample = Reading(12., "11111")
         s.tick()
         rx.tick()
-        self.assertEqual(s.control.wheel_outputs, (-5, -5))
+        self.assertEqual(s.control.wheel_outputs, (-15, -15))
         self.assertEqual(self.motor.motion, (-1, -1))
         self.sample = Reading(40., "00000")
         rx.input(b"KEEP#", {})
         await rx.pending
-        self.assertEqual(s.control.wheel_outputs, (-5, -5))
+        self.assertEqual(s.control.wheel_outputs, (-15, -15))
         self.now += 2
         s.tick()
         rx.tick()
@@ -556,7 +556,7 @@ class Both(Fixture, unittest.IsolatedAsyncioTestCase):
         await rx.pending
         action = rx.action
         self.assertIsNotNone(action)
-        for cmd, expected in [(b"KEEP,10#", (10, 5)), (b"KEEP,05#", (5, 2.5)), (b"KEEP#", (5, 2.5))]:
+        for cmd, expected in [(b"KEEP,25#", (25, 12.5)), (b"KEEP,15#", (15, 7.5)), (b"KEEP#", (15, 7.5))]:
             rx.input(cmd, {})
             await rx.pending
             self.assertEqual(rx.frames[-1], b"OK#")
@@ -564,7 +564,7 @@ class Both(Fixture, unittest.IsolatedAsyncioTestCase):
             s.tick()
             self.assertEqual(s.control.wheel_outputs, expected)
         rx.input(b"STOP#", {})
-        rx.input(b"KEEP,05#", {})
+        rx.input(b"KEEP,15#", {})
         await rx.pending
         self.assertEqual(rx.frames[-1], b"XB#")
         self.assertIsNone(rx.action)
@@ -583,7 +583,7 @@ class Both(Fixture, unittest.IsolatedAsyncioTestCase):
         rx, s = self.rx, self.s
         self.sample = Reading(40., "00000")
         await connect(rx)
-        for cmd, full, slow in [(b"F,30,60#", (60, 30), (5, 2.5)), (b"F,60,30#", (30, 60), (2.5, 5))]:
+        for cmd, full, slow in [(b"F,30,60#", (60, 30), (15, 7.5)), (b"F,60,30#", (30, 60), (7.5, 15))]:
             self.assertEqual(await self._send_after(cmd, .2), b"OK#")
             self.assertEqual(s.control.wheel_outputs, full)
             self.sample = Reading(20., "00000")
@@ -612,14 +612,14 @@ class Both(Fixture, unittest.IsolatedAsyncioTestCase):
                            (b"F,75,20#", b"L22"), (b"F,25,45#", b"R13")):
             with self.subTest(command=msg):
                 self.assertEqual(await send(msg, .2), b"OK#")
-                self.assertEqual(await send(b"PING#", .1), b"S,--,00000,~~~#")
+                self.assertEqual(await send(b"PING#", .1), b"S,40.00,00000,~~~#")
                 self.assertEqual(await send(b"KEEP#", .2), b"OK#")
                 self.assertEqual(await send(b"PING#", .2), b"S,40.00,00000," + angle + b"#")
                 self.assertEqual(await send(b"STOP#"), b"OK#")
                 self.assertEqual(self.motor.motion, (0, 0))
                 for _ in range(3):
                     self.assertTrue((await send(b"PING#", .5)).endswith(angle + b"#"))
-                self.assertEqual(await send(b"PING#", .5), b"S,--,00000,~~~#")
+                self.assertEqual(await send(b"PING#", .5), b"S,40.00,00000,~~~#")
                 self.assertEqual(await send(b"PING#", .5), b"S,40.00,00000,+00#")
         self.assertEqual(await send(b"SL,30#"), b"OK#")
         self.assertEqual(await send(b"STOP#", .12), b"OK#")

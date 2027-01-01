@@ -7,7 +7,6 @@ import json
 import os
 from pathlib import Path
 import re
-import secrets
 import shutil
 import ssl
 import subprocess
@@ -16,13 +15,12 @@ import tempfile
 
 SD = Path(__file__).resolve().parent
 ROBO = SD.parents[1]
-sys.path.insert(0, str(SD.parent / "raspi"))
+sys.path[:0] = [str(SD.parent), str(SD.parent / "raspi")]
+from pc_auth import CERT, TOKEN, DEFAULTS, pending_token, registration_token
 from device_bundle import build_application, programs
 from direct_program import FORMAT
 PC = Path.home() / ".aidiy/frontend_robo"
 PROFILE = ROBO.parent / "_AIDIY/aidiy_piecar/piecar_wifi.json"
-CERT = "piecar-wifi-cert.pem"
-TOKEN = "piecar-wifi-token.txt"
 SIGNER = "piecar-wifi-signing.pem"
 MONITOR = "piecar-wifi-monitor-v2.json"
 BOOT_ARGS = ("systemd.run=/boot/firmware/AIDIYDIR/firstboot.sh "
@@ -237,11 +235,9 @@ def pc_identity(pc, archive_existing):
         raise ValueError("PCの接続設定にリンクが含まれています")
     data = PROFILE.read_bytes()
     settings = json.loads(data.decode("utf-8-sig"))
-    if (not isinstance(settings, dict) or settings.get("name") != "AiDiy PieCar Wi-Fi"
-            or settings.get("address") != "172.31.250.1" or settings.get("port") != 18473
-            or settings.get("certificate") != CERT or settings.get("tokenFile") != TOKEN):
+    if not isinstance(settings, dict) or any(settings.get(k) != v for k, v in DEFAULTS.items()):
         raise ValueError("カスタム設定を検出したため、変更を中止しました")
-    # リモコンの初回起動で作成する設定と、PC 単位で保持する認証情報の保存先は異なる。
+    # プロジェクト単位の接続設定と、PC 単位で保持する認証情報の保存先は異なる。
     pc.mkdir(mode=0o700, parents=True, exist_ok=True)
     saved = {PROFILE.name: data}
     if (pc / CERT).exists() or (pc / TOKEN).exists():
@@ -250,6 +246,8 @@ def pc_identity(pc, archive_existing):
         if not all((pc / name).is_file() for name in (CERT, TOKEN)):
             raise ValueError("PCの証明書とトークンの両方が揃っていません。変更を中止しました")
         saved.update({name: (pc / name).read_bytes() for name in (CERT, TOKEN)})
+    else:
+        pending_token(pc)
     return saved
 
 
@@ -341,7 +339,7 @@ def add_pc(boot, pc, peers):
     if not cert.startswith(b"-----BEGIN CERTIFICATE-----") or len(cert) > 16384:
         raise ValueError("車体の公開証明書を確認してください")
     ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT).load_verify_locations(cadata=cert.decode("ascii"))
-    token = secrets.token_urlsafe(32).encode("ascii")
+    token = registration_token(pc, previous)
     entry = {"車体": sha256(cert).hexdigest(), "無線": sorted(peers),
              "照合値": sha256(token).hexdigest()}
     data = (json.dumps(entry, ensure_ascii=False) + "\n").encode("utf-8")
@@ -408,7 +406,7 @@ def prepare(boot, pc, peers, country, *, openssl=None, archive_existing=False):
                    check=True, timeout=45, capture_output=True,
                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER).load_cert_chain(stage / "cert.pem", stage / "key.pem")
-    exclusive(stage / "token.txt", (secrets.token_urlsafe(32) + "\n").encode("ascii"))
+    exclusive(stage / "token.txt", registration_token(pc, previous) + b"\n")
     prepare_monitor(pc, (stage / "cert.pem").read_bytes(), openssl)
     schedule(boot, stage, original, line, BOOT_ARGS)
     activate_identity(pc, previous, stage)

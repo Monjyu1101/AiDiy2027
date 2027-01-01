@@ -82,6 +82,7 @@ CLI は Node.js 22.19.0 以上で動作する。`apps/roam` は別アプリで�
 - 区分名がそのまま Pi のプロバイダ名になる（`openai_oauth` / `google_chat` / `freeai_chat` / `openrt_chat` / `openrt_free` / `openai_chat` / `grok_oauth` / `claude_chat` / `ollama_chat` / `local_chat`）。コンテキスト長などは Pi 組込みのモデル情報を流用し、無いものは控えめな既定値を使う。
 - `aidiy_pi auth check --provider openai_oauth --json` または `aidiy_pi auth check --model openai_oauth/gpt-6.2-sol --json` で設定の有無を確認する。終了コードは設定あり 0、未設定 1、指定や設定の異常 2。`ready` は通信の成功やトークンの有効期限を保証しない。外部 CLI の認証は各 CLI で確認する。`--credentials` は使用できない。対話画面で `/login` や `/logout` を入力した場合も、共通設定と共有ログインの案内を表示する。
 - API キーは `_config/AiDiy_key.json`（`google_key_id` / `freeai_key_id` / `openai_key_id` / `claude_key_id` / `openrt_key_id` / `ollama_key_id`）を要求ごとに読み直す。Pi の `auth.json` には保存しない。
+- 同梱 Pi と Roam の Google AI Ultra 認証は、対象アプリで利用を許可された `google_oauth_client_id` と `google_oauth_client_secret` を `_config/AiDiy_key.json` から認証時だけ読む。本家専用の設定、個人のアクセストークンや更新トークンを転記しない。AiDiy の `google_chat` / `freeai_chat` にはこの設定は不要。現行実装では `aidiy_pi` のモデル区分に `google_oauth` を追加しない。
 - `openai_oauth` は Codex CLI の `${CODEX_HOME:-~/.codex}/auth.json`、`grok_oauth` は Grok CLI の `${GROK_HOME:-~/.grok}/auth.json` を Hermes と同じく共有する。期限5分前を過ぎたらリフレッシュし、同じファイルへ書き戻す（他の項目は保持）。トークンは表示・ログ出力しない。
 - Pi では Grok Build の実行ファイルを PATH と標準配置（`~/.grok/bin`・`${GROK_HOME}/bin`）で確認する。未導入なら、旧モデル一覧や認証ファイルが残っていても `grok_cli` / `grok_oauth` を候補に出さない。`grok_oauth` は共有ログインがある場合だけ表示し、一覧の確認ではトークンを更新しない。期限の確認と更新は実際に `grok_oauth` を使う時に行う。検証は `command_pi` で `node --test aidiy/aidiy-grok.test.ts`（実認証・通信なし）。
 - 一覧ファイルが無い場合は、aidiy_diag でモデル一覧を取得・保存するよう案内する。

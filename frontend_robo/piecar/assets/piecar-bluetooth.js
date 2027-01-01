@@ -4,7 +4,7 @@
 const PieCarBluetooth = (() => {
 
 const sonarUI = typeof module === "undefined" ? PieCarSonar : require("./piecar-sonar.js");
-const vehicleBT = typeof module === "undefined" ? RoboVehicleBT : require("../../protocol/robo_vehicle_bt.js");
+const vehicleBT = (typeof module === "undefined" ? RoboVehicleBT : require("../../protocol/robo_vehicle_bt.js")).piecar;
 const piecarUUID = n => `6e40000${n}-b5a3-f393-e0a9-e50e24dcca9e`;
 const piecarName = "AiDiy PieCar BT";
 const holdFactory = typeof module === "undefined" ? createRoboHold : require("../../desktop/drive-hold.js").createRoboHold;
@@ -856,7 +856,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
           }).catch(()=>{
             if (stillHere()) {
               record("error","proof_failed");
-              close("この車体の Wi-Fi 登録を確認してください");
+              close("車体への PC 登録を確認してください。新しい SD は「SD書き込み」、設定済みの SD は「使い方」の「2 台目の PC」を参照してください。");
             }
           }).finally(()=>{ c.proving=false; });
           return;

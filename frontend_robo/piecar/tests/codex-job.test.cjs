@@ -44,7 +44,7 @@ test("速度の調査では新規作成も変更もせず、明示した設定�
     return values;
   };
   const initial=await runJob(query,{dir,invoke:async(_,context)=>context.設定値});
-  assert.equal(initial.報告,"低速10%、中速40%、高速80%です。");
+  assert.equal(initial.報告,"低速25%、中速40%、高速80%です。");
   assert.deepEqual(await fs.readdir(dir),[]);
   const raw=JSON.stringify({...values,備考:"既存項目"});
   await fs.writeFile(file,raw);

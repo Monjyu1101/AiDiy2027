@@ -415,7 +415,7 @@ test("全ボタンとAIは同じ左右推力・時間なら通信内容も同一
   // 両者の仮想時計に合わせ、実行負荷で片方だけ定期送信が進むのを防ぐ。
   t.mock.timers.enable({apis:["setInterval"]});
   const signs={前進:[1,1],後退:[-1,-1],左折:[0,1],右折:[1,0],左回転:[-1,1],右回転:[1,-1]};
-  const powers=[5,10,40,80,30,60,90,100];
+  const powers=[15,25,40,80,30,60,90,100];
   assert.deepEqual(Object.keys(commands.操縦部).filter(k=>commands.操縦部[k].kind==="action"),["操縦"]);
   assert.equal(matchesPreset(step,powers),false);
   for(const [dir,[left,right]] of Object.entries(signs)) for(const pwm of powers) {
@@ -435,7 +435,7 @@ test("全ボタンとAIは同じ左右推力・時間なら通信内容も同一
     const params={左輪推力:left*pwm/100,右輪推力:right*pwm/100,操縦秒数:1.95};
     // リモコンからの受け付けだけを制限し、共通の操縦命令や AI の指定は制限しない。
     assert.equal(matchesPreset(input,powers),dir==="前進" || pwm===powers[0]);
-    assert.equal(matchesPreset(preset(dir,5),powers),true);
+    assert.equal(matchesPreset(preset(dir,15),powers),true);
     assert.equal(await remote.use.command(input),true);
     assert.equal(await ai.use.observe().実行({命令:"操縦",...params}),true);
     assert.deepEqual(remote.log.at(-1),ai.log.at(-1));
@@ -479,14 +479,14 @@ test("AI と共通の入口で左右別の範囲・欠測・前方の近接を�
   assert.ok(use.observe().候補.includes("操縦"));
   assert.equal(await use.observe().実行(step),true);
   const params=log.find(x=>x.method==="executeCommand" && x.command==="操縦").params;
-  assert.equal(params.左輪推力,.05);
-  assert.ok(Math.abs(params.右輪推力-.045)<1e-9);
+  assert.equal(params.左輪推力,.15);
+  assert.ok(Math.abs(params.右輪推力-.135)<1e-9);
   assert.equal(params.操縦秒数,step.操縦秒数);
 });
 
 test("映像遅延中も新しい通信確認と測定があれば左右比を保って低速・微速に制限する",async t=>{
   t.mock.timers.enable({apis:["setInterval"]});
-  for(const [ms,limit] of [[649,.5],[650,.1],[999,.1],[1000,.05],[3600,.05]]) {
+  for(const [ms,limit] of [[649,.5],[650,.25],[999,.25],[1000,.15],[3600,.15]]) {
     const {use,sample,log,advance}=fixture(t);
     await use.start();
     use.acknowledge(1);
@@ -801,21 +801,35 @@ test("近接の実測、未取得、ライン検出を区別し、減速して�
     const {use,sample,log}=fixture(t);
     Object.assign(sample,{距離,ライン});
     await use.start();
-    assert.equal(matchesPreset(preset("前進",5),[30,60,90]),true);
+    assert.equal(matchesPreset(preset("前進",15),[30,60,90]),true);
     assert.equal(await use.command(preset("左折",90)),true);
-    assert.deepEqual(log.at(-1).params,{左輪推力:0,右輪推力:.05,操縦秒数:1.95});
+    assert.deepEqual(log.at(-1).params,{左輪推力:0,右輪推力:.15,操縦秒数:1.95});
     await use.command({命令:"停止"});await flush();
     assert.equal(await use.command({...step,左輪推力:-.4,右輪推力:-.8}),true);
-    assert.deepEqual(log.at(-1).params,{左輪推力:-.025,右輪推力:-.05,操縦秒数:.5});
+    assert.deepEqual(log.at(-1).params,{左輪推力:-.075,右輪推力:-.15,操縦秒数:.5});
   }
   const {use,sample,log}=fixture(t);
   Object.assign(sample,{距離:42,近接:true});
   await use.start();
   assert.equal(await use.command(preset("前進",90)),true);
-  assert.equal(log.at(-1).params.左輪推力,.05);
+  assert.equal(log.at(-1).params.左輪推力,.15);
   await use.command({命令:"停止"});await flush();
   assert.equal(await use.command(preset("後退",30)),true);
-  assert.equal(log.at(-1).params.左輪推力,-.05);
+  assert.equal(log.at(-1).params.左輪推力,-.15);
+});
+
+test("操縦連動の移動中は距離を受け付け、AIの前方距離や定点の履歴に入れない",async t=>{
+  t.mock.timers.enable({apis:["setInterval"]});
+  const {use,sample,advance}=fixture(t);
+  await use.start();
+  use.acknowledge(1);await flush();
+  Object.assign(sample,{操縦連動:true,角度変更中:true,角度:null,距離:46.5,経過時間:18});
+  advance(150);use.acknowledge(2);t.mock.timers.tick(150);await flush();
+  const {観測}=use.observe();
+  assert.equal(観測.センサ距離,46.5);
+  assert.equal(観測.前方距離,null);
+  assert.equal(観測.前方測定後のミリ秒,null);
+  assert.deepEqual(use.status().distances,[]);
 });
 
 test("センサー角度はリモコンとAIで同一の絶対角度。横向きの値は前方距離にしない",async t=>{

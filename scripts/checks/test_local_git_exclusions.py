@@ -6,6 +6,7 @@
 
 """ローカル Git 管理情報を走査・クリーンアップから保護する回帰試験。"""
 import ast
+import json
 import importlib.util
 import os
 from pathlib import Path
@@ -42,6 +43,39 @@ class LocalGitExclusionTests(unittest.TestCase):
             tracked = subprocess.check_output(['git', '-C', str(root), 'ls-files'], text=True, env=env)
             self.assertIn('nested/project/source.py', tracked.splitlines())
             self.assertFalse(any('.git_local/' in p for p in tracked.splitlines()))
+
+    @unittest.skipUnless(shutil.which('git'), 'Git が未導入')
+    def test_oauth_files_are_excluded_by_real_git_at_any_depth(self):
+        rules = json.loads((ROOT / 'backend_server/core_router/フォルダ除外規則.json').read_text(encoding='utf-8'))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            env = {k: v for k, v in os.environ.items() if k.upper() in ('PATH', 'SYSTEMROOT', 'TEMP', 'TMP')}
+            env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull)
+            shutil.copyfile(ROOT / '.gitignore', root / '.gitignore')
+            def git(*args):
+                return subprocess.check_output(['git', '-C', tmp, *args], env=env, stderr=subprocess.PIPE)
+            git('init', '-q', '--template=')
+            git('config', 'core.ignorecase', 'false')
+            excluded = {f"nested/{p.replace('*', 'sample')}" for p in rules['credentialFilePatterns']}
+            excluded.update(f'nested/{d}/server.json' for d in rules['credentialDirectories'])
+            excluded.update({'.pi/agent/mcp-auth.json', '.pi/agent/oauth.json', '.hermes/auth/google_oauth.json',
+                             '.hermes/mcp-tokens/service.client.json', '.hermes/.anthropic_oauth.json',
+                             '.hermes/google_chat_user_tokens/account.json', '.hermes/google_token.json',
+                             '.gemini/oauth_creds.json', '.gemini/.oauth_creds.json.24.123.0.tmp',
+                             '.gemini/google_accounts.json', '.gemini/gemini-credentials.json',
+                             '.gemini/mcp-oauth-tokens.json', '.gemini/a2a-oauth-tokens.json',
+                             '.codex/auth.json', '.codex/.auth-a1b2c3', '.codex/.credentials.json',
+                             '.codex/secrets/gateway_oauth.json', '.grok/auth.json.tmp.10.20',
+                             '.hermes/auth.json', '.hermes/.auth_abc.tmp', '.pi/agent/auth.json',
+                             '.claude/.credentials.json', '_config/AiDiy_key.json'})
+            included = {'.gitignore', '.gemini/settings.json', '.codex/config.toml', 'login/oauth.ts',
+                        'nested/auth.example.json', 'nested/oauth_creds.sample.json', '_config/AiDiy_key.example.json'}
+            for name in (excluded | included) - {'.gitignore'}:
+                target = root / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text('fixture', encoding='utf-8')
+            git('add', '.')
+            self.assertEqual(set(git('ls-files').decode('utf-8').splitlines()), included)
 
     def test_cleanup_does_not_descend_into_git_metadata(self):
         spec = importlib.util.spec_from_file_location('cleanup_local_git_test', ROOT / '_cleanup.py')

@@ -17,6 +17,7 @@
 - remote・GitHub 接続・認証情報・グローバル設定・ユーザー名/メールは設定しません。
 - セットアップでは最初の `add` や `commit` は行いません。空の履歴を用意し、後述のバックアップ実行時に変更を記録します。
 - `.git_local/info/exclude` に `.git_local` と `.gitignore` 自身を除外する規則を置きます。既存の `.gitignore` は書き換えず、その中の除外規則は通常どおり機能します。
+- Gemini の `oauth_creds.json`、Codex・Grok 等の `auth.json`、MCP の認証、更新中の一時ファイル、`AiDiy_key.json` は [共通の除外規則](../../backend_server/core_router/フォルダ除外規則.json) の `credentialFilePatterns`・`credentialDirectories` とルートの `.gitignore` で除外します。新規 `.git_local` の `info/exclude` と自動記録にも適用します。既存 Git の設定や履歴は書き換えません。確認は `git check-ignore -v --no-index -- .gemini/oauth_creds.json .codex/auth.json` と `git ls-files -- "**/oauth_creds.json" "**/auth.json"` で行い、ファイル内容は表示しません。
 - 配布元の `.gitignore` には全階層の `.git_local/` を除外する規則を保持します。専用 Git の `info/exclude` は親リポジトリには適用されません。既に親 Git で追跡された場合は、対象を確認して `git rm -r --cached -- <対象の.git_local>` で追跡だけを外し、ローカルの履歴は残します。これは過去のコミットから履歴を削除する操作ではありません。
 - 設定・秘密情報・DB 等を初回コミットへ含めないよう、記録前に対象ファイルを確認してください。初期化だけでは全秘密情報の自動検出を保証しません。
 

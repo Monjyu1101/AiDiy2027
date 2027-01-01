@@ -20,8 +20,10 @@ const MAX_FILES = 30000;
 const BACKUP_EXCLUDED_DIRS = new Set(rules.backupDirectories);
 const BACKUP_EXCLUDED_FILES = new Set(rules.backupFiles);
 // .gitignore の **/_AIDIY/aidiy_*/ と同じディレクトリ条件。* は名前内だけに一致する。
-const BACKUP_EXCLUDED_PATHS = rules.backupPaths.map(pattern => new RegExp(`^${pattern.split('*')
-  .map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*')}$`));
+const wildcard = pattern => pattern.split('*')
+  .map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*');
+const BACKUP_EXCLUDED_PATHS = rules.backupPaths.map(pattern => new RegExp(`^${wildcard(pattern)}$`));
+const CREDENTIAL_FILES = new RegExp(`^(?:${rules.credentialFilePatterns.map(wildcard).join('|')})$`, 'i');
 const backupPathAllowed = path => {
   const parts = resolve(path).split(sep);
   return !parts.some((part, index) => BACKUP_EXCLUDED_PATHS.some(pattern => pattern.test(`${part}/${parts[index + 1]}`)));
@@ -30,10 +32,11 @@ const BACKUP_EXCLUDED_EXTENSIONS = rules.backupExtensions;
 const WINDOWS_RESERVED = new Set(['con', 'prn', 'aux', 'nul', 'null',
   ...Array.from({ length: 9 }, (_, i) => `com${i + 1}`), ...Array.from({ length: 9 }, (_, i) => `lpt${i + 1}`)]);
 const MAX_BACKUP_FILES = 100000;   // バックアップがキャンセルする件数と同じ
-const temporaryDirectories = new Set(rules.temporaryDirectories);
+const temporaryOrCredentialDirs = new Set([...rules.temporaryDirectories, ...rules.credentialDirectories]);
 const temporaryFilePrefixes = rules.temporaryFilePrefixes;
-const backupDirAllowed = name => !BACKUP_EXCLUDED_DIRS.has(name) && !temporaryDirectories.has(name.toLowerCase()) && !name.startsWith('.');
+const backupDirAllowed = name => !BACKUP_EXCLUDED_DIRS.has(name) && !temporaryOrCredentialDirs.has(name.toLowerCase()) && !name.startsWith('.');
 const backupFileAllowed = name => !BACKUP_EXCLUDED_FILES.has(name)
+  && !CREDENTIAL_FILES.test(name)
   && !temporaryFilePrefixes.some(prefix => name.toLowerCase().startsWith(prefix))
   && !name.startsWith('~$') // Officeの一時ロック。Pythonの共通バックアップ判定と合わせる。
   && !BACKUP_EXCLUDED_EXTENSIONS.some(ext => name.endsWith(ext))

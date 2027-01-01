@@ -42,10 +42,10 @@
     {
       "file": "セルフテスト,aidiy_codex,操作編.pdf",
       "pages": 8,
-      "sha256": "e33925952ae6b8e9cd6eb6a32b0e4a271b858712f3313fdfa68bc3c4e64592ea",
-      "source_sha256": "db1086ca618a4c033bdc94a33f172e1437d9c5c8653b5a91a7e4029f68ff829f",
-      "review": "_build.py を案内する現行Markdownから再生成。過去の実機記録を保持。",
-      "alignment_review": "2026-12-21: 全ページを画像化して表示を確認し、現行本文・生成PDFのSHA-256を照合。実機の再試験は行っていない。",
+      "sha256": "eecbf86a4a93e7b13e8fe84aae3d115ec28fa61bfed5f89732d770bca8d52796",
+      "source_sha256": "62ecdb8f2abeaf0ea0aa89ed56b36bc0344868a0d0add39da3f7946eb326b056",
+      "review": "Codex 0.180.0 の実行版と推論強度・速度指定を反映し、旧版実機試験と今回の模擬接続を区別した。",
+      "alignment_review": "2027-01-01 に全ページを画像で確認し、Markdown と PDF の SHA-256 を照合。旧版の操作画面は撮影当時のまま掲載。",
       "generation": "総合テストPDF.mjs / Headless Chromium"
     },
     {

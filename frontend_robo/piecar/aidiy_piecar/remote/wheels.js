@@ -18,7 +18,7 @@ const PieCarWheels=(()=>{
     if(directionOf(left,right)!==operation) return null;
     return {命令:"操縦",左輪推力:left,右輪推力:right,操縦秒数:seconds};
   }
-  const vehicle=typeof module==="undefined" ? RoboVehicleBT : require("../../../protocol/robo_vehicle_bt.js");
+  const vehicle=(typeof module==="undefined" ? RoboVehicleBT : require("../../../protocol/robo_vehicle_bt.js")).piecar;
   function preset(direction,power) {
     if(!Object.hasOwn(signs,direction) || !Number.isInteger(power) || power<1 || power>100) return null;
     const [left,right]=signs[direction];

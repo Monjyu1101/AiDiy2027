@@ -53,7 +53,7 @@ class TestSession(unittest.TestCase):
         self.distance, self.lines = 24.68, "-----"
         self.assertEqual(self.session.control.read().frame().decode(), "S24.68,-----#")
         self.assertTrue(self.session.drive(i, (.25, .25)))
-        self.assertEqual(self.session.control.wheel_outputs, (5, 5))
+        self.assertEqual(self.session.control.wheel_outputs, (15, 15))
         self.session.stop(i)
         self.lines = "00000"
         for key, motion in zip(("前進", "後退", "左折", "右折", "左回転", "右回転"), [(1, 1), (-1, -1), (0, 1), (1, 0), (-1, 1), (1, -1)]):
@@ -103,18 +103,18 @@ class TestSession(unittest.TestCase):
         self.distance = 2
         self.session.tick()
         self.assertFalse(self.session.blocked)
-        self.assertEqual(self.session.control.wheel_outputs, (5, 5))
+        self.assertEqual(self.session.control.wheel_outputs, (15, 15))
         self.session.stop(i)
         self.now += .2
         self.assertTrue(self.session.drive(i, (-25/100, -25/100)))
         self.lines = "11111"
         self.session.tick()
         self.assertEqual(self.motor.motion, (-1, -1))
-        self.assertEqual(self.session.control.wheel_outputs, (-5, -5))
+        self.assertEqual(self.session.control.wheel_outputs, (-15, -15))
         self.lines = "00000"
         self.now += .2
         self.assertTrue(self.session.renew(i))
-        self.assertEqual(self.session.control.wheel_outputs, (-5, -5))
+        self.assertEqual(self.session.control.wheel_outputs, (-15, -15))
         self.session.stop(i)
         self.assertEqual(self.motor.motion, (0, 0))
 
@@ -163,7 +163,7 @@ class TestSession(unittest.TestCase):
                 self.session.drive(ident, (1, 1), limit=invalid)
             self.assertEqual(self.motor.motion, (0, 0))
         self.assertTrue(self.session.drive(ident, (25/100, 25/100), .2))
-        self.assertEqual((self.motor.motion, self.motor.pwm_percent), ((1, 1), 5))
+        self.assertEqual((self.motor.motion, self.motor.pwm_percent), ((1, 1), 15))
         self.now += .21
         self.session.tick()
         self.assertEqual(self.motor.motion, (0, 0))
@@ -171,7 +171,7 @@ class TestSession(unittest.TestCase):
         self.fresh(ident)
         self.distance = 1
         self.assertTrue(self.session.drive(ident, (1, 1)))
-        self.assertEqual(self.session.control.wheel_outputs, (5, 5))
+        self.assertEqual(self.session.control.wheel_outputs, (15, 15))
 
     def test_held_turn_slows_on_stale_video_without_rearming_or_losing_ratio(self):
         i = self.session.open("pc")
@@ -182,13 +182,13 @@ class TestSession(unittest.TestCase):
         self.session.synchronize(i, self.session.serial)
         self.now += .12
         self.session.tick()
-        self.assertEqual(self.session.control.wheel_outputs, (-5, 10))
+        self.assertEqual(self.session.control.wheel_outputs, (-12.5, 25))
         self.now += .37
         self.session.tick()
-        self.assertEqual(self.session.control.wheel_outputs, (-2.5, 5))
+        self.assertEqual(self.session.control.wheel_outputs, (-7.5, 15))
         self.assertTrue(self.session.renew(i))
         self.fresh(i)
-        self.assertEqual(self.session.control.wheel_outputs, (-2.5, 5))
+        self.assertEqual(self.session.control.wheel_outputs, (-7.5, 15))
         self.now += 1
         self.session.tick()
         self.assertEqual(self.motor.motion, (0, 0))
@@ -206,7 +206,7 @@ class TestSession(unittest.TestCase):
         self.session.publish(JPEG)  # The camera is active, but the displayed frame is old.
         self.assertFalse(self.session.fresh())
         self.assertTrue(self.session.drive(ident, (.25, .25)))
-        self.assertEqual(self.session.control.wheel_outputs, (5, 5))
+        self.assertEqual(self.session.control.wheel_outputs, (15, 15))
 
     def test_renew_with_old_frame_crawls_but_never_restores_an_expired_hold(self):
         ident = self.session.open("pc")
@@ -230,7 +230,7 @@ class TestSession(unittest.TestCase):
         self.session.synchronize(ident, 0)
         self.now += .41
         self.assertTrue(self.session.renew(ident))
-        self.assertEqual(self.session.control.wheel_outputs, (5, 5))
+        self.assertEqual(self.session.control.wheel_outputs, (15, 15))
         self.session.stop(ident)
         self.assertFalse(self.session.renew(ident))
         self.assertEqual(self.motor.motion, (0,0))
@@ -759,7 +759,7 @@ const {openTransport}=require(process.argv[1]);
    // 正面からのカーブ、復帰前の切り返し、正面に復帰した後のカーブを区別する。
    for(const [left,right,label,angle,leftOutput,rightOutput,recenter] of [
      [.5,.45,"右折",3,50,45,false],
-     [.45,.5,"左折",-3,4.5,5,false],
+     [.45,.5,"左折",-3,13.5,15,false],
      [.45,.5,"左折",-3,45,50,true],
    ]) {
      const whenStopped=last;

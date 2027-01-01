@@ -75,7 +75,7 @@ class Monitor(unittest.TestCase):
         try:
             for cmd in (b"?#", b"V4#", b"F,25,25#"):
                 control.receive(cmd)
-            self.assertEqual(control.pwm_percent, 5)
+            self.assertEqual(control.pwm_percent, 15)
             screen.submit(monitor("S12.50,00100#", "F", control.pwm_percent, "drive-v4"))
             self.assertTrue(started.wait(1))
             clock[0] = 1.

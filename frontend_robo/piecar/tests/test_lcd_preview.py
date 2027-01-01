@@ -195,7 +195,7 @@ class CameraPanel(unittest.TestCase):
 
     def test_speed_label_and_command_value_on_both_transports(self):
         for link in ("BT", "Wi-Fi"):
-            for power in (0, 5, 10, 40, 80, 100):
+            for power in (0, 5, 10, 15, 25, 40, 80, 100):
                 draw = monitor("S18.00,00000#", "F" if power else "stop", power, "drive-v4", link,
                                [255] * 64, [180] * 64)
                 self.assertEqual([op[-1] for op in draw[-2:]], ["速度", f"{power}%"])

@@ -36,8 +36,11 @@ class Targets(unittest.TestCase):
                 for args, expected in ((["--auto"], "all"), (["--target", "all"], "all"),
                                        (["--target", "piecar"], "piecar"),
                                        (["--target", "tinybit"], "tinybit"), (["--target", "esp32dsp"], "esp32dsp")):
-                    with patch.object(sys, "argv", [filename, *args]), patch.object(common, "選択処理") as run:
+                    with (patch.object(sys, "argv", [filename, *args]), patch.object(common, "選択処理") as run,
+                          patch("builtins.input") as ask):
                         runpy.run_path(str(ROBO / filename), run_name="__main__")
+                        ask.assert_not_called()
+                        self.assertEqual(run.call_count, 1)
                         self.assertEqual(run.call_args.args[0], expected)
 
     def test_interactive_choices_from_all_three_entrypoints(self):
@@ -61,6 +64,9 @@ class Targets(unittest.TestCase):
                 default_auto = filename != "_cleanup.py"
                 if answers == [""] and default_auto:
                     expected = "all"
+                confirm_build = filename == "_setup.py" and expected is not None
+                if confirm_build:
+                    answers = [*answers, "n"]
                 with self.subTest(filename=filename, answers=answers), contextlib.redirect_stdout(io.StringIO()):
                     with patch.object(sys, "argv", [filename]), patch("builtins.input", side_effect=answers) as ask, patch.object(common, "選択処理") as run:
                         if expected is None:
@@ -71,11 +77,70 @@ class Targets(unittest.TestCase):
                         else:
                             runpy.run_path(str(ROBO / filename), run_name="__main__")
                             self.assertEqual(run.call_args.args[0], expected)
-                        self.assertEqual(ask.call_count, count)
+                        self.assertEqual(ask.call_count, count + int(confirm_build))
+                        if confirm_build:
+                            self.assertEqual(ask.call_args.args[0], "ビルドしますか？ y/n/[a]auto ? ")
+                            self.assertEqual(run.call_count, 1)
                         self.assertEqual(ask.call_args_list[0].args[0], f"{label}しますか？ " + ("y/n/[a]auto ? " if default_auto else "y/[n]/a(auto) ? "))
                         if count == 4:
-                            self.assertEqual([c.args[0] for c in ask.call_args_list[1:]],
+                            self.assertEqual([c.args[0] for c in ask.call_args_list[1:count]],
                                              ["Tiny:bit [Y]/n ? ", "PieCar [Y]/n ? ", "esp32dsp [Y]/n ? "])
+
+    def test_confirm_build_before_setup_only_for_selected_products(self):
+        selected = ["y", "n", "y", "y"]
+        pair = ("piecar", "esp32dsp")
+        cases = [
+            (["", ""], "all", "all"),
+            (["a", "?", "A"], "all", "all"),
+            (["a", "y", "n", "", "n"], "all", "piecar"),
+            (["a", "y", "n", "n", "n"], "all", None),
+            (["a", EOFError()], "all", None),
+            ([*selected, ""], pair, pair),
+            ([*selected, "y", "n", ""], pair, "esp32dsp"),
+            ([*selected, "y", "", EOFError()], pair, None),
+            (["y", "n", "y", "n", "y"], "piecar", "piecar"),
+        ]
+        for answers, setup_target, build_target in cases:
+            calls = []
+            def record(target, *callbacks, operation):
+                self.assertEqual(ask.call_count, len(answers))
+                calls.append((operation, target))
+            with (self.subTest(answers=answers), contextlib.redirect_stdout(io.StringIO()),
+                  patch.object(sys, "argv", ["_setup.py"]),
+                  patch("builtins.input", side_effect=answers) as ask,
+                  patch.object(common, "選択処理", side_effect=record)):
+                runpy.run_path(str(ROBO / "_setup.py"), run_name="__main__")
+                expected = [("セットアップ", setup_target)]
+                if build_target:
+                    expected.append(("ビルド", build_target))
+                self.assertEqual(calls, expected)
+                if answers[:5] == [*selected, "y"]:
+                    self.assertEqual([c.args[0] for c in ask.call_args_list[5:]],
+                                     ["PieCar [Y]/n ? ", "esp32dsp [Y]/n ? "])
+
+    def test_setup_runs_normal_build_and_reports_errors(self):
+        for failure in (None, "setup", "build"):
+            with (self.subTest(failure=failure), contextlib.redirect_stdout(io.StringIO()),
+                  contextlib.redirect_stderr(io.StringIO()) as errors,
+                  patch.object(sys, "argv", ["_setup.py"]),
+                  patch("builtins.input", side_effect=["y", "n", "", "n", ""]),
+                  patch.object(common, "setup_piecar") as setup,
+                  patch.object(common, "build_piecar") as build):
+                if failure:
+                    (setup if failure == "setup" else build).side_effect = ValueError("fixture")
+                    with self.assertRaises(SystemExit) as stopped:
+                        runpy.run_path(str(ROBO / "_setup.py"), run_name="__main__")
+                    self.assertEqual(stopped.exception.code, 1)
+                    self.assertIn("PieCar: fixture", errors.getvalue())
+                    if failure == "build":
+                        self.assertIn("Robo ビルド結果: 失敗した製品", errors.getvalue())
+                else:
+                    runpy.run_path(str(ROBO / "_setup.py"), run_name="__main__")
+                setup.assert_called_once_with()
+                if failure == "setup":
+                    build.assert_not_called()
+                else:
+                    build.assert_called_once_with(False)
 
     def test_setup_and_build_display_each_heading_before_running_module(self):
         for filename, operation in (("_setup.py", "セットアップ"), ("_build.py", "ビルド")):
@@ -329,6 +394,41 @@ class PieCarWork(unittest.TestCase):
 
 
 class IndependentPieCar(unittest.TestCase):
+    def test_cached_setup_prepares_pc_before_launch_and_cleanup_keeps_credentials(self):
+        from piecar import pc_auth
+        home = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        project = home / "project"
+        root = project / "frontend_robo/piecar"
+        work = root / ".piecar"
+        python = common._python(work, root)
+        python.parent.mkdir(parents=True)
+        python.touch()
+        (root / "requirements-build.txt").touch()
+        (work / ".owner").write_text(common.OWNER, encoding="utf-8")
+        profile = project / "_AIDIY/aidiy_piecar/piecar_wifi.json"
+        pending = home / ".aidiy/frontend_robo" / pc_auth.PENDING
+        with (patch.object(Path, "home", return_value=home),
+              patch.object(common, "setup_reuse") as reuse,
+              patch.object(common, "prepare_piecar_hands"),
+              patch.object(common.launcher, "install") as install,
+              patch.object(common.launcher, "remove"),
+              patch.object(common, "stop_for_cleanup"),
+              patch.object(common.subprocess, "run") as run):
+            cache = reuse.return_value
+            cache.ready.return_value = True
+            reuse.return_value = cache, "cache"
+            common.setup_piecar(root)
+            self.assertTrue(profile.is_file())
+            original = pending.read_bytes()
+            profile.unlink()
+            common.setup_piecar(root)
+            self.assertEqual(install.call_count, 2)
+            run.assert_not_called()
+            common.cleanup_piecar(root)
+        self.assertFalse(work.exists())
+        self.assertTrue(profile.is_file())
+        self.assertTrue(pending.read_bytes() == original)
+
     def test_cleanup_only_checks_and_removes_the_selected_environment(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -349,9 +449,25 @@ class IndependentPieCar(unittest.TestCase):
     def test_standalone_scripts_route_to_piecar(self):
         for action in ("setup","cleanup"):
             with self.subTest(action=action), patch.object(sys,"argv",[f"_{action}.py"]), \
-                 patch.object(common, action + "_piecar") as run:
+                 patch.object(common, action + "_piecar") as run, patch("builtins.input", return_value="n"):
                 runpy.run_path(str(ROBO / "piecar" / f"_{action}.py"),run_name="__main__")
                 run.assert_called_once_with()
+
+    def test_standalone_setup_asks_before_setup_then_runs_its_own_build(self):
+        from esp32dsp import tools
+        for product, module, suffix in (("piecar", common, "_piecar"), ("esp32dsp", tools, "")):
+            for answer in ("", "y", "n"):
+                events = []
+                def ask(prompt):
+                    events.append(prompt)
+                    return answer
+                with (self.subTest(product=product, answer=answer), patch.dict(sys.modules, {"tools": tools}),
+                      patch.object(sys, "argv", ["_setup.py"]), patch("builtins.input", side_effect=ask),
+                      patch.object(module, "setup" + suffix, side_effect=lambda: events.append("setup")),
+                      patch.object(module, "build" + suffix, side_effect=lambda: events.append("build"))):
+                    runpy.run_path(str(ROBO / product / "_setup.py"), run_name="__main__")
+                    self.assertEqual(events, ["ビルドしますか？ y/n/[a]auto ? ", "setup"] +
+                                     (["build"] if answer != "n" else []))
 
 
 class RemoteCleanup(unittest.TestCase):

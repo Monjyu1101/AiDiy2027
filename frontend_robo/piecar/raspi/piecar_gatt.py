@@ -646,7 +646,7 @@ async def run(args, control, sample, pan=None, *, on_ready=None, diagnostics=Non
 
         async def watchdog():
             while not stop.is_set():
-                if sample and control.session is not None and not rx.aligning and (not control.sonar or control.sonar.angle is not None):
+                if sample and control.session is not None and not rx.aligning and control.can_measure:
                     sample.update()
                     sample.report(control.history)
                 rx.tick()

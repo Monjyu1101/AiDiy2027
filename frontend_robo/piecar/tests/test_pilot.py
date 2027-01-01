@@ -64,7 +64,7 @@ class Policy(unittest.TestCase):
         self.assertIsNone(self.step(None, ms=700))
 
     def test_held_or_unknown_gesture_never_repeats(self):
-        for sign, result in (("上", drive(-.05, -.05, .1)), ("下", drive(.05, .05, .1)),
+        for sign, result in (("上", drive(-.15, -.15, .1)), ("下", drive(.15, .15, .1)),
                              ("左", point(-15)), ("右", point(15))):
             self.reset()
             self.assertEqual([self.step(sign=sign) for _ in range(3)], [None, None, result])
@@ -290,7 +290,7 @@ def 操縦を開始():
         for _ in range(3):
             await self.observe(sign="上")
         self.assertEqual(self.motor.motion, (-1, -1))
-        self.assertEqual(self.session.control.thrust, (-.05, -.05))
+        self.assertEqual(self.session.control.thrust, (-.15, -.15))
         self.assertEqual(self.session.control.duration, .1)
         for _ in range(6):
             await self.observe(sign="上", advance=.4)
@@ -351,11 +351,11 @@ def 操縦を開始():
         self.sample = Reading(102.9, "00001", 1, 6000)
         self.session.tick()
         self.assertTrue(self.pilot.running)
-        self.assertEqual(self.session.control.wheel_outputs, (5, -5))
+        self.assertEqual(self.session.control.wheel_outputs, (15, -15))
         self.sample = Reading(102.9, "00-00", 1, 6000)
         self.session.tick()
         self.assertTrue(self.pilot.running)
-        self.assertEqual(self.session.control.wheel_outputs, (5, -5))
+        self.assertEqual(self.session.control.wheel_outputs, (15, -15))
         self.sample = Reading(102.9, "00?00", 1, 6000)
         self.session.tick()
         self.assertFalse(self.pilot.running)
@@ -472,7 +472,7 @@ def 操縦を開始():
         self.assertEqual(self.motor.motion, (0, 0))
 
     async def test_trial_rejects_hardware_or_unapproved_destination_and_unbounded_power(self):
-        for command in (dict(point(15), device="液晶"), drive(.31, .3, .1), drive(.2, .2, .17), drive(-.06, -.06, .1), point(31),
+        for command in (dict(point(15), device="液晶"), drive(.31, .3, .1), drive(.2, .2, .17), drive(-.16, -.16, .1), point(31),
                         dict(point(0), params=dict(角度=0, device="操縦部"))):
             bad = ('def 操縦を開始():\n    return lambda x: {"表示":"検査", "要求":'+repr(command)+'}\n').encode()
             await self.stage(bad, device=NAME, expected="failed")

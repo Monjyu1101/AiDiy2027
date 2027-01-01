@@ -518,7 +518,7 @@ const pair={remote:"127.0.0.1",local:"127.0.0.1"};
         self.assertIn("program confirmed", self.stages)
         self.assertEqual(self.state.control.direction, "F")
         # 最初のサンプルが操縦直前の場合もある。接続中の実際の出力率を待つ。
-        expected = monitor("S15.25,00100#", "F", 5, "mock")
+        expected = monitor("S15.25,00100#", "F", 15, "mock")
         for _ in range(4):
             if await asyncio.wait_for(frames.get(), .6) == expected:
                 break

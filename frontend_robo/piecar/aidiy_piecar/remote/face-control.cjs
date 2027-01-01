@@ -4,7 +4,7 @@ const {readFile}=require("node:fs/promises");
 const {createHash}=require("node:crypto");
 const {setTimeout:delay}=require("node:timers/promises");
 const {scanAngles,scanSonar,centerSonar,reading}=require("./sonar-scan.cjs");
-const {directions,singleStep}=require("./wheels.js");
+const {directions,singleStep,defaultSpeeds}=require("./wheels.js");
 const path=require("node:path");
 
 // ESP32DSP 収録の pico facefinder (MIT)。PC から送るのはオンにする時だけ。
@@ -49,7 +49,7 @@ function obstacle(data,positioning=false,byVoice=false) {
 const signs=new Map([[-2,"上"],[-1,"左"],[0,"なし"],[1,"右"],[2,"下"]]);
 
 // PC は確認済みの画像番号と指差しを通知する。進路も出力も車載モジュールが決める。
-function faceControl({control,write,focused,prepare,remove,fail,onPilot,audioReady=()=>false,startHands,lowPower=.10,clock=()=>performance.now(),model=readModel,preferences={}}) {
+function faceControl({control,write,focused,prepare,remove,fail,onPilot,audioReady=()=>false,startHands,lowPower=defaultSpeeds.低速/100,clock=()=>performance.now(),model=readModel,preferences={}}) {
   let serial=0, visual=false, pending=false, closed=false, label="";
   let shown=0, used=0, waiting, noticeUntil=0, generation=0;
   let automatic=false, installing=null, removing=null, sending=false, firstDetection=null;

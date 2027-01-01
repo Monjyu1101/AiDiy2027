@@ -286,7 +286,7 @@ def 前方距離計(*args):
         self.sample = Reading(18., "00000")
         self.now += .15
         self.session.tick()
-        self.assertEqual(self.session.control.wheel_outputs, (5, 5))
+        self.assertEqual(self.session.control.wheel_outputs, (15, 15))
         await self.ok("renewAction", device="操縦部", action=action["action"], sync=await self.sync())
         self.assertEqual(self.motor.motion, (0, 0))
         await self.ok("executeCommand", device="操縦部", command="停止", params={})
@@ -651,14 +651,14 @@ def 描画(掲示板, モード, monitor):
         self.assertGreater(data["距離"], 2)
         await self.ok("executeCommand", device="操縦部", command="操縦",
                       params=dict(左輪推力=.5, 右輪推力=.4, 操縦秒数=.2), sync=await self.sync())
-        self.assertEqual(self.session.control.wheel_outputs, (5, 4))
+        self.assertEqual(self.session.control.wheel_outputs, (15, 12))
         await self.ok("executeCommand", device="操縦部", command="停止", params={})
         self.assertEqual(self.motor.motion, (0, 0))
         self.now += .2
         self.sample = Reading(1.715, "00-00", 12, 100, (4000, 100, None))
         await self.ok("executeCommand", device="操縦部", command="操縦",
                       params=dict(左輪推力=.5, 右輪推力=.4, 操縦秒数=.2), sync=await self.sync())
-        self.assertEqual(self.session.control.wheel_outputs, (5, 4))
+        self.assertEqual(self.session.control.wheel_outputs, (15, 12))
         await self.ok("executeCommand", device="操縦部", command="停止", params={})
         self.assertEqual(self.motor.motion, (0, 0))
 

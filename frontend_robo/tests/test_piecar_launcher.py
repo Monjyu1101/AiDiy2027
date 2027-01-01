@@ -23,10 +23,11 @@ class Launcher(unittest.TestCase):
     def test_setup_installs_commands_and_cleanup_only_removes_owned(self):
         with tempfile.TemporaryDirectory(prefix="AiDiy テスト ") as directory:
             home = Path(directory).resolve()
-            root = home / "piecar"
-            shutil.copytree(ROBO / "protocol", home / "protocol")
-            shutil.copytree(ROBO / "desktop", home / "desktop")
-            shutil.copytree(ROBO / "piecar", home / "piecar",
+            robo = home / "frontend_robo"
+            root = robo / "piecar"
+            shutil.copytree(ROBO / "protocol", robo / "protocol")
+            shutil.copytree(ROBO / "desktop", robo / "desktop")
+            shutil.copytree(ROBO / "piecar", root,
                             ignore=shutil.ignore_patterns(".piecar", ".piecar.lock", "__pycache__"))
             work = root / ".piecar"
             exe = common._python(work, root)

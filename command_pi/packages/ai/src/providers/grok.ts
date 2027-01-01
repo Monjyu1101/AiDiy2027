@@ -4,10 +4,12 @@ import { loadGrokOAuth } from "../auth/oauth/load.ts";
 import { createProvider, type Provider } from "../models.ts";
 import { GROK_MODELS } from "./grok.models.ts";
 
-export function grokProvider(): Provider<"openai-responses"> {
+// Roam は設定とカタログの ID に本家の xai を使う。Pi 側の既定 ID は grok。
+export function grokProvider(id: "grok" | "xai" = "grok"): Provider<"openai-responses"> {
+	const models = Object.values(GROK_MODELS);
 	return createProvider({
-		id: "grok",
-		name: "Grok",
+		id,
+		name: id === "grok" ? "Grok" : "xAI",
 		baseUrl: "https://api.x.ai/v1",
 		auth: {
 			apiKey: envApiKeyAuth("Grok API key", ["XAI_API_KEY"]),
@@ -18,7 +20,7 @@ export function grokProvider(): Provider<"openai-responses"> {
 				load: loadGrokOAuth,
 			}),
 		},
-		models: Object.values(GROK_MODELS),
+		models: id === "grok" ? models : models.map((model) => ({ ...model, provider: id })),
 		api: openAIResponsesApi(),
 	});
 }

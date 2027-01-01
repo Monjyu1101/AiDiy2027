@@ -9,8 +9,9 @@ from __future__ import annotations
 import os
 import importlib.util
 import json
+import re
 from contextlib import contextmanager
-from fnmatch import fnmatchcase
+from fnmatch import fnmatchcase, translate
 from pathlib import Path
 import shutil
 import stat
@@ -26,8 +27,9 @@ _フォルダ除外規則 = json.loads(
     (Path(__file__).resolve().parents[1] / "backend_server" / "core_router" / "フォルダ除外規則.json")
     .read_text(encoding="utf-8")
 )
-_一時フォルダ名 = frozenset(_フォルダ除外規則["temporaryDirectories"])
+_一時または認証フォルダ名 = frozenset(_フォルダ除外規則["temporaryDirectories"] + _フォルダ除外規則["credentialDirectories"])
 _一時ファイルの接頭辞 = tuple(_フォルダ除外規則["temporaryFilePrefixes"])
+_認証ファイル = re.compile("|".join(map(translate, _フォルダ除外規則["credentialFilePatterns"])), re.IGNORECASE)
 
 
 def _load_setup_module():
@@ -156,10 +158,12 @@ def commit_local_backup(base_dir, files, *, excluded_dirs=(), excluded_files=(),
             path = Path(name)
             if path.is_absolute() or ".." in path.parts or not path.parts:
                 continue
+            if _認証ファイル.fullmatch(path.name):
+                continue
             if any(part in dirs for part in path.parts[:-1]) or path.name in names or path.name.startswith(".env.") or path.name.endswith(suffixes):
                 continue
             folder_parts = path.parts[:-1]
-            if path.name.lower().startswith(_一時ファイルの接頭辞) or any(part.lower() in _一時フォルダ名 for part in folder_parts):
+            if path.name.lower().startswith(_一時ファイルの接頭辞) or any(part.lower() in _一時または認証フォルダ名 for part in folder_parts):
                 continue
             # バックアップ元と同じディレクトリパターン。末尾の通常ファイル名は判定しない。
             if any(fnmatchcase(parent, parent_pattern) and fnmatchcase(child, child_pattern)

@@ -31,6 +31,15 @@ test("初回に _AIDIY/aidiy_piecar へ接続設定だけを生成し、接続�
   assert.equal(await fs.readFile(file,"utf8"), initial);
 });
 
+test("セットアップ済みで車体未登録なら SD の登録方法を案内する", async t => {
+  const {base, auth} = await workspace(t);
+  await fs.mkdir(auth, {recursive:true});
+  const token = randomBytes(32).toString("base64url");
+  await fs.writeFile(path.join(auth, "piecar-wifi-token.pending"), token, {mode:0o600});
+  await assert.rejects(config(base, auth), e =>
+    /認証キーは準備済み.*SD書き込み.*2 台目/.test(e.message) && !e.message.includes(token));
+});
+
 test("接続設定はプロジェクト単位で保存し、認証ファイルは PC 側から再読込する", async t => {
   const {base, dir, auth, file} = await workspace(t);
   const initial = await ensureProfile(base);

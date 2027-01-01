@@ -59,6 +59,14 @@ class LocalGitSetupTests(unittest.TestCase):
         self.assertEqual(ensure_local_git(self.root)[0], "skipped")
         self.assertEqual((self.root / ".git_local" / "config").read_bytes(), before)
 
+    def test_initial_exclude_keeps_oauth_out_without_gitignore(self):
+        self.assertEqual(ensure_local_git(self.root)[0], "created")
+        for name in (".gemini/oauth_creds.json", ".pi/agent/auth.json", "other/.credentials.json",
+                     "other/mcp-tokens/server.json", "custom/mcp-auth.json", "nested/google_token.json",
+                     ".codex/.auth-AbCd12", "other/.oauth_creds.json.24.123.0.tmp", "_config/AiDiy_key.json"):
+            self.assertEqual(self.git("check-ignore", "-q", "--", name).returncode, 0, name)
+        self.assertEqual(self.git("check-ignore", "-q", "--", "auth.example.json").returncode, 1)
+
     def test_gitignore_not_recorded_but_rules_apply(self):
         ignore = self.root / ".gitignore"
         ignore.write_text("private.txt\n")

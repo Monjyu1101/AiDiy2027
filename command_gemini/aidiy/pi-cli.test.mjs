@@ -8,6 +8,30 @@ import {pathToFileURL} from 'node:url';
 import {spawn} from 'node:child_process';
 import {createServer} from 'node:http';
 
+test('通常起動と OAuth モデル一覧は同じホームを使い、作業ツリーへの保存先変更を継承しない', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'gemini-home-'));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 }));
+  const entry = 'command_gemini/aidiy/aidiy_gemini.mjs';
+  for (const file of [entry, 'scripts/aidiy-cli-environment.mjs']) {
+    await mkdir(dirname(join(root, file)), { recursive: true });
+    await writeFile(join(root, file), await readFile(resolve(import.meta.dirname, '../..', file)));
+  }
+  await mkdir(join(root, 'command_gemini/bundle'), { recursive: true });
+  await writeFile(join(root, 'command_gemini/bundle/gemini.js'), `
+    const env = process.env;
+    if ('GEMINI_CLI_HOME' in env || 'AIDIY_GEMINI_PROVIDER' in env || 'GOOGLE_APPLICATION_CREDENTIALS' in env) process.exit(21);
+    if (env.HOME !== env.USERPROFILE || env.HOME !== process.cwd()) process.exit(22);
+    if (process.argv.includes('--list-models') !== (env.AIDIY_GEMINI_OAUTH_CATALOG === '1')) process.exit(23);
+  `);
+  for (const arg of ['--version', '--list-oauth-models']) {
+    const env = { HOME: root, USERPROFILE: root, GEMINI_CLI_HOME: join(root, 'project'),
+      GOOGLE_APPLICATION_CREDENTIALS: join(root, 'project/other.json'), AIDIY_GEMINI_PROVIDER: 'unused' };
+    const child = spawn(process.execPath, [join(root, entry), arg], { env, cwd: root, stdio: 'ignore' });
+    const code = await new Promise((resolve, reject) => child.on('error', reject).on('close', resolve));
+    assert.equal(code, 0, arg);
+  }
+});
+
 test('bundled Gemini uses OpenAI OAuth, executes its file tool and honors the inherited proxy', {timeout:90000},async t=>{
  const root=resolve(import.meta.dirname,'../..');
  const directory=await mkdtemp(join(tmpdir(),'gemini-oauth-cli-'));

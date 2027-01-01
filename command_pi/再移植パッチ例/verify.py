@@ -25,6 +25,16 @@ SAMPLES = (
     "007-node-search.patch",
     "008-terminal-and-input.patch",
 )
+AUTH_SAMPLE = "004-auth-and-payload.patch"
+OAUTH_SOURCES = (
+    "apps/roam/src/api/v1/shared/providers.ts",
+    "packages/coding-agent/src/core/client-identity.ts",
+)
+AUTH_PATHS = (
+    *OAUTH_SOURCES, "packages/ai/src/providers/google-ai-ultra.ts", "packages/coding-agent/README.md",
+    "packages/coding-agent/src/core/auth-guidance.ts", "packages/coding-agent/src/core/model-runtime.ts",
+    "packages/coding-agent/src/core/sdk.ts", "packages/coding-agent/src/migrations.ts",
+)
 HISTORY = "001-tool-call-abort.patch"
 PARENT = "14ab6219c426daf45eb8d7ffb329e2cb5f0bfeb4"
 CHANGE = "b2818da31ca14ec80ec321356f26cd709d7b44f6"
@@ -48,6 +58,7 @@ FORMATTING = {
 FIXTURE = "packages/durable/test/image-fixtures.ts"
 # 同梱側にだけある、パッチから参照される実装。
 SUPPORT = (
+    "packages/ai/src/utils/aidiy-google-client.ts", "scripts/aidiy-google-client.test.mjs",
     "packages/coding-agent/src/core/aidiy-auth-policy.ts", "packages/coding-agent/src/core/aidiy-effort-routes.ts",
     "packages/coding-agent/src/core/aidiy-model-order.ts", "packages/coding-agent/src/core/aidiy-security.ts",
     "packages/coding-agent/src/utils/node-grep.ts", "packages/tui/src/file-search.ts",
@@ -78,10 +89,60 @@ def blob(data: bytes) -> str:
     return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
 
 
+def check_client_literals(data: bytes, name: str) -> None:
+    if re.search(rb'(?:GOCSPX-|R09DU1BYL|[0-9]+-[A-Za-z0-9-]+\.apps\.googleusercontent\.com)', data):
+        raise ValueError(f"Google OAuth の固定値を除去してください: {name}")
+
+
+def baseline(upstream: Path, path: str) -> bytes:
+    data = git(upstream, "cat-file", "blob", f"{COMMIT}:{path}")
+    if path in OAUTH_SOURCES:
+        # 削除行・一時ファイルにも本家専用の値を残さない。上流の宣言が変わったら再確認する。
+        pattern = rb'(?m)^(\tclient(Id|Secret): )"([^"\r\n]+)",$'
+        pairs = re.findall(pattern, data)
+        if [key for _, key, _ in pairs] != [b"Id", b"Secret"]:
+            raise ValueError(f"本家の OAuth クライアント宣言が変わりました: {path}")
+        data = re.sub(pattern, rb'\1"",', data)
+        if any(value in data for _, _, value in pairs):
+            raise ValueError(f"本家の OAuth 固定値を除去できません: {path}")
+    check_client_literals(data, path)
+    return data
+
+
+def make_auth_sample(upstream: Path, output: Path) -> None:
+    """004 のみ新規ファイルに再生成する。Git に登録するのは空文字化を済ませた基準だけ。"""
+    with tempfile.TemporaryDirectory(prefix="aidiy-pi-sample-") as folder:
+        temp = Path(folder)
+        git(temp, "init", "-q", "--template=")
+        for path in AUTH_PATHS:
+            target = temp / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(baseline(upstream, path))
+        git(temp, "add", "-f", "--", *AUTH_PATHS)
+        for path in AUTH_PATHS:
+            data = source(PI / path)
+            check_client_literals(data, path)
+            (temp / path).write_bytes(data)
+        data = git(temp, "-c", "diff.suppressBlankEmpty=true", "diff", "--full-index", "--no-ext-diff",
+                   "--no-textconv", "--no-renames", "--no-color", "--", *AUTH_PATHS)
+        check_client_literals(data, AUTH_SAMPLE)
+        patch = temp / AUTH_SAMPLE
+        patch.write_bytes(data)
+        changes = headers(patch)
+        if set(changes) != set(AUTH_PATHS):
+            raise ValueError("004 の対象を再確認してください。")
+        replay(temp, patch, changes, upstream=upstream)
+        with output.open("xb") as stream:
+            stream.write(data)
+        print(f"OK  検証済みの 004 を出力しました: {output}")
+
+
 def headers(patch: Path) -> dict[str, tuple[str, str]]:
     # 既存の通常ファイルの変更だけを扱う。追加・改名・削除は手引きの別枠で管理する。
     changes = {}
-    for block in re.split(r"^diff --git ", patch.read_text(encoding="utf-8"), flags=re.M)[1:]:
+    data = source(patch)
+    check_client_literals(data, patch.name)
+    for block in re.split(r"^diff --git ", data.decode("utf-8"), flags=re.M)[1:]:
         match = re.match(
             r"a/([A-Za-z0-9_./-]+) b/\1\nindex ([0-9a-f]{40})\.\.([0-9a-f]{40}) 100644\n"
             r"--- a/\1\n\+\+\+ b/\1\n@@ ", block,
@@ -110,8 +171,9 @@ def replay(temp: Path, patch: Path, changes: dict[str, tuple[str, str]], *,
             start = git(PI.parent, "cat-file", "blob", f"{PARENT}:{path}")
             end = git(PI.parent, "cat-file", "blob", f"{CHANGE}:{path}")
         else:
-            start = git(upstream, "cat-file", "blob", f"{COMMIT}:{path}") if upstream else None
+            start = baseline(upstream, path) if upstream else None
             end = source(PI / path)
+            check_client_literals(end, path)
         check_blob(path, end, after, "適用先ソース")
         if start is not None:
             check_blob(path, start, before, "適用元ソース")
@@ -129,8 +191,6 @@ def replay(temp: Path, patch: Path, changes: dict[str, tuple[str, str]], *,
 
 def audit(upstream: Path, patched: set[str]) -> None:
     """パッチに現れない本家ファイルも、同梱方針に従って照合する。"""
-    if git(upstream, "rev-parse", "--verify", f"refs/tags/{TAG}^{{commit}}").decode().strip() != COMMIT:
-        raise ValueError(f"{TAG} のコミットが異なります。期待値 {COMMIT}")
     tree = {}
     for entry in git(upstream, "ls-tree", "-rz", COMMIT).rstrip(b"\0").split(b"\0"):
         meta, path = entry.decode("utf-8").split("\t", 1)
@@ -171,17 +231,31 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--upstream", type=Path, help=f"{TAG} を含む本家 Pi のローカル Git リポジトリ")
     parser.add_argument("--history", action="store_true", help="AiDiy の元コミットと親コミットで 001 も検証")
+    parser.add_argument("--write-auth-sample", type=Path, help="本家の固定値を除去し 004 を再生成する出力先（新規ファイル）")
     args = parser.parse_args()
+    if args.upstream:
+        commit = git(args.upstream, "rev-parse", "--verify", f"refs/tags/{TAG}^{{commit}}").decode().strip()
+        if commit != COMMIT:
+            raise ValueError(f"{TAG} のコミットが異なります。期待値 {COMMIT}")
+    if args.write_auth_sample and (not args.upstream or args.history):
+        parser.error("--write-auth-sample は --upstream と組み合わせ、--history は外してください。")
     package = json.loads((PI / "packages/coding-agent/package.json").read_text(encoding="utf-8"))
     if package.get("version") != TAG.removeprefix("v"):
         raise ValueError(f"coding-agent の版と修正例の基準 {TAG} が異なります。")
     for path in SUPPORT:
         if not (PI / path).is_file():
             raise ValueError(f"パッチと一緒に移植するソースがありません: {path}")
+    for path in (*OAUTH_SOURCES, "packages/ai/src/utils/aidiy-google-client.ts"):
+        check_client_literals(source(PI / path), path)
+    if args.write_auth_sample:
+        make_auth_sample(args.upstream, args.write_auth_sample)
+        return
     extra = {p.name for p in HERE.glob("*.patch")} - set(SAMPLES) - {HISTORY}
     if extra:
         raise ValueError(f"未登録のパッチ: {sorted(extra)}")
     samples = {HERE / name: headers(HERE / name) for name in SAMPLES}
+    if set(samples[HERE / AUTH_SAMPLE]) != set(AUTH_PATHS):
+        raise ValueError("004 の対象が一致しません。")
     paths: set[str] = set()
     for patch, changes in samples.items():
         if paths.intersection(changes) or LOOP in changes:

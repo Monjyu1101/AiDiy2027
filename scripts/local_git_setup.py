@@ -7,6 +7,7 @@
 """未管理の作業フォルダだけに、外部接続のないローカル Git を用意する。"""
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import shutil
@@ -59,6 +60,10 @@ def ensure_local_git(base_dir: Path) -> tuple[str, str]:
         # 探索中に別プロセスが管理情報を作成した場合も初期化しない。
         if has_existing_git_management(root):
             return "existing", "Git: 既存の管理環境があるため操作しません。"
+        # .gitignore のない配布先でも、初期化時点から CLI の共有認証を除外する。
+        rules = Path(__file__).resolve().parents[1] / "backend_server" / "core_router" / "フォルダ除外規則.json"
+        exclusions = json.loads(rules.read_text(encoding="utf-8"))
+        credentials = exclusions["credentialFilePatterns"] + [name + "/" for name in exclusions["credentialDirectories"]]
         # テンプレートの独自フックを持ち込まず、空の履歴だけを作る。
         result = run(f"--git-dir={metadata}", f"--work-tree={root}",
                      "init", "--template=", "--initial-branch=main")
@@ -73,6 +78,7 @@ def ensure_local_git(base_dir: Path) -> tuple[str, str]:
         exclude.parent.mkdir(parents=True, exist_ok=True)
         with exclude.open("a", encoding="utf-8") as stream:
             stream.write("\n# AiDiy local Git metadata, backup storage and ignore definitions\n/.git_local/\n.aidiy_backup/\n.backup_local/\n.aidiy_cache/\n.gitignore\n")
+            stream.write("\n".join(credentials) + "\n")
         return "created", "Git: .git_local を作成しました（ローカル履歴専用・未コミット）。"
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError):
         return "error", "Git: ローカル管理を準備できませんでした（既存情報は削除しません）。"

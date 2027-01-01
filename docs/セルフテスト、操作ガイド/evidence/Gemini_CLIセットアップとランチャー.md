@@ -44,5 +44,6 @@ Linux の再ビルド済みバンドルで通常起動の YOLO を確認しま�
 
 - ランチャーの `--version` と対話画面の `/about` は `0.76.0 (2026.12.31) + AiDiy`。括弧内は AiDiy 版の更新日。バンドルを直接起動した場合は配布元の `0.76.0-nightly.20261230.g4b0312ccb` を維持する。
 - Windows の配布用バンドルで `google_chat` と `freeai_chat` の生成要求を捕捉した。どちらも `User-Agent` の CLI 版は `0.76.0`。ACP の初期化応答の `agentInfo.version` も同じ値だった。実サービスへの送信は行っていない。
-- [MCP 結合試験](../../../command_gemini/aidiy/mcp_integration_test.mjs)で模擬 Google API の `User-Agent` とローカル MCP の `clientInfo.version` を `package.json` の数値版と照合した。Windows で Pi 連携を含む5件が成功した。
-- [再移植パッチ](../../../command_gemini/再移植パッチ例/README.md) 7 本を照合し、正方向で同梱版 2,663 ファイル、逆方向で本家 3,089 ファイルが一致した。
+- [MCP 結合試験](../../../command_gemini/aidiy/mcp_integration_test.mjs)で模擬 Google API の `User-Agent` とローカル MCP の `clientInfo.version` を `package.json` の数値版と照合した。Windows で Pi 連携を含む6件が成功した。
+- [ランチャーの試験](../../../command_gemini/aidiy/pi-cli.test.mjs)では隔離したホームを使い、通常起動と `--list-oauth-models` の両方で、作業ツリー内を指す `GEMINI_CLI_HOME` が引き継がれないことを確認した。個人の OAuth トークンは使っていない。
+- [再移植パッチ](../../../command_gemini/再移植パッチ例/README.md) 7 本を照合し、正方向で同梱版 2,663 ファイル、逆方向で本家 3,089 ファイルが一致した。 Git の実行属性を保った Linux 側の作業コピーでも再生成し、Windows で作った 7 本とバイト単位で一致した。

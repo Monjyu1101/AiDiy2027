@@ -62,6 +62,18 @@ class LocalBackupTests(unittest.TestCase):
         (self.root / "source.txt").write_text("source")
         self.assert_protected()
 
+    def test_credentials_skipped_for_existing_local_repo_without_ignore_files(self):
+        names = ['.gemini/oauth_creds.json', 'custom/.oauth_creds.json.1.2.0.tmp',
+                 'custom/auth.json.tmp.10.20', 'custom/.auth-rAnDOm', 'custom/.credentials.json',
+                 'custom/AiDiy_key.json', 'custom/mcp-tokens/example.json', 'custom/mcp-auth.json',
+                 'other/google_chat_user_tokens/user.json', '.pi/agent/auth.json', 'internal_auth.json', 'auth.example.json']
+        for name in names:
+            target = self.root / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text('fixture', encoding='utf-8')
+        self.assertEqual(self.snapshot()[0], 'created')
+        self.assertEqual(self.git('ls-tree', '-r', '--name-only', 'HEAD').stdout.splitlines(), ['auth.example.json'])
+
     def test_temp_prefixes_are_excluded_without_a_project_gitignore(self):
         excluded = ['temp_local.txt', 'nested/_temp_notes.md', 'nested/TeMp_資料.md',
                     'nested/files/tmp_', '_TMP_state.json', 'temp/private.txt',

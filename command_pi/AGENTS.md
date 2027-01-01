@@ -20,6 +20,7 @@ setup・起動・検証・モデル設定などの HowTo は [command_pi,AiDiy�
 | `aidiy/aidiy-providers.ts` | AiDiy モデル・キー・MCP・最終選択の連携 |
 | `aidiy/aidiy-auth.ts` | 資格情報を表示・更新しない `auth check` |
 | `aidiy/aidiy-oauth.ts` | Codex / Grok の共有ログイン |
+| `packages/ai/src/utils/aidiy-google-client.ts` | 同梱 Pi / Roam の Google AI Ultra 用のアプリ設定。本家の固定値はソース・修正例に含めない |
 | `aidiy/aidiy-cli.ts` / `aidiy-cli.py` | 既存 CodeAI 基盤への外部CLI委譲 |
 | `aidiy/aidiy-mode.ts` | YOLO / read-only の実行制約 |
 | `aidiy/assets/` | AiDiy Pi アイコンと帰属用の原本 |

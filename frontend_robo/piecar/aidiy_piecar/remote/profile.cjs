@@ -62,6 +62,12 @@ async function config(base = project, dir = credentials) {
   };
   const [ca, data] = await Promise.all([read(certificate), read(tokenFile)]);
   if (!ca || !data) {
+    if (!ca && !data && certificate === defaults.certificate && tokenFile === defaults.tokenFile) {
+      const pending = await fs.lstat(path.join(dir, "piecar-wifi-token.pending")).catch(() => null);
+      if (pending?.isFile()) {
+        throw Error("PC の認証キーは準備済みです。新しい SD は「SD書き込み」、設定済みの SD は「使い方」の「2 台目の PC」で車体に登録してください。");
+      }
+    }
     const missing = !ca && !data ? "公開証明書とトークン" : !ca ? "公開証明書" : "トークン";
     throw Error("Pi の" + missing + "が未配置です。「使い方」を確認してください。");
   }

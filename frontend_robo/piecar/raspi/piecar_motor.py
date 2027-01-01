@@ -3,10 +3,10 @@ import asyncio
 from contextlib import ExitStack, contextmanager
 from time import monotonic
 
-from piecar_control import MAX_PWM_PERCENT, MAX_TURN_ANGLE
+from piecar_control import LOW_PERCENT, MAX_PWM_PERCENT, MAX_TURN_ANGLE
 
 
-# BT と Wi-Fi の固定側で共有。OS 起動時だけ、最低速で左回転・停止・右回転・停止。
+# BT と Wi-Fi の固定側で共有。OS 起動時だけ、低速で左回転・停止・右回転・停止。
 BOOT_TURNS = ((-1, 1), (1, -1))
 BOOT_PULSE = .080
 BOOT_PAUSE = .150
@@ -50,6 +50,7 @@ class SonarPan:
         self.channel = motor.pwm.channels[15] if motor is not None else None
         self.sensors, self.clock = sensors, clock
         self.angle, self.target = 0, None
+        self.pulsing = False
         self.following, self.return_at = False, None
 
     @property
@@ -74,11 +75,14 @@ class SonarPan:
         self.following, self.return_at = follow, None
         if redirect and (self.target if self.moving else self.angle) == angle:
             return
-        self.reset_distance()
+        # 操縦連動中は GPIO の送受信を中断しない。手動の角度指定は定点測定に限定する。
+        if not follow:
+            self.reset_distance()
         self.target, self.angle = angle, None
         try:
             if self.channel is not None:
                 # 接続時と同じ向き。左 -15° で 1650 µs、右 +15° で 1350 µs。
+                self.pulsing = True
                 self.channel.duty_cycle = round((1500 - 10 * angle) * 65535 / 20_000)
             self.until = self.clock() + self.SETTLE
         except Exception:
@@ -87,21 +91,29 @@ class SonarPan:
 
     def cancel(self):
         self.following, self.return_at = False, None
-        self._release()
-
-    def _release(self):
         if self.moving:
             self.target = None
             try:
-                if self.channel is not None:
-                    self.channel.duty_cycle = 0
+                self._stop_pulse()
             finally:
                 self.reset_distance()
 
+    def _stop_pulse(self):
+        if self.pulsing:
+            self.channel.duty_cycle = 0
+            self.pulsing = False
+
     def poll(self):
         if self.moving and self.clock() >= self.until:
+            # PWM は従来どおり 450 ms で切り、測定の完了は非同期で確認する。
+            self._stop_pulse()
+            if self.following:
+                if self.sensors is not None and not self.sensors.finish_turn(self.until):
+                    return None
+            else:
+                self.reset_distance()
             target = self.target
-            self._release()
+            self.target = None
             self.angle = target
             if target == 0:
                 self.following = False
@@ -125,7 +137,7 @@ def motor_duty(command, *, starting):
 class OsoyooV4:
     GPIO = (23, 24, 27, 22)
     PWM = (0, 1)
-    SPEEDS = {1: 10, 2: 40, 3: 80}
+    SPEEDS = {1: LOW_PERCENT, 2: 40, 3: 80}
 
     def __init__(self, clock=monotonic):
         self.clock = clock

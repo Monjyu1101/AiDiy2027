@@ -291,7 +291,7 @@ test("AI自律への明示切替は接近保留・旧顔判定の期限切れ・
        assert.deepEqual(ops,[]);
      } else {
        assert.match(result,/右回転/,situation);
-       assert.deepEqual(ops,[{命令:"操縦",左輪推力:.1,右輪推力:-.1,操縦秒数:.5}]);
+       assert.deepEqual(ops,[{命令:"操縦",左輪推力:.25,右輪推力:-.25,操縦秒数:.5}]);
      }
    } finally {m.tracker.close();}
  }
@@ -413,7 +413,7 @@ test("画像認識だけでは解析を起動しない。自律操縦とオプ�
    detect();
    assert.deepEqual(results,[null,null,null]);
    await m.show(center,2);
-   assert.deepEqual(m.calls.at(-1),[3,"未取得",.1]);
+   assert.deepEqual(m.calls.at(-1),[3,"未取得",.25]);
    await tracker.gesture(true);await tracker.gesture(true);
    detect();complete(1);
    assert.equal(results.at(-1),1);
@@ -437,13 +437,13 @@ test("顔追従をオフにしても合図は使え、両方オフのときも�
  try {
    assert.ok(await m.tracker.pilot(true,false,true,false,false));
    await m.show(center,-1);
-   assert.deepEqual(m.calls.at(-1),[3,"左",.1]);
+   assert.deepEqual(m.calls.at(-1),[3,"左",.25]);
    assert.ok(await m.tracker.gesture(false));
    await m.show(center,-1);
-   assert.deepEqual(m.calls.at(-1),[4,"未取得",.1]);
+   assert.deepEqual(m.calls.at(-1),[4,"未取得",.25]);
    assert.ok(await m.tracker.follow(true));
    await m.show(center,-1);
-   assert.deepEqual(m.calls.at(-1),[6,"未取得",.1]);
+   assert.deepEqual(m.calls.at(-1),[6,"未取得",.25]);
    assert.ok(m.tracker.status().automatic);
  } finally {m.tracker.close();}
 });
@@ -457,8 +457,8 @@ test("操縦オンで登録、表示確認した画像ごとに設定と指差�
    assert.equal(m.tracker.status().label,"車載の判断");
    assert.equal(await m.tracker.pilot(false),true);
    await m.show(center);
-   assert.deepEqual(m.calls,["登録",[3,"上",.1],[4,"下",.1],[5,"左",.1],[6,"右",.1],
-     [7,"なし",.1],[8,"未取得",.1],"休止","除去"]);
+   assert.deepEqual(m.calls,["登録",[3,"上",.25],[4,"下",.25],[5,"左",.25],[6,"右",.25],
+     [7,"なし",.25],[8,"未取得",.25],"休止","除去"]);
    assert.equal(m.tracker.status().automatic,false);
    assert.deepEqual(m.failure,[]);
  } finally {m.tracker.close();}
@@ -479,7 +479,7 @@ test("表示が同期応答を追い越したときは古い指差しを捨て�
    m.tracker.observe();
    await new Promise(setImmediate);
    m.tracker.observe();
-   assert.deepEqual(m.calls,["登録",[4,"右",.1]]);
+   assert.deepEqual(m.calls,["登録",[4,"右",.25]]);
    assert.equal(m.tracker.status().automatic,true);
  } finally {m.tracker.close();}
 });
@@ -501,7 +501,7 @@ test("自律操縦の起動には対応車体、顔数と正面の余裕が必�
    m.telemetry.距離=null;
    assert.equal(await m.tracker.pilot(true),true);
    await m.show(center);
-   assert.deepEqual(m.calls,["登録",[3,"なし",.1]]);
+   assert.deepEqual(m.calls,["登録",[3,"なし",.25]]);
  } finally {m.tracker.close();}
 });
 

@@ -10,7 +10,7 @@
 
 """読み取り専用のフォルダ状態。AIDEと同じ除外規則を使い、内容は読み込まない。"""
 import hashlib
-from fnmatch import fnmatchcase
+from fnmatch import fnmatchcase, translate
 import json
 import os
 import stat
@@ -22,8 +22,9 @@ from collections import OrderedDict
 
 規則 = json.loads(Path(__file__).with_name("フォルダ除外規則.json").read_text(encoding="utf-8"))
 常時除外 = {name.lower() for name in 規則["ignored"]}
-一時フォルダ名 = frozenset(規則["temporaryDirectories"])
+一時または認証フォルダ名 = frozenset(規則["temporaryDirectories"] + 規則["credentialDirectories"])
 一時ファイルの接頭辞 = tuple(規則["temporaryFilePrefixes"])
+認証ファイル = re.compile("|".join(map(translate, 規則["credentialFilePatterns"])), re.IGNORECASE)
 予約名 = {"con", "prn", "aux", "nul", "null", *[f"com{i}" for i in range(1, 10)], *[f"lpt{i}" for i in range(1, 10)]}
 ロック = threading.Lock()
 キャッシュ = OrderedDict()
@@ -35,7 +36,7 @@ def フォルダ許可(名前, 相対, フィルター):
     if フィルター != "backup":
         return True
     parts = 相対.strip("/").split("/")
-    return (名前 not in 規則["backupDirectories"] and 名前.lower() not in 一時フォルダ名 and not 名前.startswith(".")
+    return (名前 not in 規則["backupDirectories"] and 名前.lower() not in 一時または認証フォルダ名 and not 名前.startswith(".")
             and not any(fnmatchcase(f"{parent}/{child}", pattern)
                         for parent, child in zip(parts, parts[1:]) for pattern in 規則["backupPaths"]))
 
@@ -43,6 +44,8 @@ def フォルダ許可(名前, 相対, フィルター):
 def ファイル許可(名前, フィルター):
     正規名 = 名前.split(":", 1)[0].rstrip(". ")
     if re.fullmatch(r"(?:internal_auth(?:_keys)?\.json|\.internal_auth(?:_keys)?\.json\..+\.tmp)", 正規名, re.IGNORECASE):
+        return False
+    if フィルター == "backup" and 認証ファイル.fullmatch(正規名):
         return False
     return フィルター != "backup" or (名前 not in 規則["backupFiles"]
         and not 名前.lower().startswith(一時ファイルの接頭辞)

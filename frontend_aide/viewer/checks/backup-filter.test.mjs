@@ -13,6 +13,20 @@ import { scanTree } from '../server.mjs';
 import { hasAlwaysExcludedDirectory } from '../../ファイル機能/フォルダ除外規則.mjs';
 import { latestFiles } from '../../src/components/ファイル閲覧/最新ファイル.js';
 
+test('OAuth・共通キーと更新中の一時ファイルは保存先を変えてもバックアップに含めない', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'aidiy-oauth-exclusions-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const hidden = ['oauth_creds.json', '.oauth_creds.json.1.2.0.tmp', 'google_accounts.json', 'a2a-oauth-tokens.json',
+    'gemini-credentials.json', 'auth.json.tmp.1.2', 'AUTH.JSON', 'mcp-auth.json', '.auth-a1b2c3', '.credentials.json', 'AiDiy_key.json'];
+  await mkdir(join(root, 'mcp-tokens'));
+  await writeFile(join(root, 'mcp-tokens', 'service.json'), 'fixture');
+  const keep = ['auth.sample.json', 'settings.json'];
+  for (const file of [...hidden, ...keep]) await writeFile(join(root, file), 'fixture');
+  const filtered = await scanTree(root, { filter: 'backup' });
+  assert.equal(filtered.files, keep.length);
+  assert.deepEqual(filtered.tree.f.map(([name]) => name).sort(), keep);
+});
+
 test('バックアップフィルターは_AIDIYのaidiy_*記録を除外し、knowledgeと同名ソースを残す', async t => {
   const root = await mkdtemp(join(tmpdir(), 'aidiy-backup-filter-'));
   t.after(() => rm(root, { recursive: true, force: true }));

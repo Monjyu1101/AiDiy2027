@@ -107,7 +107,7 @@ class 顔追従:
                 return self.測距(-15 if self.合図 == "左" else 15)
             if self.合図 == "下" and 距離 <= 停止距離:
                 return 待機("目標距離で停止")
-            微速 = min(.05, 力) * (-1 if self.合図 == "上" else 1)
+            微速 = min(.15, 力) * (-1 if self.合図 == "上" else 1)
             return self.操縦("指差し・微速後退" if 微速 < 0 else "指差し・微速前進", 微速, 微速, .1)
         if not 画像["顔追従"]:
             self.探索初期化()

@@ -23,11 +23,12 @@ PIECAR_PHOTO_LIMIT = 2 * 1024 * 1024
 PIECAR_HAND_URL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"
 PIECAR_HAND_SHA256 = "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1"
 ERRORS = (OSError, ValueError, subprocess.CalledProcessError)
+機種名 = {"tinybit": "Tiny:bit", "piecar": "PieCar", "esp32dsp": "esp32dsp"}
 
 
 def 対象引数(parser):
     options = parser.add_mutually_exclusive_group()
-    options.add_argument("--target", choices=("all", "tinybit", "piecar", "esp32dsp"),
+    options.add_argument("--target", choices=("all", *機種名),
                          help="確認を省略して対象を指定")
     options.add_argument("--auto", action="store_true", help="確認を省略して全対象を実行")
 
@@ -45,40 +46,51 @@ def 確認入力(prompt, choices, default):
         info("表示されている選択肢を入力してください。")
 
 
-def 対象確認(operation, *, default="n"):
+def 対象一覧(target):
+    if target == "all":
+        return tuple(機種名)
+    return (target,) if isinstance(target, str) else tuple(target or ())
+
+
+def 対象確認(operation, *, default="n", candidates="all"):
     choices = "y/n/[a]auto" if default == "a" else "y/[n]/a(auto)"
     mode = 確認入力(f"{operation}しますか？ {choices} ? ", ("y", "n", "a"), default)
     if mode == "a":
-        return "all"
+        return candidates
     if mode != "y":
         return None
+    if isinstance(candidates, str) and candidates != "all":
+        return candidates
     selected = []
-    for name, label in (("tinybit", "Tiny:bit"), ("piecar", "PieCar"), ("esp32dsp", "esp32dsp")):
-        choice = 確認入力(f"{label} [Y]/n ? ", ("y", "n"), "y")
+    for name in 対象一覧(candidates):
+        choice = 確認入力(f"{機種名[name]} [Y]/n ? ", ("y", "n"), "y")
         if choice is None:
             return None
         if choice == "y":
             selected.append(name)
-    if len(selected) == 3:
+    if len(selected) == len(機種名):
         return "all"
     return selected[0] if len(selected) == 1 else tuple(selected) or None
 
 
+def ビルド確認(target):
+    outputs = {"tinybit": "HEX", "piecar": "起動用 SD イメージ", "esp32dsp": "ファームウェア"}
+    choices = "、".join(f"{機種名[name]}（{outputs[name]}）" for name in 対象一覧(target))
+    info(f"ビルド対象は {choices} です。実機や SD カードには書き込みません。")
+    return 対象確認("ビルド", default="a", candidates=target)
+
+
 def 選択処理(target, tinybit, piecar, esp32dsp, *, operation=None):
     failures = []
-    selected = {"tinybit", "piecar", "esp32dsp"} if target == "all" else (
-        {target} if isinstance(target, str) else set(target or ()))
-    for name, directory, label, run in (
-        ("tinybit", "tinybit", "Tiny:bit", tinybit),
-        ("piecar", "piecar", "PieCar", piecar),
-        ("esp32dsp", "esp32dsp", "esp32dsp", esp32dsp),
-    ):
+    selected = 対象一覧(target)
+    for name, run in (("tinybit", tinybit), ("piecar", piecar), ("esp32dsp", esp32dsp)):
         if name in selected:
+            label = 機種名[name]
             if operation:
                 header(f"{label} {operation}")
             else:
                 info("対象: " + label)
-            info(f"作業ディレクトリ: {Path(__file__).resolve().parent / directory}")
+            info(f"作業ディレクトリ: {Path(__file__).resolve().parent / name}")
             try:
                 run()
             except ERRORS as exc:
@@ -243,6 +255,8 @@ def prepare_piecar_hands(work, root):
 
 
 def setup_piecar(root=PIECAR):
+    from piecar.pc_auth import prepare_pc
+
     label, program, owner = "PieCar", launcher.PIECAR, OWNER
     with _排他(root) as work:
         requirements = root / "requirements-build.txt"
@@ -254,6 +268,9 @@ def setup_piecar(root=PIECAR):
             (work / ".owner").write_text(owner, encoding="utf-8")
         _環境確認(work, root, owner)
         python = _python(work, root)
+        # 接続設定と認証キーは依存関係のキャッシュとは別に、毎回確認する。
+        profile = root.parents[1] / "_AIDIY/aidiy_piecar/piecar_wifi.json"
+        ok(prepare_pc(profile, Path.home() / ".aidiy/frontend_robo"))
         cache, message = setup_reuse(root, work, outputs=(work / "venv/pyvenv.cfg",))
         if python.is_file() and cache.ready():
             if sys.platform == "win32":
