@@ -61,10 +61,22 @@ class RuntimeTests(Installed, unittest.TestCase):
             if not name.endswith(".py"):
                 continue
             self.assertEqual(original[name].count("\n"), body.count("\n"), name)
-            self.assertEqual(compile(original[name], name, "exec"), compile(body, name, "exec"), name)
+            # 配布時に行頭の幅だけが変わる。列位置だけをそろえ、行番号・定数・実行コードを比較。
+            import ast
+            def compiled(source):
+                tree = ast.parse(source, filename=name)
+                for node in ast.walk(tree):
+                    if hasattr(node, "col_offset"):
+                        node.col_offset = 0
+                    if getattr(node, "end_col_offset", None) is not None:
+                        node.end_col_offset = 0
+                return compile(tree, name, "exec")
+            self.assertEqual(compiled(original[name]), compiled(body), name)
         for text in ('x = """\n# 保存\n"""\n', "# Copyright notice\n\n# 著作権者\n",
                      "a = 1\nb = 2\n# SPDX-License-Identifier: MIT\n"):
             self.assertEqual(runtime_source("test.py", text), text)
+        self.assertEqual(runtime_source("test.py", "if a:\n    if b:\n        f('  x')\n    g()\n"),
+                         "if a:\n if b:\n  f('  x')\n g()\n")
 
     def test_signed_trial_single_use_and_commit_across_processes(self):
         info, raw = self.sign_files(self.files)

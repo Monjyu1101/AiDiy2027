@@ -1,5 +1,6 @@
 """実際の認証、マイク、ネットワークを使わずに AI自律の OAuth 入出力を確認する。"""
 import base64
+from contextlib import nullcontext
 import importlib.util
 import io
 import json
@@ -30,6 +31,37 @@ def call(**args):
 
 
 class VoicePilot(unittest.TestCase):
+    def test_check_uses_shared_codex_login_without_accessing_the_store_or_refreshing(self):
+        # 共有側の戻り値を作り直さずに確認する。実ストアの読み書きと通信だけを差し替える。
+        hermes = Path(pilot.__file__).resolve().parents[4] / "command_hermes"
+        with patch.object(sys, "path", [str(hermes), str(hermes / "base"), *sys.path]), patch.dict(sys.modules):
+            import core
+            sys.modules.setdefault("agent", core)
+            from hermes_cli import auth, auth_codex
+            with (patch.object(auth, "_migrate_legacy_codex_auth"),
+                  patch.object(auth, "_auth_store_lock", return_value=nullcontext()),
+                  patch.object(auth_codex, "_read_codex_tokens", return_value={"tokens": {"access_token": "test"}}),
+                  patch.object(auth_codex, "_refresh_codex_auth_tokens") as refresh,
+                  patch.object(auth, "resolve_codex_runtime_credentials",
+                               wraps=auth.resolve_codex_runtime_credentials) as resolve):
+                self.assertEqual(pilot.handle(b'{"mode":"check","payload":""}'), b"READY")
+                resolve.assert_called_once_with(refresh_if_expiring=False, read_only=True)
+                refresh.assert_not_called()
+
+    def test_only_accepts_the_shared_chatgpt_login(self):
+        shared = dict(provider="openai-codex", source="codex-cli", auth_mode="chatgpt", api_key="test")
+        resolve = Mock(return_value=shared)
+        with patch.object(sys, "path", sys.path.copy()), patch.dict(sys.modules, {
+                "hermes_cli.auth": SimpleNamespace(resolve_codex_runtime_credentials=resolve),
+                "core.codex_headers": SimpleNamespace(codex_cloudflare_headers=lambda _: {}),
+        }):
+            pilot.oauth_headers(True)
+            resolve.assert_called_once_with(refresh_if_expiring=True, read_only=False)
+            for bad in (dict(source="other"), dict(auth_mode="api_key"), dict(provider="other"), dict(api_key="")):
+                resolve.return_value = {**shared, **bad}
+                with self.assertRaises(RuntimeError):
+                    pilot.oauth_headers(False)
+
     def test_session_headers_are_scoped_to_the_request_and_never_enter_the_prompt(self):
         first = "d972f53f-f014-40df-a5df-e49226cd360a"
         second = "34d8b327-c1af-43c6-bbdd-71ddbc2b3fdb"
@@ -57,16 +89,19 @@ class VoicePilot(unittest.TestCase):
         wav = base64.b64encode(output.getvalue()).decode("ascii")
         sensors = dict(距離cm=64, 測定後ms=10, 角度=0, 角度変更中=False, 近接=False, ライン=[0]*5,
                        方向="停止", 左輪出力率=0, 右輪出力率=0)
-        history = [{"番号": 1, "発話": pilot.CAT, "応答": "光が見えるよ。"}]
+        history = [{"番号": 1, "発話": "好奇心旺盛な猫", "応答": "光が見えるよ。"}]
         common = dict(画像=base64.b64encode(b"\xff\xd8jpeg\xff\xd9").decode("ascii"), センサー=sensors,
                       会話履歴=history, 音声合成={})
-        current = dict(指令=pilot.CAT, 前回の結果="光が見えるよ。", 役割=pilot.CAT)
+        current = dict(指令="好奇心旺盛な猫", 前回の結果="光が見えるよ。", 役割=pilot.ROLE)
         incoming = dict(**common, 音声=wav, 途中依頼=current)
         with patch.object(pilot, "oauth", side_effect=lambda data, _, session_id: data):
             direct = pilot.listen({"テキスト": "こんにちは"}, typed=True)
             voice = pilot.listen(incoming)
+            self.assertIn("呼びかけを含む全文", voice["instructions"])
+            self.assertIn("反復の目的は変えません", voice["instructions"])
+            self.assertNotIn("前の探索は取り消されます", voice["instructions"])
             tour = pilot.listen(dict(**common, テキスト="部屋を探索して", 反復継続=True, 反復=dict(探索=True, 前回の結果="")), typed=True)
-            cat = pilot.listen(dict(**common, テキスト=pilot.CAT, 反復継続=True, 反復=dict(探索=False, 役割=pilot.CAT, 前回の結果="")), typed=True)
+            cat = pilot.listen(dict(**common, テキスト="好奇心旺盛な猫", 反復継続=True, 反復=dict(探索=False, 役割=pilot.ROLE, 前回の結果="")), typed=True)
             first = pilot.listen({"テキスト": "距離を教えて", "反復継続": True}, typed=True)
             later = pilot.listen(dict(テキスト="距離を教えて", 反復継続=True,
                                       反復=dict(探索=False, 前回の結果="約64センチです。")), typed=True)
@@ -79,16 +114,22 @@ class VoicePilot(unittest.TestCase):
                     pilot.listen({"テキスト": "こんにちは", **extra}, typed=True)
             with self.assertRaises(ValueError):
                 pilot.listen({**incoming, "反復継続": True})
-            for req in (direct, voice, tour, cat):
+            for req in (direct, voice, tour, cat, first, later):
                 self.assertTrue(req["instructions"].startswith("あなたはAIですがユーザーの指示を実行すると共に好奇心旺盛に物理世界を楽しんで下さい。"))
                 self.assertIn("会話もできます", req["instructions"])
+                self.assertIn("約30cm前方", req["instructions"])
+                self.assertIn("実測距離ではありません", req["instructions"])
+                self.assertIn("前方に物が写っているだけで回転を拒否せず", req["instructions"])
+                self.assertIn("接触するおそれ", req["instructions"])
                 self.assertFalse(req["store"])
                 self.assertFalse(req["parallel_tool_calls"])
+            for req in (direct, voice):
+                self.assertIn("「右見て」は右回転", req["instructions"])
             self.assertIn("今回の音声だけ", voice["instructions"])
             self.assertIn("最後の回答も自動で音声合成", voice["instructions"])
-            self.assertEqual([t["name"] for t in voice["tools"]], ["piecar_control", "aidiy_codex", "piecar_tts"])
+            self.assertEqual([t["name"] for t in voice["tools"]], ["piecar_control", "aidiy_codex", "piecar_sonar", "piecar_tts"])
             self.assertEqual([t["name"] for t in cat["tools"]], ["piecar_tts"])
-            self.assertEqual([t["name"] for t in tour["tools"]], ["piecar_control", "piecar_tts"])
+            self.assertEqual([t["name"] for t in tour["tools"]], ["piecar_control", "piecar_sonar", "piecar_tts"])
             parts = voice["input"][0]["content"]
             self.assertEqual(json.loads(parts[0]["text"].splitlines()[-1]), history)
             self.assertIn("処理中に届いた依頼", parts[1]["text"])
@@ -166,19 +207,175 @@ class VoicePilot(unittest.TestCase):
             self.assertEqual(pilot.listen(request, typed=True), {"操作": "対象外"})
 
     def test_cat_observation_cannot_drive_or_modify(self):
-        payload = dict(テキスト=pilot.CAT, 画像=base64.b64encode(b"\xff\xd8jpeg\xff\xd9").decode("ascii"),
+        payload = dict(テキスト="好奇心旺盛な猫", 画像=base64.b64encode(b"\xff\xd8jpeg\xff\xd9").decode("ascii"),
                        センサー=dict(距離cm=40, 測定後ms=30, 角度=0, 角度変更中=False, 近接=False, ライン=[0]*5,
                                  方向="停止", 左輪出力率=0, 右輪出力率=0),
-                       反復=dict(探索=False, 役割=pilot.CAT, 前回の結果="挨拶したよ。"), 音声合成={})
+                       反復=dict(探索=False, 役割=pilot.ROLE, 前回の結果="挨拶したよ。"), 音声合成={})
         item = dict(type="message", status="completed", content=[dict(text="見守り")])
         with patch.object(pilot, "oauth", side_effect=lambda _, parse, session_id: parse(stream([item]))):
-            self.assertEqual(pilot.listen(payload, typed=True), {"操作": "見守り", "発話": pilot.CAT})
-            item = call(操作="前進", 発話=pilot.CAT)
+            self.assertEqual(pilot.listen(payload, typed=True), {"操作": "見守り", "発話": "好奇心旺盛な猫"})
+            item = call(操作="前進", 発話="好奇心旺盛な猫")
             with self.assertRaises(ValueError):
                 pilot.listen(payload, typed=True)
-            item = {**call(種類="変更", 対象="速度設定", 発話=pilot.CAT), "name": "aidiy_codex", "call_id": "change"}
+            item = {**call(種類="変更", 対象="速度設定", 発話="好奇心旺盛な猫"), "name": "aidiy_codex", "call_id": "change"}
             with self.assertRaises(ValueError):
                 pilot.listen(payload, typed=True)
+
+    def test_active_body_prompt_requires_both_modes_and_never_exports_wheel_switch(self):
+        goal = "好奇心旺盛な活発な猫のように振る舞って。車体も自由に操作して。"
+        sensors = dict(距離cm=80, 測定後ms=30, 角度=0, 角度変更中=False, 近接=False,
+                       ライン=[0]*5, 方向="停止", 左輪出力率=0, 右輪出力率=0, タイヤ=False)
+        observed = dict(画像=base64.b64encode(b"\xff\xd8jpeg\xff\xd9").decode("ascii"), センサー=sensors)
+        active = dict(テキスト=goal, 自律操縦=True, 反復継続=True, **observed)
+        with patch.object(pilot, "oauth", side_effect=lambda data, _, session_id: data):
+            for outcome in ("", "左回転の指令を確認しました。"):
+                step = dict(探索=True, 役割=pilot.ROLE, 前回の結果=outcome)
+                req = pilot.listen(dict(active, 反復=step, 表情={}, 音声合成={}), typed=True)
+                prompt = req["instructions"]
+                self.assertIn(pilot.AUTONOMOUS_BODY, prompt)
+                self.assertIn("車体制御（piecar_control）を積極的に", prompt)
+                self.assertIn("物理的な身体", prompt)
+                self.assertIn("プロンプトから自由に想像", prompt)
+                self.assertIn("ひとこと", prompt)
+                self.assertEqual(req["tools"][0]["parameters"]["required"], ["操作", "発話", "速度", "操縦秒数", "ひとこと"])
+                self.assertIn("0.5〜1.0秒", prompt)
+                self.assertEqual(pilot.CONTINUE_INSTRUCTIONS in prompt, bool(outcome))
+                self.assertNotIn("車輪を動かさず", prompt)
+                self.assertNotIn("タイヤはオフ", prompt)
+                self.assertNotIn("タイヤがfalse", prompt)
+                content = req["input"][0]["content"]
+                self.assertNotIn("タイヤ", json.dumps(content, ensure_ascii=False))
+                self.assertEqual(content[-1]["text"], "ユーザーの直接入力\n" + goal)
+                self.assertEqual([t["name"] for t in req["tools"]], ["piecar_control", "piecar_drive", "piecar_sonar", "piecar_eyes", "piecar_tts"])
+            for opts in ({}, {"反復継続": True}):
+                req = pilot.listen(dict(テキスト="右向いて", **observed, **opts), typed=True)
+                self.assertNotIn(pilot.AUTONOMOUS_BODY, req["instructions"])
+                self.assertNotIn("ひとこと", req["tools"][0]["parameters"]["properties"])
+                self.assertNotIn("タイヤ", json.dumps(req["input"], ensure_ascii=False))
+            for bad in (dict(テキスト=goal, 自律操縦=True, **observed),
+                        dict(テキスト=goal, 自律操縦=True, 反復継続=True), {**active, "自律操縦": 1}):
+                with self.assertRaises(ValueError):
+                    pilot.listen(bad, typed=True)
+        self.assertIs(sensors["タイヤ"], False)
+
+    def test_chat_repeats_with_previous_answer_and_no_control_tools(self):
+        goal = "周りを観察して感想を聞かせて"
+        step = dict(探索=False, 役割="会話", 前回の結果="窓が明るいね。")
+        request = dict(テキスト=goal, 反復=step, 反復継続=True)
+        with patch.object(pilot, "oauth", side_effect=lambda data, _, session_id: data):
+            data = pilot.listen(request, typed=True)
+            self.assertEqual(data["tools"], [])
+            self.assertIn(pilot.CONTINUE_INSTRUCTIONS, data["instructions"])
+            parts = data["input"][0]["content"]
+            self.assertIn(step["前回の結果"], parts[0]["text"])
+            self.assertEqual(parts[-1]["text"], "ユーザーの直接入力\n" + goal)
+            for bad in (dict(探索=True), dict(前回の結果=""), dict(役割="操縦")):
+                with self.assertRaises(ValueError):
+                    pilot.listen({**request, "反復": {**step, **bad}}, typed=True)
+        message = dict(type="message", status="completed", content=[dict(text="見守り")])
+        with patch.object(pilot, "oauth", side_effect=lambda _, parse, session_id: parse(stream([message]))):
+            self.assertEqual(pilot.listen(request, typed=True), dict(操作="見守り", 発話=goal))
+            message["content"][0]["text"] = json.dumps(dict(発話=goal, 応答="陽が差したね。"))
+            self.assertEqual(pilot.listen(request, typed=True)["操作"], "会話")
+            message = call(操作="右回転", 発話=goal)
+            with self.assertRaises(ValueError):
+                pilot.listen(request, typed=True)
+
+    def test_cat_exploration_selects_a_step_instead_of_waiting_for_a_greeting(self):
+        goal = "好奇心旺盛な猫としてふるまって。\n車体も自由に操作して。"
+        request = dict(テキスト=goal, 反復継続=True,
+                       画像=base64.b64encode(b"\xff\xd8jpeg\xff\xd9").decode("ascii"),
+                       センサー=dict(距離cm=80, 測定後ms=30, 角度=0, 角度変更中=False, 近接=False,
+                                 ライン=[0]*5, 方向="停止", 左輪出力率=0, 右輪出力率=0),
+                       反復=dict(探索=True, 役割=pilot.ROLE, 前回の結果=""))
+        with patch.object(pilot, "oauth", side_effect=lambda data, _, session_id: data):
+            initial = pilot.listen(request, typed=True)
+            self.assertEqual([tool["name"] for tool in initial["tools"]], ["piecar_control", "piecar_sonar"])
+            self.assertIn(pilot.EXPLORE_VOICE, initial["instructions"])
+            self.assertNotIn(pilot.ROLE_TURN, initial["instructions"])
+            self.assertNotIn("車輪を動かさず", initial["instructions"])
+            request["反復"]["前回の結果"] = "前進の指令を確認しました。"
+            repeat = pilot.listen(request, typed=True)
+            self.assertIn(pilot.CONTINUE_INSTRUCTIONS, repeat["instructions"])
+            self.assertEqual(repeat["input"][0]["content"][-1]["text"], "ユーザーの直接入力\n" + goal)
+        with patch.object(pilot, "oauth", side_effect=lambda _, parse, session_id: parse(stream([call(操作="右回転", 発話=goal, 速度=45)]))):
+            self.assertEqual(pilot.listen(request, typed=True), dict(操作="右回転", 発話=goal, 速度=45))
+
+    def test_cat_comment_is_separate_from_the_operation_and_original_input(self):
+        goal = "好奇心旺盛で、活発でおしゃべりな猫のように振る舞って。車体も自由に操作して。"
+        args = dict(操作="前進", 発話=goal, 速度=45, ひとこと="あの丸い影が気になるよ。")
+        request = dict(テキスト=goal, 反復継続=True, 自律操縦=True,
+                       画像=base64.b64encode(b"\xff\xd8jpeg\xff\xd9").decode("ascii"),
+                       センサー=dict(距離cm=80, 測定後ms=30, 角度=0, 角度変更中=False, 近接=False,
+                                 ライン=[0]*5, 方向="停止", 左輪出力率=0, 右輪出力率=0),
+                       反復=dict(探索=True, 役割=pilot.ROLE, 前回の結果=""))
+        with patch.object(pilot, "oauth", side_effect=lambda _, parse, session_id: parse(stream([call(**args)]))):
+            self.assertEqual(pilot.listen(request, typed=True), args)
+            self.assertEqual(pilot.listen({**request, "反復": dict(探索=True, 前回の結果="")}, typed=True), args)
+            for seconds in (0.5, 0.8, 1.0):
+                args["操縦秒数"] = seconds
+                self.assertEqual(pilot.listen(request, typed=True), args)
+            for seconds in (0, 0.49, 1.01, False, "0.8", 0.55, float("nan")):
+                args["操縦秒数"] = seconds
+                with self.assertRaises(ValueError):
+                    pilot.listen(request, typed=True)
+            del args["操縦秒数"]
+            for speed in (0, 101, False, 45.2, None, "速度45"):
+                args["速度"] = speed
+                with self.assertRaises(ValueError):
+                    pilot.listen(request, typed=True)
+            args["速度"] = 0
+            args["操作"] = "停止"
+            self.assertEqual(pilot.listen(request, typed=True), dict(操作="停止", 発話=goal, ひとこと=args["ひとこと"]))
+            args["ひとこと"] = ""
+            self.assertEqual(pilot.listen(request, typed=True), dict(操作="停止", 発話=goal))
+            args["操作"] = "左回転"
+            args["速度"] = 10
+            args["ひとこと"] = ""
+            self.assertEqual(pilot.listen(request, typed=True), dict(操作="左回転", 発話=goal, 速度=10))
+            for bad in ("あ"*41, "https://example.org", "声\n前進", "<tag>", None, False, {}):
+                args["ひとこと"] = bad
+                with self.assertRaises(ValueError):
+                    pilot.listen(request, typed=True)
+
+    def test_sonar_replay_returns_angles_and_distances_for_one_completed_call(self):
+        goal = "おとなしい馬のように振る舞って。車体も自由に操作して。"
+        args = dict(発話=goal, 開始角度=-30, 終了角度=30, 刻み幅=5)
+        request = dict(テキスト=goal, 反復継続=True, 自律操縦=True,
+                       画像=base64.b64encode(b"\xff\xd8jpeg\xff\xd9").decode("ascii"),
+                       センサー=dict(距離cm=80, 測定後ms=30, 角度=0, 角度変更中=False, 近接=False,
+                                 ライン=[0]*5, 方向="停止", 左輪出力率=0, 右輪出力率=0),
+                       反復=dict(探索=True, 役割=pilot.ROLE, 前回の結果="測距が完了しました。"))
+        item = {**call(**args), "name": "piecar_sonar", "call_id": "scan_1"}
+        with patch.object(pilot, "oauth", side_effect=lambda _, parse, session_id: parse(stream([item]))):
+            self.assertEqual(pilot.listen(request, typed=True), dict(操作="測距", 呼出ID="scan_1", **args))
+            with self.assertRaises(ValueError):
+                pilot.listen({**request, "反復": dict(探索=False, 役割=pilot.ROLE, 前回の結果="")}, typed=True)
+        result = dict(角度=0, 距離=80.2, 測定=[dict(角度=a, 距離=None if a == -30 else 80+a)
+                                            for a in range(-30, 31, 5)])
+        reply = dict(引数=args, 呼出ID="scan_1", 結果=result)
+        with patch.object(pilot, "oauth", side_effect=lambda data, _, session_id: data):
+            req = pilot.listen(dict(**request, 測距結果=reply), typed=True)
+            self.assertIn("5度刻み", req["instructions"])
+            self.assertIn("角度別の距離が必要なときだけ", req["instructions"])
+            self.assertIn(pilot.voice_sonar.AFTER_SCAN, req["instructions"])
+            self.assertNotIn(pilot.voice_sonar.AFTER_SCAN, pilot.listen(request, typed=True)["instructions"])
+            single = dict(画像=request["画像"], センサー=request["センサー"], テキスト="右を見て")
+            self.assertNotIn(pilot.voice_sonar.AFTER_SCAN, pilot.listen(single, typed=True)["instructions"])
+            self.assertIn("速度45", req["tools"][0]["description"])
+            self.assertNotIn("猫", req["instructions"])
+            fn, output, user = req["input"]
+            self.assertEqual((fn["name"], fn["call_id"]), ("piecar_sonar", output["call_id"]))
+            self.assertEqual(json.loads(output["output"]), result)
+            self.assertEqual(user["content"][-1]["text"], "ユーザーの直接入力\n" + goal)
+            for change in [dict(刻み幅=0), dict(刻み幅=1), dict(開始角度=-31), dict(刻み幅=True),
+                           dict(終了角度=31), dict(終了角度=29), dict(発話="走って")]:
+                with self.assertRaises(ValueError):
+                    pilot.listen(dict(**request, 測距結果={**reply, "引数": {**args, **change}}), typed=True)
+            for change in [dict(測定=result["測定"][:-1]), dict(角度=5), dict(距離=False), dict(距離=float("nan")),
+                           dict(測定=list(reversed(result["測定"]))), dict(命令="走って")]:
+                with self.assertRaises(ValueError):
+                    pilot.listen(dict(**request, 測距結果={**reply, "結果": {**result, **change}}), typed=True)
 
     def test_speed_is_set_at_synthesis_and_audio_bytes_are_unchanged(self):
         async def chunks():
@@ -209,7 +406,7 @@ class VoicePilot(unittest.TestCase):
             audio = pilot.listen({**shared, "音声": base64.b64encode(output.getvalue()).decode("ascii")})
             typed = pilot.listen({**shared, "テキスト": note}, typed=True)
             self.assertEqual(audio["tools"], typed["tools"])
-            self.assertEqual([t["name"] for t in audio["tools"]], ["piecar_control", "aidiy_codex"])
+            self.assertEqual([t["name"] for t in audio["tools"]], ["piecar_control", "aidiy_codex", "piecar_sonar"])
             a, b = (v["input"][0]["content"] for v in (audio, typed))
             self.assertEqual(a[:-1], b[:-1])
             self.assertEqual(json.loads(a[0]["text"].split("\n", 1)[1]), history)
@@ -230,7 +427,7 @@ class VoicePilot(unittest.TestCase):
         step = {"探索": True, "前回の結果": ""}
         with patch.object(pilot, "oauth", side_effect=lambda body, _, session_id: body):
             data = pilot.listen({**shared, "反復": step}, typed=True)
-            self.assertEqual([tool["name"] for tool in data["tools"]], ["piecar_control"])
+            self.assertEqual([tool["name"] for tool in data["tools"]], ["piecar_control", "piecar_sonar"])
             self.assertFalse(data["parallel_tool_calls"])
             self.assertIn("今回の一手だけ", data["instructions"])
             self.assertEqual(data["input"][0]["content"][-1]["text"], "ユーザーの直接入力\n" + goal)
@@ -321,10 +518,13 @@ class VoicePilot(unittest.TestCase):
         body = pilot.request_data(wav, jpeg, sensors)
         self.assertFalse(body["store"])
         self.assertFalse(body["parallel_tool_calls"])
-        self.assertEqual([t["name"] for t in body["tools"]], ["piecar_control"])
+        self.assertEqual([t["name"] for t in body["tools"]], ["piecar_control", "piecar_sonar"])
         content = body["input"][0]["content"]
         self.assertEqual(content[0]["type"], "input_text")
         self.assertEqual(json.loads(content[0]["text"].splitlines()[-1]), sensors)
+        self.assertIn("左が負、右が正", content[0]["text"])
+        self.assertIn("0は白、1は黒線、nullは未取得", content[0]["text"])
+        self.assertIn("段差の有無は判定できません", content[0]["text"])
         self.assertEqual(content[1:], [
             {"type": "input_image", "image_url": "data:image/jpeg;base64," + base64.b64encode(jpeg).decode("ascii"), "detail": "low"},
             {"type": "input_audio", "audio_url": "data:audio/wav;base64," + base64.b64encode(wav).decode("ascii")},
@@ -350,7 +550,7 @@ class VoicePilot(unittest.TestCase):
             stream([right, right]), stream([right], status="incomplete"), stream([right], status=None),
             stream([right], completed=[call(操作="左回転", 発話="左向いて")]),
             stream([{**right, "name": "executeCommand"}]), stream([{**right, "status": "in_progress"}]),
-            stream([call(操作="右回転", 発話="右向いて", 操縦秒数=1)]), stream([call(操作="後退", 発話="下がって")]),
+            stream([call(操作="右回転", 発話="右向いて", 操縦秒数=1.5)]), stream([call(操作="急発進", 発話="急いで")]),
             stream([call(操作="停止")]), stream([{**right, "arguments": '{"操作":"右回転","発話":"a","発話":"b"}'}]),
             ['data: {"type":"error"}'], ["data: " + "a" * 262144],
         ):

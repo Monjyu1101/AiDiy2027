@@ -2,7 +2,7 @@
 
 // 指令を受けた車体が返した角度だけを表示する。送信時の先読みや長押しの再送はしない。
 const PieCarSonar = (() => {
-  const limit=45, step=15;
+  const limit=30, step=10;
   const buttons=[["sonar-left",-1],["sonar-home",0],["sonar-right",1]];
   const valid = angle => Number.isInteger(angle) && Math.abs(angle)<=limit;
   function canDrive(state) {
@@ -37,6 +37,6 @@ const PieCarSonar = (() => {
       });
     }
   }
-  return {valid,render,bind,canDrive,followHint};
+  return {limit,valid,render,bind,canDrive,followHint};
 })();
 if(typeof module!=="undefined") module.exports=PieCarSonar;

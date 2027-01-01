@@ -5,7 +5,7 @@ expression: "snapshots.join(\"\\n---\\n\")"
 resume lookup fallback:
 before:
 
-  >_ AiDiy CODEX (v<VERSION>)
+  >_ AiDiy CODEX <VERSION>
       █    ██            ██  █  ██  ███ █ █
      █ █ █ █ █ █ █ █    █   █ █ █ █ █   █ █
      ███   █ █   █ █ ██ █   █ █ █ █ ██   █
@@ -18,7 +18,7 @@ before:
 
 after:
 
-  >_ AiDiy CODEX (v<VERSION>)
+  >_ AiDiy CODEX <VERSION>
       █    ██            ██  █  ██  ███ █ █
      █ █ █ █ █ █ █ █    █   █ █ █ █ █   █ █
      ███   █ █   █ █ ██ █   █ █ █ █ ██   █
@@ -33,7 +33,7 @@ after:
 fork lookup fallback:
 before:
 
-  >_ AiDiy CODEX (v<VERSION>)
+  >_ AiDiy CODEX <VERSION>
       █    ██            ██  █  ██  ███ █ █
      █ █ █ █ █ █ █ █    █   █ █ █ █ █   █ █
      ███   █ █   █ █ ██ █   █ █ █ █ ██   █
@@ -46,7 +46,7 @@ before:
 
 after:
 
-  >_ AiDiy CODEX (v<VERSION>)
+  >_ AiDiy CODEX <VERSION>
       █    ██            ██  █  ██  ███ █ █
      █ █ █ █ █ █ █ █    █   █ █ █ █ █   █ █
      ███   █ █   █ █ ██ █   █ █ █ █ ██   █
@@ -63,7 +63,7 @@ before:
 hidden while picker owns input
 after:
 
-  >_ AiDiy CODEX (v<VERSION>)
+  >_ AiDiy CODEX <VERSION>
       █    ██            ██  █  ██  ███ █ █
      █ █ █ █ █ █ █ █    █   █ █ █ █ █   █ █
      ███   █ █   █ █ ██ █   █ █ █ █ ██   █
@@ -81,7 +81,7 @@ before:
 hidden while picker owns input
 after:
 
-  >_ AiDiy CODEX (v<VERSION>)
+  >_ AiDiy CODEX <VERSION>
       █    ██            ██  █  ██  ███ █ █
      █ █ █ █ █ █ █ █    █   █ █ █ █ █   █ █
      ███   █ █   █ █ ██ █   █ █ █ █ ██   █

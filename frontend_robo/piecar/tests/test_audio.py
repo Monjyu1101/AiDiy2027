@@ -16,7 +16,8 @@ from test_program import Fixture, ROOT, TOKEN
 from direct_methods import available_devices
 from piecar_control import Control, MockMotor, Reading
 from piecar_stream import (AUDIO_FORMAT, FRAME_MS, LOUD, MAX_WAV, NO_ECHO, PCM_BYTES, MicrophoneGate,
-                           VehicleAudio, check_wav, greeting_wav, speaker_level, spectrum, suppress_echo, usb_audio_devices)
+                           EchoTiming, PlaybackGain, VehicleAudio, check_wav, greeting_wav, speaker_level, spectrum, suppress_echo,
+                           usb_audio_devices)
 from robo_protocol import MAX_LINE, PROTOCOL, VERSION, encode
 from serve import Session, handler
 from 機器.マイク import マイク
@@ -162,6 +163,180 @@ class Signal(unittest.TestCase):
         self.assertIsNone(gate.feed(suppress_echo(pcm(5000), level)))
         self.assertTrue(gate.feed(pcm(5000)))
 
+    def test_input_interrupts_at_filtered_threshold_and_keeps_the_first_word(self):
+        gate = MicrophoneGate({"音量しきい値": 2500, "送信継続時間": 80})
+        level = speaker_level([8] * 128)  # 再生分として振幅 3072 を差し引く。
+        gate.feed(pcm(450))
+        self.assertIsNone(gate.feed(suppress_echo(pcm(6021), level), playback=True, interruptible=True))
+        self.assertFalse(gate.interrupting)
+        self.assertTrue(gate.feed(suppress_echo(pcm(6022), level), playback=True, interruptible=True))
+        self.assertEqual(gate.peak, gate.boundary)
+        self.assertTrue(gate.interrupting)
+        self.assertFalse(gate.excluded)
+        self.assertFalse(gate.feed(pcm(100), playback=True))
+        self.assertFalse(gate.excluded)
+        self.assertTrue(gate.feed(pcm(5000)))
+        self.assertFalse(gate.excluded)
+        self.assertEqual([gate.feed(pcm(0)) for _ in range(3)], [False, False, None])
+        self.assertFalse(gate.interrupting)
+
+    def test_aligned_gap_admits_voice_in_first_frame_without_replaying_own_audio(self):
+        from random import Random
+        rng = Random(27)
+        blocks = [pack("<640h", *(rng.randint(-24000, 24000) for _ in range(640))) for _ in range(10)]
+        blocks[5:7] = [pcm(0), pcm(0)]
+        timing = EchoTiming(wav(b"".join(blocks)))
+        gate = MicrophoneGate({"音量しきい値": 2500, "送信継続時間": 2000})
+        for i in range(7):
+            timing.append(i, blocks[i])
+            mic = blocks[i - 2] if i >= 2 else pcm(0)
+            filtered = timing.suppress(mic, 1., (i + 1) * FRAME_MS)
+            self.assertIsNone(gate.feed(filtered, playback=True, interruptible=True))
+        self.assertEqual(timing.delay, 80)
+        self.assertEqual(timing.gaps, 0)
+        # 再生は次の言葉へ進んでいるが、マイクには 80 ms 前の語間が届いている。
+        timing.append(7, blocks[7])
+        filtered = timing.suppress(pcm(2500), 1., 320)
+        self.assertEqual(filtered, pcm(0)[:640] + pcm(2500)[640:])
+        self.assertTrue(gate.feed(filtered, playback=True, interruptible=True))
+        self.assertTrue(gate.interrupting)
+        self.assertEqual(timing.gaps, 20)
+        # 駆動中に連続性が失われたら推定を再利用しない。
+        timing.append(30, pcm(0))
+        self.assertEqual(timing.suppress(pcm(10000), 1., 1240), pcm(0))
+
+    def test_contiguous_capture_uses_sample_time_despite_variable_usb_delivery(self):
+        # 80ms 遅れで戻る同じ音。Python に届く時刻だけが 0～18ms 揺れる。
+        from random import Random
+        rng = Random(71)
+        blocks = [pack("<640h", *(rng.randint(-22000, 22000) for _ in range(640))) for _ in range(10)]
+        blocks[5:7] = [pcm(0), pcm(0)]
+        timing = EchoTiming(wav(b"".join(blocks)))
+        timing.append(0, blocks[0])
+        for i, jitter in enumerate((0, 5, 0, 17, 2, 18, 1, 14)):
+            timing.append(i+1, blocks[i+1])
+            mic = blocks[i-2] if i >= 2 else pcm(0)
+            if i == 7:
+                mic = pcm(4500)
+            filtered = timing.suppress(mic, 1., (i+1)*FRAME_MS + jitter)
+            if i < 7:
+                self.assertEqual(filtered, pcm(0))
+        self.assertEqual(timing.delay, 80)
+        self.assertEqual(filtered, pcm(0)[:640] + pcm(4500)[640:])
+        # 欠落した入力を連続扱いして、古い語間を現在の音に適用しない。
+        timing.append(9, blocks[9])
+        self.assertEqual(timing.suppress(pcm(4500), 1., 400), pcm(0))
+        self.assertFalse(timing.matches)
+
+    def test_consistent_partial_matches_recover_a_noisy_gap_both_polarities(self):
+        from random import Random
+        for polarity in (1, -1):
+            rng = Random(1)
+            raw = [[rng.randint(-9000, 9000) for _ in range(640)] for _ in range(10)]
+            blocks = [pack("<640h", *block) for block in raw]
+            blocks[6:8] = [pcm(0), pcm(0)]
+            timing = EchoTiming(wav(b"".join(blocks)))
+            timing.append(0, blocks[0])
+            for i in range(9):
+                timing.append(i+1, blocks[i+1])
+                mic = pcm(0)
+                if 2 <= i < 8:
+                    mic = pack("<640h", *(polarity * (v + rng.randint(-16000, 16000)) for v in raw[i-2]))
+                filtered = timing.suppress(pcm(4800) if i == 8 else mic, 1., (i+1)*FRAME_MS)
+                if i < 8:
+                    self.assertEqual(filtered, pcm(0))
+            self.assertEqual(timing.delay, 80)
+            self.assertEqual(filtered, pcm(0)[:640] + pcm(4800)[640:])
+            self.assertEqual(timing.combined_gaps, 20)
+            timing.reset_input()
+            self.assertIsNone(timing.combined)
+
+    def test_partial_echo_alignment_needs_unique_lag_sign_and_recent_evidence(self):
+        for scores in [[{320: 25}]*3, [{320: 22}]*4, [{320: 29}]*3 + [{320: -29}],
+                       [{320: 27, 380: 27}]*4, [{320: 28}, {322: 29}]*2]:
+            timing = EchoTiming(wav(pcm(0)*20))
+            for i, row in enumerate(scores):
+                timing.combine(row, (i+1)*FRAME_MS)
+            self.assertIsNone(timing.combined)
+        timing = EchoTiming(wav(pcm(0)*20))
+        for t in (40, 80, 120, 480):
+            timing.combine({320: 25}, t)
+        self.assertIsNone(timing.combined)
+        for t in (520, 560, 600):
+            timing.combine({320: 25}, t)
+        self.assertEqual(timing.combined, (600, 80))
+        timing.append(15, pcm(0))
+        timing.matches.append((640, 120))
+        self.assertIsNone(timing.estimate(pcm(0), 640))
+        timing.matches.clear()
+        for i in range(16, 21):
+            timing.append(i, pcm(0))
+        self.assertIsNone(timing.estimate(pcm(0), 840))
+
+    def test_capture_clock_rejects_half_frame_jump_and_unavailable_reference(self):
+        for at in (340, 380, 401):
+            timing = EchoTiming(wav(pcm(0) * 12))
+            timing.append(9, pcm(0))
+            timing.sample_at = 320
+            timing.matches.extend([(240, 80), (280, 80), (320, 80)])
+            self.assertEqual(timing.suppress(pcm(9000), 1., at), pcm(0))
+            self.assertFalse(timing.matches)
+            self.assertEqual(timing.gaps, 0)
+
+    def test_ambiguous_or_stale_echo_timing_keeps_normal_suppression(self):
+        timing = EchoTiming(wav(pcm(0) * 30))
+        timing.append(20, pcm(0))
+        for samples in ([], [(720, 60), (760, 60)], [(720, 40), (760, 80), (800, 100)],
+                        [(640, 80), (680, 80), (720, 80), (760, 120)],
+                        [(40, 80), (80, 80), (120, 80)]):
+            timing.matches.clear()
+            timing.matches.extend(samples)
+            self.assertEqual(timing.suppress(pcm(8000), .5, 840), pcm(0))
+        self.assertEqual(timing.gaps, 0)
+
+    def test_quiet_gap_correction_still_rejects_loud_returning_speaker_peaks(self):
+        # Q5+ の補正前後のピーク差をもとに、語間の残響が大きい場合を模擬する。
+        for source, raw in [(1849, 32768), (530, 12221), (361, 10752), (889, 20276)]:
+            timing = EchoTiming(wav(pcm(source) * 30))
+            timing.append(20, pcm(0))
+            timing.matches.extend([(720, 80), (760, 80), (800, 80)])
+            gate = MicrophoneGate({"音量しきい値": 2500, "送信継続時間": 2000})
+            filtered = timing.suppress(pcm(-raw), 1., 840)
+            self.assertIsNone(gate.feed(filtered, playback=True, interruptible=True))
+
+    def test_saturation_counts_individual_samples_separately_from_40ms_frames(self):
+        gain = PlaybackGain()
+        gain.begin(True)
+        spike = pack("<hhhh", -32768, 32767, -32767, 32766) + bytes(PCM_BYTES - 8)
+        for raw, level, frame in [(32768, .01, spike), (32768, .7, spike), (2500, .7, pcm(2500))]:
+            gain.observe(raw, level, frame)
+        self.assertEqual((gain.frames, gain.clipped, gain.clipped_samples), (2, 1, 3))
+        gain.begin(False)
+        gain.observe(32768, .6, spike)
+        self.assertEqual((gain.frames, gain.clipped, gain.clipped_samples), (0, 0, 0))
+
+    def test_duplex_gain_uses_repeated_clipping_only_and_recovers_one_step_at_a_time(self):
+        gain = PlaybackGain()
+        def completed(peak, count=20, enabled=True, reference=.6):
+            applied = gain.begin(enabled)
+            for _ in range(count):
+                gain.observe(peak, reference)
+            gain.finish()
+            return applied
+
+        self.assertEqual(completed(32768, count=1), 100)
+        self.assertEqual(completed(32768, reference=.01), 100)
+        self.assertEqual(completed(32768, enabled=False), 100)
+        self.assertEqual([completed(32767) for _ in range(5)], [100, 70, 50, 50, 50])
+        self.assertEqual(completed(32768, enabled=False), 100)
+        self.assertEqual([completed(9000) for _ in range(4)], [50, 50, 50, 70])
+        self.assertEqual(completed(19000), 70)
+        gain.begin(True)
+        for _ in range(30):
+            gain.observe(32768, .9)
+        # 読み上げ途中で止まったときは学習しない。
+        self.assertEqual(gain.begin(True), 70)
+
     def test_wav_format_and_size_are_strict(self):
         valid = wav(pcm(2000))
         check_wav(valid)
@@ -253,6 +428,53 @@ class HardwareAnnouncements(unittest.IsolatedAsyncioTestCase):
 
 
 class AudioLogs(unittest.IsolatedAsyncioTestCase):
+    async def test_brief_reconnect_preserves_only_confirmed_duplex_gain_for_same_q5_pair(self):
+        from piecar_stream import report_usb_audio
+        now = 10.
+        state = Session(Control(MockMotor()), clock=lambda: now)
+        state.history = Mock()
+        devices = {"マイク": MIC, "スピーカー": MIC}
+
+        async def attach(**changed):
+            rows = []
+            for name, percent in (("マイク", 100), ("スピーカー", 30)):
+                fields = {"USB識別子": "1233:1719", "カード番号": 2, "PCM番号": 0,
+                          "最小音量％": percent, "最大音量％": percent}
+                if name == "スピーカー":
+                    fields.update(changed)
+                rows.append((name, "USB機器確認", fields))
+            with patch("piecar_stream._usb_status", return_value=rows):
+                await report_usb_audio(state, devices)
+            return VehicleAudio(state, devices).gain
+
+        def completed(gain, level):
+            gain.begin(True)
+            for _ in range(20):
+                gain.observe(level, .6)
+            gain.finish(now)
+
+        first = await attach()
+        completed(first, 32768)
+        first.begin(True)
+        for _ in range(20):
+            first.observe(32768, .6)  # この発話は通信断で中断。
+        now += 65
+        second = await attach()
+        self.assertIsNot(first, second)
+        self.assertEqual(second.clipped, 0)
+        self.assertEqual(second.begin(False), 100)
+        self.assertEqual(second.begin(True), 70)
+        completed(second, 32768)
+        now += 20
+        self.assertEqual((await attach()).begin(True), 50)
+        now += 161
+        self.assertEqual((await attach()).begin(True), 100)
+        for change in ({"USB識別子": "0000:0000"}, {"カード番号": 3}, {"PCM番号": 1},
+                       {"最大音量％": 45}, {"最小音量％": None}, {"全ミュート": True}):
+            completed(await attach(), 32768)
+            self.assertEqual((await attach(**change)).begin(True), 100, change)
+            self.assertEqual((await attach()).begin(True), 100, change)
+
     async def test_speaker_test_writes_only_matching_playback_and_verifies_levels(self):
         import subprocess
         from piecar_stream import _set_q5_volume, _playback_control, _usb_status
@@ -332,6 +554,10 @@ class AudioLogs(unittest.IsolatedAsyncioTestCase):
         history.event("マイク", "入力開始", 継続ms=2000, しきい値=2500)
         history.event("マイク", "入力集計", 入力ピーク=312, 抑制後ピーク=250, 環境音=200, 判定値=2700, 区間ms=5000)
         history.event("マイク", "発話検出", 発話番号=34, 再生除外=False, 入力ピーク=8123)
+        history.event("マイク", "音声割込", 発話番号=34, 要求番号=2, 入力ピーク=8123, 抑制後ピーク=5000,
+                      判定値=4820, 要求後ms=785, 再生開始後ms=380, 補正量=3123, 内容="secret-test")
+        history.event("スピーカー", "受信音声再生完了", 要求番号=1, 飽和ms=240, 飽和サンプル数=16,
+                      ゲイン判定ms=1840, 語間補正ms=90, 連続照合補正ms=30, **{"再生ゲイン％": 70})
         history.event("スピーカー", "オウム返し再生完了", 音源="オウム返し", 発話番号=34, カード番号=3, PCM番号=1,
                       終了コード=0, 出力ピーク=8123, 音声ms=1270, 実行ms=1321, 再生中入力ピーク=321,
                       任意="secret-test", 理由="secret-test")
@@ -349,6 +575,16 @@ class AudioLogs(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("secret-test", str(result))
             found = {row["イベント"]: row for row in result}
             self.assertEqual(found["発話検出"]["発話番号"], 34)
+            self.assertEqual(found["音声割込"]["抑制後ピーク"], 5000)
+            self.assertEqual(found["音声割込"]["要求後ms"], 785)
+            self.assertEqual(found["音声割込"]["再生開始後ms"], 380)
+            self.assertEqual(found["音声割込"]["補正量"], 3123)
+            self.assertEqual(found["受信音声再生完了"]["飽和サンプル数"], 16)
+            self.assertEqual(found["受信音声再生完了"]["ゲイン判定ms"], 1840)
+            self.assertEqual(found["受信音声再生完了"]["連続照合補正ms"], 30)
+            self.assertEqual(found["受信音声再生完了"]["語間補正ms"], 90)
+            self.assertEqual(found["受信音声再生完了"]["再生ゲイン％"], 70)
+            self.assertEqual(found["受信音声再生完了"]["飽和ms"], 240)
             self.assertEqual(found["オウム返し再生完了"]["再生中入力ピーク"], 321)
             self.assertEqual(found["入力集計"]["判定値"], 2700)
             self.assertEqual(found["入力集計"]["環境音"], 200)
@@ -427,6 +663,61 @@ class MotionAudio(unittest.IsolatedAsyncioTestCase):
                 "piecar_stream.usb_audio_devices", return_value={"マイク": MIC}):
             await self.audio._capture()
         return [unpack(">II", call.args[0][:8]) for call in self.audio.writer.write.call_args_list]
+
+    async def test_compensate_short_output_peaks_missed_by_fft_and_usb_delay(self):
+        # 40 ms の最初の 1 サンプルだけに出る音は、表示用の FFT に入らない。
+        spike = pack("<h", -18000) + bytes(PCM_BYTES - 2)
+        self.audio.wav = wav(pcm(0) + spike + pcm(0) * 8)
+        self.audio._started(Mock())
+        self.assertEqual(self.audio._output_level(), 0.)
+        self.assertFalse(any(spectrum(spike, playback=True)))
+        self.now += .245  # 一時的な入力休止中に通過した音の 200 ms 後。
+        level = self.audio._output_level()
+        self.assertEqual(level, 18000 / 32768)
+        self.assertEqual(suppress_echo(pcm(27000), level), pcm(0))
+        self.assertEqual(suppress_echo(pcm(29500), level), pcm(2500))
+        self.now += .040
+        self.assertEqual(self.audio._output_level(), 0.)
+        self.now += 1
+        self.assertEqual(self.audio._output_level(), 0.)
+
+    async def test_voice_before_output_cancels_the_pending_wav_without_a_playback_time(self):
+        self.assertTrue(self.audio.request(7))
+        playing = self.audio.remote_playback
+        self.now += .135
+        packets = await self.stream([3400])
+        await asyncio.gather(playing, return_exceptions=True)
+        self.assertIsNone(self.audio.pending)
+        self.assertEqual(packets[1], (1, LOUD | PCM_BYTES))
+        event, = [c.kwargs for c in self.state.history.event.call_args_list if c.args[1] == "音声割込"]
+        self.assertEqual((event["要求番号"], event["要求後ms"], event["補正量"]), (7, 135, 0))
+        self.assertNotIn("再生開始後ms", event)
+
+    async def test_mic_stops_remote_speaker_without_waiting_for_speech_or_pc(self):
+        self.assertTrue(self.audio.request(9))
+        playing = self.audio.remote_playback
+        self.now += .205
+        self.audio._started(Mock(returncode=None))
+        self.now += .180
+        output = self.audio.output
+        def samples():
+            yield 3999
+            output.kill.assert_not_called()
+            yield 4000
+            output.kill.assert_called_once()
+            self.assertTrue(playing.cancelling())
+            self.audio.quiet_until = self.now + .4
+            yield 6000
+            self.now += .5
+            yield from [0] * 50
+        with patch.object(self.audio, "_output_level", return_value=1000 / 32768):
+            packets = await self.stream(samples())
+        await asyncio.gather(playing, return_exceptions=True)
+        self.assertEqual(packets[:3], [(0, 1), (1, LOUD | PCM_BYTES), (1, LOUD | PCM_BYTES)])
+        self.assertEqual(packets[3:], [(1, PCM_BYTES)] * 50 + [(1, 0)])
+        event, = [c.kwargs for c in self.state.history.event.call_args_list if c.args[1] == "音声割込"]
+        self.assertEqual((event["要求後ms"], event["再生開始後ms"], event["補正量"]), (385, 180, 1500))
+        self.assertEqual((event["抑制後ピーク"], event["判定値"]), (2500, 2500))
 
     async def test_first_voice_after_playback_has_its_own_clean_number(self):
         def samples():
@@ -674,10 +965,13 @@ class AudioTLS(Fixture, unittest.IsolatedAsyncioTestCase):
         self.transfer(7, value)
         await asyncio.wait_for(self.started.wait(), 1)
         self.samples.put_nowait(3500)  # 出力の1.5倍を減算するとしきい値未満。
-        self.samples.put_nowait(-8000)
-        self.assertEqual(await self.header(), (1, LOUD | NO_ECHO | PCM_BYTES))
-        amount = round(speaker_level(spectrum(pcm(2048), playback=True)) * 1.5 * 32768)
-        self.assertEqual(await self.mic.readexactly(PCM_BYTES), pcm(-8000 + amount))
+        for _ in range(30):
+            if self.state.audio.output_mic_peak == 3500:
+                break
+            await asyncio.sleep(.005)
+        self.assertEqual(self.state.audio.output_mic_peak, 3500)
+        self.assertEqual(self.state.audio.sequence, 0)
+        self.player.kill.assert_not_called()
         levels = (await self.state.robot.modules.collect())["掲示板"]
         self.assertTrue(max(levels["マイク"]["レベル"]) > 0)
         self.assertTrue(max(levels["スピーカー"]["レベル"]) > 0)
@@ -688,6 +982,53 @@ class AudioTLS(Fixture, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result, dict(action=action["action"], state="completed", value={}, remainingMs=0))
         await self.play_command(7, "PRECONDITION")
         self.assertEqual(self.played, [value])
+
+    async def test_filtered_voice_stops_remote_playback_and_keeps_first_frame_over_tls(self):
+        await self.connect()
+        await self.audio()
+        action = await self.play_command(7)
+        self.transfer(7, wav(pcm(2048) * 30))
+        await asyncio.wait_for(self.started.wait(), 1)
+        self.samples.put_nowait(3500)
+        self.samples.put_nowait(-8000)
+        self.assertEqual(await self.header(), (1, LOUD | PCM_BYTES))
+        amount = round(2048 * 1.5)
+        self.assertEqual(await self.mic.readexactly(PCM_BYTES), pcm(-8000 + amount))
+        await self.state.audio.wait_stopped()
+        self.player.kill.assert_called_once_with()
+        result = await self.request("getActionStatus", device="スピーカー", action=action["action"])
+        self.assertEqual(result["state"], "blocked")
+        self.assertEqual(result["reason"], "音声の再生中止")
+
+    async def test_repeated_mic_saturation_adjusts_next_wav_only_over_tls(self):
+        await self.connect()
+        await self.audio()
+        value = wav(pcm(-24000) * 25)
+        for number in (1, 2):
+            self.started.clear()
+            self.finish.clear()
+            action = await self.play_command(number)
+            self.transfer(number, value)
+            await asyncio.wait_for(self.started.wait(), 1)
+            audio = self.state.audio
+            # 2 回目は実際の再生だけを小さくして、回り込みの補正は弱めない。
+            self.assertEqual(audio._output_level(), 24000 / 32768)
+            self.assertEqual(audio._output_bars(audio.session.clock()),
+                             spectrum(self.played[-1][44:44 + PCM_BYTES], playback=True))
+            for _ in range(16):
+                self.samples.put_nowait(-32768)
+            for _ in range(60):
+                if audio.gain.clipped == 16:
+                    break
+                await asyncio.sleep(.005)
+            self.assertEqual(audio.gain.clipped, 16)
+            self.finish.set()
+            await asyncio.wait_for(self.state.audio.playback, 1)
+            self.assertIsNone(audio.echo_timing)
+            result = await self.request("getActionStatus", device="スピーカー", action=action["action"])
+            self.assertEqual(result["state"], "completed")
+        self.assertEqual(self.played, [value, wav(pcm(-16800) * 25)])
+        self.assertEqual(self.state.audio.sequence, 0)
 
     async def test_cancel_preempts_transfer_stop_kills_playback_and_lock_blocks_start(self):
         await self.connect()
@@ -940,7 +1281,7 @@ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
     async def pilot_audio(self, mode, *, together=False, interim=False, dialogue=False):
         echo = together or mode == "オウム返し"
-        # PC の制御・画像・音声は通常の通信。USB、画像認識、AIの合成結果を模擬する。
+        # PC の制御・画像・音声は通常の通信。USB と AI の合成結果を模擬する。
         self.frame_period = FRAME_MS / 1000
         script = """
 const assert=require("node:assert/strict"),fs=require("node:fs");
@@ -992,7 +1333,8 @@ robo.client=(...args)=>{
   const rpc=client(...args),request=rpc.request;
   rpc.request=async(method,fields,priority)=>{
     const result=await request(method,fields,priority);
-    if(["マイク","スピーカー","操縦部","自律操縦"].includes(fields?.device)) calls.push({method,...fields,result});
+    if(["マイク","スピーカー","操縦部","自律操縦"].includes(fields?.device) ||
+      fields?.command==="リモコン設定を反映") calls.push({method,...fields,result});
     return result;
   };
   return rpc;
@@ -1021,9 +1363,11 @@ const cfg={ca:fs.readFileSync(dir+"/piecar-wifi-cert.pem"),token:"a".repeat(43),
      assert.ok(autonomy.repeat(true));
    }
    if(radio!=="オフ") {
-     assert.equal(await t.track(true),true);
-     await until(s=>s.faces.ready&&!s.faces.blocked,"detection");
+     await until(s=>s.faces.ready&&!s.faces.voice.blocked,"display");
      assert.equal(await t.pilot(true,false,true,radio,true),true);
+     assert.equal(t.status().faces.enabled,false);
+     assert.ok(calls.some(c=>c.method==="executeCommand"&&c.command==="リモコン設定を反映"&&
+       c.result.自律操縦 && !c.result.画像認識 && !c.result.顔追従 && c.result.音声解析==="AI自律"));
      if(interim){
        await until(()=>t.prompt().observation,"visible observation");
        const stoppedAt=performance.now();
@@ -1037,9 +1381,9 @@ const cfg={ca:fs.readFileSync(dir+"/piecar-wifi-cert.pem"),token:"a".repeat(43),
    assert.equal(t.status().audio.mode,radio);
    if(echo) await until(()=>calls.some(c=>c.command==="オウム返しを設定" && c.result.有効===true),"echo start");
    if(radio!=="オフ") await until(()=>calls.filter(c=>c.method==="getActionStatus"&&c.result.state==="completed").length>=(interim?2:1),"playback");
-    // 通常音声は2秒ずつ継続。再生音の番号だけは抑制期間明けの最初の無音で閉じる。
+    // 車載のオウム返しだけは除外印付きで送信。受信WAVの補正後に小さい音は転送しない。
     const feedbackStart=51+25+50;
-    await until(s=>received.length>feedbackStart && !s.audio.receiving && !s.audio.closed,"feedback");
+    await until(s=>received.length>=feedbackStart+Number(echo) && !s.audio.receiving && !s.audio.closed,"feedback");
    await wait(250);
    assert.equal(t.status().audio.failed,false);
    assert.equal(t.status().faces.automatic,radio!=="オフ");
@@ -1050,16 +1394,17 @@ const cfg={ca:fs.readFileSync(dir+"/piecar-wifi-cert.pem"),token:"a".repeat(43),
    assert.deepEqual(received.slice(51,55),[6000,0,0,-7000]);
     assert.ok(received.slice(54,76).every(x=>x===-7000));
     assert.ok(received.slice(76,feedbackStart).every(x=>x===0));
-    assert.ok(received[feedbackStart]>0);
-    assert.ok(received.slice(feedbackStart+1).every(x=>x===0));
-    // AI自律では距離計の正面復帰でも入力を中断できる。
-    assert.ok(received.length>=feedbackStart+(mode==="AI自律"?1:2) && received.length<feedbackStart+51);
+    if(echo) {
+      assert.ok(received[feedbackStart]>0);
+      assert.ok(received.slice(feedbackStart+1).every(x=>x===0));
+      assert.ok(received.length>=feedbackStart+(mode==="AI自律"?1:2) && received.length<feedbackStart+51);
+    } else assert.equal(received.length,feedbackStart);
    assert.ok(!received.includes(18000));
    assert.equal(questions.length,mode==="オウム返し"?0:1);
    if(interim) {
      assert.equal(steps.length,2);
      assert.equal(steps[0].kind,"listen");
-     assert.equal(steps[0].incoming.役割,"好奇心旺盛な猫");
+     assert.equal(steps[0].incoming.役割,"指定の役");
      assert.ok(steps[0].observation.jpeg.length>0);
      assert.equal(steps[1].speech.受理,true);
      assert.deepEqual(steps[0].wav,steps[1].wav);
@@ -1075,7 +1420,7 @@ const cfg={ca:fs.readFileSync(dir+"/piecar-wifi-cert.pem"),token:"a".repeat(43),
      assert.equal(moves.length,1);
       assert.ok(!received.includes(18000));
      assert.ok(moves[0].sync>0);
-     assert.deepEqual(moves[0].params,{左輪推力:.25,右輪推力:-.25,操縦秒数:.16});
+     assert.deepEqual(moves[0].params,{左輪推力:.25,右輪推力:-.25,操縦秒数:.5});
      assert.ok(!calls.some(c=>c.method==="renewAction" || c.command==="観測を更新"&&c.method==="executeCommand"));
    }
    // 2回目の発話は、途中の無音2区間と語尾の余白3区間までが認識用の音。
@@ -1121,7 +1466,9 @@ const cfg={ca:fs.readFileSync(dir+"/piecar-wifi-cert.pem"),token:"a".repeat(43),
                         for n in [0, 5000] + [0] * 50:
                             self.samples.put_nowait(n)
                         step = 1
-                    if step == 1 and (self.state.audio.echo if echo else self.state.robot.modules.pilot.frames):
+                    settings = self.state.faces.settings
+                    if step == 1 and (self.state.audio.echo if echo else
+                                      settings["自律操縦"] and settings["音声解析"] == "AI自律"):
                         step = 2
                         voice_at = tick + (48 if echo else 20)
                     if step == 2 and tick >= voice_at:
@@ -1133,7 +1480,7 @@ const cfg={ca:fs.readFileSync(dir+"/piecar-wifi-cert.pem"),token:"a".repeat(43),
                             self.samples.put_nowait(n)
                         motor_sound = True
                     if step == 3 and self.started.is_set():
-                        for n in [20000] + [0] * 50:
+                        for n in [20000 if echo else 3500] + [0] * 50:
                             self.samples.put_nowait(n)
                         step = 4
                         stop_at = tick + 10
@@ -1145,13 +1492,14 @@ const cfg={ca:fs.readFileSync(dir+"/piecar-wifi-cert.pem"),token:"a".repeat(43),
 
         task = asyncio.create_task(watch())
         try:
-            with patch("piecar_camera.FaceFinder.find", return_value=(1, 4000, 3000, 2000, 3200)):
+            with patch("piecar_camera.FaceFinder", side_effect=AssertionError("AI自律では顔検出しない")) as detector:
                 process = await asyncio.create_subprocess_exec("node", "-e", script, ROOT, self.pc, str(self.port), mode, "on" if echo else "off",
                                                               "on" if interim else "off", "on" if dialogue else "off",
                                                               stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
                 try:
                     monitored, err = await asyncio.wait_for(process.communicate(), 20)
                     self.assertEqual(process.returncode, 0, err.decode("utf-8", "replace"))
+                    detector.assert_not_called()
                 finally:
                     if process.returncode is None:
                         process.kill()

@@ -407,10 +407,10 @@ async fn initial_session_header_starts_at_the_top_of_the_viewport() {
         .expect("working directory in the startup header");
     let header = rows[..=directory_row]
         .join("\n")
-        .replace(crate::version::CODEX_CLI_VERSION, "<VERSION>");
+        .replace(crate::version::AIDIY_DISPLAY_VERSION, "<VERSION>");
 
     insta::assert_snapshot!(header.replace(&cwd, "/tmp/project"), @r"
-      >_ AiDiy CODEX (v<VERSION>)
+      >_ AiDiy CODEX <VERSION>
           ██    ███               ███  ██  ███  ████ █  █
          █  █ █ █  █ █ █  █      █    █  █ █  █ █    █  █
          ████   █  █   █  █ ████ █    █  █ █  █ ███   ██

@@ -3,10 +3,10 @@ label: Buzz
 kind: platform
 version: 1.0.0
 description: >
-  Buzz gateway adapter for AiDiy Hermes.
+  Buzz gateway adapter for Hermes Agent.
   Connects to a Buzz community relay (Block's open-source human+agent
   collaboration platform built on Nostr) and relays messages between
-  channels/DMs and the AiDiy Hermes. Relay operations shell out to the
+  channels/DMs and the Hermes agent. Relay operations shell out to the
   buzz CLI binary (JSON in/out); verified inbound media uses Hermes' bundled
   HTTP client.
 author: Nous Research

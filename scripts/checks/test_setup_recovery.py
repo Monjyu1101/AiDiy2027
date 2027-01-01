@@ -57,10 +57,23 @@ class PiRecovery(unittest.TestCase):
                     self.assertEqual(shared.read_bytes(), path.read_bytes())
 
     def test_full_setup_only_uses_npm_for_dependency_install(self):
-        with patch.object(pi, 'check_project_node_runtime', return_value=(True, 'test node')), patch.object(pi.shutil, 'which', return_value='npm'), patch.object(pi, 'run_command', return_value=True) as run, patch.object(pi, 'hydrate_bundled_model_data', return_value=True) as bundle, patch.object(pi, 'install_standalone_launcher', return_value=True), patch.object(pi, 'verify_cli', return_value=True):
+        # 模擬セットアップで実環境の node_modules にある成功記録を消さない。
+        with (
+            patch.object(pi, 'SetupReuse', autospec=True) as reuse,
+            patch.object(pi, 'check_project_node_runtime', return_value=(True, 'test node')),
+            patch.object(pi.shutil, 'which', return_value='npm'),
+            patch.object(pi, 'run_command', return_value=True) as run,
+            patch.object(pi, 'hydrate_bundled_model_data', return_value=True) as bundle,
+            patch.object(pi, 'install_standalone_launcher', return_value=True),
+            patch.object(pi, 'verify_cli', return_value=True),
+        ):
+            receipt = reuse.return_value
+            receipt.ready.return_value = False
             self.assertTrue(pi.setup())
+            receipt.begin.assert_called_once_with()
             bundle.assert_called_once_with()
             run.assert_called_once_with([pi.npm_command(), 'ci', '--ignore-scripts', '--no-fund', '--no-audit'], cwd=pi.PI_DIR)
+            receipt.save.assert_called_once_with()
 
     def test_setup_uses_bundle_without_online_generation(self):
         for success in (True, False):

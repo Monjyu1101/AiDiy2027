@@ -137,7 +137,7 @@ class DriveTest(unittest.TestCase):
         self.echo(.001)
         control.receive(b"?#")
         control.receive(b"V4#")
-        for bad in (-46, 46, True, 0.5):
+        for bad in (-31, 31, True, 0.5):
             with self.assertRaises(ValueError):
                 pan.start(bad)
         self.assertEqual(control.receive(b"J-15#"), b"OK#")
@@ -145,15 +145,15 @@ class DriveTest(unittest.TestCase):
         self.assertEqual(channel.duty_cycle, round(1650 * 65535 / 20000))
         self.assertEqual(control.receive(b"PING#"), b"S,--,00100,***#")
         self.assertEqual(control.receive(b"F,30,30#"), b"XB#")
-        self.assertEqual(control.receive(b"J+45#"), b"XB#")
+        self.assertEqual(control.receive(b"J+30#"), b"XB#")
         self.now += .46
         control.tick()
         self.assertEqual((pan.angle, channel.duty_cycle), (-15, 0))
         self.echo(.002)
         self.assertEqual(control.receive(b"PING#"), b"S,34.30,00100,-15#")
         self.assertEqual(control.receive(b"F,30,30#"), b"XB#")
-        self.assertEqual(control.receive(b"J+45#"), b"OK#")
-        self.assertEqual(channel.duty_cycle, round(1050 * 65535 / 20000))
+        self.assertEqual(control.receive(b"J+30#"), b"OK#")
+        self.assertEqual(channel.duty_cycle, round(1200 * 65535 / 20000))
         self.assertEqual(control.receive(b"STOP#"), b"OK#")
         self.assertEqual((pan.angle, channel.duty_cycle), (None, 0))
         self.assertEqual(control.receive(b"PING#"), b"S,--,00100,???#")
@@ -175,9 +175,9 @@ class DriveTest(unittest.TestCase):
         self.assert_stopped()
 
     def test_steering_calculation_and_physical_pan_limits(self):
-        for left, right, expected in [(0, 0, 0), (1, 1, 0), (-1, -1, 0), (.20, .75, -33),
-                                       (.45, .25, 20), (.30, .60, -23), (.99, 1, -1),
-                                       (1, 0, 45), (-1, 1, -45), (-.9, -.1, -40)]:
+        for left, right, expected in [(0, 0, 0), (1, 1, 0), (-1, -1, 0), (.20, .75, -22),
+                                       (.45, .25, 13), (.30, .60, -15), (.99, 1, -1),
+                                       (1, 0, 30), (-1, 1, -30), (-.9, -.1, -27)]:
             self.assertEqual(steering_angle(left, right), expected)
             self.assertEqual(steering_angle(right, left), -expected)
         control = self.state.control
@@ -189,17 +189,17 @@ class DriveTest(unittest.TestCase):
         self.echo(.002)
         self.assertEqual(control.receive(b"L,30#"), b"OK#")
         channel = self.pwm.channels[15]
-        self.assertEqual(channel.duty_cycle, round(1950 * 65535 / 20000))
+        self.assertEqual(channel.duty_cycle, round(1800 * 65535 / 20000))
         self.assertFalse(control.read().valid_distance)
         self.now += .10
         control.receive(b"STOP#")
         self.now += .16
         self.assertEqual(control.receive(b"SR,30#"), b"OK#")
-        self.assertEqual(channel.duty_cycle, round(1050 * 65535 / 20000))
+        self.assertEqual(channel.duty_cycle, round(1200 * 65535 / 20000))
         self.assertIsNone(pan.return_at)
         self.now += .46
         control.tick()
-        self.assertEqual((pan.angle, channel.duty_cycle), (45, 0))
+        self.assertEqual((pan.angle, channel.duty_cycle), (30, 0))
         self.echo(.0001)
         self.assertIsNone(control.tick())
         self.assertEqual(control.wheel_outputs, (5, -5))
@@ -407,7 +407,7 @@ class DriveTest(unittest.TestCase):
         self.set_lines("00000")
         self.echo(.001)  # 17.15 cm。微速でも角度は元の左右差から計算。
         self.assertEqual(c.receive(b"F,19,05#"), b"OK#")
-        self.assertEqual(c.sonar.target, -33)
+        self.assertEqual(c.sonar.target, -22)
         self.assertAlmostEqual(c.wheel_outputs[0], 5 * 5 / 19)
         self.assertEqual(c.wheel_outputs[1], 5)
         self.assertEqual(c.pwm_percent, 5)

@@ -2,7 +2,7 @@
 source: tui/src/status/tests.rs
 expression: rendered
 ---
-  >_ AiDiy CODEX (v0.177.3)
+  >_ AiDiy CODEX 0.180.0 (2026.12.31) + AiDiy
 
   Model:           gpt-5.6-sol (reasoning none, summaries auto)
   Model provider:  server-ollama

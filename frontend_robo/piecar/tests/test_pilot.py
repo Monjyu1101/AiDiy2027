@@ -7,6 +7,7 @@ from test_modules import CALIBRATED, ModuleConnection, Fixture, FRONT
 from test_program import DIRECT
 from piecar_control import Reading
 from direct_pilot import NAME, INPUT, DESTINATIONS
+from piecar_devices import remote_defaults
 from robo_protocol import Fault
 
 SOURCE = (DIRECT / "raspi/自律操縦/顔追従.py").read_bytes().replace(b"\r\n", b"\n")
@@ -112,9 +113,15 @@ class Onboard(ModuleConnection, Fixture, unittest.IsolatedAsyncioTestCase):
         self.sonar = self.session.control.sonar
         page = await self.ok("listDevices", includeModules=True, includeLifecycle=True)
         self.assertTrue(all(page["devices"][NAME][k] for k in ("module", "start", "stop")))
+        await self.settings()
         await self.frame()
 
-    async def frame(self, face=CENTER, *, advance=.0, age=0, serial=2, count=None):
+    async def settings(self, follow=True, gestures=True, **overrides):
+        values = dict(remote_defaults(), 自律操縦=True, 顔追従=follow, ジェスチャー操作=gestures)
+        return await self.ok("executeCommand", device="車体", command="リモコン設定を反映",
+                             params={**values, **overrides}, sync=await self.sync())
+
+    async def frame(self, face=CENTER, *, advance=.0, age=0, count=None):
         self.now += advance
         s = self.session
         s.publish(b"\xff\xd8xx\xff\xd9")
@@ -123,6 +130,9 @@ class Onboard(ModuleConnection, Fixture, unittest.IsolatedAsyncioTestCase):
         s.sent_frame(s.id, number, captured)
         box = [int(face[k]*10000) for k in ("x", "y", "w", "h")] if face else [0]*4
         state = int(bool(face)) if count is None else count
+        serial = s.faces.serial
+        if not s.faces.settings["画像認識"]:
+            state, box = 4, [0]*4
         self.pilot.remember(number, captured, struct.pack(">I6H", serial, state, *box, int(age*1000)))
         # 模擬車体でも、送信済み画像の表示確認が必要。
         return (await self.ok("heartbeat", seen={"車載カメラ": number}))["sync"]
@@ -136,8 +146,8 @@ class Onboard(ModuleConnection, Fixture, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.motor.motion, (0, 0))
         return result
 
-    async def notify(self, sync, sign="なし", follow=True, gestures=True):
-        params = dict(映像番号=self.session.shown, 指差し=sign, 顔追従=follow, ジェスチャー操作=gestures, 推力上限=.30)
+    async def notify(self, sync, sign="なし"):
+        params = dict(映像番号=self.session.shown, 指差し=sign, 推力上限=.30)
         await self.ok("executeCommand", device=NAME, command=INPUT, params=params, sync=sync)
         await self.pilot.advance(sync)
         return self.pilot.status()
@@ -146,18 +156,23 @@ class Onboard(ModuleConnection, Fixture, unittest.IsolatedAsyncioTestCase):
         return await self.notify(await self.frame(face, advance=advance), sign)
 
     async def test_unchecked_options_never_move_or_reuse_an_old_gesture(self):
+        await self.settings(False, False)
+        await self.frame()
         await self.on()
         for _ in range(5):
-            await self.notify(await self.frame(), "下", follow=False, gestures=False)
+            await self.notify(await self.frame(), "下")
             self.assertEqual(self.motor.motion, (0, 0))
+        await self.settings(False, True)
         for _ in range(2):
-            await self.notify(await self.frame(), "下", follow=False)
+            await self.notify(await self.frame(), "下")
             self.assertEqual(self.motor.motion, (0, 0))
-        await self.notify(await self.frame(), "下", follow=False, gestures=False)
+        await self.settings(False, False)
+        await self.notify(await self.frame(), "下")
+        await self.settings(False, True)
         for _ in range(2):
-            await self.notify(await self.frame(), "下", follow=False)
+            await self.notify(await self.frame(), "下")
             self.assertEqual(self.motor.motion, (0, 0))
-        await self.notify(await self.frame(), "下", follow=False)
+        await self.notify(await self.frame(), "下")
         self.assertEqual(self.motor.motion, (1, 1))
 
     async def test_install_start_stop_remove_no_automatic_restart(self):
@@ -177,6 +192,8 @@ class Onboard(ModuleConnection, Fixture, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.pilot.version, 1)
         await self.ok("start", device="車体", sync=await self.sync())
         self.assertFalse(self.pilot.running)
+        await self.settings()
+        await self.frame()
         await self.ok("start", device=NAME, sync=await self.sync())
         self.assertTrue(self.pilot.running)
         await self.observe()
@@ -208,6 +225,9 @@ def 操縦を開始():
         return {"表示": str(距離), "要求": None}
     return 読み取り
 """.encode()
+        self.assertFalse(self.session.faces.settings["画像認識"])
+        await self.settings()
+        await self.frame()
         await self.on(reader, version=2)
         for _ in range(3):
             response = await self.observe()
@@ -286,7 +306,7 @@ def 操縦を開始():
         self.assertEqual(self.motor.motion, (0, 0))
         sync = await self.frame(advance=.1, age=.66)
         await self.reject("PRECONDITION", "executeCommand", device=NAME, command=INPUT, sync=sync,
-                          params=dict(映像番号=self.session.shown, 顔追従=True, ジェスチャー操作=True, 指差し="なし", 推力上限=.30))
+                          params=dict(映像番号=self.session.shown, 指差し="なし", 推力上限=.30))
         self.assertEqual(self.motor.motion, (0, 0))
 
     async def test_stop_preempts_delayed_module_and_late_servo_translation(self):
@@ -301,6 +321,8 @@ def 操縦を開始():
             await self.observe()
         self.assertEqual(self.motor.motion, (0, 0))
         self.assertFalse(self.pilot.running)
+        await self.settings()
+        await self.frame()
         await self.ok("start", device=NAME, sync=await self.sync())
         before = self.worker.translate
         async def stop_during_translation(device, command, params, sample):
@@ -327,6 +349,14 @@ def 操縦を開始():
         await self.observe(face=RIGHT)
         self.assertEqual(self.motor.motion, (1, -1))
         self.sample = Reading(102.9, "00001", 1, 6000)
+        self.session.tick()
+        self.assertTrue(self.pilot.running)
+        self.assertEqual(self.session.control.wheel_outputs, (5, -5))
+        self.sample = Reading(102.9, "00-00", 1, 6000)
+        self.session.tick()
+        self.assertTrue(self.pilot.running)
+        self.assertEqual(self.session.control.wheel_outputs, (5, -5))
+        self.sample = Reading(102.9, "00?00", 1, 6000)
         self.session.tick()
         self.assertFalse(self.pilot.running)
         self.assertEqual(self.motor.motion, (0, 0))
@@ -360,6 +390,80 @@ def 操縦を開始():
         await self.frame(advance=.1, count=2)
         self.assertFalse(self.pilot.running)
 
+    async def test_emergency_while_loading_model_clears_detection_before_start(self):
+        self.assertFalse(self.pilot.running)
+        self.assertTrue(self.session.faces.settings["画像認識"])
+        serial = self.session.faces.serial
+        self.robot.preempt(dict(id=1001, method="executeCommand", device="車体", command="強制停止", params={}))
+        self.assertTrue(self.robot.locked)
+        self.assertFalse(self.session.faces.settings["自律操縦"])
+        self.assertFalse(self.session.faces.settings["画像認識"])
+        self.assertGreater(self.session.faces.serial, serial)
+        self.assertEqual(self.motor.motion, (0, 0))
+
+    async def test_settings_update_board_without_driving_or_reusing_sensor_data(self):
+        first = await self.settings()
+        self.assertTrue(first["画像認識"])
+        sample = await self.devices.collect()
+        self.assertEqual(sample["掲示板"]["リモコン"], first)
+        self.assertEqual(first, await self.settings())
+        self.assertIsNotNone(self.devices.board.read())
+        stopped = await self.settings(False, False, 音声解析="AI自律", 反復継続=True, PC再生=True, 前進速度="中速")
+        self.assertFalse(stopped["画像認識"])
+        self.assertIsNone(self.devices.board.read())
+        self.assertEqual(self.devices.board.read_values("リモコン"), stopped)
+        public = (await self.devices.collect())["掲示板"]["リモコン"]
+        public["顔追従"] = True
+        self.now += .26
+        self.assertIsNone(self.devices.board.read())
+        self.assertEqual(self.devices.board.read_values("リモコン"), stopped)
+        self.assertEqual(self.motor.motion, (0, 0))
+        wrong = dict(remote_defaults(), 顔追従=True, 音声解析="AI自律")
+        await self.reject("INVALID_PARAMS", "executeCommand", device="車体", command="リモコン設定を反映",
+                          params=wrong, sync=await self.sync())
+        self.assertEqual(self.session.faces.settings, stopped)
+        self.assertFalse(self.pilot.running)
+
+    async def test_consecutive_settings_changes_refresh_the_monitor_without_disconnect(self):
+        # 監視中に設定を相次いで変える。更新前の値と途中の値をどちらも公開しない。
+        one = self.devices.one
+        speeds = iter(["中速", "高速"])
+
+        async def change_during_read(name, cmd, params, sample):
+            reply = await one(name, cmd, params, sample)
+            if name == "操縦部" and (speed := next(speeds, None)):
+                await self.settings(前進速度=speed)
+                self.assertIsNone(self.devices.board.read())
+            return reply
+
+        with patch.object(self.devices, "one", change_during_read):
+            frame, _ = await self.devices.sample()
+        self.assertEqual(frame["掲示板"]["リモコン"]["前進速度"], "高速")
+        self.assertEqual(self.devices.board.read()["更新番号"], frame["更新番号"])
+        self.assertTrue(self.session.id)
+        self.assertEqual(self.motor.motion, (0, 0))
+
+    async def test_settings_churn_cannot_extend_the_observation_deadline(self):
+        one = self.devices.one
+        reads = 0
+
+        async def invalidate_each_read(name, cmd, params, sample):
+            nonlocal reads
+            reply = await one(name, cmd, params, sample)
+            if name == "操縦部":
+                reads += 1
+                self.assertLessEqual(reads, 3)
+                self.now += .1
+                self.devices.board.clear()
+            return reply
+
+        with patch.object(self.devices, "one", invalidate_each_read):
+            with self.assertRaisesRegex(RuntimeError, "stale device samples"):
+                await self.devices.sample()
+        self.assertEqual(reads, 3)
+        self.assertIsNone(self.devices.board.read())
+        self.assertEqual(self.motor.motion, (0, 0))
+
     async def test_no_input_timeout_stops_even_if_display_is_acknowledged(self):
         await self.on()
         for _ in range(4):
@@ -368,7 +472,7 @@ def 操縦を開始():
         self.assertEqual(self.motor.motion, (0, 0))
 
     async def test_trial_rejects_hardware_or_unapproved_destination_and_unbounded_power(self):
-        for command in (dict(point(15), device="液晶"), drive(.31, .3, .1), drive(.2, .2, .17), drive(-.06, -.06, .1), point(46),
+        for command in (dict(point(15), device="液晶"), drive(.31, .3, .1), drive(.2, .2, .17), drive(-.06, -.06, .1), point(31),
                         dict(point(0), params=dict(角度=0, device="操縦部"))):
             bad = ('def 操縦を開始():\n    return lambda x: {"表示":"検査", "要求":'+repr(command)+'}\n').encode()
             await self.stage(bad, device=NAME, expected="failed")
@@ -381,6 +485,9 @@ def 操縦を開始():
         await self.observe()
         self.assertFalse(self.pilot.running)
         self.assertEqual(self.motor.motion, (0, 0))
+        self.assertFalse(self.session.faces.settings["画像認識"])
+        await self.settings()
+        await self.frame()
         await self.on(version=2)
         await self.observe()
         old = self.pilot.worker.exchange

@@ -114,4 +114,4 @@ claude mcp get hermes
 - MCP サーバーは `MCPServer` を `mcp.server` から import する。MCP 1.x の `mcp.server.fastmcp.FastMCP` は使わない。
 - `hermes mcp serve` は stdio サーバーなので Code CLI が子プロセスとして起動する。プロセスが落ちると接続も切れる。
 - `EventBridge` は `SessionDB` が起動時に利用可能でないとポーリングを無効化してメッセージイベントが届かなくなる。対象のセッションDBや連携 Gateway の状態も確認すること。起動だけでは対象プラットフォームへの送受信を保証しない。
-- `hermes mcp serve` は Hermes が **クライアントとして** AiDiy MCP に接続するフロー（`mcp_tool.py`）とは別の独立した機能。混同しないこと（→ SSE 接続は [`command_hermes,backend_tools,MCP_SSE接続.md`](./command_hermes,backend_tools,MCP_SSE接続.md) 参照）。
+- `hermes mcp serve` は Hermes が **クライアントとして** AiDiy MCP に接続するフロー（`tools/mcp/manager.py`）とは別の独立した機能。混同しないこと（→ SSE 接続は [`command_hermes,backend_tools,MCP_SSE接続.md`](./command_hermes,backend_tools,MCP_SSE接続.md) 参照）。

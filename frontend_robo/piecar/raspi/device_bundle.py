@@ -34,6 +34,7 @@ def runtime_source(name, source):
         return source
     lines = source.split("\n")
     runner = False
+    indents = {}
     for i, line in enumerate(lines):
         if runner:
             runner = line != '""".encode("utf-8")'
@@ -41,6 +42,8 @@ def runtime_source(name, source):
         if line == 'RUNNER = """' and name in ("direct_modules.py", "direct_pilot.py"):
             runner = True
             continue
+        if re.match(r" *[\t\f]", line):
+            return source
         if line.endswith("\\") or (('"""' in line or "'''" in line) and not re.fullmatch(r' *"""[^"\\]*""" *', line)):
             return source  # 複数行文字列や継続行があり得る場合はファイル全体を保つ。
         if i >= 2 and re.match(r" *# [^!]", line):
@@ -50,6 +53,12 @@ def runtime_source(name, source):
             code, _, comment = line.partition("  # ")
             if comment and not comment.startswith("!") and not re.search(r"""['"\\#]""", code):
                 lines[i] = code.rstrip(" ")
+        if lines[i].startswith(" "):
+            indents[i] = len(lines[i]) - len(lines[i].lstrip(" "))
+    # 行頭の深さの大小と同一性を保つ。文字列内や RUNNER の空白には触れない。
+    widths = {w: n for n, w in enumerate(sorted(set(indents.values())), 1)}
+    for i, width in indents.items():
+        lines[i] = " " * widths[width] + lines[i][width:]
     return source if runner else "\n".join(lines)
 
 

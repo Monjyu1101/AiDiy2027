@@ -1486,6 +1486,13 @@ test("BT の微速は全方向、低速以上は前進だけに適用し、欠�
     await frame("S,--,00000,+00#");
     await check("ArrowUp","F,05,05#");
     await check("ArrowLeft","L,05#");
+    for(const text of ["S,80.00,00-00,+00#","S,80.00,-----,+00#","S,--,-----,+00#"]) {
+      await frame(text);
+      await check("ArrowUp","F,05,05#");
+      await check("KeyE","SR,05#");
+    }
+    await frame("S,80.00,00000,+00#");
+    await check("ArrowUp","F,95,95#");
     page.close();
     writes.length=0;
     await page.connect({speed:2});

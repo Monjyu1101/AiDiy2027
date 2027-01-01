@@ -91,7 +91,7 @@ class 顔追従:
                 return self.測距(0)
             return 待機("左を測距中" if 角度 < 0 else "右を測距中")
         if (距離 is None or 前["経過時間"] is None or 前["経過時間"] > 500 or 前["近接"]
-                or 距離 < 25 or 板["床面センサー"]["ライン"] != [0]*5):
+                or 距離 < 25):
             return 待機("正面の測定を確認中")
         if self.測距中:
             self.測距中 = False

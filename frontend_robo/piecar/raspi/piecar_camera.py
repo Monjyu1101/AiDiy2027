@@ -18,7 +18,7 @@ IDLE, CAPTURING, READY, FAILED = range(4)
 
 # Wi-Fi 専用。ESP32DSP と同じ pico facefinder の木を読み、個人の識別・保存はしない。
 # Copyright (c) 2013 Nenad Markus, MIT. ライセンスは esp32dsp/3_プログラムガイド/ライセンス/pico/LICENSE。
-FACE_FORMAT = "pico-v1"
+FACE_FORMAT = "pico-v2"
 FACE_BYTES = 239632
 FACE_SHA256 = "d8014993e7298c7b1865d1f8b855d6dbf4ec5c808bf879e2091ab6837abf90cd"
 FACE_EMPTY = (0, 0, 0, 0, 0)
@@ -207,31 +207,61 @@ class FaceFinder:
 class VideoFaces:
     """認証済み映像ソケット専用の追加情報。カメラやモーターを直接操作しない。"""
 
-    def __init__(self):
+    def __init__(self, board):
+        self.board = board
         self.serial = 0
         self.pending = None
         self.detector = None
         self.failed = False
 
-    async def receive(self, reader, writer, history):
+    @property
+    def settings(self):
+        return self.board.read_values("リモコン")
+
+    @staticmethod
+    def visual(settings):
+        return settings["自律操縦"] and settings["音声解析"] == "オフ"
+
+    def configure(self, settings):
+        # 有効化の権限は制御回線だけにある。同じ設定を再送しても検出を再起動しない。
+        before = self.settings
+        visual = self.visual(settings)
+        detect = visual and settings["顔追従"]
+        changed = visual != self.visual(before) or detect != before["画像認識"]
+        result = self.board.set_values("リモコン", dict(settings, 画像認識=detect, 切替番号=self.serial + int(changed)))
+        if changed:
+            self.serial = result["切替番号"]
+            self.detector = None
+            self.failed = False
+        return result
+
+    async def receive(self, reader, writer):
+        last = 0
         try:
             while True:
-                serial, enabled = unpack(">IB", await reader.readexactly(5))
-                if serial <= self.serial or enabled not in (0, 1):
-                    raise ValueError("invalid face option")
-                self.serial = serial
-                self.detector = None
-                self.failed = False
-                if enabled:
-                    model = await asyncio.wait_for(reader.readexactly(FACE_BYTES), 5)
-                    self.detector = await asyncio.to_thread(FaceFinder, model)
-                history.event("車載カメラ", "顔追跡切替", 有効=bool(enabled))
+                serial, = unpack(">I", await reader.readexactly(4))
+                if not last < serial <= self.serial:
+                    raise ValueError("invalid face model serial")
+                last = serial
+                model = await asyncio.wait_for(reader.readexactly(FACE_BYTES), 5)
+                # もう一方のTLS回線でオフになったら、転送中・準備中のモデルは破棄する。
+                if serial != self.serial or not self.settings["画像認識"]:
+                    continue
+                detector = await asyncio.to_thread(FaceFinder, model)
+                if serial == self.serial and self.settings["画像認識"]:
+                    self.detector = detector
         except (asyncio.IncompleteReadError, TimeoutError, ValueError, OSError):
             writer.close()
 
     async def metadata(self, jpeg, captured, clock):
         serial = self.serial
-        if self.failed:
+        settings = self.settings
+        if not self.visual(settings):
+            return b""
+        if not settings["画像認識"]:
+            # 指差しだけなら映像番号の照合用に切替番号と経過時間だけを返す。検出器は不要。
+            result = (4, 0, 0, 0, 0)
+        elif self.failed:
             result = FACE_ERROR
         elif self.detector is None:
             return b""

@@ -1,0 +1,402 @@
+diff --git a/packages/coding-agent/docs/keybindings.md b/packages/coding-agent/docs/keybindings.md
+index 916343cba8853beddb4cf45d31375a259e57900d..2fd712f13eadd13f1328ae4ec54fdd956883bfaf 100644
+--- a/packages/coding-agent/docs/keybindings.md
++++ b/packages/coding-agent/docs/keybindings.md
+@@ -163,7 +163,7 @@ On native Windows, `app.suspend` has no default because Windows terminals do not
+ |--------|---------|-------------|
+ | `app.tools.expand` | `ctrl+o` | Collapse or expand tool output |
+ | `app.message.copy` | `ctrl+x` | Copy the selected message in `/tree`; in fullscreen mode, copy the active selection when `fullscreenCopyOnSelect` is `false`; otherwise copy the last assistant message. On OAuth sign-in screens, copy the sign-in URL |
+-| `app.message.followUp` | `alt+enter` (`ctrl+q` on Windows and WSL) | Queue follow-up message |
++| `app.message.followUp` | `ctrl+q` | Queue follow-up message |
+ | `app.message.dequeue` | `alt+up` (`alt+q` on Windows and WSL) | Restore queued messages to editor |
+
+ ### Tree Navigation
+diff --git a/packages/coding-agent/docs/settings.md b/packages/coding-agent/docs/settings.md
+index 1458270e4eb52416957b3a2b74afd2a229e817f1..f3b807eef418c9ffc35567115597cde07e68936f 100644
+--- a/packages/coding-agent/docs/settings.md
++++ b/packages/coding-agent/docs/settings.md
+@@ -105,7 +105,7 @@ See [Compaction Reference](compaction.md) for trigger, summarization, and valida
+ | `editorPaddingX` | number | `0` | Horizontal editor padding from 0 to 3 cells. |
+ | `outputPad` | `0 \| 1` | `1` | Horizontal transcript padding for messages, tool output, `!` command output, and summary blocks. |
+ | `autocompleteMaxVisible` | number | `5` | Visible autocomplete entries, from 3 to 20. |
+-| `showHardwareCursor` | boolean | `false` | Use the terminal cursor instead of Pi's drawn cursor. Pi still positions it for input methods. |
++| `showHardwareCursor` | boolean | `true` on Windows, `false` elsewhere | Use the terminal cursor instead of Pi's drawn cursor. A visible cursor helps Windows IME anchor uncommitted text and candidates. If unset, `PI_HARDWARE_CURSOR=1` or `0` overrides the platform default. |
+ | `terminal.showImages` | boolean | `true` | Display inline images when supported. |
+ | `terminal.imageWidthCells` | number | `60` | Preferred inline image width in terminal cells. |
+ | `terminal.clearOnShrink` | boolean | `false` | Clear empty rows when rendered content shrinks. When unset, `PI_CLEAR_ON_SHRINK=1` enables it. |
+diff --git a/packages/coding-agent/docs/terminal-setup.md b/packages/coding-agent/docs/terminal-setup.md
+index dbb8f555e97e0b7bb4ccce15cbfa8114eb5b87b3..28a5c054e9256f2e3b540943244e0900c85f1831 100644
+--- a/packages/coding-agent/docs/terminal-setup.md
++++ b/packages/coding-agent/docs/terminal-setup.md
+@@ -9,7 +9,7 @@ Pi uses extended-key protocols so terminals can distinguish combinations such as
+ | Symptom | Start here |
+ |---|---|
+ | `Shift+Enter` submits instead of inserting a line | Your terminal's section below; for tmux, see [Run Pi in tmux](tmux.md) |
+-| `Alt+Enter` does not queue a follow-up | [WezTerm](#wezterm), [Alacritty](#alacritty), or [Windows Terminal](#windows-terminal) |
++| `Alt+Enter` does not insert a newline | [WezTerm](#wezterm), [Alacritty](#alacritty), or [Windows Terminal](#windows-terminal) |
+ | Fullscreen scrolling is unusually slow | [iTerm2](#iterm2) |
+ | Links work but show no hover preview | [Ghostty](#ghostty) |
+ | Inline images or colors are not detected | [Override detected capabilities](#override-detected-capabilities) |
+@@ -184,11 +184,9 @@ Open Windows Terminal's `settings.json` with `Ctrl+Shift+,` or **Settings > Open
+
+ Fully close and reopen Windows Terminal, then verify that `Shift+Enter` inserts a new line in Pi.
+
+-### Use Alt+Enter for follow-ups
++### Forward Alt+Enter for a newline
+
+-Windows Terminal binds `Alt+Enter` to fullscreen by default. Pi therefore uses `Ctrl+Q` for follow-ups on Windows and WSL.
+-
+-To use `Alt+Enter` instead, configure Windows Terminal to forward the key and bind `app.message.followUp` to `alt+enter` in Pi's `keybindings.json`. See [Keybindings](keybindings.md#assign-keybindings).
++Windows Terminal binds `Alt+Enter` to fullscreen by default. Use AiDiy Term or configure Windows Terminal to forward Alt+Enter for a newline. In AiDiy Pi, `Ctrl+Q` queues a follow-up by default.
+
+ ## xfce4-terminal and Terminator
+
+diff --git a/packages/coding-agent/docs/tmux.md b/packages/coding-agent/docs/tmux.md
+index 1a640d174336469df65eb7c3e65581b10ab4181f..3a4350177ccb925e0ecd247d655f3038fb141fd7 100644
+--- a/packages/coding-agent/docs/tmux.md
++++ b/packages/coding-agent/docs/tmux.md
+@@ -36,9 +36,9 @@ tmux
+
+ Start Pi inside the new tmux session and check that:
+
+-1. `Shift+Enter` inserts a new line in the editor.
++1. `Shift+Enter`, `Ctrl+Enter`, and `Alt+Enter` insert a new line in the editor.
+ 2. `Enter` submits the prompt.
+-3. `Alt+Enter` queues a follow-up on macOS and Linux. Windows and WSL use `Ctrl+Q` by default.
++3. `Ctrl+Q` queues a follow-up.
+
+ If these keys still behave like plain `Enter`, verify that the terminal outside tmux can report modified keys. See [Configure your terminal](terminal-setup.md).
+
+diff --git a/packages/coding-agent/src/core/keybindings.ts b/packages/coding-agent/src/core/keybindings.ts
+index cbe13eb001fd9f004a19206e0bf2f594577f5bbe..5f7419c42e8fbc6b25f83e9a8f757bada794fd46 100644
+--- a/packages/coding-agent/src/core/keybindings.ts
++++ b/packages/coding-agent/src/core/keybindings.ts
+@@ -66,7 +66,7 @@ const APP_KEYBINDINGS = {
+ 		description: "Copy selection or last assistant message",
+ 	},
+ 	"app.message.followUp": {
+-		defaultKeys: windowsKeybindings ? "ctrl+q" : "alt+enter",
++		defaultKeys: "ctrl+q",
+ 		description: "Queue follow-up message",
+ 	},
+ 	"app.message.dequeue": {
+diff --git a/packages/coding-agent/src/core/settings-manager.ts b/packages/coding-agent/src/core/settings-manager.ts
+index e91adfbb05be820ee1a6e048cca6c4210a81dac7..6405770205f2160188456d5e57be866723fa87c4 100644
+--- a/packages/coding-agent/src/core/settings-manager.ts
++++ b/packages/coding-agent/src/core/settings-manager.ts
+@@ -1395,7 +1395,11 @@ export class SettingsManager {
+ 	}
+
+ 	getShowHardwareCursor(): boolean {
+-		return this.settings.showHardwareCursor ?? process.env.PI_HARDWARE_CURSOR === "1";
++		if (this.settings.showHardwareCursor !== undefined) return this.settings.showHardwareCursor;
++		const override = process.env.PI_HARDWARE_CURSOR;
++		if (override === "1" || override === "0") return override === "1";
++		// Windows IME can anchor its preedit to the wrong column when the real cursor is hidden.
++		return process.platform === "win32";
+ 	}
+
+ 	setShowHardwareCursor(enabled: boolean): void {
+diff --git a/packages/tui/src/components/editor.ts b/packages/tui/src/components/editor.ts
+index 5fa61b3dd1f3d95112f1487659ccec2426fc5fd0..535651d794352c7a1ddcbf6aec2935547194c9bd 100644
+--- a/packages/tui/src/components/editor.ts
++++ b/packages/tui/src/components/editor.ts
+@@ -937,7 +937,11 @@ export class Editor implements Component, Focusable {
+ 			// Workaround for terminals without Shift+Enter support:
+ 			// If char before cursor is \, delete it and insert newline instead of submitting.
+ 			const currentLine = this.state.lines[this.state.cursorLine] || "";
+-			if (this.state.cursorCol > 0 && currentLine[this.state.cursorCol - 1] === "\\") {
++			if (
++				process.env.AIDIY_TERM_INPUT !== "1" &&
++				this.state.cursorCol > 0 &&
++				currentLine[this.state.cursorCol - 1] === "\\"
++			) {
+ 				this.handleBackspace();
+ 				this.addNewLine();
+ 				return;
+@@ -1302,7 +1306,7 @@ export class Editor implements Component, Focusable {
+ 	}
+
+ 	private shouldSubmitOnBackslashEnter(data: string, kb: ReturnType<typeof getKeybindings>): boolean {
+-		if (this.disableSubmit) return false;
++		if (this.disableSubmit || process.env.AIDIY_TERM_INPUT === "1") return false;
+ 		if (!matchesKey(data, "enter")) return false;
+ 		const submitKeys = kb.getKeys("tui.input.submit");
+ 		const hasShiftEnter = submitKeys.includes("shift+enter") || submitKeys.includes("shift+return");
+diff --git a/packages/tui/src/keybindings.ts b/packages/tui/src/keybindings.ts
+index 38a71967de5318db1e29c82cdef43ec5859dd747..1a14f772d131d83c20bca7f8aabd0e82db2daddf 100644
+--- a/packages/tui/src/keybindings.ts
++++ b/packages/tui/src/keybindings.ts
+@@ -140,7 +140,10 @@ export const TUI_KEYBINDINGS = {
+ 	"tui.editor.yank": { defaultKeys: "ctrl+y", description: "Yank" },
+ 	"tui.editor.yankPop": { defaultKeys: "alt+y", description: "Yank pop" },
+ 	"tui.editor.undo": { defaultKeys: "ctrl+-", description: "Undo" },
+-	"tui.input.newLine": { defaultKeys: ["shift+enter", "ctrl+j"], description: "Insert newline" },
++	"tui.input.newLine": {
++		defaultKeys: ["shift+enter", "ctrl+enter", "alt+enter", "ctrl+j"],
++		description: "Insert newline",
++	},
+ 	"tui.input.submit": { defaultKeys: "enter", description: "Submit input" },
+ 	"tui.input.tab": { defaultKeys: "tab", description: "Tab / autocomplete" },
+ 	"tui.input.copy": { defaultKeys: "ctrl+c", description: "Copy selection" },
+diff --git a/packages/tui/src/stdin-buffer.ts b/packages/tui/src/stdin-buffer.ts
+index 96824214c1afc4da21b39d7129731232d0555b9d..0f2c208061df64a6999e42a7e9d30cf9e90004de 100644
+--- a/packages/tui/src/stdin-buffer.ts
++++ b/packages/tui/src/stdin-buffer.ts
+@@ -28,6 +28,15 @@ const BRACKETED_PASTE_END = "\x1b[201~";
+ // Until their header is complete, the input may be batched legacy Alt keystrokes.
+ const TERMINAL_REPLY_HEADER_PATTERN = /^\x1b(?:\](?:1[01];|4;\d{1,3};|7501;\?)|P>\||_G(?:[a-z]=\d+,)*[a-z]=\d+;)/;
+
++// DA / Kitty capability replies and cell-size replies can be delayed by the
++// browser → WebSocket → ConPTY path. Never flush their recognized headers as
++// keys: the later numeric tail would otherwise be inserted into the editor.
++const CSI_TERMINAL_REPLY_HEADER_PATTERN = /^\x1b\[(?:\?|6;)/;
++
++function isTerminalReply(data: string): boolean {
++	return TERMINAL_REPLY_HEADER_PATTERN.test(data) || CSI_TERMINAL_REPLY_HEADER_PATTERN.test(data);
++}
++
+ function isControlString(data: string): boolean {
+ 	return data.startsWith(`${ESC}]`) || data.startsWith(`${ESC}P`) || data.startsWith(`${ESC}_`);
+ }
+@@ -207,7 +216,7 @@ function extractCompleteSequences(buffer: string): { sequences: string[]; remain
+
+ 		// Try to extract a sequence starting at this position
+ 		if (remaining.startsWith(ESC)) {
+-			const terminalReply = isControlString(remaining) && TERMINAL_REPLY_HEADER_PATTERN.test(remaining);
++			const terminalReply = isTerminalReply(remaining);
+ 			// Find the end of this escape sequence
+ 			let seqEnd = 1;
+ 			while (seqEnd <= remaining.length) {
+@@ -418,11 +427,11 @@ export class StdinBuffer extends EventEmitter<StdinBufferEventMap> {
+ 		}
+
+ 		if (this.buffer.length > 0) {
+-			// Only a recognizable reply header establishes a delimited string.
++			// A recognizable reply header establishes a protocol frame.
+ 			// Flushing it would turn a delayed tail into text and an OSC's BEL
+ 			// terminator into Ctrl+G (the external editor shortcut). Other input,
+ 			// including Alt+] followed by text, must retain bounded recovery.
+-			if (TERMINAL_REPLY_HEADER_PATTERN.test(this.buffer)) return;
++			if (isTerminalReply(this.buffer)) return;
+ 			const timeoutMs = this.buffer === ESC ? this.escapeTimeoutMs : this.timeoutMs;
+ 			this.timeout = setTimeout(() => {
+ 				const flushed = this.flush();
+diff --git a/packages/tui/src/terminal.ts b/packages/tui/src/terminal.ts
+index 55dab58d556f1a47786ce1dd681d1e833529bb11..8a36b4449fb313d3589fec28097e6a37a431e61c 100644
+--- a/packages/tui/src/terminal.ts
++++ b/packages/tui/src/terminal.ts
+@@ -120,6 +120,8 @@ export interface Terminal {
+ 	// Cursor visibility
+ 	hideCursor(): void; // Hide the cursor
+ 	showCursor(): void; // Show the cursor
++	/** A terminal that supports inline cursor control can include it in a synchronized frame. */
++	cursorVisibilitySequence?(visible: boolean): string;
+
+ 	// Clear operations
+ 	clearLine(): void; // Clear current line
+@@ -161,6 +163,12 @@ export function resolveEscapeTimeoutMs(env: NodeJS.ProcessEnv = process.env): nu
+ /**
+  * Real terminal using process.stdin/stdout
+  */
++function aiDiyTermPromptMarker(active: boolean): string {
++	return process.env.AIDIY_TERM_INPUT === "1" && process.stdout.isTTY
++		? '\x1b]133;P;AiDiyNewline=' + (active ? '1' : '0') + '\x07'
++		: '';
++}
++
+ export class ProcessTerminal implements Terminal {
+ 	private wasRaw = false;
+ 	private inputHandler?: (data: string) => void;
+@@ -217,7 +225,7 @@ export class ProcessTerminal implements Terminal {
+ 		process.stdin.resume();
+
+ 		// Enable bracketed paste mode - terminal will wrap pastes in \x1b[200~ ... \x1b[201~
+-		process.stdout.write("\x1b[?2004h");
++		process.stdout.write("\x1b[?2004h" + aiDiyTermPromptMarker(true));
+
+ 		// Set up resize handler immediately
+ 		process.stdout.on("resize", this.resizeHandler);
+@@ -490,7 +498,7 @@ export class ProcessTerminal implements Terminal {
+ 		this.programStatusQueryPending = false;
+
+ 		// Disable bracketed paste mode
+-		process.stdout.write("\x1b[?2004l");
++		process.stdout.write(aiDiyTermPromptMarker(false) + "\x1b[?2004l");
+
+ 		const shouldDisableKittyProtocol = this.keyboardProtocolPushed || this._kittyProtocolActive;
+ 		this.clearKeyboardProtocolNegotiationBuffer();
+@@ -535,7 +543,7 @@ export class ProcessTerminal implements Terminal {
+ 	restoreOnExit(before: string, after: string): void {
+ 		let sequence = before;
+ 		if (this.progressInterval) sequence += TERMINAL_PROGRESS_CLEAR_SEQUENCE;
+-		sequence += "\x1b[?2004l";
++		sequence += aiDiyTermPromptMarker(false) + "\x1b[?2004l";
+ 		if (this.keyboardProtocolPushed || this._kittyProtocolActive) sequence += "\x1b[<u";
+ 		if (this._modifyOtherKeysActive) sequence += "\x1b[>4;0m";
+ 		sequence += after;
+@@ -577,12 +585,16 @@ export class ProcessTerminal implements Terminal {
+ 		// lines === 0: no movement
+ 	}
+
++	cursorVisibilitySequence(visible: boolean): string {
++		return visible ? "\x1b[?25h" : "\x1b[?25l";
++	}
++
+ 	hideCursor(): void {
+-		process.stdout.write("\x1b[?25l");
++		process.stdout.write(this.cursorVisibilitySequence(false));
+ 	}
+
+ 	showCursor(): void {
+-		process.stdout.write("\x1b[?25h");
++		process.stdout.write(this.cursorVisibilitySequence(true));
+ 	}
+
+ 	clearLine(): void {
+diff --git a/packages/tui/src/tui-main-screen.ts b/packages/tui/src/tui-main-screen.ts
+index e5f8fea5a9e7924e11ca67453afb3adbaa03160f..39f6a3132eb27d67c8df98bdca42fb8d6529b39e 100644
+--- a/packages/tui/src/tui-main-screen.ts
++++ b/packages/tui/src/tui-main-screen.ts
+@@ -63,6 +63,13 @@ class BoundedTerminalWriter {
+ 		}
+ 	}
+
++	/** 最後の短い制御列は1 MiB境界でも分割せず、カーソル復帰まで同じwriteで送る。 */
++	finish(tail: string): void {
++		if (this.buffer.length + tail.length > MAX_RENDER_WRITE_CHARS) this.flush();
++		this.append(tail);
++		this.flush();
++	}
++
+ 	/** Write the current chunk, if any, and retain only its character count for debug output. */
+ 	flush(): void {
+ 		if (!this.buffer) return;
+@@ -394,8 +401,6 @@ export class TuiMainScreen extends TuiBase implements TUI {
+ 				output.append(line);
+ 				if (!isImage) output.append(SEGMENT_RESET);
+ 			}
+-			output.append("\x1b[?2026l"); // End synchronized output
+-			output.flush();
+ 			this.cursorRow = Math.max(0, newLines.length - 1);
+ 			this.hardwareCursorRow = this.cursorRow;
+ 			// Reset max lines when clearing, otherwise track growth
+@@ -406,7 +411,7 @@ export class TuiMainScreen extends TuiBase implements TUI {
+ 			}
+ 			const bufferLength = Math.max(height, newLines.length);
+ 			this.previousViewportTop = Math.max(0, bufferLength - height);
+-			this.positionHardwareCursor(cursorPos, newLines.length);
++			this.positionHardwareCursor(cursorPos, newLines.length, output);
+ 			this.commitFrame(frame);
+ 			this.previousWidth = width;
+ 			this.previousHeight = height;
+@@ -494,8 +499,8 @@ export class TuiMainScreen extends TuiBase implements TUI {
+
+ 		// All changes are in deleted lines (nothing to render, just clear)
+ 		if (firstChanged >= newLines.length) {
++			const output = new BoundedTerminalWriter((data) => this.terminal.write(data));
+ 			if (this.previousLines.length > newLines.length) {
+-				const output = new BoundedTerminalWriter((data) => this.terminal.write(data));
+ 				output.append("\x1b[?2026h");
+ 				output.append(this.deleteChangedKittyImages(firstChanged, lastChanged));
+ 				// Move to end of new content (clamp to 0 for empty content)
+@@ -528,12 +533,10 @@ export class TuiMainScreen extends TuiBase implements TUI {
+ 				if (moveBack > 0) {
+ 					output.append(`\x1b[${moveBack}A`);
+ 				}
+-				output.append("\x1b[?2026l");
+-				output.flush();
+ 				this.cursorRow = targetRow;
+ 				this.hardwareCursorRow = targetRow;
+ 			}
+-			this.positionHardwareCursor(cursorPos, newLines.length);
++			this.positionHardwareCursor(cursorPos, newLines.length, output, this.previousLines.length > newLines.length);
+ 			this.commitFrame(frame);
+ 			this.previousWidth = width;
+ 			this.previousHeight = height;
+@@ -665,8 +668,6 @@ export class TuiMainScreen extends TuiBase implements TUI {
+ 			output.append(`\x1b[${extraLines}A`);
+ 		}
+
+-		output.append("\x1b[?2026l"); // End synchronized output
+-
+ 		if (process.env.PI_TUI_DEBUG === "1") {
+ 			const debugDir = "/tmp/tui";
+ 			fs.mkdirSync(debugDir, { recursive: true });
+@@ -696,8 +697,6 @@ export class TuiMainScreen extends TuiBase implements TUI {
+ 			fs.writeFileSync(debugPath, debugData);
+ 		}
+
+-		output.flush();
+-
+ 		// Track cursor position for next render
+ 		// cursorRow tracks end of content (for viewport calculation)
+ 		// hardwareCursorRow tracks actual terminal cursor position (for movement)
+@@ -708,23 +707,40 @@ export class TuiMainScreen extends TuiBase implements TUI {
+ 		this.previousViewportTop = Math.max(prevViewportTop, finalCursorRow - height + 1);
+
+ 		// Position hardware cursor for IME
+-		this.positionHardwareCursor(cursorPos, newLines.length);
++		this.positionHardwareCursor(cursorPos, newLines.length, output);
+
+ 		this.commitFrame(frame);
+ 		this.previousWidth = width;
+ 		this.previousHeight = height;
+ 	}
+
+-	/**
+-	 * Position the hardware cursor for IME candidate window.
+-	 * @param cursorPos The cursor position extracted from rendered output, or null
+-	 * @param totalLines Total number of rendered lines
+-	 */
+-	private positionHardwareCursor(cursorPos: { row: number; col: number } | null, totalLines: number): void {
+-		if (!cursorPos || totalLines <= 0) {
+-			this.terminal.hideCursor();
+-			return;
++	/** Position the hardware cursor for IME. The process terminal commits it with the frame. */
++	private positionHardwareCursor(
++		cursorPos: { row: number; col: number } | null,
++		totalLines: number,
++		output?: BoundedTerminalWriter,
++		endSynchronizedOutput = true,
++	): void {
++		const move = this.hardwareCursorMovement(cursorPos, totalLines);
++		const visible = move !== "" && this.getShowHardwareCursor();
++		if (output) {
++			const end = endSynchronizedOutput ? "\x1b[?2026l" : "";
++			const visibility = this.terminal.cursorVisibilitySequence?.(visible);
++			if (visibility !== undefined) {
++				// xterm は write ごとに IME の位置を更新するので、同期終了前に同じ出力で確定する。
++				output.finish(move + visibility + end);
++				return;
++			}
++			// Custom terminals may implement visibility outside the byte stream.
++			output.finish(end);
+ 		}
++		if (move) this.terminal.write(move);
++		if (visible) this.terminal.showCursor();
++		else this.terminal.hideCursor();
++	}
++
++	private hardwareCursorMovement(cursorPos: { row: number; col: number } | null, totalLines: number): string {
++		if (!cursorPos || totalLines <= 0) return "";
+
+ 		// Clamp cursor position to valid range
+ 		const targetRow = Math.max(0, Math.min(cursorPos.row, totalLines - 1));
+@@ -741,15 +757,7 @@ export class TuiMainScreen extends TuiBase implements TUI {
+ 		// Move to absolute column (1-indexed)
+ 		buffer += `\x1b[${targetCol + 1}G`;
+
+-		if (buffer) {
+-			this.terminal.write(buffer);
+-		}
+-
+ 		this.hardwareCursorRow = targetRow;
+-		if (this.getShowHardwareCursor()) {
+-			this.terminal.showCursor();
+-		} else {
+-			this.terminal.hideCursor();
+-		}
++		return buffer;
+ 	}
+ }

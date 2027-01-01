@@ -94,6 +94,15 @@ def _remove_command(entry, program, helper):
                 and owner in path.read_text(encoding="utf-8", errors="replace").splitlines()):
             path.unlink()
             info(f"ランチャーを削除しました: {path}")
-            if os.name == "nt" and base == project and not any(project.iterdir()):
-                if not helper.remove_launcher_path(project):
-                    warn(f"プロジェクトの PATH を解除できませんでした: {project}")
+    # 空になった機種別の bin だけを削除する。共有の ~/.local/bin は対象外。
+    if (project.name != "bin" or project.parent.name != program or project.parent.parent.name != "_AIDIY"
+            or project.resolve() != project or project.is_symlink() or not project.is_dir()
+            or any(project.iterdir())):
+        return
+    if os.name == "nt" and not helper.remove_launcher_path(project):
+        warn(f"プロジェクトの PATH を解除できませんでした: {project}")
+        return
+    project.rmdir()
+    info(f"空のランチャーフォルダを削除しました: {project}")
+    if not any(project.parent.iterdir()):
+        project.parent.rmdir()

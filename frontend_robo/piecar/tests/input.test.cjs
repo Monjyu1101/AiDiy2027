@@ -4,12 +4,13 @@ const vm=require("node:vm");
 const fs=require("node:fs");
 const path=require("node:path");
 
-function mainSession(overrides={}) {
+function mainSession(overrides={},argv=[]) {
  const root=path.resolve(__dirname,"../aidiy_piecar/remote");
  const handlers=new Map(), seen=[], sender={}, records=[];
- let features,focused=true,closingTiming;
+ let features,query,focused=true,closingTiming;
  const transport={
   status:()=>({mode:"drive-v4"}),
+  preference:async()=>true,
   syncTiming:()=>({同期経過ms:10,応答経過ms:23}),
   moduleStatus:device=>seen.push(["版取得",device]),
   updateModule:device=>seen.push(["更新",device]),
@@ -17,7 +18,7 @@ function mainSession(overrides={}) {
   close(){},
  };
  const dependencies={
-  "../../../desktop/main.cjs":{startDesktop:opts=>{features=opts.features;}},
+  "../../../desktop/main.cjs":{startDesktop:opts=>{features=opts.features;query=opts.query;}},
   "./connection-log.cjs":{createConnectionLog:()=>({start:()=>({step(){},failure(){},reset(){},bluetooth(){},
     end(_reason,timing){closingTiming=timing;}})})},
   "./profile.cjs":{ensureProfile:async()=>{},config:async()=>({})},
@@ -28,24 +29,25 @@ function mainSession(overrides={}) {
  };
  const local=require("node:module").createRequire(path.join(root,"main.cjs"));
  vm.runInNewContext(fs.readFileSync(path.join(root,"main.cjs"),"utf8"),{
-  __dirname:root,AbortController,require:name=>dependencies[name]??local(name),console:{log:line=>records.push(JSON.parse(line))},
+  __dirname:root,AbortController,AbortSignal,process:{argv},require:name=>dependencies[name]??local(name),console:{log:line=>records.push(JSON.parse(line))},
  });
  const events=new Map(),updates=[];
  const session=features({win:{on:(name,callback)=>events.set(name,callback),isFocused:()=>focused},sdBusy:()=>false,
   send:(...args)=>updates.push(args),
   trusted:event=>event===sender,ipcMain:{handle:handlers.set.bind(handlers),on:handlers.set.bind(handlers)}});
- return {handlers,session,transport,sender,seen,records,events,updates,blur(){focused=false;},get closingTiming(){return closingTiming;}};
+ return {handlers,session,transport,sender,seen,records,events,updates,query,blur(){focused=false;},get closingTiming(){return closingTiming;}};
 }
 
 test("反復のIPCは画面からのみ許可し、毎回停止と新しい観測を待つ。停止・フォーカス喪失でチェックを残して待機する",async t=>{
  t.mock.timers.enable({apis:["setTimeout"]});
  const {voicePilot}=require("../aidiy_piecar/remote/voice-pilot.cjs");
- const steps=[],commands=[],observed=[],goal="部屋の中を自由に探索して";
+ const steps=[],commands=[],observed=[],outcomes=[],goal="部屋の中を自由に探索して";
  let pilot;
  const {handlers,transport,sender,events,updates,blur,session}=mainSession({
    "./voice-pilot.cjs":{voicePilot:config=>pilot=voicePilot({...config,preloadText:false,
      run:async()=>Buffer.from("READY"),
-     typed:async(_mode,text,signal,observation)=>{
+     typed:async(_mode,text,signal,observation,_previous,_history,step)=>{
+       outcomes.push(step?.前回の結果);
        steps.push(observation.sensors.距離cm);
        return Buffer.from(JSON.stringify({操作:steps.length===1?"左回転":"前進",発話:text.toString()}));
      },
@@ -63,22 +65,33 @@ test("反復のIPCは画面からのみ許可し、毎回停止と新しい観�
       execute:async (op,confirmed)=>{commands.push(op);confirmed();return op+"の送信完了";}};
  };
  assert.throws(()=>handlers.get("wifi:repeat")({},true),/Invalid window/);
- assert.equal(invoke("repeat","true"),false);
- assert.equal(invoke("repeat",true),false);
+ assert.equal(await invoke("repeat","true"),false);
+ assert.equal(await invoke("repeat",true),false);
  assert.equal(await invoke("autonomyAvailable"),true);
  session.beginBluetooth();
- assert.equal(invoke("repeat",true),false);
+ assert.equal(await invoke("repeat",true),false);
  session.endBluetooth();
- assert.equal(invoke("repeat",true),true);
+ assert.equal(await invoke("repeat",true),true);
  await invoke("connect");
  assert.ok(pilot.repeating());
  assert.deepEqual(commands,[]);
  assert.equal(await invoke("ask",goal,true),true);
  assert.deepEqual(updates.filter(u=>u[0]==="wifi:repeatState").map(u=>u.slice(0,3)),[["wifi:repeatState",true,false],["wifi:repeatState",true,true]]);
- state.telemetry.角度=45;
+ state.micOn=true;
+ state.audio.mic=false;
+ Object.assign(state.telemetry,{操縦連動:true,角度:-30,距離:57.23,経過時間:90});
  t.mock.timers.tick(750);
+ assert.equal(pilot.repeatActive(),true);
  assert.deepEqual(commands,["左回転"]);
- state.telemetry.角度=0;
+ Object.assign(state.telemetry,{距離:87,経過時間:501});
+ t.mock.timers.tick(200);
+ Object.assign(state.telemetry,{角度:30,経過時間:20});
+ t.mock.timers.tick(200);
+ Object.assign(state.telemetry,{操縦連動:false,角度:0});
+ t.mock.timers.tick(200);
+ assert.equal(pilot.repeatActive(),true);
+ assert.deepEqual(observed,[98]);
+ state.audio.mic=true;
  state.faces.ready=false;
  t.mock.timers.tick(200);
  assert.equal(pilot.repeatActive(),true);
@@ -90,34 +103,47 @@ test("反復のIPCは画面からのみ許可し、毎回停止と新しい観�
  await new Promise(setImmediate);
  assert.deepEqual(observed,[98,112]);
  assert.deepEqual(steps,[98,112]);
+ assert.deepEqual(outcomes,["","左回転の送信完了 直前の旋回時の測距：左30度、約57.2cm。"]);
  assert.deepEqual(commands,["左回転","前進"]);
  assert.ok(invoke("command",{命令:"全体停止"}));
  t.mock.timers.tick(5000);
  assert.equal(pilot.repeating(),true);
  assert.equal(pilot.repeatActive(),false);
  assert.deepEqual(commands,["左回転","前進","全体停止"]);
- assert.ok(invoke("repeat",true));
+ assert.ok(await invoke("repeat",true));
  await invoke("ask",goal,true);
  state.faces.holding="保護停止";
  t.mock.timers.tick(750);
  assert.equal(pilot.repeating(),true);
- assert.equal(pilot.repeatActive(),false);
+ assert.equal(pilot.repeatActive(),true);
+ assert.equal(pilot.repeatPurpose(),null);
  assert.deepEqual(steps,[98,112,112]);
  state.faces.holding="";
- assert.ok(invoke("repeat",true));
+ for(const disconnected of [false,true]) {
+   state.micOn=true;state.audio.mic=true;state.audio.closed=false;
+   await invoke("ask",goal,true);
+   state.micOn=disconnected;
+   state.audio.closed=disconnected;
+   state.audio.mic=false;
+   t.mock.timers.tick(750);
+   assert.equal(pilot.repeatActive(),true);
+   assert.deepEqual(updates.at(-2)?.slice(0,4),["wifi:repeatState",true,true,"操縦保留"]);
+ }
+ state.micOn=true;state.audio.mic=true;state.audio.closed=false;
+ assert.ok(await invoke("repeat",true));
  blur();
  events.get("blur")();
  assert.equal(pilot.repeating(),true);
  assert.equal(pilot.repeatActive(),false);
- assert.equal(invoke("repeat",true),false);
+ assert.equal(await invoke("repeat",true),false);
  assert.equal(commands.at(-1),"停止");
  invoke("disconnect");
 });
 
-test("反復の実行中にWi-Fiが切れたら理由を先に残し、再接続後の指令を自動で発行しない",async t=>{
+test("通信断後は同じ車体で目的だけ復旧し、停止・最新映像の確認まで操作しない。画面停止で取消",async t=>{
  t.mock.timers.enable({apis:["setTimeout"]});
  const {voicePilot}=require("../aidiy_piecar/remote/voice-pilot.cjs");
- const events=[],calls=[],goal="部屋の中を自由に探索して";
+ const events=[],calls=[],observations=[],outages=[],goal="部屋の中を自由に探索して";
  let pilot,lost;
  const fixture=mainSession({
    "./connection-log.cjs":{createConnectionLog:()=>({start:()=>({
@@ -125,9 +151,23 @@ test("反復の実行中にWi-Fiが切れたら理由を先に残し、再接続
    })})},
    "./voice-pilot.cjs":{voicePilot:cfg=>pilot=voicePilot({...cfg,preloadText:false,
      run:async()=>Buffer.from("READY"),
-     typed:async(_mode,text)=>Buffer.from(JSON.stringify({操作:"左回転",発話:text.toString()}))
+     typed:async(_mode,text,_signal,observation,_previous,history,step)=>{
+       observations.push({goal:text.toString(),distance:observation.sensors.距離cm,history,step});
+       return Buffer.from(JSON.stringify({操作:observation.sensors.距離cm===99?"左回転":"右折",発話:text.toString()}));
+     }
    })},
    "./transport.cjs":{connectRegistered:async(job,cfg,_progress,drop)=>{
+     if(outages.length) {
+       assert.equal(job.peer,"x".repeat(64));
+       assert.equal(job.connectUntil,undefined);
+       const diagnosis=outages.shift();
+       if(diagnosis==="ETIMEDOUT") {
+         job.retryMessage="IP取得後に車体の応答がありません";
+         job.connectUntil=300;
+         job.remainingMs=0;
+       }
+       throw Object.assign(Error(diagnosis),{diagnosis});
+     }
      job.peer="x".repeat(64);
      lost=drop;
      return fixture.transport;
@@ -136,27 +176,165 @@ test("反復の実行中にWi-Fiが切れたら理由を先に残し、再接続
  const {handlers,transport,sender,updates}=fixture;
  t.after(()=>pilot.close());
  const invoke=(name,...args)=>handlers.get("wifi:"+name)(sender,...args);
- const state={mode:"drive-v4",cameraOn:true,motion:"停止",faces:{automatic:true,voiceOnly:true,ready:true},
+ const state={mode:"drive-v4",wheels:true,cameraOn:true,motion:"停止",faces:{automatic:true,voiceOnly:true,ready:true},
    audio:{mode:"AI自律",mic:true,speaker:true},telemetry:{角度:0,方向:"停止",距離:99}};
  transport.status=()=>state;
- transport.prompt=()=>({observation:{jpeg:Buffer.from("test"),sensors:{距離cm:99}},
+ transport.pilot=async()=>true;
+ transport.prompt=()=>({observation:{jpeg:Buffer.from("test"),sensors:{距離cm:state.telemetry.距離}},
    execute:async(op,confirm)=>{calls.push(op);confirm();return "操作を確認";}});
  await invoke("autonomyAvailable");
  await invoke("connect");
- assert.equal(invoke("repeat",true),true);
+ assert.equal(await invoke("repeat",true),true);
  assert.equal(await invoke("ask",goal,true),true);
  lost("制御の応答なし・停止",true);
- assert.deepEqual(events.slice(-2),[["反復待機","切断"],["通信切断","制御の応答なし・停止"]]);
- assert.deepEqual(updates.at(-1),["wifi:repeatState",true,false,"切断"]);
+ assert.deepEqual(events.slice(-2),[["反復待機","通信復旧待ち"],["通信切断","制御の応答なし・停止"]]);
+ assert.deepEqual(updates.at(-1),["wifi:repeatState",true,false,"通信復旧待ち"]);
  assert.ok(invoke("status").recoverable);
- await invoke("connect",true);
- t.mock.timers.tick(60000);await new Promise(setImmediate);
+ const recover=()=>invoke("connect",true,true,true,true,{mode:"AI自律"});
+ outages.push("WFD_NOT_FOUND","WFD_SCAN_TIMEOUT","ETIMEDOUT","WFD_CONNECT_TIMEOUT","WFD_CHANNEL_UNSTABLE");
+ while(outages.length) {
+   const response=await recover();
+   assert.equal(response.waitingForRepeat,true);
+   assert.equal(response.recoverable,true);
+   assert.equal(response.remainingMs,undefined);
+   assert.deepEqual(calls,["左回転"]);
+ }
+ assert.equal((await recover()).resumeRepeat,true);
+ state.faces.ready=false;
+ assert.equal(await invoke("pilot",true,false,false,"AI自律",false),true);
+ t.mock.timers.tick(750);await new Promise(setImmediate);
  assert.deepEqual(calls,["左回転"]);
  assert.equal(pilot.repeating(),true);
+ assert.equal(pilot.repeatActive(),true);
+ state.faces.ready=true;
+ state.telemetry.距離=55;
+ t.mock.timers.tick(200);await new Promise(setImmediate);
+ assert.deepEqual(calls,["左回転","右折"]);
+ assert.deepEqual(observations.map(r=>[r.goal,r.distance]),[[goal,99],[goal,55]]);
+ assert.ok(!observations[1].history?.length);
+ assert.match(observations[1].step.前回の結果,/復旧/);
+ lost("制御の応答なし・停止",true);
+ invoke("command",{命令:"停止"});
+ assert.equal((await recover()).resumeRepeat,undefined);
+ await invoke("pilot",true,false,false,"AI自律",false);
+ t.mock.timers.tick(60000);await new Promise(setImmediate);
  assert.equal(pilot.repeatActive(),false);
+ assert.equal(calls.length,2);
+ // 復旧中に車輪設定が変わった場合、通常の接続再試行だけに戻して目的と表示を同時に破棄する。
  assert.equal(await invoke("ask",goal,true),true);
- assert.deepEqual(calls,["左回転","左回転"]);
+ lost("制御の応答なし・停止",true);
+ assert.deepEqual(updates.at(-1),["wifi:repeatState",true,false,"通信復旧待ち"]);
+ outages.push("ETIMEDOUT");
+ const retry=await invoke("connect",true,true,true,false,{mode:"AI自律"});
+ assert.equal(retry.recoverable,true);
+ assert.equal(retry.waitingForRepeat,undefined);
+ assert.deepEqual(updates.at(-1),["wifi:repeatState",true,false,"再開取消"]);
+ assert.equal((await recover()).resumeRepeat,undefined);
  invoke("disconnect");
+});
+
+test("反復の復旧中に署名済み更新と無線の再試行が重なっても、確定してから目的だけを戻す",async()=>{
+ for(const scenario of ["confirmed","stop","rollback","noRelease","direct"]) {
+   const release={app:"a".repeat(64),runtime:"b".repeat(64)},goal="新しい景色を探す";
+   let lost,attempt=0,pilots=0;
+   const resumed=[];
+   const state={mode:"drive-v4",wheels:false,program:"same",faces:{automatic:true,voiceOnly:true}};
+   const fixture=mainSession({
+     "./program.cjs":{latest:async()=>scenario==="noRelease"?null:release},
+     "./voice-pilot.cjs":{voicePilot:()=>({
+       repeating:()=>true,repeatPurpose:()=>goal,pauseRepeat(){},startConversation(){},
+       continueRepeat:purpose=>{resumed.push(purpose);return true;}
+     })},
+     "./transport.cjs":{connectRegistered:async(job,_cfg,_progress,drop)=>{
+       if(attempt++) {
+         assert.equal(job.peer,"x".repeat(64));
+         if(attempt===2 && scenario!=="direct" && scenario!=="noRelease") {
+           job.pendingRelease=release;
+           job.retryMessage="Wi-Fi Direct に参加できません";
+           job.connectUntil=55000;
+           job.remainingMs=27000;
+           throw Object.assign(Error("参加失敗"),{code:"WFD_LINK_FAILED_800705B4"});
+         }
+         if(attempt===3) {
+           assert.equal(job.pendingRelease,release);
+           assert.equal(job.connectUntil,55000);
+         }
+         state.program="testing";
+       }
+       job.peer="x".repeat(64);
+       lost=drop;
+       return fixture.transport;
+     }},
+   });
+   const {handlers,sender,transport}=fixture;
+   const invoke=(name,...args)=>handlers.get("wifi:"+name)(sender,...args);
+   const connect=recover=>invoke("connect",recover,true,true,false,{mode:"AI自律"});
+   const enable=()=>invoke("pilot",true,false,false,"AI自律",false);
+   transport.status=()=>state;
+   transport.pilot=async()=>{pilots++;return true;};
+   await connect(false);
+   lost("通信切断",true);
+   let result=await connect(true);
+   if(scenario!=="direct" && scenario!=="noRelease") {
+     assert.equal(result.received,true);
+     assert.equal(result.remainingMs,27000);
+     assert.equal(result.waitingForRepeat,true);
+     result=await connect(true);
+   }
+   if(scenario==="noRelease") {
+     assert.equal(result.resumeRepeat,undefined);
+   } else {
+     assert.equal(result.resumeRepeat,true);
+     assert.equal(await enable(),false);
+     assert.equal(pilots,0);
+     assert.deepEqual(resumed,[]);
+     if(scenario==="stop") invoke("pauseRepeat");
+     state.program=scenario==="rollback"?"rollback":"updated";
+     await enable();
+     assert.deepEqual(resumed,["direct","confirmed"].includes(scenario)?[goal]:[]);
+     assert.equal(pilots,scenario==="rollback"?0:1);
+   }
+   invoke("disconnect");
+ }
+});
+
+test("反復の初回判定中に次の指令を受け付け、前の判定が遅れても操縦も再開もしない",async t=>{
+ const {voicePilot}=require("../aidiy_piecar/remote/voice-pilot.cjs");
+ const calls=[],operations=[];
+ let pilot;
+ const {handlers,sender,session,transport,updates}=mainSession({
+   "./voice-pilot.cjs":{voicePilot:config=>pilot=voicePilot({...config,preloadText:false,
+     run:async()=>Buffer.from("READY"),
+     typed:async(_mode,data,signal)=>{
+       const gate=Promise.withResolvers();
+       calls.push({signal,gate});
+       const 操作=await gate.promise;
+       return Buffer.from(JSON.stringify({操作,発話:data.toString()}));
+     },
+   })},
+ });
+ t.after(()=>{session.dispose();pilot.close();});
+ transport.prompt=()=>({observation:{},execute:async(op,confirm)=>{operations.push(op);confirm();return op+"完了";}});
+ const invoke=(name,...args)=>handlers.get("wifi:"+name)(sender,...args);
+ await invoke("autonomyAvailable");
+ await invoke("connect");
+ await invoke("repeat",true);
+ const first=invoke("ask","右向いて",true);
+ assert.equal(await invoke("ask"," 右向いて ",true),false);
+ assert.equal(await invoke("ask","左向いて",false),false);
+ assert.equal(calls[0].signal.aborted,false);
+ const second=invoke("ask","左向いて",true);
+ assert.equal(calls[0].signal.aborted,true);
+ assert.equal(calls.length,2);
+ calls[0].gate.resolve("右回転");
+ assert.equal(await first,false);
+ assert.equal(await invoke("ask","左向いて",true),false);
+ assert.deepEqual(operations,[]);
+ calls[1].gate.resolve("左回転");
+ assert.equal(await second,true);
+ assert.deepEqual(operations,["左回転"]);
+ assert.equal(pilot.repeatActive(),true);
+ assert.deepEqual(updates.filter(item=>item[0]==="wifi:pilotReport").map(item=>item[1].本文),["左回転完了"]);
 });
 
 test("テキストIPCはOpenAI専用。旧チャットの指定を自律操作へ転送せず、重複送信・BT・切断を検査する",async()=>{
@@ -179,7 +357,8 @@ test("テキストIPCはOpenAI専用。旧チャットの指定を自律操作�
  assert.equal(await ask("不明","無効"),false);
  assert.equal(await ask("   "),false);
  assert.equal(await ask("字".repeat(201)),false);
- assert.equal(await ask("改行\n"),false);
+ assert.equal(await ask("制御\t文字"),false);
+ assert.equal(await ask("テスト\n改行"),true);
  assert.equal(await ask("質問"),true);
  session.beginBluetooth();
  assert.equal(await ask("BT"),false);
@@ -194,7 +373,7 @@ test("テキストIPCはOpenAI専用。旧チャットの指定を自律操作�
  assert.equal(await late,false);
  blur();
  assert.equal(await ask("非アクティブ"),false);
- assert.deepEqual(calls,[["質問",false,false],["こんにちは",true,true],["停止中",false,true],["遅延",true,true]]);
+ assert.deepEqual(calls,[["テスト\n改行",false,false],["質問",false,false],["こんにちは",true,true],["停止中",false,true],["遅延",true,true]]);
  assert.deepEqual(records,[]);
 });
 
@@ -286,6 +465,9 @@ test("PCスピーカーは初期ON。OFFで予約済みの再生も止め、切�
  assert.equal(get("tracking-tools").hidden,false);
  assert.equal(button.checked,true);
  assert.equal(button.disabled,false);
+ assert.equal(get("audio-autonomy").checked,true);
+ assert.equal(get("gesture").disabled,true);
+ await selectAudio(get,"audio-off");
  assert.equal(get("gesture").checked,true);
  assert.equal(get("gesture").disabled,false);
 });
@@ -316,26 +498,94 @@ test("USBなしで音声出力を開かず、マイクだけの場合もPC再生
  assert.equal(button.disabled,true);
 });
 
-test("画像認識の事前設定はWi-Fiで映像表示・確認が済んでから一度だけ実行し、操縦を開始しない",async()=>{
+test("検索中の選択を送るIPCは接続中の画面に限定し、反復設定は本体の選択を使う",async()=>{
+ const {handlers,sender,transport,session}=mainSession();
+ const set=handlers.get("wifi:preference"),calls=[];
+ transport.preference=async(key,value)=>{calls.push([key,structuredClone(value)]);return true;};
+ const value={speaker:false,speed:1,mode:"AI自律",follow:true,gestures:false};
+ const send=v=>set(sender,"接続前設定",v);
+ assert.equal(await send(value),false);
+ await handlers.get("wifi:connect")(sender);
+ assert.throws(()=>set({},"接続前設定",value),/Invalid window/);
+ assert.equal(await send({...value,repeat:true}),false);
+ assert.equal(await send({...value,自律操縦:true}),false);
+ assert.equal(await send(value),true);
+ assert.deepEqual(calls,[["接続前設定",{...value,repeat:false}]]);
+ session.dispose();
+});
+
+test("検索中に有効チェックを選び直し、接続後の最初の映像より前に変更後の設定を送る",async()=>{
+ const {get,win,flush,step,sent,shown}=remote();
+ const calls=[],click=id=>get(id).onclick({isTrusted:true});
+ let finish;
+ win.piecar.connect=()=>new Promise(resolve=>{finish=resolve;});
+ win.piecar.preference=async(key,value)=>{calls.push([key,structuredClone(value),shown.length]);return true;};
+ win.piecar.status=async()=>({connected:true,motion:"停止",replySeq:0,faces:{enabled:false,automatic:false},
+   telemetry:{角度:0,角度変更中:false,方向:"停止",距離:65,ライン:[0,0,0,0,0]}});
+ await flush();
+ assert.equal(get("pilot").disabled,false);
+ const work=click("connect");
+ for(const on of [true,false,true]) {
+   assert.equal(get("pilot").disabled,false);
+   await click("pilot");
+   assert.equal(get("pilot").checked,on);
+ }
+ await selectAudio(get,"audio-off");
+ await click("follow");
+ await click("speaker");
+ assert.equal(get("pilot-state").textContent,"接続待ち");
+ assert.deepEqual(calls,[]);
+ finish({power:[25,28,31],renewMs:500});
+ await work;await flush();await step(180);
+ assert.deepEqual(calls,[["接続前設定",{speed:1,speaker:false,mode:"オフ",follow:false,gestures:true},0]]);
+ assert.ok(shown.length);
+ assert.equal(get("pilot-state").textContent,"開始待ち");
+ assert.equal(get("pilot-start").hidden,false);
+ assert.deepEqual(sent,[]);
+});
+
+test("検索中のキャンセルは自律操縦の予約を破棄し、古い接続の応答は反映しない",async()=>{
+ const {get,win,flush,emit,shown}=remote();
+ let finish;
+ win.piecar.connect=()=>new Promise(resolve=>{finish=resolve;});
+ const wait=get("connect").onclick();
+ get("pilot").onclick({isTrusted:true});
+ assert.equal(get("pilot").checked,true);
+ emit(win,"keydown",{code:"Escape",repeat:false});
+ await flush();
+ finish({power:[25,28,31],renewMs:500});
+ await wait;await flush();
+ assert.equal(get("pilot").checked,false);
+ assert.equal(get("pilot").disabled,false);
+ assert.deepEqual(shown,[]);
+});
+
+test("接続前の有効チェックは映像表示と試用版確認の後に一度だけAI指示待ちを開始、切断後には残さない",async()=>{
  const {get,win,step,sent,flush,sendFrames,shown,document}=remote();
  const calls=[],trusted={isTrusted:true};
- const state={connected:true,faces:{enabled:false,ready:false,automatic:false},program:"testing",replySeq:0};
+ const state={connected:true,faces:{enabled:false,ready:false,automatic:false,voice:{blocked:""}},
+   motion:"停止",audio:{mic:true,speaker:true},telemetry:{方向:"停止",角度:0,角度変更中:false,距離:80,ライン:[0,0,0,0,0]},
+   program:"testing",replySeq:0};
+ win.oauthReady=true;
  win.piecar.status=async()=>state;
- win.piecar.track=async on=>{calls.push([on,shown.length]);state.faces.enabled=on;return true;};
- win.piecar.pilot=async()=>{calls.push("操縦");return false;};
- await flush();
- assert.equal(get("track").disabled,false);
- assert.equal(get("pilot").disabled,true);
- get("track").onclick({isTrusted:false});
- assert.equal(get("track")["aria-pressed"],"false");
- get("track").onclick(trusted);
- assert.equal(get("track")["aria-pressed"],"true");
+ win.piecar.pilot=async(on,hold,gesture,mode)=>{
+   calls.push([on,shown.length,mode]);state.faces.automatic=state.faces.voiceOnly=on;return true;
+ };
+ await flush();await step(10000);
+ assert.equal(get("pilot").disabled,false);
+ get("pilot").onclick({isTrusted:false});
+ assert.equal(get("pilot").checked,false);
+ for(const on of [true,false,true]) {
+   get("pilot").onclick(trusted);
+   assert.equal(get("pilot").checked,on);
+ }
+ assert.equal(get("pilot-state").textContent,"接続待ち");
  get("connect-bt").checked=true;
  get("connect-bt").onchange();
- assert.equal(get("track").disabled,true);
+ assert.equal(get("pilot").disabled,true);
  get("connect-bt").checked=false;
  get("connect-wifi").onchange();
- assert.equal(get("track")["aria-pressed"],"true");
+ assert.equal(get("pilot").checked,true);
  sendFrames(false);
  await get("connect").onclick();await flush();await step(90);
  assert.deepEqual(calls,[]);
@@ -352,40 +602,46 @@ test("画像認識の事前設定はWi-Fiで映像表示・確認が済んでか
  assert.equal(calls[0][0],true);
  assert.ok(calls[0][1]>0);
  assert.deepEqual(sent,[]);
- assert.equal(get("pilot").checked,false);
+ assert.equal(get("pilot").checked,true);
+ assert.equal(calls[0][2],"AI自律");
+ assert.equal(get("track").textContent,"顔検出 オフ");
  await get("disconnect").onclick();
- assert.equal(get("track")["aria-pressed"],"false");
+ assert.equal(get("pilot").checked,false);
 });
 
 test("Wi-Fi の画像認識は同じフレームだけに枠を出し、障害と映像失効で自律操縦を禁止",async()=>{
  const {get,win,step,sent,flush}=remote();
+ await selectAudio(get,"audio-off");
  const state={connected:true,faces:{enabled:false,ready:false,automatic:false,label:""},
    telemetry:{角度:0,角度変更中:false,近接:false,方向:"停止",距離:98,ライン:[0,0,0,0,0]},motion:"停止",replySeq:0};
  const calls=[];
  let box={x:.25,y:.25,w:.5,h:.5},live=true;
  win.piecar.status=async()=>state;
  win.piecar.frame=async n=>live?{id:n+1,jpeg:Uint8Array.of(255,216,255,217).buffer,box,point:-1}:null;
- win.piecar.track=async enabled=>{calls.push(["track",enabled]);Object.assign(state.faces,{enabled,ready:enabled});return true;};
- win.piecar.pilot=async enabled=>{calls.push(["pilot",enabled]);state.faces.automatic=enabled;return true;};
+ win.piecar.pilot=async enabled=>{calls.push(["pilot",enabled]);Object.assign(state.faces,{enabled,ready:enabled,automatic:enabled});return true;};
+ await get("pilot").onclick({isTrusted:true});
  await get("connect").onclick();await flush();await step(90);
- assert.equal(get("track").disabled,false);
+ assert.equal(get("track").textContent,"顔検出 オフ");
+ assert.equal(get("pilot-start").hidden,false);
  assert.equal(get("pilot").disabled,false);
- await get("track").onclick({isTrusted:false});
+ await get("pilot-start").onclick({isTrusted:false});
  assert.deepEqual(calls,[]);
- await get("track").onclick({isTrusted:true});await step(90);
+ await get("pilot-start").onclick({isTrusted:true});await step(90);
  const frame=get("tracking-box");
- assert.equal(get("track")["aria-pressed"],"true");
+ assert.equal(get("track").textContent,"顔検出 オン");
  assert.equal(get("tracking-overlay").hidden,false);
  assert.deepEqual([frame.hidden,frame.x,frame.y,frame.width,frame.height],[undefined,"160","100","320","200"]);
- assert.doesNotMatch(get("tracking-state").textContent,/左を指差し/);
+ assert.match(get("tracking-state").textContent,/左を指差し/);
  assert.equal(get("pilot").disabled,false);
- state.faces.blocked="正面の距離が25 cm未満";box=null;await step(90);
+ Object.assign(state.faces,{blocked:"正面の距離が25 cm未満",enabled:false,automatic:false});box=null;await step(90);
  assert.equal(frame.hidden,"");
  assert.equal(get("pilot").disabled,true);
  await get("pilot").onclick({isTrusted:true});
- assert.deepEqual(calls,[["track",true]]);
+ assert.deepEqual(calls,[["pilot",true]]);
  state.faces.blocked="";box={x:0,y:0,w:.2,h:.2};await step(90);
+ await get("pilot").onclick({isTrusted:true});await step(90);
  assert.equal(frame.hidden,undefined);
+ Object.assign(state.faces,{automatic:false,enabled:false});
  live=false;await step(1200);
  assert.equal(frame.hidden,"");
  assert.equal(get("tracking-overlay").hidden,true);
@@ -404,8 +660,9 @@ test("自律操縦は画像解析の下に音声解析を置き、それぞれ�
  assert.match(audio[1],/name="audio-mode"/);
 });
 
-test("顔追従とジェスチャー操作は独立して初期オン。操縦中の切替は画像認識を止めない",async()=>{
+test("音声解析オフなら顔追従とジェスチャー操作は独立、顔追従中だけ顔検出オンと表示する",async()=>{
  const {get,win,step,flush}=remote();
+ await selectAudio(get,"audio-off");
  const faces={enabled:false,ready:false,automatic:false};
  const calls=[];
  win.piecar.status=async()=>({connected:true,faces,motion:"停止",replySeq:0,
@@ -413,11 +670,11 @@ test("顔追従とジェスチャー操作は独立して初期オン。操縦�
  win.piecar.frame=async n=>({id:n+1,jpeg:Uint8Array.of(255,216,255,217).buffer,point:-1});
  win.piecar.pilot=async (on,hold,analyze,mode,follow)=>{
    calls.push(["pilot",on,hold,analyze,follow]);
-   Object.assign(faces,{enabled:true,ready:true,automatic:on});
+   Object.assign(faces,{enabled:on&&follow,ready:true,automatic:on});
    return true;
  };
  win.piecar.gesture=async on=>{calls.push(["gesture",on]);return true;};
- win.piecar.follow=async on=>{calls.push(["follow",on]);return true;};
+ win.piecar.follow=async on=>{calls.push(["follow",on]);faces.enabled=on;return true;};
  const click=id=>get(id).onclick({isTrusted:true});
  assert.equal(get("follow").checked,true);
  await click("follow");
@@ -433,15 +690,24 @@ test("顔追従とジェスチャー操作は独立して初期オン。操縦�
  assert.match(get("tracking-state").textContent,/左を指差し/);
  await click("gesture");await step(90);
  assert.doesNotMatch(get("tracking-state").textContent,/指差し/);
- assert.equal(get("track")["aria-pressed"],"true");
+ assert.equal(get("track").textContent,"顔検出 オフ");
  assert.equal(get("pilot").checked,true);
  await click("follow");await step(90);
  assert.equal(get("follow").checked,true);
+ assert.equal(get("track").textContent,"顔検出 オン");
  assert.equal(get("gesture").checked,false);
  assert.deepEqual(calls.slice(1),[["gesture",true],["gesture",false],["follow",true]]);
 });
 
-test("AI自律はOAuthで選択でき、車載USB機器と自律操縦を確認する",async()=>{
+async function selectAudio(get,id) {
+ const radio=get(id);
+ assert.equal(radio.disabled,false);
+ radio.checked=true;
+ await radio.onchange({isTrusted:true});
+ assert.equal(radio.checked,true);
+}
+
+test("Wi-Fiの初期値はAI自律。共有ログインと車載USB機器は選択時ではなく操縦開始時に必要",async()=>{
  const {get,win,step,flush}=remote();
  const faces={enabled:false,ready:false,automatic:false,canHold:true,blocked:"正面の距離が25 cm未満",voice:{canHold:false,blocked:""}},calls=[],audio={mic:true,speaker:false};
  win.piecar.status=async()=>({connected:true,faces,replySeq:0,motion:"停止",audio,
@@ -451,17 +717,31 @@ test("AI自律はOAuthで選択でき、車載USB機器と自律操縦を確認�
    Object.assign(faces,{enabled:true,ready:true,automatic:on,voiceOnly:true});
    return true;
  };
+ assert.equal(get("audio-autonomy").checked,true);
+ assert.equal(get("audio-off").checked,false);
+ assert.equal(get("pilot-input").placeholder,"好奇心旺盛で、活発でおしゃべりな猫のように振る舞って。車体も自由に操作して。");
+ assert.equal(get("pilot-input").value,"好奇心旺盛で、活発でおしゃべりな猫のように振る舞って。車体も自由に操作して。");
+ assert.equal(get("pilot").checked,false);
+ assert.equal(get("pilot-repeat").checked,false);
  await flush();
- assert.equal(get("audio-autonomy").disabled,true);
+ assert.match(get("audio-note").textContent,/共有ログイン/);
+ await selectAudio(get,"audio-off");
+ assert.equal(get("audio-note").textContent,"");
  win.oauthReady=true;
  await step(10000);
- assert.equal(get("audio-autonomy").disabled,false);
- get("audio-autonomy").checked=true;
- await get("audio-autonomy").onchange({isTrusted:true});
+ assert.equal(get("audio-off").checked,true);
+ await selectAudio(get,"audio-autonomy");
  await get("connect").onclick();await flush();await step(90);
- assert.equal(get("audio-autonomy").disabled,true);
+ assert.match(get("audio-note").textContent,/スピーカー/);
+ await selectAudio(get,"audio-off");
+ await selectAudio(get,"audio-autonomy");
  assert.equal(get("pilot").disabled,true);
+ await get("pilot").onclick({isTrusted:true});
+ assert.deepEqual(calls,[]);
  audio.speaker=true;await step(180);
+ assert.equal(get("audio-note").textContent,"");
+ assert.equal(get("pilot").disabled,false);
+ assert.equal(get("pilot").checked,false);
  assert.equal(get("audio-autonomy").disabled,false);
  assert.equal(get("follow").disabled,true);
  assert.equal(get("gesture").disabled,true);
@@ -471,10 +751,105 @@ test("AI自律はOAuthで選択でき、車載USB機器と自律操縦を確認�
  assert.equal(get("audio-autonomy").checked,true);
  assert.equal(get("pilot-state").textContent,"音声操作");
  assert.equal(get("pilot").checked,true);
+ audio.playing=true;await step(180);
+ assert.match(get("audio-note").textContent,/再生中.*ねえ、ちょっと聞いて/);
+ faces.voice.scanning=true;await step(180);
+ assert.match(get("audio-note").textContent,/測距中.*正面/);
+ audio.playing=false;await step(180);
+ assert.match(get("audio-note").textContent,/測距中/);
+ faces.voice.scanning=false;await step(180);
+ assert.match(get("audio-note").textContent,/駆動音を除外中/);
+ await step(500);
+ assert.equal(get("audio-note").textContent,"");
+ audio.buffering=true;await step(180);
+ assert.match(get("audio-note").textContent,/聞き取り中/);
+ audio.buffering=false;
+ audio.shortInterruption=true;await step(180);
+ assert.match(get("audio-note").textContent,/短い音.*指令なし/);
+ audio.shortInterruption=false;await step(180);
+ assert.equal(get("audio-note").textContent,"");
+});
+
+test("反復の表示は測距と車輪の駆動を待つ。停止後に音声指令待ちへ戻り、テキストは入力できる",async()=>{
+ const {get,win,step,flush}=remote();
+ const faces={enabled:true,ready:true,automatic:true,voiceOnly:true,voice:{blocked:"",scanning:false}};
+ const audio={mic:true,speaker:true},telemetry={角度:0,角度変更中:false,方向:"停止",距離:60,ライン:[0,0,0,0,0]};
+ win.oauthReady=true;
+ win.piecar.status=async()=>({connected:true,faces,audio,replySeq:0,motion:telemetry.方向,telemetry});
+ await flush();await step(10000);
+ const check=get("pilot-repeat");
+ check.checked=true;
+ await check.onchange({isTrusted:true});
+ await get("connect").onclick();await flush();await step(180);
+ win.piecar.repeatState(true,true);
+ await step(180);
+ const label=()=>get("tracking-state").textContent;
+ assert.match(label(),/音声指令待ち/);
+ faces.voice.scanning=true;await step(180);
+ assert.match(label(),/測距中/);
+ assert.doesNotMatch(label(),/指令待ち/);
+ assert.equal(get("pilot-input").disabled,false);
+ faces.voice.scanning=false;await step(200);
+ assert.match(label(),/駆動音を除外中/);
+ await step(500);
+ assert.match(label(),/音声指令待ち/);
+ telemetry.方向="右回転";await step(600);
+ assert.match(label(),/駆動音を除外中/);
+ telemetry.方向="停止";await step(180);
+ assert.match(label(),/駆動音を除外中/);
+ await step(500);
+ assert.match(label(),/音声指令待ち/);
+ assert.equal(check.checked,true);
+});
+
+test("操縦前はマイク停止中でもモードを選べる。再開時に顔追従へ切り替えず、入力中の文も保持する",async()=>{
+ const {get,win,step,flush,sent}=remote();
+ const faces={enabled:false,automatic:false,voice:{blocked:""}},audio={mic:false,speaker:true};
+ const calls=[];
+ win.oauthReady=true;
+ win.piecar.status=async()=>({connected:true,faces,audio,replySeq:0,motion:"停止",
+   telemetry:{角度:0,角度変更中:false,方向:"停止",距離:85,ライン:[0,0,0,0,0]}});
+ win.piecar.media=async (device,on)=>{audio.mic=on;return true;};
+ win.piecar.audioMode=async(mode,selection)=>{calls.push([mode,selection]);if(mode==="オフ")win.piecar.repeatState(false,false);return true;};
+ win.piecar.pilot=async (...args)=>{calls.push(args);return true;};
+ await flush();await step(10000);
+ get("mic-enabled").checked=false;
+ await get("mic-enabled").onchange({isTrusted:true});
+ await get("connect").onclick();await flush();await step(90);
+ get("pilot-input").value="まだ入力中";
+ await selectAudio(get,"audio-off");
+ await selectAudio(get,"audio-autonomy");
+ assert.match(get("audio-note").textContent,/マイクがオフ/);
+ assert.match(get("audio-note").textContent,/テキストで操作/);
+ assert.equal(get("pilot").disabled,false);
+ assert.ok(get("follow").disabled && get("gesture").disabled);
+ assert.equal(get("pilot").checked,false);
+ get("mic-enabled").checked=true;
+ await get("mic-enabled").onchange({isTrusted:true});
+ await step(180);
+ assert.equal(get("pilot").disabled,false);
+ assert.equal(get("pilot").checked,false);
+ assert.deepEqual(calls.splice(0),[["オフ",true],["AI自律",true]]);
+ await selectAudio(get,"audio-off");
+ await selectAudio(get,"audio-autonomy");
+ assert.deepEqual(calls.splice(0),[["オフ",false],["AI自律",false]]);
+ assert.equal(get("pilot-input").value,"まだ入力中");
+ assert.equal(get("prompt-shortcut").hidden,true);
+ assert.equal(get("pilot").checked,false);
+ assert.deepEqual(sent,[]);
+ // 音声接続の準備が整っていない間も、オフを選べば反復中の依頼は止まる。
+ win.piecar.repeatState(true,true);
+ audio.speaker=false;
+ await step(90);
+ await selectAudio(get,"audio-off");
+ await selectAudio(get,"audio-autonomy");
+ assert.equal(get("pilot-state").hidden,true);
+ assert.deepEqual(calls,[["オフ",true],["AI自律",true]]);
 });
 
 test("Wi-Fiのオウム返しは車体側で単独動作。接続前の選択を入力準備後に1回だけ送る",async()=>{
  const {get,win,step,flush,sent,shown,emit}=remote();
+ await selectAudio(get,"audio-off");
  const audio={mic:false,speaker:true,echo:"オフ"},calls=[];
  win.piecar.status=async()=>({connected:true,audio:{...audio},faces:null,replySeq:0});
  win.piecar.echo=async on=>{calls.push(on);return true;};
@@ -614,7 +989,8 @@ test("音声解析はオフとAI自律の2種類。オウム返しは独立し�
  await flush();
  assert.equal(get("audio-echo").checked,false);
  await choose("audio-echo");
- assert.equal(get("audio-autonomy").disabled,true);
+ assert.equal(get("audio-autonomy").disabled,false);
+ assert.equal(get("audio-autonomy").checked,true);
  assert.equal(get("audio-echo").checked,true);
  win.oauthReady=true;
  await step(10000);
@@ -642,6 +1018,7 @@ test("音声解析はオフとAI自律の2種類。オウム返しは独立し�
 
 test("操縦保留中も自律操縦チェックを維持し、PC再生とは別に手動で解除できる",async()=>{
  const {get,win,step,sent,flush}=remote();
+ await selectAudio(get,"audio-off");
  const faces={enabled:false,ready:false,automatic:false,blocked:"正面の距離が25 cm未満",canHold:true};
  const calls=[];
  win.piecar.status=async()=>({connected:true,faces,audio:{mic:true,speaker:true},
@@ -649,7 +1026,7 @@ test("操縦保留中も自律操縦チェックを維持し、PC再生とは別
  win.piecar.frame=async n=>({id:n+1,jpeg:Uint8Array.of(255,216,255,217).buffer});
  win.piecar.pilot=async (enabled,holdOnly=false)=>{
    calls.push([enabled,holdOnly]);
-   Object.assign(faces,{enabled:true,ready:true,automatic:enabled,holding:enabled&&holdOnly});
+   Object.assign(faces,{enabled:false,ready:true,automatic:enabled,holding:enabled&&holdOnly});
    return true;
  };
  await get("connect").onclick();await flush();await step(90);
@@ -660,7 +1037,7 @@ test("操縦保留中も自律操縦チェックを維持し、PC再生とは別
  await pilot.onclick({isTrusted:false});
  assert.equal(pilot.checked,false);
  await pilot.onclick({isTrusted:true});
- assert.equal(get("track")["aria-pressed"],"true");
+ assert.equal(get("track").textContent,"顔検出 オフ");
  get("speaker").onclick({isTrusted:true});
  faces.blocked="";faces.canHold=false;
  await step(180);
@@ -671,7 +1048,7 @@ test("操縦保留中も自律操縦チェックを維持し、PC再生とは別
  assert.equal(get("echo-state").hidden,true);
  await pilot.onclick({isTrusted:true});
  assert.equal(pilot.checked,false);
- assert.equal(get("track")["aria-pressed"],"true");
+ assert.equal(get("track").textContent,"顔検出 オフ");
  assert.deepEqual(calls,[[true,true],[false,false]]);
  assert.equal(sent.filter(item=>item.命令==="操縦").length,0);
 });
@@ -794,7 +1171,7 @@ test("制御部の受領後に無線が再度途切れても同じ版を一度�
 });
 const forwardAt=出力率=>({命令:"操縦",左輪推力:出力率/100,右輪推力:出力率/100,操縦秒数:1.95});
 const release={命令:"停止"}, renew={method:"renewAction"};
-function remote(mediaDevices, power=[25,28,31], localStorage) {
+function remote(mediaDevices, power=[25,28,31], localStorage,search="") {
  const root=path.resolve(__dirname,"../aidiy_piecar/remote");
  const areas=new Map(), sent=[], timers=new Map(), win=new EventTarget();
  const make=id=>Object.assign(new EventTarget(),{id,dataset:{},disabled:false,
@@ -813,15 +1190,20 @@ function remote(mediaDevices, power=[25,28,31], localStorage) {
  const speeds=["0","1","2","3"].map(speed=>Object.assign(get("speed"+speed),{dataset:{speed}}));
  const document=Object.assign(new EventTarget(),{hidden:false,getElementById:get,createElement:make,
    querySelector:s=>get(s),querySelectorAll:s=>s.startsWith(".pad")?[forward]:s==="[data-speed]"?speeds:[],hasFocus:()=>true});
+ Object.assign(get("pilot-input"),{
+   focus(){if(document.activeElement!==this){document.activeElement=this;this.dispatchEvent(new Event("focus"));}},
+   select(){this.selectionStart=0;this.selectionEnd=this.value.length;},
+ });
  let clock=0, next=0, frames=true, callback;
  const shown=[];
  Object.assign(get("pc-device"), {value:"",options:[{value:""}],append(option){this.options.push(option);}});
  Object.assign(get("pc-image"), {readyState:4,play:async()=>{},
    requestVideoFrameCallback(fn){callback=fn;return 1;},cancelVideoFrameCallback(){callback=null;}});
  const flush=()=>new Promise(setImmediate);
- Object.assign(win,{localStorage,リモコン:{停止(){},PieCar速度:async()=>power},piecar:{
+ Object.assign(win,{location:{search},localStorage,リモコン:{停止(){},PieCar速度:async()=>power},piecar:{
    接続進捗(fn){this.progress=fn;},音声受信(fn){this.audio=fn;},依頼結果(fn){this.report=fn;},
    autonomyAvailable:async()=>win.oauthReady===true,
+   audioMode:async()=>true,preference:async()=>true,
    反復状態(fn){this.repeatState=fn;},
    async repeat(on){this.repeatState(on,false);return true;},
    async pauseRepeat(){this.repeatState(true,false,"画面操作");},
@@ -858,6 +1240,8 @@ test("反復継続はAI自律だけ。接続前のオンは発進せず、マイ
  const check=get("pilot-repeat"),input=get("pilot-input"),label=get("repeat-label");
  win.oauthReady=true;
  await flush();await step(10000);
+ assert.ok(!label.hidden && !check.checked);
+ await select("audio-off");
  assert.ok(label.hidden);
  await select("audio-autonomy");
  assert.ok(!label.hidden && !check.checked && !check.disabled);
@@ -867,7 +1251,7 @@ test("反復継続はAI自律だけ。接続前のオンは発進せず、マイ
  await select("pilot-repeat");
  assert.equal(check.checked,true);
  assert.equal(get("pilot-state").textContent,"指令待ち");
- assert.equal(input.placeholder,"好奇心旺盛な活発な猫のように振る舞って");
+ assert.equal(input.placeholder,"好奇心旺盛で、活発でおしゃべりな猫のように振る舞って。車体も自由に操作して。");
  assert.equal(get("prompt-shortcut").hidden,true);
  assert.match(get("repeat-note").textContent,/音声指令を優先/);
  assert.equal(get("pilot").checked,false);
@@ -896,10 +1280,93 @@ test("反復継続はAI自律だけ。接続前のオンは発進せず、マイ
  assert.deepEqual(sent,[]);
 });
 
+test("入力欄は3行。最初は猫、次回は受理済みの複数行だけを復元し、再起動では送信しない",async()=>{
+ const html=fs.readFileSync(path.join(__dirname,"../aidiy_piecar/remote/index.html"),"utf8");
+ assert.match(html,/<textarea id="pilot-input" rows="3"/);
+ const values=new Map(),storage={getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value)};
+ const {get,win,flush,step,emit}=remote(undefined,undefined,storage);
+ const input=get("pilot-input"),calls=[];
+ assert.equal(input.value,"好奇心旺盛で、活発でおしゃべりな猫のように振る舞って。車体も自由に操作して。");
+ let accept=true;
+ win.piecar.ask=async text=>{calls.push(text);return accept;};
+ win.oauthReady=true;
+ await flush();await step(10000);
+ const key=props=>{
+   let handled=false;
+   input.onkeydown({isTrusted:true,key:"Enter",preventDefault(){handled=true;},...props});
+   return handled;
+ };
+ const text="猫のように見守って\n何が見えるか教えて";
+ input.value=text;emit(input,"input");
+ assert.equal(key({shiftKey:true}),false);
+ assert.equal(key({isComposing:true}),false);
+ assert.deepEqual(calls,[]);
+ assert.equal(key({}),true);
+ await flush();
+ assert.deepEqual(calls,[text]);
+ assert.equal(input.value,text);
+ assert.equal(input.value.slice(input.selectionStart,input.selectionEnd),text);
+ accept=false;
+ input.value="送信失敗";emit(input,"input");key({});await flush();
+ input.value="未送信の下書き";emit(input,"input");
+ const next=remote(undefined,undefined,storage);
+ next.win.piecar.ask=async value=>{calls.push(value);return true;};
+ await next.flush();
+ assert.equal(next.get("pilot-input").value,text);
+ assert.equal(next.get("pilot").checked,false);
+ assert.deepEqual(calls,[text,"送信失敗"]);
+});
+
+test("反復送信の直後と再フォーカス時は全文選択し、古い返答は新しい指令や下書きに触れない",async()=>{
+ const values=new Map(),storage={getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)};
+ const {get,win,flush,step,emit,document}=remote(undefined,undefined,storage);
+ const input=get("pilot-input"),button=get("pilot-send"),requests=[];
+ const selection=()=>input.value.slice(input.selectionStart,input.selectionEnd);
+ win.oauthReady=true;
+ win.piecar.ask=async text=>{
+   const gate=Promise.withResolvers();
+   requests.push({text,gate});
+   win.piecar.repeatState(true,true);
+   return gate.promise;
+ };
+ await flush();await step(10000);
+ win.piecar.repeatState(true,false);
+ const first=input.value;
+ document.activeElement=button;
+ button.onclick({isTrusted:true});
+ assert.equal(document.activeElement,input);
+ assert.equal(input.value,first);
+ assert.equal(selection(),first);
+ assert.equal(input.disabled,false);
+ assert.equal(button.disabled,true);
+ const enter=props=>input.onkeydown({isTrusted:true,key:"Enter",preventDefault(){},...props});
+ enter({});
+ assert.equal(requests.length,1);
+ input.value="左向いて";emit(input,"input");
+ assert.equal(button.disabled,false);
+ enter({isComposing:true});
+ assert.equal(requests.length,1);
+ enter({});
+ assert.deepEqual(requests.map(r=>r.text),[first,"左向いて"]);
+ assert.equal(selection(),"左向いて");
+ requests[1].gate.resolve(true);await flush();
+ assert.equal(input.value,"左向いて");
+ input.value="次の下書き";input.selectionStart=input.selectionEnd=2;emit(input,"input");
+ requests[0].gate.resolve(true);await flush();
+ assert.equal(values.get("piecar.最後のテキスト指令"),"左向いて");
+ assert.equal(input.value,"次の下書き");
+ assert.equal(input.selectionStart,2);
+ assert.equal(input.selectionEnd,2);
+ document.activeElement=get("pilot");
+ input.focus();
+ assert.equal(selection(),"次の下書き");
+ assert.equal(requests.length,2);
+});
+
 test("AI自律で入力欄に示した猫の例文だけをTabで1回送る。切断・変換・別の反復中は送らない",async()=>{
  const {get,win,document,emit,flush,step,sent,sendFrames}=remote();
  const input=get("pilot-input"),hint=get("prompt-shortcut"),calls=[],gate=Promise.withResolvers();
- const cat="好奇心旺盛な活発な猫のように振る舞って";
+ const cat="好奇心旺盛で、活発でおしゃべりな猫のように振る舞って。車体も自由に操作して。";
  const key=(props={})=>{
    let handled=false;
    input.onkeydown({isTrusted:true,key:"Tab",preventDefault(){handled=true;},...props});
@@ -925,6 +1392,9 @@ test("AI自律で入力欄に示した猫の例文だけをTabで1回送る。�
  assert.equal(get("pilot").disabled,false);
  await get("pilot").onclick({isTrusted:true});
  faces.ready=false;await step(180);
+ assert.equal(input.value,cat);
+ assert.equal(hint.hidden,true);
+ input.value="";emit(input,"input");
  assert.equal(hint.hidden,false);
  assert.equal(input["aria-keyshortcuts"],"Tab");
  document.activeElement=get("pilot");
@@ -959,7 +1429,7 @@ test("AI自律で入力欄に示した猫の例文だけをTabで1回送る。�
  key({key:"Enter",isComposing:true});
  assert.equal(calls.length,1);
  assert.equal(key({key:"Enter"}),true);await flush();
- assert.equal(input.value,"");
+ assert.equal(input.value,"  前は何センチ？  ");
  assert.deepEqual(calls,[[cat,true],["前は何センチ？",true]]);
  await get("disconnect").onclick();await flush();
  assert.equal(hint.hidden,true);
@@ -1000,6 +1470,44 @@ test("再接続中は反復のチェックと待機理由を残し、以前の�
  assert.deepEqual(sent,[]);
 });
 
+test("反復目的を保持している再接続中は復旧待ちを示し、有効のチェック操作で再開を取り消せる",async()=>{
+ const {get,win,flush,step,sent}=remote();
+ win.oauthReady=true;
+ const audio={mic:true,speaker:true,mode:"AI自律",echo:"オフ"};
+ win.piecar.status=async()=>({connected:true,replySeq:0,audio,faces:{enabled:false,ready:false,automatic:false}});
+ win.piecar.connect=async()=>({power:[10,40,80],renewMs:1200});
+ await flush();await step(10000);
+ get("pilot-repeat").checked=true;
+ await get("pilot-repeat").onchange({isTrusted:true});
+ await get("connect").onclick();await flush();
+ win.piecar.repeatState(true,true);
+ win.piecar.repeatState(true,false,"通信復旧待ち");
+ win.piecar.status=async()=>({connected:false,stopped:"制御の応答なし・停止",recoverable:true});
+ await step(100);
+ assert.equal(get("pilot-state").textContent,"復旧待ち");
+ assert.ok(get("pilot-repeat").checked && get("pilot").checked);
+ assert.match(get("pilot-answer").textContent,/目的を保持/);
+ assert.equal(get("pilot").disabled,false);
+ get("pilot").onclick({isTrusted:true});
+ await flush();
+ assert.equal(get("pilot-state").textContent,"指令待ち");
+ assert.equal(get("pilot").checked,false);
+ assert.deepEqual(sent,[]);
+});
+
+test("ソナーの完了時は全方向の角度と距離を一括表示し、次の返答に残さない",async()=>{
+ const {win,get,flush}=remote();
+ await flush();
+ const answer=get("pilot-answer"),points=Array.from({length:13},(_,i)=>({角度:i*5-30,距離:i===1?null:i+30.5}));
+ win.piecar.report({本文:"現在は正面0度で約34.3センチです。",測距結果:{角度:0,距離:34.3,測定:points}});
+ assert.equal((answer.textContent.match(/°/gu)||[]).length,13);
+ assert.match(answer.textContent,/-30° 30.5cm　-25° 未取得/);
+ assert.ok(answer.textContent.endsWith("+30° 42.5cm"));
+ assert.equal(answer.title,answer.textContent);
+ win.piecar.report({本文:"次の回答"});
+ assert.equal(answer.title,"次の回答");
+});
+
 test("音声解析と反復の設定は二択とチェックだけ。Wi-Fi 専用の入力は接続方式の変更で送信されない",async()=>{
  const html=fs.readFileSync(path.resolve(__dirname,"../aidiy_piecar/remote/index.html"),"utf8");
  assert.deepEqual(Array.from(html.matchAll(/name="audio-mode" value="([^"]+)"/g),m=>m[1]),["オフ","AI自律"]);
@@ -1007,7 +1515,8 @@ test("音声解析と反復の設定は二択とチェックだけ。Wi-Fi 専�
  const {get,win,flush,step,emit,sent}=remote();
  const input=get("pilot-input"),send=get("pilot-send"),answer=get("pilot-answer"),calls=[];
  await flush();
- assert.equal(input.disabled,true);
+ assert.equal(input.disabled,false);
+ assert.equal(send.disabled,true);
  win.oauthReady=true;
  await step(10000);
  assert.equal(get("pilot-target").textContent,"OpenAI");
@@ -1035,11 +1544,13 @@ test("音声解析と反復の設定は二択とチェックだけ。Wi-Fi 専�
  assert.deepEqual(sent,[]);
 });
 
-test("OpenAIへの直接入力は共有OAuthで送信でき、Codexの実行中も受付を継続して変更案を文字列として表示する",async()=>{
+test("音声解析オフでも直接入力は共有OAuthで送信でき、Codexの実行中も受付を継続して変更案を文字列として表示する",async()=>{
  const {get,win,flush,step,emit,sent}=remote();
+ await selectAudio(get,"audio-off");
  const input=get("pilot-input"),send=get("pilot-send"),requests=[];
  await flush();
- assert.equal(input.disabled,true);
+ assert.equal(input.disabled,false);
+ assert.equal(send.disabled,true);
  win.oauthReady=true;
  await step(10000);
  assert.equal(input.disabled,false);
@@ -1052,7 +1563,7 @@ test("OpenAIへの直接入力は共有OAuthで送信でき、Codexの実行中�
  send.onclick({isTrusted:true});
  await flush();
  assert.deepEqual(requests,[["3つの速度の設定値調べて報告して",false]]);
- assert.equal(input.value,"");
+ assert.equal(input.value,"  3つの速度の設定値調べて報告して  ");
  win.piecar.report({本文:"処理開始",処理中:true,変更案:false});
  assert.equal(get("codex-busy").hidden,false);
  input.value="右向いて";
@@ -1091,7 +1602,24 @@ test("制御接続ごとに前の回答とツールチップを消し、未送�
  assert.equal(get("codex-review").hidden,false);
 });
 
-test("タイヤは毎回オンで起動し、接続時に反映。オフも手動ボタンは有効で指令を送る",async()=>{
+test("--wheels-off はこの起動だけ車輪オフで開始し、接続の初回からオフを送る",async()=>{
+ const {session,query}=mainSession({},["electron","remote","--wheels-off"]);
+ assert.equal(query.wheels,"off");
+ session.dispose();
+ const {get,win,flush}=remote(undefined,undefined,undefined,"?"+new URLSearchParams(query));
+ let selected;
+ win.piecar.connect=async(_recover,_camera,_mic,wheels)=>{selected=wheels;return {power:[25,28,31],renewMs:500};};
+ assert.equal(get("wheels-enabled").checked,false);
+ await get("connect").onclick();await flush();
+ assert.equal(selected,false);
+ assert.equal(get("wheels-enabled").checked,false);
+ const normal=mainSession();
+ assert.equal(normal.query,undefined);
+ normal.session.dispose();
+ assert.equal(remote().get("wheels-enabled").checked,true);
+});
+
+test("車輪は通常起動で毎回オンになり、接続時に反映。オフも手動ボタンは有効で指令を送る",async()=>{
  const writes=[],saved=[],calls=[];
  const storage={getItem:()=>null,setItem:(...v)=>saved.push(v)};
  const ui=remote(undefined,undefined,storage),{get,win}=ui;
@@ -1102,9 +1630,9 @@ test("タイヤは毎回オンで起動し、接続時に反映。オフも手�
  win.piecar.connect=async(...args)=>{calls.push(args);return {power:[25,28,31],renewMs:500};};
  win.piecar.wheels=async state=>{writes.push(state);return true;};
  await get("connect").onclick();await ui.flush();await ui.step(100);
- assert.deepEqual(calls,[[false,true,true,false]]);
+ assert.deepEqual(calls.map(args=>args.slice(0,4)),[[false,true,true,false]]);
  assert.equal(ui.forward.disabled,false);
- assert.match(get("drive-hint").textContent,/タイヤオフ/);
+ assert.match(get("drive-hint").textContent,/車輪オフ/);
  for(const on of [true,false]){
    checkbox.checked=on;
    await checkbox.onchange({isTrusted:true});
@@ -1115,7 +1643,7 @@ test("タイヤは毎回オンで起動し、接続時に反映。オフも手�
  await ui.flush();
  assert.deepEqual(ui.sent.at(-1),forwardAt(25));
  ui.emit(win,"keyup",{code:"ArrowUp"});
- assert.equal(saved.some(([key])=>/タイヤ|wheel/.test(key)),false);
+ assert.equal(saved.some(([key])=>/車輪|タイヤ|wheel/.test(key)),false);
  assert.equal(remote(undefined,undefined,storage).get("wheels-enabled").checked,true);
 });
 
@@ -1134,7 +1662,7 @@ test("接続前のカメラとマイクの選択を覚え、接続後にも独�
  ui.win.piecar.connect=async(...args)=>{calls.push(args);return {power:[25,28,31],renewMs:500};};
  ui.win.piecar.media=async(...args)=>{calls.push(args);return true;};
  await get("connect").onclick();await ui.flush();
- assert.deepEqual(calls,[[false,false,false,true]]);
+ assert.deepEqual(calls.map(args=>args.slice(0,4)),[[false,false,false,true]]);
  assert.equal(get("speaker").disabled,true);
  assert.equal(get("audio-echo").disabled,true);
  assert.equal(get("pilot").disabled,true);
@@ -1444,6 +1972,40 @@ test("IP 取得後に応答がなくても 4・8・16 秒で復帰を試し、�
  }
 });
 
+test("反復復旧の同一車体待ちだけは3回後も45秒ずつ待つ。停止操作と認証失敗では終了",async()=>{
+ for(const reason of ["Escape","解除","認証失敗"]) {
+   const {get,win,flush,step,emit,sent}=remote();
+   win.oauthReady=true;
+   let retries=0;
+   win.piecar.connect=async recover=>{
+     if(!recover) return {power:[20,30,60],renewMs:1200};
+     if(++retries===5) throw Error("認証失敗");
+     return {recoverable:true,waitingForRepeat:true,stopped:"車体を検索中"};
+   };
+   await flush();await step(10000);
+   get("pilot-repeat").checked=true;
+   await get("pilot-repeat").onchange({isTrusted:true});
+   await get("connect").onclick();await flush();
+   win.piecar.repeatState(true,true);
+   win.piecar.repeatState(true,false,"通信復旧待ち");
+   win.piecar.status=async()=>({connected:false,recoverable:true,stopped:"車体を検索中"});
+   await step(100);
+   for(const seconds of [4,8,16,45]){
+     assert.match(get("status").textContent,new RegExp(seconds+"秒後に再接続"));
+     await step(seconds*1000);
+   }
+   assert.equal(retries,4);
+   assert.match(get("status").textContent,/45秒後に再接続（反復の復旧待ち）/);
+   if(reason==="Escape") emit(win,"keydown",{code:"Escape"});
+   if(reason==="解除") get("pilot").onclick({isTrusted:true});
+   await flush();await step(100000);
+   assert.equal(retries,reason==="認証失敗" ? 5 : 4);
+   assert.notEqual(get("pilot-state").textContent,"復旧待ち");
+   assert.equal(get("connect").disabled,false);
+   assert.deepEqual(sent,[]);
+ }
+});
+
 test("自動復旧の時間切れを次の手動接続に持ち越さず、同じ操作の回数上限は保つ",async()=>{
  for(const limit of [3,1,2]) {
    const {get,win,step,flush,sent}=remote();
@@ -1464,6 +2026,35 @@ test("自動復旧の時間切れを次の手動接続に持ち越さず、同�
    }
    assert.match(get("status").textContent,/終了しました/);
    assert.deepEqual(attempts,[false,...Array(limit).fill(true),false,true,true,true]);
+   assert.deepEqual(sent,[]);
+ }
+});
+
+test("反復中の更新再照合で45秒待てないとき、元の期限に収まる16秒の再試行だけを許す",async()=>{
+ for(const [remainingMs,seconds] of [[48000,45],[27000,16],[18000,0]]) {
+   const {get,win,flush,step,sent}=remote();
+   win.oauthReady=true;
+   let retries=0;
+   win.piecar.connect=async recover=>{
+     if(!recover) return {power:[20,30,60],renewMs:1200};
+     if(++retries===5) throw Error("更新照合失敗");
+     return {recoverable:true,waitingForRepeat:true,received:retries===1,stopped:"参加失敗",
+       remainingMs:retries===4 ? remainingMs : 98000};
+   };
+   await flush();await step(10000);
+   get("pilot-repeat").checked=true;
+   await get("pilot-repeat").onchange({isTrusted:true});
+   await get("connect").onclick();await flush();
+   win.piecar.repeatState(true,true);
+   win.piecar.repeatState(true,false,"通信復旧待ち");
+   win.piecar.status=async()=>({connected:false,recoverable:true,stopped:"切断"});
+   await step(100);
+   for(const secs of [4,4,8,16]) await step(secs*1000);
+   assert.equal(retries,4);
+   if(seconds) assert.match(get("status").textContent,new RegExp(seconds+"秒後に再接続"));
+   else assert.match(get("status").textContent,/終了しました/);
+   await step(60000);
+   assert.equal(retries,seconds ? 5 : 4);
    assert.deepEqual(sent,[]);
  }
 });
@@ -1715,7 +2306,7 @@ test("ボタンを離すと操縦部を停止し、Esc で全体停止、Shift +
  assert.deepEqual(sent.at(-1),forwardAt(25));
 });
 
-test("車体アプリ試用時は発進を保留し、車体応答と映像統計を表示。センサー停止後に再発進しない",async()=>{
+test("車体アプリ試用や保護停止では発進しない。欠測なら微速で操縦し、車体応答を失えば停止",async()=>{
  const {get,win,emit,step,forward,sent,flush}=remote(undefined,[25,28,31]);
  const state={connected:true,program:"testing",version:"0.10.0",programHash:"12345678",telemetry:{角度:0,角度変更中:false,近接:false,方向:"停止",距離:8.20,ライン:[0,0,0,0,0]},
    motion:"停止",replySeq:0,video:{fps:15,mbps:"4.80"}};
@@ -1739,24 +2330,31 @@ test("車体アプリ試用時は発進を保留し、車体応答と映像統�
  assert.equal(get("motion").textContent,"前進");
  assert.equal(get("drive-hint").textContent,"微速・指令上限 5％");
  assert.deepEqual(sent,[forwardAt(5)]);
- Object.assign(state,{motion:"停止",telemetry:{角度:0,角度変更中:false,近接:false,方向:"停止",距離:null,ライン:[1,1,1,1,1]},blocked:"ライン全点黒"});
+ Object.assign(state,{motion:"停止",telemetry:{角度:0,角度変更中:false,近接:false,方向:"停止",距離:null,ライン:[1,1,1,1,1]},blocked:"車体アプリの停止条件"});
  await step(100);
  assert.equal(get("range").textContent,"未取得");
  assert.equal(get("lines").classList.warn,true);
- assert.match(get("drive-hint").textContent,/全点黒/);
+ assert.match(get("drive-hint").textContent,/車体アプリの停止条件/);
  assert.deepEqual(sent,[forwardAt(5),release]);
  state.telemetry={角度:0,角度変更中:false,近接:false,方向:"停止",距離:null,ライン:[null,null,null,null,null]};state.blocked="";
  await step(2400);
- assert.equal(get("lines").classList.warn,false);
- assert.equal(forward.disabled,true);
- assert.match(get("drive-hint").textContent,/測定待ち/);
+ assert.equal(get("lines").classList.warn,true);
+ assert.equal(forward.disabled,false);
+ assert.match(get("drive-hint").textContent,/微速/);
  emit(win,"keydown",{code:"ArrowUp"});
  await step(60);
- assert.deepEqual(sent,[forwardAt(5),release]);
- state.telemetry={角度:0,角度変更中:false,近接:false,方向:"停止",距離:20,ライン:[0,0,1,0,0]};
- await step(60);
- assert.equal(forward.disabled,false);
- assert.deepEqual(sent,[forwardAt(5),release]);
+ assert.deepEqual(sent,[forwardAt(5),release,forwardAt(5)]);
+ for(const value of [null,1,0]) {
+   Object.assign(state.telemetry,{距離:80,ライン:[0,0,value,0,0]});
+   await step(100);
+   assert.equal(forward.disabled,false);
+   assert.match(get("drive-hint").textContent,/微速/);
+   assert.deepEqual(sent,[forwardAt(5),release,forwardAt(5)]);
+ }
+ state.telemetry=null;
+ await step(100);
+ assert.equal(forward.disabled,true);
+ assert.deepEqual(sent,[forwardAt(5),release,forwardAt(5),release]);
  await get("disconnect").onclick();
  assert.equal(get("motion").textContent,"未接続");
  assert.doesNotMatch(get("onboard-source").textContent,/Mbps/);
@@ -1886,6 +2484,19 @@ test("外部カメラの拒否・遅い応答・抜き差し・切断で古い�
   assert.equal(tracks[2].readyState,"ended");
   assert.equal(get("pc-image").srcObject,null);
   assert.equal(forward.disabled,true);
+});
+
+test("車体リセット時に画面で低速に戻したときは掲示板へも速度を送る",async()=>{
+ const {get,win,flush}=remote();
+ const changes=[];
+ win.piecar.status=async()=>({connected:true,initAvailable:true,replySeq:0});
+ win.piecar.preference=async(k,v)=>{changes.push([k,v]);return true;};
+ win.piecar.initialize=async()=>[{device:"操縦部",result:"OK"}];
+ await get("connect").onclick();await flush();
+ get("speed3").onclick();
+ await get("initialize").onclick({isTrusted:true});await flush();
+ assert.equal(get("speed1")["aria-pressed"],"true");
+ assert.deepEqual(changes,[["前進速度",3],["前進速度",1]]);
 });
 
 test("車体リセットは対応車体の実クリックだけで呼び出し、古い映像を隠す",async()=>{

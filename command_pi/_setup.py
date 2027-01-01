@@ -245,10 +245,8 @@ def verify_cli() -> bool:
     return True
 
 
-# 同梱版は上流カタログに Claude 5.6（Anthropic / Bedrock US）の確認済み項目を追加。
-# https://platform.claude.com/docs/en/models/overview
-# https://docs.aws.amazon.com/bedrock/latest/userguide/model-cards-anthropic.html
-BUNDLED_MODEL_REVISION = "sha256-b7c841ef120daa7db4fa2e37f7b0329e3e09713d1b0b7d21074479f9a67e3daa"
+# 上流の固定カタログと同じ展開後 SHA-256 を検証する。
+BUNDLED_MODEL_REVISION = "sha256-de187325a7394a89bff69c34d682687ecd9ecdf1d10719aabaf873b92c43a7ca"
 
 
 def hydrate_bundled_model_data() -> bool:
@@ -328,7 +326,7 @@ def setup(choices: dict | None = None) -> bool:
     cache.save()
 
     print_success(f"{label}: セットアップが完了しました。")
-    print_info(f"  起動: {PROGRAM_NAME}（初回は Pi 内で /login を実行してプロバイダへ接続）")
+    print_info(f"  起動: {PROGRAM_NAME}（Diag のモデル一覧と AiDiy の設定・共有ログインを使用）")
     return True
 
 

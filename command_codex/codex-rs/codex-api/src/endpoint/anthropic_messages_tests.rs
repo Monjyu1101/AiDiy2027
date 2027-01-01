@@ -123,6 +123,8 @@ fn streamed_events_become_response_events() {
             if name == "apply_patch" && input == "P" && call_id == "tu_1")));
     match events.last() {
         Some(ResponseEvent::Completed {
+            interrupted: false,
+            engine_timing: None,
             token_usage: Some(usage),
             ..
         }) => {

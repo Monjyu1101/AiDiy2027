@@ -10,5 +10,7 @@ cryptography==51.0.1
 mediapipe==0.10.33; sys_platform == "win32" and platform_machine == "AMD64"
 # PC の AI自律。共有 OAuth と Edge TTS を使い、車載 Pi には追加しない。
 PyYAML==6.0.5
+# command_hermes の共有ログインが設定の読み込みに使用する。
+ruamel.yaml==0.18.16
 httpx==0.29.0
 edge-tts==7.4.2

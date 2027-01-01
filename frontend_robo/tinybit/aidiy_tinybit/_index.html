@@ -76,7 +76,7 @@ td span{display:inline-block;margin-right:9px}input{max-width:100%;padding:10px;
 <p>同梱の .hex を使うときはビルド不要です。次のコマンドはすべて <code>frontend_robo</code> で実行します。</p>
 <ul><li><code>python _build.py</code> で自動テストを実行し、V2 用の <code>tinybit\.tinybit\project\built\binary.hex</code> を作ります。</li>
 <li><code>python _build.py --apply</code> は転送画面で使う複合版と照合値も更新します。どちらも本体には書き込みません。</li>
-<li><code>python _cleanup.py</code> はリモコンを閉じてから実行します。専用環境、ウィンドウの設定、一時ビルドを削除します。資料、ソース、転送用の .hex は残ります。再び使うときは <code>python _setup.py</code> を実行します。</li></ul></details></section>
+<li>実機を停止・切断し、USB 転送が終わってから <code>python _cleanup.py --target tinybit</code> を実行します。起動中のリモコンを終了し、専用環境、ウィンドウの設定、一時ビルドを削除します。資料、ソース、転送用の .hex は残ります。再び使うときは <code>python _setup.py --target tinybit</code> を実行します。</li></ul></details></section>
 <section id="start"><h2>起動時の車輪とライトの動き</h2>
 <p class="notice"><b>起動時に少し車輪が動きます。止まってから接続してください。</b> 書き込み直後やリセット時も同じです。机の端を避け、車輪から指やコードを離してください。起動時に本体の A を押し続けるとライトと回転の演出を省略できます。起動音は鳴ります。</p>
 <ol><li>短い確認音に続いて、「起動しました」と話します。左、右の順にオレンジが点灯し、両側が青に変わって白い前照灯が点きます。マトリックスの「！」が回転前の合図です。</li>

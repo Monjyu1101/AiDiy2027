@@ -1,0 +1,147 @@
+diff --git a/command_codex/codex-rs/tui/src/bottom_pane/chat_composer_enter_tests.rs b/command_codex/codex-rs/tui/src/bottom_pane/chat_composer_enter_tests.rs
+index 9098a8b15c53e0fbf7a3ab6fba7ffba23065593b..13ca24e78dd7c799e4cdf973f8b113c61662f89d 100644
+--- a/command_codex/codex-rs/tui/src/bottom_pane/chat_composer_enter_tests.rs
++++ b/command_codex/codex-rs/tui/src/bottom_pane/chat_composer_enter_tests.rs
+@@ -112,3 +112,31 @@ fn plain_enter_submits_expired_vim_insert_input() {
+         },
+     );
+ }
++
++#[test]
++fn modified_enter_inserts_newline_and_plain_enter_submits() {
++    for key in [
++        KeyEvent::new(KeyCode::Enter, KeyModifiers::SHIFT),
++        KeyEvent::new(KeyCode::Enter, KeyModifiers::CONTROL),
++        KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT),
++        KeyEvent::new(KeyCode::Char('j'), KeyModifiers::CONTROL),
++    ] {
++        let (mut composer, _rx) = new_test_composer();
++        composer.set_disable_paste_burst(/*disabled*/ true);
++        for ch in "一行目".chars() {
++            composer.handle_key_event(KeyCode::Char(ch).into());
++        }
++        assert_eq!(composer.handle_key_event(key).0, InputResult::None);
++        assert_eq!(composer.current_text(), "一行目\n");
++        for ch in "二行目".chars() {
++            composer.handle_key_event(KeyCode::Char(ch).into());
++        }
++        assert_eq!(
++            composer.handle_key_event(KeyCode::Enter.into()).0,
++            InputResult::Submitted {
++                text: "一行目\n二行目".to_owned(),
++                text_elements: Vec::new(),
++            }
++        );
++    }
++}
+diff --git a/command_codex/codex-rs/tui/src/keymap.rs b/command_codex/codex-rs/tui/src/keymap.rs
+index 11f33191b7281775ef0b30773d6da9cc8684c992..f2e9ba4f7ed14e8d3f79c496853f7299ceb0d7b8 100644
+--- a/command_codex/codex-rs/tui/src/keymap.rs
++++ b/command_codex/codex-rs/tui/src/keymap.rs
+@@ -1131,8 +1131,21 @@ impl RuntimeKeymap {
+             redo: resolve_local!(keymap, defaults, composer, redo),
+         };
+
++        // AiDiy: Ctrl+Enter is an additional newline shortcut. As with other
++        // fallback aliases, keep explicit main-surface bindings and chord prefixes.
++        let mut insert_newline = resolve_local!(keymap, defaults, editor, insert_newline);
++        let ctrl_enter = key_hint::ctrl(KeyCode::Enter);
++        if keymap.editor.insert_newline.is_none()
++            && (configured_main_surface_alias_is_used(keymap, "ctrl-enter")
++                || chords.bindings.iter().any(|chord| {
++                    chord.action.context.overlaps(KeymapContext::Editor)
++                        && chord.chord.prefix.normalized_parts() == ctrl_enter.normalized_parts()
++                }))
++        {
++            insert_newline.retain(|binding| *binding != ctrl_enter);
++        }
+         let editor = Arc::new(EditorKeymap {
+-            insert_newline: resolve_local!(keymap, defaults, editor, insert_newline),
++            insert_newline,
+             move_left: resolve_local!(keymap, defaults, editor, move_left),
+             move_right: resolve_local!(keymap, defaults, editor, move_right),
+             move_up: resolve_local!(keymap, defaults, editor, move_up),
+@@ -2150,7 +2163,9 @@ impl RuntimeKeymapData {
+                     ctrl(KeyCode::Char('m')),
+                     plain(KeyCode::Enter),
+                     shift(KeyCode::Enter),
+-                    alt(KeyCode::Enter)
++                    alt(KeyCode::Enter),
++                    // AiDiy: Shift/Ctrl/Alt + Enter insert a newline by default.
++                    ctrl(KeyCode::Enter)
+                 ],
+                 move_left: default_bindings![plain(KeyCode::Left), ctrl(KeyCode::Char('b'))],
+                 move_right: default_bindings![plain(KeyCode::Right), ctrl(KeyCode::Char('f'))],
+@@ -3566,6 +3581,51 @@ mod tests {
+         assert!(err.contains("open_transcript"));
+     }
+
++    #[test]
++    fn aidiy_ctrl_enter_yields_only_when_the_newline_is_implicit() {
++        let ctrl_enter = key_hint::ctrl(KeyCode::Enter);
++        for workspace in [false, true] {
++            let mut keymap = TuiKeymap::default();
++            let defaults = RuntimeKeymap::for_session(&keymap, workspace).unwrap();
++            assert!(defaults.editor.insert_newline.contains(&ctrl_enter));
++
++            keymap.composer.submit = Some(one("ctrl-enter"));
++            let runtime = RuntimeKeymap::for_session(&keymap, workspace).unwrap();
++            assert_eq!(runtime.composer.submit, vec![ctrl_enter]);
++            assert!(!runtime.editor.insert_newline.contains(&ctrl_enter));
++            assert!(
++                runtime
++                    .editor
++                    .insert_newline
++                    .contains(&key_hint::shift(KeyCode::Enter))
++            );
++            assert!(
++                runtime
++                    .editor
++                    .insert_newline
++                    .contains(&key_hint::alt(KeyCode::Enter))
++            );
++
++            keymap.editor.insert_newline = Some(one("ctrl-enter"));
++            let error = RuntimeKeymap::for_session(&keymap, workspace)
++                .expect_err("two explicit bindings still conflict");
++            assert!(error.contains("composer.submit"));
++            assert!(error.contains("editor.insert_newline"));
++        }
++    }
++
++    #[test]
++    fn aidiy_ctrl_enter_preserves_a_configured_chord_prefix() {
++        let mut keymap = TuiKeymap::default();
++        keymap.composer.submit = Some(one("ctrl-enter s"));
++        let runtime = RuntimeKeymap::from_config(&keymap).expect("custom submit chord");
++        let prefix = key_hint::ctrl(KeyCode::Enter);
++        assert!(!runtime.editor.insert_newline.contains(&prefix));
++        assert!(runtime.chords.bindings.iter().any(|binding| {
++            binding.chord.prefix.normalized_parts() == prefix.normalized_parts()
++        }));
++    }
++
+     #[test]
+     fn rejects_shadowing_editor_binding_in_main_scope() {
+         let mut keymap = TuiKeymap::default();
+@@ -4912,6 +4972,7 @@ mod tests {
+                 key_hint::plain(KeyCode::Enter),
+                 key_hint::shift(KeyCode::Enter),
+                 key_hint::alt(KeyCode::Enter),
++                key_hint::ctrl(KeyCode::Enter),
+             ]
+         );
+     }
+diff --git a/command_codex/codex-rs/tui/src/snapshots/codex_tui__keymap_setup__tests__keymap_picker_editor.snap b/command_codex/codex-rs/tui/src/snapshots/codex_tui__keymap_setup__tests__keymap_picker_editor.snap
+index b265c7ff6ccf35fe05545ab35f23b0b3779f38aa..51762d79c697ddecfe41cecb10ae2399c8feb553 100644
+--- a/command_codex/codex-rs/tui/src/snapshots/codex_tui__keymap_setup__tests__keymap_picker_editor.snap
++++ b/command_codex/codex-rs/tui/src/snapshots/codex_tui__keymap_setup__tests__keymap_picker_editor.snap
+@@ -11,7 +11,7 @@ expression: "render_picker(params, 120)"
+
+   Type to search shortcuts
+
+-› Editor         Insert Newline           ctrl-j, ctrl-m, enter, shift-enter, alt-enter
++› Editor         Insert Newline           ctrl-j, ctrl-m, enter, shift-enter, alt-enter, ctrl-enter
+   Editor         Move Left                left, ctrl-b
+   Editor         Move Right               right, ctrl-f
+   Editor         Move Up                  up, ctrl-p

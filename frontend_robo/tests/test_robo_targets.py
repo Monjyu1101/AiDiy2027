@@ -13,6 +13,7 @@ from unittest.mock import patch
 ROBO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROBO))
 import _robo_targets as common
+import _robo_electron as electron
 import _build as tinybit_build
 
 
@@ -190,6 +191,7 @@ class TinyBitBuild(unittest.TestCase):
                 with (
                     patch.multiple(tinybit_build, 製品=product, 環境=work, モジュール=modules),
                     patch.object(tinybit_build, "専用か確認"),
+                    patch.object(Path, "home", return_value=path),
                     patch.dict(os.environ, {"HTTPS_PROXY": "http://proxy.invalid:8080", "NO_PROXY": "localhost"}, clear=True),
                     patch.object(tinybit_build, "実行", side_effect=run) as execute,
                     contextlib.redirect_stderr(io.StringIO()) as errors,
@@ -228,8 +230,10 @@ class PieCarWork(unittest.TestCase):
         self.work.mkdir()
         important = self.work / "data.txt"
         important.touch()
-        with self.assertRaisesRegex(ValueError, "所有印"):
-            common.cleanup_piecar(self.root)
+        with patch.object(common, "stop_for_cleanup") as stop:
+            with self.assertRaisesRegex(ValueError, "所有印"):
+                common.cleanup_piecar(self.root)
+            stop.assert_not_called()
         self.assertTrue(important.exists())
         self.assertFalse((self.root / ".piecar.lock").exists())
 
@@ -238,18 +242,65 @@ class PieCarWork(unittest.TestCase):
         (self.work / "temp.bin").touch()
         (self.root / "README.md").touch()
         (self.root / "piecar-fat32.img").touch()
-        common.cleanup_piecar(self.root)
-        common.cleanup_piecar(self.root)
+        with patch.object(common.launcher, "remove"):
+            common.cleanup_piecar(self.root)
+            common.cleanup_piecar(self.root)
         self.assertFalse(self.work.exists())
         self.assertTrue((self.root / "README.md").exists())
         self.assertTrue((self.root / "piecar-fat32.img").exists())
 
     def test_busy_refuses_cleanup(self):
         self.make_owned()
-        (self.root / ".piecar.lock").mkdir()
-        with self.assertRaisesRegex(ValueError, "別の処理"):
-            common.cleanup_piecar(self.root)
+        with common._排他(self.root), patch.object(common, "stop_for_cleanup") as stop:
+            with self.assertRaisesRegex(ValueError, "別の処理"):
+                common.cleanup_piecar(self.root)
+            stop.assert_not_called()
         self.assertTrue(self.work.exists())
+
+    def test_interrupted_lock_is_reusable_for_both_products(self):
+        from esp32dsp import tools
+        for name, clean, owner in (("piecar", common.cleanup_piecar, common.OWNER),
+                                   ("esp32dsp", tools.cleanup, tools.OWNER)):
+            with self.subTest(name=name):
+                root = self.root.parent / name
+                work = root / f".{name}"
+                work.mkdir(parents=True)
+                (work / ".owner").write_text(owner, encoding="utf-8")
+                lock = root / f".{name}.lock"
+                # 模擬的な異常終了。finally を通らず、OS だけがロックを解放する。
+                script = ("from _robo_targets import workspace_lock; import os,sys; from pathlib import Path\n"
+                          "with workspace_lock(Path(sys.argv[1]), 'test'): os._exit(0)")
+                subprocess.run([sys.executable, "-B", "-c", script, str(lock)], cwd=ROBO, check=True)
+                self.assertTrue(lock.is_dir())
+                with patch.object(electron._process_helper(), "list_processes", return_value=[]), \
+                        patch.object(common.launcher, "remove"):
+                    clean(root)
+                self.assertFalse(lock.exists())
+                self.assertFalse(work.exists())
+
+    def test_cleanup_ignores_stale_damaged_or_reused_pid(self):
+        helper = electron._process_helper()
+        other = dict(ProcessId=20780, ParentProcessId=1, Name="electron.exe",
+                     ExecutablePath=str(self.root / "unrelated/electron.exe"))
+        with patch.object(helper, "list_processes", return_value=[other]), \
+                patch.object(helper.subprocess, "run") as kill, patch.object(common.launcher, "remove"):
+            for value in ("", "invalid", "1234", "20780"):
+                with self.subTest(value=value):
+                    self.make_owned()
+                    (self.work / "running").write_text(value, encoding="utf-8")
+                    common.cleanup_piecar(self.root)
+                    self.assertFalse(self.work.exists())
+            kill.assert_not_called()
+
+    def test_stop_failure_keeps_owned_work_and_launcher(self):
+        self.make_owned()
+        with patch.object(electron._process_helper(), "list_processes", side_effect=PermissionError()), \
+                patch.object(common.launcher, "remove") as remove:
+            with self.assertRaisesRegex(ValueError, "終了を確認できない"):
+                common.cleanup_piecar(self.root)
+            remove.assert_not_called()
+        self.assertTrue((self.work / ".owner").is_file())
+        self.assertFalse((self.root / ".piecar.lock").exists())
 
     def test_build_delegates_verification_without_second_full_read(self):
         self.make_owned()
@@ -288,7 +339,7 @@ class IndependentPieCar(unittest.TestCase):
                 (work / ".owner").write_text(common.OWNER, encoding="utf-8")
                 (work / "fixture").write_text("preserve", encoding="utf-8")
             with patch.object(common.launcher, "remove") as remove, \
-                    patch.object(common, "check_closed", wraps=common.check_closed) as check:
+                    patch.object(common, "stop_for_cleanup") as check:
                 common.cleanup_piecar(piecar)
                 check.assert_called_once_with(piecar / ".piecar", "PieCar")
                 remove.assert_called_once_with(piecar, "aidiy_piecar")
@@ -303,7 +354,129 @@ class IndependentPieCar(unittest.TestCase):
                 run.assert_called_once_with()
 
 
+class RemoteCleanup(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="Robo 片付け "))).resolve()
+        self.helper = electron._process_helper()
+
+    def test_windows_targets_only_the_selected_runtime_and_launch_entry(self):
+        for product in ("tinybit", "piecar", "esp32dsp"):
+            with self.subTest(product=product):
+                root = self.root / product
+                work = root / f".{product}"
+                matches = electron._remote_matcher(work, windows=True)
+                exe = work / "node_modules/electron/dist/electron.exe"
+                entry = root / f"aidiy_{product}/remote/launch.cjs"
+                self.assertTrue(matches(dict(ExecutablePath=str(exe).upper())))
+                self.assertTrue(matches(dict(CommandLine=f'"{exe}" --type=renderer')))
+                self.assertTrue(matches(dict(ExecutablePath=str(work / "venv/Scripts/python.exe"))))
+                self.assertTrue(matches(dict(CommandLine=f'node.exe "{entry}" --wait')))
+                self.assertFalse(matches(dict(CommandLine=f'node.exe -e "{entry}"')))
+                self.assertFalse(matches(dict(CommandLine=f'editor.exe "{entry}"')))
+                self.assertFalse(matches(dict(ExecutablePath=str(self.root / "other" / exe.relative_to(root)))))
+                self.assertFalse(matches(dict(CommandLine=f'node.exe "{entry}.bak"')))
+
+    def test_cleanup_rechecks_pid_then_stops_only_selected_tree_even_without_marker(self):
+        work = self.root / "piecar/.piecar"
+        main = dict(ProcessId=10101, ParentProcessId=1, Name="electron.exe",
+                    ExecutablePath=str(work / "node_modules/electron/dist/electron.exe"))
+        child = dict(main, ProcessId=10102, ParentProcessId=10101)
+        other = dict(main, ProcessId=10103, ExecutablePath=str(self.root / "other/electron.exe"))
+        before = [main, child, other]
+        for changed in (False, True):
+            after = [dict(other, ProcessId=10101), other] if changed else [other]
+            with self.subTest(changed=changed), \
+                    patch.object(sys, "platform", "win32"), \
+                    patch.object(subprocess, "CREATE_NO_WINDOW", 0, create=True), \
+                    patch.object(self.helper, "list_processes", side_effect=[before, after if changed else before, after]), \
+                    patch.object(subprocess, "run") as kill:
+                electron.stop_for_cleanup(work, "PieCar")
+                if changed:
+                    kill.assert_not_called()
+                else:
+                    self.assertEqual(kill.call_count, 1)
+                    self.assertEqual(kill.call_args.args[0], ["taskkill", "/F", "/T", "/PID", "10101"])
+
+    def test_retry_rechecks_remaining_tree_and_does_not_use_previous_pid(self):
+        work = self.root / "esp32dsp/.esp32dsp"
+        main = dict(ProcessId=12340, ParentProcessId=1, Name="electron.exe",
+                    ExecutablePath=str(work / "node_modules/electron/dist/electron.exe"))
+        child = dict(main, ProcessId=12341, ParentProcessId=12340)
+        remaining = [child, dict(main, ExecutablePath=str(self.root / "other/electron.exe"))]
+        for stopped in (True, False):
+            with self.subTest(stopped=stopped), patch.object(sys, "platform", "win32"), \
+                    patch.object(subprocess, "CREATE_NO_WINDOW", 0, create=True), \
+                    patch.object(self.helper.time, "monotonic", side_effect=[0, 6, 7, 13]), \
+                    patch.object(self.helper, "list_processes", side_effect=[
+                        [main, child], [main, child], remaining, remaining, remaining, [] if stopped else remaining
+                    ]), patch.object(subprocess, "run") as kill:
+                if stopped:
+                    electron.stop_for_cleanup(work, "esp32dsp")
+                else:
+                    with self.assertRaisesRegex(ValueError, "保持"):
+                        electron.stop_for_cleanup(work, "esp32dsp")
+                self.assertEqual([c.args[0][-1] for c in kill.call_args_list], ["12340", "12341"])
+
+    def test_active_device_writes_never_get_interrupted(self):
+        for product, script, action in (
+            ("piecar", self.root / "desktop/sd_card.py", "write-setup-drive"),
+            ("piecar", self.root / "desktop/sd_card.py", "worker"),
+            ("tinybit", self.root / "tinybit/aidiy_tinybit/tinybit_plus.py", "--remote"),
+            ("esp32dsp", self.root / "esp32dsp/usb_transfer.py", "install"),
+        ):
+            with self.subTest(product=product, action=action):
+                matches = electron._remote_matcher(self.root / product / f".{product}", windows=True)
+                with self.assertRaisesRegex(ValueError, "USB 転送画面" if product == "tinybit" else "書き込み中"):
+                    matches(dict(CommandLine=f'python.exe -I -B -X utf8 "{script}" {action}'))
+
+    def test_setup_and_build_only_check_the_process(self):
+        work = self.root / ".piecar"
+        work.mkdir()
+        (work / "running").write_text("10101", encoding="utf-8")
+        path = "electron.exe" if sys.platform == "win32" else "electron"
+        active = dict(ExecutablePath=str(work / "node_modules/electron/dist" / path))
+        with patch.object(self.helper, "list_processes", side_effect=[[active], []]), \
+                patch.object(self.helper, "stop_matching") as stop:
+            with self.assertRaisesRegex(ValueError, "リモコンを閉じて"):
+                electron.check_closed(work, "PieCar")
+            electron.check_closed(work, "PieCar")
+            stop.assert_not_called()
+
+    def test_tinybit_cleanup_stops_before_deleting(self):
+        import _setup as setup
+        root = self.root / "tinybit"
+        work = root / ".tinybit"
+        work.mkdir(parents=True)
+        marker = work / ".owner"
+        marker.write_text(setup.識別子, encoding="utf-8")
+        with patch.multiple(setup, 製品=root, 環境=work, 所有印=marker), \
+                patch.object(common, "stop_for_cleanup", side_effect=lambda *_: self.assertTrue(marker.exists())) as stop, \
+                patch.object(common.launcher, "remove") as remove:
+            runpy.run_path(str(ROBO / "_cleanup.py"))["cleanup"]()
+            stop.assert_called_once_with(work, "Tiny:bit")
+            remove.assert_called_once_with(root, "aidiy_tinybit")
+        self.assertFalse(work.exists())
+
+
 class esp32dsp(unittest.TestCase):
+    def test_cleanup_can_retry_after_locked_file(self):
+        from esp32dsp import tools
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve() / "esp32dsp"
+            work = root / ".esp32dsp"
+            (work / "node_modules").mkdir(parents=True)
+            marker = work / ".owner"
+            marker.write_text(tools.OWNER, encoding="utf-8")
+            with patch.object(common, "stop_for_cleanup"), patch.object(tools.launcher, "remove") as remove:
+                with patch.object(common.shutil, "rmtree", side_effect=PermissionError("locked")):
+                    with self.assertRaises(PermissionError):
+                        tools.cleanup(root)
+                self.assertEqual(marker.read_text(encoding="utf-8"), tools.OWNER)
+                remove.assert_not_called()
+                tools.cleanup(root)
+                remove.assert_called_once_with(root, tools.PROGRAM)
+                self.assertFalse(work.exists())
+
     def test_product_setup_build_cleanup_share_the_renamed_paths(self):
         from esp32dsp import tools
         with tempfile.TemporaryDirectory() as tmp:
@@ -320,15 +493,28 @@ class esp32dsp(unittest.TestCase):
             (firmware / "esp32dsp").mkdir()
             cli = root / "arduino-cli"
             cli.touch()
+            published = root.parent / ".aidiy/bin/esp32dsp"
+            usb = tools.usb_transfer
+            parts = usb.load_package()
             def compile_firmware(command, *, cwd, check):
                 self.assertEqual(command[-1], str(root / "aidiy_esp32dsp/firmware/esp32dsp"))
                 self.assertIn(f'compiler.S.extra_flags="-Wa,-I{work.as_posix()},-I{assets.as_posix()}"', command)
                 self.assertTrue((work / "esp32dsp-jp-z1.bin").is_file())
-                output = Path(command[command.index("--output-dir") + 1])
-                output.mkdir()
-                for ext in (".bin", ".bootloader.bin", ".partitions.bin"):
-                    (output / ("esp32dsp.ino" + ext)).write_bytes(b"fixture")
+                self.assertNotIn("--output-dir", command)
+                self.assertIn("--export-binaries=false", command)
+                output = Path(command[command.index("--build-path") + 1])
+                self.assertEqual(output, work / "arduino/build")
+                output.mkdir(parents=True, exist_ok=True)
+                merged = bytearray(b"\xff" * 0x400000)
+                for (_, name, _), (address, chunk) in zip(usb.PARTS, parts):
+                    merged[address:address + len(chunk)] = chunk
+                    if name != "boot_app0.bin":
+                        (output / name).write_bytes(chunk)
+                (output / "esp32dsp.ino.merged.bin").write_bytes(merged)
+                (output / "esp32dsp.ino.map").write_bytes(b"map")
             with patch.object(tools.electron, "check_closed"), \
+                 patch.object(usb, "BUILD", published), \
+                 patch.object(common, "stop_for_cleanup") as stop, \
                  patch.object(tools, "firmware_font", return_value=(manifest, bundled)) as font, \
                  patch.object(tools, "setup_usb") as prepare_usb, \
                  patch.object(tools.electron, "setup_reuse") as reuse, \
@@ -336,7 +522,7 @@ class esp32dsp(unittest.TestCase):
                  patch.object(tools.launcher, "install") as install, \
                  patch.object(tools.launcher, "remove") as remove, \
                  patch.object(tools.shutil, "which", return_value=str(cli)), \
-                 patch.object(tools.subprocess, "run", side_effect=compile_firmware):
+                 patch.object(tools.subprocess, "run", side_effect=compile_firmware) as compile_run:
                 cache = reuse.return_value[0]
                 reuse.return_value = (cache, "fixture")
                 cache.ready.return_value = False
@@ -348,7 +534,25 @@ class esp32dsp(unittest.TestCase):
                 install.assert_called_once_with(root, "aidiy_esp32dsp")
                 tools.build(root)
                 font.assert_called_once_with(root)
-                self.assertTrue((work / "firmware/esp32dsp.ino.bin").is_file())
+                self.assertFalse((firmware / "esp32dsp/build").exists())
+                self.assertTrue((published / "esp32dsp.ino.map").is_file())
+                self.assertEqual((published / "boot_app0.bin").read_bytes(), dict(parts)[0xe000])
+                tools.build(root)
+                self.assertEqual(compile_run.call_count, 1)
+                (published / "esp32dsp.ino.merged.bin").unlink()
+                tools.build(root)
+                self.assertEqual(compile_run.call_count, 2)
                 tools.cleanup(root)
+                stop.assert_called_once_with(work, "esp32dsp")
                 remove.assert_called_once_with(root, "aidiy_esp32dsp")
                 self.assertFalse(work.exists())
+                archive = root / "test.zip"
+                usb.package_build(package=archive)
+                self.assertEqual(usb.load_package(archive), parts)
+                with patch.object(usb, "source_id", return_value="other-source"):
+                    with self.assertRaisesRegex(usb.Problem, "再ビルド"):
+                        usb.package_build(package=archive)
+                (published / "boot_app0.bin").write_bytes(b"invalid")
+                with self.assertRaisesRegex(usb.Problem, "結合版"):
+                    usb.package_build(package=archive)
+                self.assertEqual(usb.load_package(archive), parts)

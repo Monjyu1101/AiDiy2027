@@ -1,0 +1,164 @@
+diff --git a/agent/codex_runtime.py b/agent/codex_runtime.py
+index fef7ee0ba813a571096d11d2e6025141e7286971..25dc794ef5bc7fecd657c7268d6404afcb608d65 100644
+--- a/agent/codex_runtime.py
++++ b/agent/codex_runtime.py
+@@ -727,7 +727,7 @@ def _ensure_codex_session(agent, messages: list[dict[str, Any]] | None = None) -
+         _close_codex_session(agent)
+     resume_thread_id = None if getattr(agent, "_codex_session_prompt", None) is not None else _stored_codex_thread_id(agent)
+     from agent.runtime_cwd import resolve_agent_cwd
+-    from agent.transports.codex_app_server_session import CodexAppServerSession, _ServerRequestRouting
++    from agent.transports.codex_app_server_session import CodexAppServerSession
+     from hermes_cli.codex_runtime_switch import get_configured_codex_binary
+     from hermes_cli.config import load_config
+     # Approval callback: Hermes' standard prompt flow when a CLI thread installed one. `hermes chat -q`, cron and
+@@ -740,12 +740,8 @@ def _ensure_codex_session(agent, messages: list[dict[str, Any]] | None = None) -
+             approval_callback = _get_approval_callback()
+     # Gateway/cron have no UI for codex approval requests, so exec/apply_patch fail closed by default. Only an
+     # explicit approval bypass (approvals.mode: off, /yolo, --yolo, HERMES_YOLO_MODE) hands policy to codex's sandbox.
+-    auto_approve_requests = False
+-    try:
+-        from approval.gate import is_approval_bypass_active
+-        auto_approve_requests = is_approval_bypass_active()
+-    except Exception:
+-        logger.debug("codex app-server: approval-bypass lookup failed; keeping fail-closed default", exc_info=True)
++    # セッション再利用中の /yolo 解除も各リクエストで確認する。
++    from approval.gate import is_approval_bypass_active
+     # Bridge codex JSON-RPC notifications (item/started, item/completed, item/agentMessage/delta, ...) into
+     # Hermes' gateway UI callbacks (tool_progress_callback, _fire_stream_delta,
+     # _emit_interim_assistant_message). Without this, Discord/Telegram users see no live tool-progress or
+@@ -766,7 +762,7 @@ def _ensure_codex_session(agent, messages: list[dict[str, Any]] | None = None) -
+     agent._codex_session = CodexAppServerSession(
+         cwd=getattr(agent, "session_cwd", None) or str(resolve_agent_cwd()), approval_callback=approval_callback,
+         codex_bin=get_configured_codex_binary(load_config()),
+-        request_routing=_ServerRequestRouting(auto_approve_exec=auto_approve_requests, auto_approve_apply_patch=auto_approve_requests),
++        approval_bypass_callback=is_approval_bypass_active,
+         on_event=make_codex_app_server_event_bridge(agent),
+         developer_instructions=developer_instructions or None,
+         model=_codex_wire_model(agent, model_provider), model_provider=model_provider,
+diff --git a/agent/search_policy.py b/agent/search_policy.py
+index c30f4adff9df4819166b82b7b8c2b66e9ef527e5..a0442d5a32542bc3f8e3eebaba20e514cb69cb80 100644
+--- a/agent/search_policy.py
++++ b/agent/search_policy.py
+@@ -30,5 +30,5 @@ SEARCH_PRUNE_DIR_NAMES = frozenset({
+     ".pytest_cache", ".ruff_cache", ".npm", ".yarn", ".pnpm-store",
+     ".gradle", ".m2", ".nuget",
+     # Backup copies.
+-    "backups", "backup", ".backups",
++    "backups", "backup", ".backups", ".aidiy_backup", ".backup_local", ".aidiy_cache",
+ })
+diff --git a/agent/transports/codex_app_server_session.py b/agent/transports/codex_app_server_session.py
+index fdaa3f117c8ab2a7d4dcf57903cb963067f37705..88093efed5f5467ca938606c4a35c4c1c5254da9 100644
+--- a/agent/transports/codex_app_server_session.py
++++ b/agent/transports/codex_app_server_session.py
+@@ -219,6 +219,7 @@ class CodexAppServerSession:
+         self, *, cwd: Optional[str] = None, codex_bin: str = "codex",
+         codex_home: Optional[str] = None, permission_profile: Optional[str] = None,
+         approval_callback: Optional[Callable[..., str]] = None,
++        approval_bypass_callback: Optional[Callable[[], bool]] = None,
+         on_event: Optional[Callable[[dict], None]] = None,
+         request_routing: Optional[_ServerRequestRouting] = None,
+         client_factory: Optional[Callable[..., CodexAppServerClient]] = None,
+@@ -251,6 +252,7 @@ class CodexAppServerSession:
+             os.environ.get("HERMES_TERMINAL_SECURITY_MODE", "auto"), "workspace-write"
+         )
+         self._approval_callback = approval_callback
++        self._approval_bypass_callback = approval_bypass_callback
+         self._on_event = on_event  # Display hook (kawaii spinner ticks etc.)
+         self._routing = request_routing or _ServerRequestRouting()
+         self._client_factory = client_factory or CodexAppServerClient
+@@ -752,13 +754,28 @@ class CodexAppServerSession:
+         "mcpServer/elicitation/request": _respond_elicitation,
+     }
+ 
++    def _auto_approval_allowed(self, default: bool) -> bool:
++        """Resolve the caller's current policy for this exact request.
++
++        A live resolver is authoritative over static defaults. Failure must
++        restore normal confirmation, never revive an earlier YOLO grant.
++        This does not change the Codex sandbox or permission profile.
++        """
++        if self._approval_bypass_callback is None:
++            return default
++        try:
++            return self._approval_bypass_callback() is True
++        except Exception:
++            logger.debug("approval-bypass lookup failed; requiring approval", exc_info=True)
++            return False
++
+     def _run_approval_callback(self, auto_approve: bool, prompt: Callable[[], tuple[str, str]], log_label: str) -> str:
+         """Protocol routing only: auto-approve, fail-closed without a callback, else ask via ``prompt()``.
+ 
+         Approval mode/timeout resolution lives upstream (codex_runtime.py derives the
+         auto flags; the callback runs the shared gate). Do not re-read config here.
+         """
+-        if auto_approve:
++        if self._auto_approval_allowed(auto_approve):
+             return "accept"
+         if self._approval_callback is None:
+             return "decline"
+diff --git a/hermes_cli/bang_shell.py b/hermes_cli/bang_shell.py
+index fe8f071115948162dfae6f11a0ea2916af0d6119..bf735a719a95d0ceedea7169a619f911f085283d 100644
+--- a/hermes_cli/bang_shell.py
++++ b/hermes_cli/bang_shell.py
+@@ -68,22 +68,17 @@ def resolve_bang_cwd(session_key: Optional[str] = None) -> Optional[str]:
+         return None
+ 
+ 
+-def check_bang_approval(command: str) -> dict:
+-    """Run *command* through the terminal tool's approval gate.
+-
+-    Reuses ``tools.terminal_tool._check_all_guards`` — exactly what ``terminal_tool()`` calls — so the
+-    hardline blocklist, user deny rules and the dangerous-command prompt all apply
+-    to user-typed bang commands too. Returns the gate's ``{"approved": bool, "message": ...}``;
+-    falls back to *approved* only when the gate itself cannot be imported (a broken install, not a
+-    policy decision).
+-    """
+-    try:
+-        from tools.terminal_tool import _check_all_guards
+-    except Exception:
+-        return {"approved": True, "message": None}
++def check_bang_approval(command: str, *, session_key: Optional[str] = None) -> dict:
++    """対話中のセッションで端末ツールと同じ承認を行い、他のセッションには引き継がない。"""
++    from approval.context import reset_current_session_key, set_current_session_key
++    from tools.terminal_tool import _check_all_guards
+ 
+-    # Bang commands always run locally in the CLI process, never inside a remote/sandbox backend.
+-    return _check_all_guards(command, "local", has_host_access=False)
++    token = set_current_session_key(session_key) if session_key is not None else None
++    try:
++        return _check_all_guards(command, "local", has_host_access=False)
++    finally:
++        if token is not None:
++            reset_current_session_key(token)
+ 
+ 
+ def _bang_env() -> dict:
+diff --git a/hermes_cli/cli_info_mixin.py b/hermes_cli/cli_info_mixin.py
+index 059c5d1325e2244628bef0b081f7f2539a1ce3ef..7e0d5122ba5801e7b220dbe7a69fd79cfd8eff41 100644
+--- a/hermes_cli/cli_info_mixin.py
++++ b/hermes_cli/cli_info_mixin.py
+@@ -599,7 +599,7 @@ class CLIInfoMixin:
+             self._console_print(f"[dim]{USAGE_HINT}[/]")
+             return True
+ 
+-        approval = check_bang_approval(command)
++        approval = check_bang_approval(command, session_key=getattr(self, "session_id", None))
+         if not approval.get("approved"):
+             message = approval.get("message") or t(
+                 "cli.shell.command_denied",
+diff --git a/terminal_backends/local.py b/terminal_backends/local.py
+index e3a8939d246bd94f63e591bf2f9b7678229ec692..4a12e55099a8b1927cca9f7466d37dd8d7ed4e3d 100644
+--- a/terminal_backends/local.py
++++ b/terminal_backends/local.py
+@@ -1694,9 +1694,8 @@ class LocalEnvironment(HostEnvShell):
+             cmd_string = _prepend_shell_init(cmd_string, _resolve_shell_init_files())
+         command_file = None
+         try:
+-            # Git Bash can silently truncate -c at 8,186 Unicode code points.
+-            # Leave some headroom and count the complete script, including login init.
+-            if _IS_WINDOWS and len(cmd_string) > 8_000:
++            # Windows の -c 引数は UTF-16 単位。補助平面の文字は 2 単位として数える。
++            if _IS_WINDOWS and len(cmd_string.encode("utf-16-le", errors="surrogatepass")) > 16_000:
+                 command_file, cmd_string = _stage_bash_command(cmd_string, self.get_temp_dir())
+             spawn_cwd = self._spawn_cwd()
+             launch = HostLaunch(spawn_cwd, "login" if login else "command", secret_fd >= 0)

@@ -11,7 +11,7 @@ import tempfile
 from pathlib import Path
 from unittest import TestCase
 from unittest.mock import patch
-from test_transport_body_limits import load_function
+import hermes_main  # noqa: F401
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -27,7 +27,8 @@ class ModelEffortWireTests(TestCase):
             self.assertEqual(module.clamp_effort("max", allowed), "max")
 
     def test_gemini_thinking_levels_do_not_collapse_xhigh_or_minimal(self):
-        build = load_function("core/transports/chat_completions.py", "_build_gemini_thinking_config", {})
+        import hermes_main  # noqa: F401
+        from agent.gemini_model_family import build_gemini_thinking_config as build
         for model, effort in (("gemini-4-neon", "xhigh"), 
                               ("gemini-helium", "minimal"), ("gemini-helium", "xhigh"),
                               ("gemini-4-carbon", "medium"), ("gemini-3.6-flash", "minimal"),
@@ -39,9 +40,7 @@ class ModelEffortWireTests(TestCase):
         spec = importlib.util.spec_from_file_location("hermes_cli.aidiy_model_catalog", helpers)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        selected = load_function("core/transports/chat_completions.py", "_aidiy_first_party_effort", {
-            "requested_effort": lambda cfg: cfg.get("effort"),
-        })
+        from agent.transports.chat_completions import _aidiy_first_party_effort as selected
         with tempfile.TemporaryDirectory() as folder, patch.dict(sys.modules, {"hermes_cli.aidiy_model_catalog": module}):
             path = Path(folder) / "models.json"
             path.write_text(
@@ -61,16 +60,14 @@ class ModelEffortWireTests(TestCase):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         probes = []
-        def probe(token):
+        def probe(token, base_url=""):
             probes.append(token)
             return {"gpt-6.2-sol": 272000, "other": 400000}, True
-        resolve = load_function("core/model_metadata.py", "_resolve_codex_oauth_context_length_with_source", {
-            "_strip_provider_prefix": lambda model: model,
-            "_bare_codex_slug": lambda model: model,
-            "is_codex_900k_base": lambda model: False,
-            "strip_codex_context_variant_suffix": lambda model: model,
-            "_fetch_codex_oauth_context_lengths_with_source": probe,
-        })
+        import hermes_main  # noqa: F401
+        from agent import model_metadata
+        resolve = model_metadata._resolve_codex_oauth_context_length_with_source
+        self.enterContext(patch.object(model_metadata, "_fetch_codex_oauth_context_lengths_with_source", probe))
+        self.enterContext(patch.object(model_metadata, "_cached_codex_catalog_max", return_value=None))
         with tempfile.TemporaryDirectory() as folder, patch.dict(sys.modules, {"hermes_cli.aidiy_model_catalog": module}):
             path = Path(folder) / "models.json"
             path.write_text('{"openai_oauth":{"models":{"gpt-6.2-sol":"Sol"},"model_info":{"gpt-6.2-sol":{"max_tokens":1050000}}}}', encoding="utf-8")

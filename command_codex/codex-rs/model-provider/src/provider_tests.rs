@@ -87,6 +87,7 @@ fn provider_for(base_url: String) -> ModelProviderInfo {
         location: None,
         credential_file: None,
         include_internal_metadata: false,
+        aidiy_local_catalog: false,
     }
 }
 
@@ -154,6 +155,28 @@ fn openai_provider_enables_remote_compaction() {
             ..ProviderCapabilities::default()
         }
     );
+}
+
+#[tokio::test]
+async fn host_can_opt_in_a_codex_endpoint_without_enabling_api_keys() {
+    let mut info =
+        ModelProviderInfo::create_openai_provider(Some("https://host.test/api/codex".into()));
+    info.name = "Company Codex".into();
+    let supports = async |info, auth, catalog| {
+        create_model_provider(info, Some(AuthManager::from_auth_for_testing(auth)))
+            .models_manager_without_cache(catalog)
+            .get_model_info("future-model", &ModelsManagerConfig::default())
+            .await
+            .supports_search_tool
+    };
+    let auth = CodexAuth::Headers(codex_login::AuthHeaders::new(http::HeaderMap::new()));
+    assert!(!supports(info.clone(), auth.clone(), None).await);
+    info.capabilities
+        .get_or_insert_default()
+        .tool_search_fallback = true;
+    assert!(supports(info.clone(), auth.clone(), None).await);
+    assert!(!supports(info.clone(), auth, Some(ModelsResponse::default())).await);
+    assert!(!supports(info, CodexAuth::from_api_key("test-key"), None).await);
 }
 
 #[test]
@@ -297,7 +320,8 @@ async fn configured_provider_resolves_default_and_explicit_endpoints() {
         codex_login::login_with_api_key(
             home.path(),
             api_key,
-            codex_login::AuthCredentialsStoreMode::File,
+            // AiDiy replaces persisted keys with the shared config value. Rotate test keys in memory.
+            codex_login::AuthCredentialsStoreMode::Ephemeral,
             codex_login::AuthKeyringBackendKind::default(),
         )
         .unwrap();
@@ -889,6 +913,37 @@ async fn configured_bedrock_catalog_preserves_service_tiers() {
             assert_eq!(catalog, expected);
         }
     }
+}
+
+#[tokio::test]
+async fn aidiy_catalog_skips_gateway_discovery_and_preserves_explicit_models() {
+    let server = MockServer::start().await;
+    let mut info = provider_for(server.uri());
+    info.model_catalog_url = Some(format!("{}/models", server.uri()).into());
+    info.aidiy_local_catalog = true;
+    let provider = create_model_provider(info, /*auth_manager*/ None);
+    let manager = provider.models_manager_without_cache(/*config_model_catalog*/ None);
+    manager.set_api_key_model_discovery_enabled(true);
+    assert!(!manager.needs_initialization());
+    let models = manager
+        .model_catalog_with_origins(
+            RefreshStrategy::Online,
+            HttpClientFactory::new(OutboundProxyPolicy::ReqwestDefault),
+        )
+        .await;
+    assert!(!models.is_empty());
+    assert!(
+        models
+            .iter()
+            .all(|item| item.origin == codex_models_manager::ModelOrigin::Bundled)
+    );
+
+    let custom = ModelsResponse {
+        models: vec![remote_model("fixture-model")],
+    };
+    let explicit = provider.models_manager_without_cache(Some(custom.clone()));
+    assert_eq!(explicit.get_remote_models().await, custom.models);
+    assert!(server.received_requests().await.unwrap().is_empty());
 }
 
 #[tokio::test]

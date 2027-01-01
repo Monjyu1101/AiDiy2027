@@ -1,0 +1,3 @@
+# 差分の末尾を含め、空の文脈行にも空白が1つ必要。削除行には本家の末尾空白もある。
+# Windows でも LF を維持し、適用先の空白は verify.py で --whitespace=error を使って確認する。
+*.patch text eol=lf whitespace=-blank-at-eol,-blank-at-eof

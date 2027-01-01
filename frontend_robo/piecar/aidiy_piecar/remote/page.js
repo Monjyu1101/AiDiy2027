@@ -40,9 +40,9 @@ let echoEnabled=false,echoChanging=false,echoPending=false,echoFailed=false,echo
 const mediaInputs={"車載カメラ":get("camera-enabled"),"マイク":get("mic-enabled")};
 const mediaPrefs={"車載カメラ":true,"マイク":true};
 let mediaChanging=false,btConnected=false;
-// 初期値は毎回オン。選択はこの画面を開いている間だけ両方式で共有する。
+// 通常起動はオン。実車試験用の --wheels-off はこの起動だけ両方式でオフから始める。
 const wheelCheck=get("wheels-enabled");
-let wheels=true,wheelChanging=false,wheelEpoch=0;
+let wheels=window.location?.search!=="?wheels=off",wheelChanging=false,wheelEpoch=0;
 wheelCheck.onchange=async event=>{
   if(!event.isTrusted || wheelCheck.disabled || document.hidden || !document.hasFocus()) return mediaUi();
   wheels=wheelCheck.checked;
@@ -56,7 +56,7 @@ wheelCheck.onchange=async event=>{
     if(epoch!==wheelEpoch) return;
     // オフ未確認のまま操縦を続けない。次の接続でもオフの応答を待つ。
     wheels=false;
-    const reason="タイヤの切り替えを確認できず切断しました。車体の停止を確認してください";
+    const reason="車輪の切り替えを確認できず切断しました。車体の停止を確認してください";
     if(bluetooth) bt.close(reason);
     else await reset(reason);
   } finally {
@@ -102,10 +102,9 @@ async function switchMedia(event,device) {
       if(!await api.media(device,next)) throw Error();
     }
     if(session!==generation || bluetooth!==btMode) return;
-    if(!camera && !next && !bluetooth) audioMode="オフ";
     // 標準の機器休止・再開時には全動作が停止する。操縦は再開せず音声の設定だけを戻す。
     if(!camera || !bluetooth) echoPending=echoEnabled;
-    if(camera && !next) trackOnConnect=false;
+    if(camera && !next) pilotOnConnect=false;
     try { window.localStorage?.setItem("piecar."+device,next ? "on" : "off"); } catch {}
     featureMessage="";
   } catch {
@@ -144,7 +143,10 @@ function speakerUi() {
       audioState.speaker ? "PC再生をオフにしても音声解析とグラフ表示は続きます" : "車載USBスピーカーは未接続です");
 }
 get("speaker").onclick=event=>{
-  if(event.isTrusted && !get("speaker").disabled) speaker.toggle();
+  if(event.isTrusted && !get("speaker").disabled) {
+    speaker.toggle();
+    if(connected && !btMode) void changePreference("PC再生",speaker.enabled);
+  }
   speakerUi();
 };
 api.音声受信((pcm,at)=>{
@@ -255,24 +257,31 @@ let moduleDevices=[], moduleOpen=false, moduleBusy=false, moduleReady=false, mod
 let moduleTimer, catalogEntry, removal;
 let sonarState, pointing=false, reduced=false;
 let tracking=null, changing=false, point=0, featureEpoch=0, featureMessage="";
-let trackOnConnect=false;
+let pilotOnConnect=false;
 let followFaces=true, analyzeGestures=true, gestureChanging=false;
 const audioModes=["audio-off","audio-autonomy"].map(get);
-let audioMode="オフ", audioModeChanging=false;
-let autonomyReady=false, autonomyTimer;
+// 画面の選択と操縦開始は別。機器の準備中や再接続でも、選択だけを保持する。
+let audioMode="AI自律", audioModeChanging=false;
+let autonomyReady=null, autonomyTimer;
 const repeatCheck=get("pilot-repeat");
 const repeatDisconnected="接続が切れたため反復を停止しました。再接続後は自律操縦を有効にして、新しい指令を送ってください。";
+const repeatRecovering="反復の目的を保持しています。同じ車体への再接続後、停止と最新の観測を確認して続けます。";
 let repeatEnabled=false, repeatActive=false, repeatChanging=false, repeatReason="";
+let extendedRecovery=false;
 const repeatSelected=()=>repeatEnabled && audioMode==="AI自律" && !btMode && !get("connect-bt").checked;
-function pauseRepeat() {
+const waitingForRepeat=()=>repeatSelected() && repeatReason==="通信復旧待ち";
+function pauseRepeat(localSelection=false) {
   // 接続後はメイン側で停止操作と同時に取り消す。接続前の調査中も次の依頼を止められる。
-  if(!connected && (repeatEnabled || repeatChanging)) void api.pauseRepeat().catch(()=>{});
+  if((!connected || localSelection) && (repeatEnabled || repeatChanging)) void api.pauseRepeat().catch(()=>{});
 }
 api.反復状態((on,active,reason)=>{
   repeatEnabled=on===true;
   repeatActive=repeatEnabled && active===true;
   repeatReason=repeatEnabled && reason || "";
+  if(extendedRecovery && !waitingForRepeat()) void reset("反復の再接続を中止しました");
   if(repeatReason==="切断" && repeatSelected()) showAnswer(repeatDisconnected);
+  if(repeatReason==="通信復旧待ち" && repeatSelected()) showAnswer(repeatRecovering);
+  if(repeatReason==="再開取消") {pilotOnConnect=false;showAnswer("反復の自動再開を取り消しました。");}
   trackingUi();
 });
 repeatCheck.onchange=async event=>{
@@ -285,13 +294,29 @@ repeatCheck.onchange=async event=>{
   } catch { showAnswer("反復継続の状態を確認できません。"); }
   finally { repeatChanging=false;trackingUi(); }
 };
-let submitting=false,reviewing=null;
+let submitting=null,reviewing=null;
 const promptInput=get("pilot-input"),answer=get("pilot-answer"),reviewDialog=get("codex-dialog");
-const catPrompt="好奇心旺盛な活発な猫のように振る舞って";
+const catPrompt="好奇心旺盛で、活発でおしゃべりな猫のように振る舞って。車体も自由に操作して。";
+// 再起動時に最後に受け付けた指令を入力欄に戻すだけ。再送や反復の開始はしない。
+const lastPromptKey="piecar.最後のテキスト指令";
+function initialPrompt() {
+  try {
+    const value=window.localStorage?.getItem(lastPromptKey);
+    if(value?.trim() && value.length<=200 && !/\p{C}/u.test(value.replaceAll("\n",""))) return value;
+  } catch {}
+  return catPrompt;
+}
+promptInput.value=initialPrompt();
+// 入力欄へ戻るたびに、最初の一文字で前の文を置き換えられるようにする。
+promptInput.addEventListener("focus",()=>promptInput.select());
 const promptShortcut=get("prompt-shortcut");
+function canSendText() {
+  return !btMode && !get("connect-bt").checked && autonomyReady && !busy && !changing &&
+    !audioModeChanging && !mediaChanging && !initializing && !locked && !moduleOpen && !testing;
+}
 // 反復実行中の目的や入力途中の文章を、フォーカス移動で置き換えない。
 function canSendExample() {
-  return !promptInput.value && !promptInput.disabled && !submitting && !repeatChanging && !repeatActive &&
+  return !promptInput.value && canSendText() && !submitting && !repeatChanging && !repeatActive &&
     connected && !btMode && !get("connect-bt").checked && audioMode==="AI自律" &&
     automatic() && tracking.voiceOnly && !tracking.holding && voiceReady() && !external && videoReady();
 }
@@ -306,12 +331,10 @@ function inputUi() {
   const bluetooth=btMode || get("connect-bt").checked;
   updateText("pilot-target",bluetooth ? "Wi-Fi Direct 専用" : "OpenAI");
   const hint=bluetooth ? "Wi-Fi Direct で利用できます" :
-    repeatSelected() && repeatActive ? "新しい指令に切り替える" :
-    audioMode==="AI自律" ? catPrompt : "右向いて ／ 速度設定を調べて";
+    repeatSelected() && repeatActive ? "新しい指令に切り替える" : catPrompt;
   if(promptInput.placeholder!==hint) promptInput.placeholder=hint;
-  const unavailable=bluetooth || !autonomyReady || busy || changing ||
-    audioModeChanging || mediaChanging || initializing || locked || moduleOpen || testing;
-  promptInput.disabled=unavailable;
+  // ログイン確認・接続・判定を待つ間も次の指令を編集できる。送信条件だけを別に判定する。
+  promptInput.disabled=!!bluetooth;
   const hideShortcut=!canSendExample();
   if(promptShortcut.hidden!==hideShortcut) {
     promptShortcut.hidden=hideShortcut;
@@ -324,33 +347,41 @@ function inputUi() {
     }
   }
   get("repeat-note").hidden=!hideShortcut || !repeatSelected();
-  updateText("repeat-note",autonomyReady ? "音声指令を優先" : "共有ログインを確認");
+  updateText("repeat-note",!autonomyReady ? "共有ログインを確認" : mediaPrefs.マイク ? "音声指令を優先" : "テキスト指令");
   if(bluetooth) promptInput.title="テキスト依頼は Wi-Fi Direct 側で利用できます";
   else promptInput.title=!autonomyReady ? "共有OpenAI OAuthのログインを確認してください" :
     "入力内容と、接続時はこの接続の会話履歴・車載画像1枚・センサー値をOpenAIに送ります。車体操作はAI自律で自律操縦中のみ。調査と変更は必要な場合だけCodexに依頼します。";
-  get("pilot-send").disabled=unavailable || submitting || !promptInput.value.trim();
-  updateText("pilot-send",submitting ? "確認中" : "送信");
+  const text=promptInput.value.trim();
+  const replace=!!text && audioMode==="AI自律" && submitting?.autonomous && submitting.text!==text;
+  get("pilot-send").disabled=!canSendText() || !text || (!!submitting && !replace);
+  updateText("pilot-send",replace ? "切替" : submitting ? "確認中" : "送信");
   get("codex-review").disabled=bluetooth || busy || !!drive.active || pointing || moduleOpen;
 }
 async function sendPrompt(example=false) {
   const value=example ? catPrompt : promptInput.value;
-  if(submitting || document.hidden || !document.hasFocus() || !value.trim()) return;
+  if(document.hidden || !document.hasFocus() || !value.trim()) return;
   if(example ? !canSendExample() : get("pilot-send").disabled) return;
   const seq=generation,previousAnswer=answerVersion;
-  const current=()=>seq===generation && !btMode && !get("connect-bt").checked;
-  submitting=true;
+  const request=submitting={text:value.trim(),autonomous:audioMode==="AI自律"};
+  const current=()=>submitting===request && seq===generation && !btMode && !get("connect-bt").checked;
+  // 送信操作の時点でだけ選択する。遅れて返った応答で次の入力やカーソル位置を変えない。
+  if(example) promptInput.value=value;
+  if(document.activeElement===promptInput) promptInput.select();
+  else promptInput.focus({preventScroll:true});
   inputUi();
   try {
-    const result=await api.ask(value.trim(),audioMode==="AI自律");
-    if(!current()) return;
-    if(!result) {
-      if(previousAnswer!==answerVersion) return;
-      showAnswer("依頼を受け付けられませんでした。接続と共有ログインを確認してください。");
-      return;
+    const result=await api.ask(request.text,request.autonomous);
+    if(submitting!==request) return;
+    if(result) {
+      try { window.localStorage?.setItem(lastPromptKey,request.text); } catch {}
     }
-    if(!example && promptInput.value===value) promptInput.value="";
+    if(!result && current() && previousAnswer===answerVersion) {
+      showAnswer(!autonomyReady ? "共有ログインを確認してください。" :
+        connected && request.autonomous ? "依頼を完了できませんでした。車体の接続、映像、距離計の向きを確認してください。" :
+        "依頼を受け付けられませんでした。ネットワークと共有ログインを確認してください。");
+    }
   } catch { if(current()) showAnswer("依頼を確認できませんでした。"); }
-  finally {submitting=false;inputUi();}
+  finally {if(submitting===request){submitting=null;inputUi();}}
 }
 promptInput.addEventListener("input",inputUi);
 promptInput.onkeydown=event=>{
@@ -359,13 +390,17 @@ promptInput.onkeydown=event=>{
   if(example) {
     if(event.shiftKey || event.ctrlKey || event.altKey || event.metaKey ||
         document.activeElement!==promptInput || promptShortcut.hidden || !canSendExample()) return;
-  } else if(event.key!=="Enter") return;
+  } else if(event.key!=="Enter" || event.shiftKey) return;
   event.preventDefault();
   if(!event.repeat) void sendPrompt(example);
 };
 get("pilot-send").onclick=event=>{if(event.isTrusted) void sendPrompt();};
 api.依頼結果(data=>{
-  showAnswer(data.本文);
+  // 走査中の画面更新に依存せず、測定が終わった時点で全方向の結果を一度に表示する。
+  const points=data.測距結果?.測定;
+  const detail=points?.length>1 ? "　"+points.map(p=>
+    (p.角度>0?"+":"")+p.角度+"° "+(p.距離===null?"未取得":p.距離+"cm")).join("　") : "";
+  showAnswer(data.本文+detail);
   get("codex-busy").hidden=!data.処理中;
   get("codex-review").hidden=!data.変更案;
 });
@@ -391,17 +426,43 @@ for(const id of ["codex-save","codex-discard"]) get(id).onclick=async event=>{
   if(await api.codexResolve(reviewing,id==="codex-save")) reviewDialog.close();
   else get("codex-note").textContent="反映できません。車体の停止状態と元のソースを確認してください。";
 };
-const voiceReady=()=>mediaPrefs.車載カメラ && mediaPrefs.マイク && autonomyReady && (!connected || !!(audioState?.mic && audioState.speaker && !audioState.closed));
+function voiceIssue() {
+  if(!mediaPrefs.車載カメラ) return "車載カメラがオフ";
+  if(autonomyReady===null) return "共有ログインを確認中";
+  if(!autonomyReady) return "共有ログイン・音声環境を確認";
+  if(connected) {
+    if(audioState?.closed) return "音声切断・再接続が必要";
+    if(mediaPrefs.マイク && !audioState?.mic) return "車載マイクを確認";
+    if(!audioState?.speaker) return "スピーカーを確認";
+  }
+  return "";
+}
+const voiceReady=()=>!voiceIssue();
 const pilotHelp=get("pilot").title;
 const automatic=()=>tracking?.automatic===true;
 const pilotGuard=()=>audioMode==="AI自律" ? tracking?.voice : tracking;
+// 測距の各点で「指令待ち」に戻さない。車体の駆動音除外（停止後400ms）に
+// 合わせた声掛けの目安で、操作やマイクの有効・無効には使わない。
+let micWaitUntil=0;
+function micPause() {
+  if(tracking?.voice?.scanning) return "測距中";
+  return performance.now()<micWaitUntil ? "駆動音を除外中" : "";
+}
+function micHint() {
+  if(audioState?.buffering) return "音を検出・聞き取り中";
+  if(audioState?.shortInterruption) return "短い音で再生停止・指令なし";
+  const pause=micPause();
+  if(pause) return pause+(pause==="測距中" ? "・声かけは正面に戻ってから" : "・少しお待ちください");
+  return audioState?.playing ? "再生中は「ねえ、ちょっと聞いて」から" : "";
+}
 function aiMessage() {
-  if(!automatic() || !mediaPrefs.マイク || audioMode==="オフ") return "";
+  if(!automatic() || audioMode==="オフ") return "";
+  if(!mediaPrefs.マイク) return tracking?.holding ? "" : "テキスト操作";
   if(audioMode==="AI自律" && !autonomyReady) return "AI自律・OAuthを確認";
   if(!audioState?.mic || !audioState.speaker || audioState.closed) return audioMode+"利用不可";
   if(repeatEnabled && audioMode==="AI自律") {
     if(audioState.failed) return "OpenAIの音声処理に失敗しました";
-    return "OpenAI・"+(audioState.playing ? "車体で再生中" : audioState.phase || (audioState.buffering ? "受信中" : "音声指令待ち"));
+    return "OpenAI・"+(audioState.playing ? "車体で再生中" : audioState.phase || (audioState.buffering ? "受信中" : micPause() || "音声指令待ち"));
   }
   if(audioState.phase) return audioMode+"・"+audioState.phase;
   if(audioState.playing) return audioMode+"・車体で再生中";
@@ -420,9 +481,9 @@ function removeBox() {
 }
 function overlay(data) {
   removeBox();
-  if(!tracking?.enabled || external) return;
-  point=data.point;
-  if(!data.box) return;
+  if(external) return;
+  if(automatic() && !tracking.holding && !tracking.voiceOnly && analyzeGestures) point=data.point;
+  if(!tracking?.enabled || !data.box) return;
   const {x,y,w,h}=data.box;
   const box=get("tracking-box");
   // viewBox と object-fit:contain の余白・倍率を一致させる。
@@ -436,59 +497,70 @@ function trackingUi() {
   const canUse=connected && !external && !btMode && tracking && !busy && !changing && !initializing && !testing &&
     !drive.active && !readingLog && !get("log-panel").open && !locked && !moduleOpen && videoReady();
   // 明示指令は表示済み画像で受け付ける。顔追従の開始には最新の判定が必要。
-  const canPilot=canUse && (audioMode==="AI自律" || onboardReady() && (!on || tracking.ready));
   const bluetooth=btMode || !!get("connect-bt").checked;
+  const manualVoice=!bluetooth && audioMode==="AI自律";
+  const issue=voiceIssue();
+  const canPilot=canUse && (manualVoice ? !issue : onboardReady() && (!on || tracking.ready));
   get("tracking-tools").hidden=external || bluetooth;
   if(!btMode) {
     get("bt-colors").hidden=external || !bluetooth;
     get("bt-mono").disabled=get("bt-color").disabled=!mediaPrefs.車載カメラ || mediaChanging;
   }
-  get("track").disabled=bluetooth || external || !mediaPrefs.車載カメラ || mediaChanging || changing ||
-    (connected ? !on && (!canUse || !onboardReady()) : busy);
-  get("track").title=connected ? "車体での顔検出を切り替えます。AI自律ではオフでも操作できます" :
-    "Wi-Fi 接続後、車載映像が届いたら顔に枠を表示します。自律操縦は開始しません";
+  updateText("track",on ? "顔検出 オン" : "顔検出 オフ");
+  get("track").classList.toggle("active",on);
   const guard=pilotGuard();
   echoUi();
-  get("pilot").disabled=bluetooth ||
-    mediaChanging || echoChanging || audioModeChanging || changing || (!auto &&
-      (!canPilot || tracking.pending || (guard?.blocked && !guard.canHold) ||
-        pointing || sensorWait || sonarState?.方向!=="停止" || sonarState.角度変更中 ||
-        (audioMode==="AI自律" && mediaPrefs.マイク && !voiceReady())));
-  get("track").setAttribute("aria-pressed",String(on || trackOnConnect && !bluetooth));
-  get("pilot").checked=auto;
-  const manualVoice=audioMode==="AI自律" && mediaPrefs.マイク;
-  const repeatVisible=!bluetooth && manualVoice;
-  get("repeat-label").hidden=!repeatVisible;
+  // 復旧待ちの選択表示だけでは開始しない。同一車体を確認した接続結果で初めて開始を予約する。
+  const selected=(pilotOnConnect || !connected && waitingForRepeat()) && !bluetooth;
+  const switching=busy || mediaChanging || echoChanging || audioModeChanging || gestureChanging || changing;
+  get("pilot-start").disabled=bluetooth || switching || !canPilot || tracking?.pending ||
+    (guard?.blocked && !guard.canHold) || pointing || sensorWait || sonarState?.方向!=="停止" || sonarState?.角度変更中;
+  get("pilot-start").hidden=!connected || !selected || manualVoice;
+  get("pilot").disabled=bluetooth || (connected && switching) || (!auto && !selected && (external ||
+    (connected && get("pilot-start").disabled)));
+  get("pilot").checked=auto || selected;
+  get("repeat-label").hidden=!manualVoice;
   repeatCheck.checked=repeatEnabled;
-  repeatCheck.disabled=!repeatVisible || repeatChanging || !repeatEnabled && (!voiceReady() || busy || changing ||
+  repeatCheck.disabled=!manualVoice || repeatChanging || !repeatEnabled && (!!issue || busy || changing ||
     mediaChanging || audioModeChanging || locked || moduleOpen || readingLog || initializing || testing || !!tracking?.holding);
-  get("pilot-state").hidden=!auto && !(repeatVisible && repeatEnabled);
+  get("pilot-state").hidden=!auto && !selected && !(manualVoice && repeatEnabled);
   updateText("pilot-state",
-    auto && tracking.holding ? "操縦保留" : repeatVisible && repeatEnabled ? (repeatActive ? "反復中" : "指令待ち") :
-    auto ? (tracking.voiceOnly ? "音声操作" : "操縦中") : "");
-  get("pilot-state").title=repeatVisible && repeatReason ? "反復の待機理由　"+repeatReason : get("pilot-state").textContent;
+    waitingForRepeat() ? "復旧待ち" :
+    selected ? (!connected ? "接続待ち" : manualVoice ? "準備待ち" : "開始待ち") :
+    auto && tracking.holding || repeatActive && repeatReason==="操縦保留" ? "操縦保留" : manualVoice && repeatEnabled ? (repeatActive ? "反復中" : "指令待ち") :
+    auto ? (tracking.voiceOnly ? (mediaPrefs.マイク ? "音声操作" : "テキスト操作") : "操縦中") : "");
+  get("pilot-state").title=manualVoice && repeatReason ? "反復の待機理由　"+repeatReason : get("pilot-state").textContent;
   const imageDisabled=bluetooth || !mediaPrefs.車載カメラ || mediaChanging || manualVoice || external || changing || gestureChanging || audioModeChanging || (connected && !tracking);
   get("follow").checked=!bluetooth && mediaPrefs.車載カメラ && !manualVoice && followFaces;
   get("gesture").checked=!bluetooth && mediaPrefs.車載カメラ && !manualVoice && analyzeGestures;
   get("follow").disabled=get("gesture").disabled=imageDisabled;
   for(const radio of audioModes) {
     radio.checked=radio.value===(bluetooth ? "オフ" : audioMode);
-    radio.disabled=bluetooth || mediaChanging || !mediaPrefs.マイク || changing || echoChanging || audioModeChanging || (connected && !tracking) ||
-      (radio.id==="audio-autonomy" && !voiceReady());
+    radio.disabled=bluetooth || mediaChanging || changing || echoChanging || audioModeChanging ||
+      (auto && radio.id==="audio-autonomy" && !!issue);
   }
-  get("audio-autonomy-label").title=!autonomyReady ? "共有のOpenAI OAuthログインとPieCarの音声環境が必要です" :
-    !voiceReady() ? "車載カメラ、マイク、スピーカーを確認してください" :
-    repeatSelected() ? "反復中の声もWAVでOpenAIに送ります。会話はそのまま続け、明確な操縦・停止指令は反復より優先して一度だけ実行します。" :
+  updateText("audio-note",manualVoice && issue ? issue :
+    auto && tracking.holding ? "再開は有効をオフ→オン" :
+    manualVoice && !mediaPrefs.マイク ? "マイクがオフ・テキストで操作" :
+    manualVoice && auto ? micHint() : "",true);
+  get("audio-autonomy-label").title=bluetooth ? "音声解析は Wi-Fi Direct で利用できます" :
+    issue ? "自律操縦の開始前に確認してください　"+issue :
+    !mediaPrefs.マイク ? "テキスト指令と車載映像・センサー値を使います。音声入力は休止中です。停止ボタンかEscで停止します。" :
+    repeatSelected() ? "反復中の声もWAVでOpenAIに送ります。新しい操縦は前の一手を取り消して優先します。反復を終えるときは「停止」かチェック解除を使ってください。" :
     "音声またはテキスト、この接続の会話履歴、車載画像1枚、センサー値をOpenAIに送ります。車体操作のほか、必要に応じてCodexで設定調査・変更や機器の改造を行います";
   get("pilot-label").title=get("pilot").title=bluetooth ? "自律操縦は Wi-Fi Direct で利用できます" :
     auto ? "自律操縦とAIへの音声入力を停止します" :
+    !connected ? "接続前に選択できます。接続後、AI自律は指令待ち、画像解析は開始待ちになります" :
+    selected ? "接続前の選択を解除します" : manualVoice && issue ? issue :
     guard?.canHold ? "正面が近いため操縦を保留します。正面が空いても自動で発進しません" :
-    manualVoice && repeatEnabled ? "音声・テキストの指令を待ちます。顔検出は任意です。緊急時は停止ボタンかEsc。" :
+    manualVoice && !mediaPrefs.マイク ? "テキストの指令を待ちます。緊急時は停止ボタンかEsc。" :
+    manualVoice && repeatEnabled ? "音声・テキストの指令を待ちます。緊急時は停止ボタンかEsc。" :
     manualVoice ? "音声・テキストの指令を待ちます。指示ごとに一度だけ操作します" :
     !followFaces ? (analyzeGestures ? "指差しの合図を待ちます。顔追従・巡回は行いません" : "顔や指差しで操縦しません") : pilotHelp;
   get("tracking-overlay").hidden=(!on && !auto) || !onboardReady();
   mediaUi();
-  if(!on || stale) removeBox();
+  if(stale || !on && (!auto || manualVoice || !analyzeGestures || tracking.holding)) removeBox();
+  else if(!on) get("tracking-box").setAttribute("hidden","");
   const state=get("tracking-state");
   state.classList.toggle("auto",auto);
   const hand=!auto || manualVoice || !analyzeGestures || gestureChanging ? "" :
@@ -498,27 +570,20 @@ function trackingUi() {
   const audio=aiMessage();
   updateText("tracking-state",[auto?"自律操縦 ON":"",tracking?.voiceOnly && audio ? "" : tracking?.label,audio,hand].filter(Boolean).join(" · "));
 }
-function toggleFeature(event,name) {
-  if(!event.isTrusted || btMode || external || changing || get(name).disabled || !document.hasFocus() || document.hidden) return;
-  if(!connected) {
-    if(name==="track") trackOnConnect=!trackOnConnect;
-    return trackingUi();
-  }
-  return changeFeature(name,!(name==="track" ? tracking.enabled : automatic()));
-}
-async function changeFeature(name,enable) {
-  const holdOnly=name==="pilot" && enable && !!pilotGuard()?.canHold;
+async function changePilot(enable) {
+  pilotOnConnect=false;
+  const holdOnly=enable && !!pilotGuard()?.canHold;
   const seq=++featureEpoch;
   changing=true;
-  featureMessage=name==="pilot" ? (!enable ? "自律操縦の停止・登録解除中" :
-    audioMode==="AI自律" ? "AI自律を準備中" : !tracking.enabled ? "画像認識と自律操縦を準備中" : holdOnly ? "自律操縦を準備中・操縦保留" : "自律操縦の転送・試験中") : "";
-  if(!enable && name==="track") removeBox();
+  featureMessage=!enable ? "自律操縦の停止・登録解除中" :
+    audioMode==="AI自律" ? "AI自律を準備中" : holdOnly ? "自律操縦を準備中・操縦保留" : "自律操縦の転送・試験中";
+  if(!enable) removeBox();
   render();
   try {
-    const ok=name==="pilot" ? await api.pilot(enable,holdOnly,analyzeGestures,mediaPrefs.マイク ? audioMode : "オフ",followFaces) : await api.track(enable);
+    const ok=await api.pilot(enable,holdOnly,analyzeGestures,audioMode,followFaces);
     if(seq!==featureEpoch) return;
-    featureMessage=ok ? "" : name==="pilot" ? (enable ? "自律操縦を開始できません。機器と映像を確認してください" :
-      "自律操縦の停止を確認できません") : "画像認識を切り替えられません";
+    featureMessage=ok ? "" : enable ? "自律操縦を開始できません。機器と映像を確認してください" :
+      "自律操縦の停止を確認できません";
     const status=await api.status();
     if(seq===featureEpoch) tracking=status.faces;
   } catch {
@@ -530,12 +595,12 @@ async function changeFeature(name,enable) {
     if(seq===featureEpoch) { changing=false;render(); }
   }
 }
-get("track").onclick=e=>toggleFeature(e,"track");
 for(const radio of audioModes) radio.onchange=async event=>{
   if(!event.isTrusted || radio.disabled || !radio.checked) return trackingUi();
   const next=radio.value;
-  if(next!=="AI自律") pauseRepeat();
+  // 未接続時は次の接続に含める。接続後は機器の準備中でも選択を掲示する。
   if(!connected) {
+    if(next!=="AI自律") pauseRepeat(true);
     audioMode=next;
     return trackingUi();
   }
@@ -543,7 +608,7 @@ for(const radio of audioModes) radio.onchange=async event=>{
   audioModeChanging=true;
   trackingUi();
   try {
-    const changed=await api.audioMode(next);
+    const changed=await api.audioMode(next,!automatic() && (!mediaPrefs.マイク || !voiceReady()));
     if(session===generation) {
       if(changed) audioMode=next;
       else featureMessage="音声解析を切り替えられません";
@@ -563,7 +628,7 @@ for(const option of ["follow","gesture"]) get(option).onclick=async event=>{
     else analyzeGestures=next;
   }
   point=0;
-  if(!automatic()) {
+  if(!connected) {
     applyOption();
     return trackingUi();
   }
@@ -571,7 +636,11 @@ for(const option of ["follow","gesture"]) get(option).onclick=async event=>{
   gestureChanging=true;
   trackingUi();
   try {
-    if(await api[option](next) && session===generation) applyOption();
+    const ok=await api[option](next);
+    if(session===generation) {
+      if(ok) applyOption();
+      else featureMessage="自律操縦の設定を切り替えられません";
+    }
   } catch {
     if(session===generation) featureMessage="自律操縦の設定を切り替えられません";
   } finally {
@@ -653,9 +722,23 @@ echoCheck.onchange=event=>{
   trackingUi();
 };
 get("pilot").onclick=e=>{
-  // 操作を受理した車体側の状態が届くまで、チェック表示は変えない。
+  if(!e.isTrusted || get("pilot").disabled || !document.hasFocus() || document.hidden) return trackingUi();
+  if(!connected && waitingForRepeat()) {
+    pilotOnConnect=false;
+    pauseRepeat(true);
+    return trackingUi();
+  }
+  if(!connected || pilotOnConnect) {
+    pilotOnConnect=!pilotOnConnect;
+    if(!pilotOnConnect && repeatReason==="通信復旧待ち") pauseRepeat(true);
+    return trackingUi();
+  }
   get("pilot").checked=automatic();
-  return toggleFeature(e,"pilot");
+  return changePilot(!automatic());
+};
+get("pilot-start").onclick=e=>{
+  if(e.isTrusted && pilotOnConnect && connected && !get("pilot-start").disabled &&
+      !get("pilot-start").hidden && document.hasFocus() && !document.hidden) return changePilot(true);
 };
 function clearTracking() {
   featureEpoch++;
@@ -665,8 +748,7 @@ function clearTracking() {
   removeBox();
   get("tracking-overlay").hidden=true;
 }
-const needsSlow=()=>!!sonarState && (sonarState.距離===null ||
-  sonarState.距離<=PieCarWheels.crawlDistanceCm || sonarState.近接 || sonarState.ライン.includes(1));
+const needsSlow=()=>!!sonarState && PieCarWheels.needsCrawl(sonarState);
 const driveReady=()=>!pointing && PieCarSonar.canDrive(sonarState);
 const canPoint=()=>!btMode && connected && !tracking?.holding && !busy && !changing && !get("log-panel").open && !readingLog && !drive.active && !pointing &&
   !initializing && !moduleOpen && !locked && !testing && videoReady() &&
@@ -709,6 +791,7 @@ const held=createRoboHold({events:window, start:dir=>{
   return canDrive() && drive.start(dir);
 }, stop});
 function stop(scope) {
+  if(connected || scope==="全体停止" || scope==="強制停止") pilotOnConnect=false;
   pauseRepeat();
   removal=null;
   if (btMode) return bt?.stop();
@@ -735,9 +818,9 @@ function selectCamera(useExternal) {
     if (drive.active || automatic()) stop();
     if (connected && useExternal && (tracking?.enabled || changing)) {
       clearTracking();
-      void api.track(false).catch(()=>{});
+      void api.pilot(false).catch(()=>{});
     }
-    if(useExternal) trackOnConnect=false;
+    if(useExternal) pilotOnConnect=false;
     external = useExternal;
     get("camera-tab").setAttribute("aria-pressed", String(!external));
     get("pc-tab").setAttribute("aria-pressed", String(external));
@@ -799,7 +882,7 @@ function render() {
   get("drive-hint").classList.toggle("warn",connected && (!wheels || locked || sensorWait || needsSlow() || reduced || !!warning || !!appNote));
   const message=warning || featureMessage || (initializing ? "車体を初期化中・停止" : initReport) || appNote;
   updateText("drive-hint",!connected ? "接続後、映像とセンサーを確認してください" :
-    wheelChanging ? "タイヤ設定を確認中" : !wheels && !locked && !warning ? "タイヤオフ・操縦指令のみ" :
+    wheelChanging ? "車輪設定を確認中" : !wheels && !locked && !warning ? "車輪オフ・操縦指令のみ" :
     locked ? (initReport ? initReport+"。操縦停止中。周囲を確認し、再開時は切断して再接続してください" :
       "強制停止中。周囲を確認し、再開時は切断して再接続してください") :
     testing ? "車体アプリの動作と映像を確認中・操縦停止" :
@@ -811,20 +894,23 @@ function render() {
     moving ? "センサーの向きを変更中・操縦停止" :
     !driveReady() ? automatic() ? "センサー測距中・自動で正面に戻ります" : "操縦するにはセンサーを 0° に戻してください" :
     warning ? warning :
-    sensorWait ? "ラインの測定待ち・操縦停止" :
+    sensorWait ? "車体の状態を受信中・操縦停止" :
     reduced || needsSlow() ? PieCarWheels.crawlLabel :
     delay ? delay :
     tracking?.holding ? "操縦保留中・再開は自律操縦をオフ→オン" :
+    automatic() && tracking.voiceOnly && !mediaPrefs.マイク ? "テキストで操作中。緊急停止は停止ボタンかEsc" :
     automatic() && repeatSelected() ? "音声指令を優先します。緊急停止は停止ボタンかEsc" :
     automatic() ? "自律操縦・"+tracking.label+"　停止で解除" :
     message ? message :
     pilotGuard()?.canHold && !external && !drive.active ? "正面25 cm未満・オンでも操縦保留" :
     tracking?.enabled && !external && !drive.active && pilotGuard()?.blocked ? "自律操縦を開始できません　"+pilotGuard().blocked :
+    mock ? "模擬モード・操縦なし・実センサー未使用" :
+    audioMode==="AI自律" && !voiceReady() && !external && !drive.active ? "AI自律の準備待ち。顔追従は音声解析をオフにして使えます" :
+    audioMode==="AI自律" && !mediaPrefs.マイク && !external && !drive.active ? "自律操縦をオンにするとテキストで車輪が動きます" :
     repeatSelected() && !external && !drive.active ? "自律操縦をオンにすると音声でも車輪が動きます" :
     audioMode==="AI自律" && !external && !drive.active ? "自律操縦をオンにすると音声指示を待ちます。顔追従・巡回は行いません" :
     tracking?.enabled && !external && !drive.active ? (followFaces ? "自律操縦をオンにすると顔に近づき、見失うと探索・巡回します" :
       analyzeGestures ? "自律操縦をオンにすると指差しの合図を待ちます" : "顔追従とジェスチャー操作はオフです") :
-    mock ? "模擬モード・操縦なし・実センサー未使用" :
     !onboardReady() ? "車載映像待ち・操縦停止" :
     !ready ? "外部カメラの映像待ち・操縦停止" :
     external ? "外部カメラと車載映像を確認してください" : "映像とセンサーを確認してください",true);
@@ -832,6 +918,10 @@ function render() {
 function showStatus(status) {
   if(audioState?.mic && !status.audio?.mic) speaker.close();
   audioState=status.audio;
+  if(!status.faces?.automatic || !status.faces.voiceOnly || !mediaPrefs.マイク) micWaitUntil=0;
+  else if(status.faces.voice?.scanning || status.telemetry?.角度変更中 ||
+          status.telemetry?.方向 && status.telemetry.方向!=="停止") micWaitUntil=Infinity;
+  else if(micWaitUntil===Infinity && status.telemetry?.方向==="停止") micWaitUntil=performance.now()+400;
   if(!changing || (!tracking?.enabled && status.faces?.enabled)) tracking=status.faces;
   if(tracking && !tracking.enabled && !tracking.automatic && tracking.label) featureMessage=tracking.label;
   if(status.locked) locked=true;
@@ -847,13 +937,13 @@ function showStatus(status) {
   if(!pointing) sonarState=status.telemetry;
   const distance=pointing || status.telemetry?.角度変更中 ? null : status.telemetry?.距離;
   const lines=status.telemetry?.ライン.map(v=>v??"-").join("") ?? "-----";
-  sensorWait=driveMode && (!status.telemetry || lines.includes("-"));
+  sensorWait=driveMode && !status.telemetry;
   reduced=!!drive.active && (reduced || needsSlow());
-  const black=lines.includes("1");
+  const lineWarning=lines.includes("1") || lines.includes("-");
   updateText("range",Number.isFinite(distance) ? distance.toFixed(2)+" cm" : "未取得");
   updateText("lines",lines);
   get("range").classList.toggle("warn",!Number.isFinite(distance) || distance<=PieCarWheels.crawlDistanceCm);
-  get("lines").classList.toggle("warn",black);
+  get("lines").classList.toggle("warn",lineWarning);
   updateText("motion",status.motion || "応答待ち");
   updateText("onboard-source",status.video ?
     "Wi-Fi Direct　"+status.video.mbps+" Mbps · "+status.video.fps+" fps" : "Wi-Fi Direct");
@@ -869,7 +959,7 @@ function showStatus(status) {
   const rejected=status.replySeq!==seenReply && status.rejection;
   seenReply=status.replySeq;
   const reason=status.blocked || rejected ||
-    (drive.active && sensorWait && "測定値の欠落");
+    (drive.active && sensorWait && "車体の状態を受信できません");
   if(reason) {
     warning="停止・"+reason;
     warningUntil=performance.now()+2200;
@@ -923,12 +1013,9 @@ async function loop(seq) {
       removeBox();
     }
     render();
-    // 映像表示と試用版の確認が済んだら、一度だけ顔検出を開始する。操縦は登録しない。
-    if(trackOnConnect && displayed && tracking && !tracking.pending && !get("track").disabled &&
-        !document.hidden && document.hasFocus()) {
-      trackOnConnect=false;
-      if(!tracking.enabled) void changeFeature("track",true);
-    }
+    // 接続前の選択からはAIの指示待ちだけを開始。追従・巡回は「開始」を待つ。
+    if(pilotOnConnect && audioMode==="AI自律" && displayed && !get("pilot-start").disabled &&
+        !document.hidden && document.hasFocus()) void changePilot(true);
   } catch {
     if(seq!==generation) return;
     await reset("通信エラー・停止");
@@ -939,31 +1026,45 @@ async function loop(seq) {
     !drive.active && !automatic() && !pointing && !initializing && !moduleOpen;
   if(seq===generation) timer=setTimeout(()=>loop(seq),idle ? 90 : 45);
 }
-async function reset(message,retry=false,remainingMs=Infinity) {
+async function reset(message,retry=false,remainingMs=Infinity,retained=false) {
   ++wheelEpoch;
   wheelChanging=false;
   const seq=++generation;
   if(connected) {
     pauseRepeat();
-    showAnswer(repeatSelected() && repeatReason==="切断" ? repeatDisconnected : "");
+    showAnswer(repeatSelected() && repeatReason==="通信復旧待ち" ? repeatRecovering :
+      repeatSelected() && repeatReason==="切断" ? repeatDisconnected : "");
     speed=1;
-    trackOnConnect=false;
+    pilotOnConnect=false;
   }
   const mayRetry=retry && (connected || busy) && !locked && !testing && !moduleBusy && !initializing && !document.hidden;
+  const keepWaiting=retained && waitingForRepeat() && document.hasFocus();
+  // 更新受領後は再照合にも元の期限がある。45秒が入らないときは、通常の最終間隔で再試行する。
+  const settleMs=2000, afterLimitMs=45000+settleMs>=remainingMs ? 16000 : 45000;
   let plan=mayRetry && wifiRecovery.schedule(()=>{
       if(seq!==generation) return;
-      if(document.hidden) return void reset("再接続を中止しました");
+      if(document.hidden || plan?.extended && (!waitingForRepeat() || !document.hasFocus()))
+        return void reset("再接続を中止しました");
       void connectWifi(true);
-    });
+    },keepWaiting ? afterLimitMs : 0);
   // 検索と通常 Wi-Fi の安定確認には最短でも 2 秒かかる。
   // 待機後にこの時間が取れない場合、最後の無線障害を起動時間切れで上書きしない。
-  if(plan && plan.seconds*1000+2000>=remainingMs) plan=null;
+  if(plan && plan.seconds*1000+settleMs>=remainingMs) plan=null;
   recovering=!!plan;
+  extendedRecovery=!!plan?.extended;
   speaker.close();
   audioState=undefined;
+  micWaitUntil=0;
   resetEcho();
   clearTracking();
-  if (!plan) wifiRecovery.cancel();
+  if (!plan) {
+    wifiRecovery.cancel();
+    if(waitingForRepeat()) {
+      repeatReason="切断";
+      pilotOnConnect=false;
+      showAnswer(repeatDisconnected);
+    }
+  }
   cancelLogRead();
   clearTimeout(timer);held.clear();drive.cancel();connected=false;busy=true;clear();
   reduced=false; pointing=false; sonarState=undefined;
@@ -982,7 +1083,8 @@ async function reset(message,retry=false,remainingMs=Infinity) {
   get("program").title="";
   for(const id of ["range","lines","program"]) get(id).classList.toggle("warn",false);
   if (plan) {
-    get("status").textContent=message+"。"+plan.seconds+"秒後に再接続（"+plan.attempt+"/"+plan.limit+"）";
+    get("status").textContent=message+"。"+plan.seconds+"秒後に再接続"+
+      (plan.extended ? "（反復の復旧待ち）" : "（"+plan.attempt+"/"+plan.limit+"）");
     return;
   }
   get("status").textContent=mayRetry ? message+"。再接続を終了しました。BT で Pi ログを確認できます。" : message;
@@ -997,20 +1099,29 @@ get("connect").onclick=async()=>{
   if(get("connect-bt").checked) return connectBluetooth();
   return connectWifi(false);
 };
+function connectionPreferences() {
+  return {speed,speaker:speaker.enabled,mode:audioMode,follow:followFaces,gestures:analyzeGestures};
+}
 async function connectWifi(recover) {
+  extendedRecovery=false;
   // 自動復旧の途中で接続期限に達すると、例外で reset を通らない。新しい操作だけ回数を初期化する。
   if(!recover) wifiRecovery.cancel();
   busy=true;const seq=++generation;render();get("status").textContent="Wi-Fi Direct の設定を確認中…";
   try {
-    const result=await api.connect(recover,mediaPrefs.車載カメラ,mediaPrefs.マイク,wheels);
+    const sent=connectionPreferences(),sentRepeat=repeatEnabled;
+    const result=await api.connect(recover,mediaPrefs.車載カメラ,mediaPrefs.マイク,wheels,sent);
     if(seq!==generation)return;
     if(result?.recoverable===true) {
       // 署名済み制御一式の受領後は別のグループになる。初回参加の失敗回数は一度だけ切り離す。
       if(result.received) wifiRecovery.cancel();
-      return reset(result.stopped,true,result.remainingMs);
+      return reset(result.stopped,true,result.remainingMs,result.waitingForRepeat===true);
     }
     wifiRecovery.connected();
-    showAnswer(repeatSelected() && repeatReason==="切断" ? repeatDisconnected : "");
+    if(recover && result.resumeRepeat===true && repeatSelected() && document.hasFocus() &&
+        !document.hidden && !external && mediaPrefs.車載カメラ) {
+      pilotOnConnect=true;
+      showAnswer(repeatRecovering);
+    } else showAnswer(repeatSelected() && repeatReason==="切断" ? repeatDisconnected : "");
     recovering=false;
     mock=result?.mode==="mock";
     driveMode=result?.mode==="drive-v4";
@@ -1022,13 +1133,22 @@ async function connectWifi(recover) {
     locked=false;
     connected=true;frame=accepted=seenReply=0;stale=false;
     resetEcho();
+    // 検索・参加中に選び直した分だけ、最初の映像確認と指令待ちの前に反映する。
+    const latest=connectionPreferences();
+    if(sentRepeat!==repeatEnabled || Object.keys(sent).some(k=>sent[k]!==latest[k])) {
+      const ok=await changePreference("接続前設定",latest);
+      if(seq!==generation) return;
+      if(!ok) return reset("接続前に変更した設定を確認できないため切断しました");
+    }
     if(recover && !testing) logPanel.reconnected();
     if (external) void pcCamera.open();
     void loop(seq);
   } catch(e) {
     if(seq===generation) {
       speaker.close();
-      get("status").textContent=e.message.replace(/^Error invoking remote method 'wifi:connect': (?:Error: )?/,"");
+      const reason=e.message.replace(/^Error invoking remote method 'wifi:connect': (?:Error: )?/,"");
+      if(recover && waitingForRepeat()) return reset(reason);
+      get("status").textContent=reason;
     }
   }
   finally {if(seq===generation){recovering=false;busy=false;render();}}
@@ -1049,7 +1169,12 @@ get("initialize").onclick=async event=>{
   try {
     const result=await api.initialize();
     if(seq!==generation) return;
+    const changed=speed!==1;
     speed=1;
+    if(changed && result?.length && result.every(item=>item.result==="OK")) {
+      await changePreference("前進速度",speed);
+      if(seq!==generation) return;
+    }
     initReport=!result?.length ? "車体リセットを確認できませんでした" :
       result.every(item=>item.result==="OK") ? "車体リセット完了（"+result.length+" 機器）" :
         result.map(item=>item.device+" "+item.result).join(" / ");
@@ -1147,12 +1272,23 @@ get("module-remove").onclick=event=>{
   }
   if(performance.now()-removal.time>=500) return inspectModule("remove");
 };
-get("disconnect").onclick=()=>!btMode && reset(connected ? "切断しました" : "接続を中止しました");
+get("disconnect").onclick=()=>{
+  if(btMode) return;
+  pilotOnConnect=false;
+  return reset(connected ? "切断しました" : "接続を中止しました");
+};
+async function changePreference(key,value) {
+  const session=generation;
+  try { if(await api.preference(key,value)) return true; } catch {}
+  if(session===generation) featureMessage=key+"の設定を車体で確認できません";
+  return false;
+}
 document.querySelector('[data-dir="停止"]').onclick=stop;
 for(const button of speeds) button.onclick=()=>{
   if(btMode || button.disabled) return;
   if(drive.active || automatic()) stop();
   speed=Number(button.dataset.speed);
+  if(connected) void changePreference("前進速度",speed);
   render();
 };
 for(const button of buttons) held.pointer(button,button.dataset.dir);
@@ -1167,7 +1303,7 @@ desktop.PieCar速度(true).then(values=>{
 window.addEventListener("keydown",e=>{
   if (busy && !btMode && (e.code==="Escape" || (recovering && e.code==="Space"))) {
     e.preventDefault();
-    if(!e.repeat) void reset("接続を中止しました");
+    if(!e.repeat) void get("disconnect").onclick();
     return;
   }
   // 反復中はテキスト変換中も、また接続前の調査中もEscで次の依頼を取り消せる。

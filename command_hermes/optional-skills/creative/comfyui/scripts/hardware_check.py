@@ -54,7 +54,7 @@ _COMFY_CLI_FLAG = {
 def _run(cmd: list[str], timeout: int = 8) -> str:
     try:
         out = subprocess.run(
-            cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout, check=False
+            cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout, check=False
         )
         return (out.stdout or "") + (out.stderr or "")
     except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
@@ -300,7 +300,7 @@ def classify(gpu: dict | None, ram_gb: float, free_disk_gb: float, *, wsl: bool,
     if free_disk_gb and free_disk_gb < MIN_FREE_DISK_GB:
         notes.append(
             f"Free disk space ({free_disk_gb} GB) is below the {MIN_FREE_DISK_GB} GB recommended minimum. "
-            "ComfyUI core (~5 GB) plus one SDXL model (~6.5 GB) needs space; Flux IDE needs ~24 GB."
+            "ComfyUI core (~5 GB) plus one SDXL model (~6.5 GB) needs space; Flux Dev needs ~24 GB."
         )
 
     # Host RAM matters even for discrete-GPU systems: ComfyUI swaps model

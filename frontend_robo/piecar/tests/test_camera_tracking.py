@@ -17,6 +17,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "raspi"))
 import piecar_camera as camera
+from piecar_devices import remote_defaults, state_board
 
 MODEL = (ROOT.parent / "esp32dsp/aidiy_esp32dsp/firmware/assets/facefinder.bin").read_bytes()
 CC = shutil.which("clang.exe") if sys.platform == "win32" else shutil.which("cc")
@@ -90,6 +91,37 @@ class Detection(unittest.TestCase):
 
 
 class LateFrames(unittest.IsolatedAsyncioTestCase):
+    def stream(self):
+        stream = camera.VideoFaces(state_board(lambda: 5, remote=True))
+        stream.configure(dict(remote_defaults(), 自律操縦=True, 顔追従=True))
+        return stream
+
+    async def test_only_running_follow_uses_detector_and_inflight_model_cannot_reenable_it(self):
+        stream = self.stream()
+        first = stream.settings
+        self.assertEqual(stream.configure(first), first)
+        reader = asyncio.StreamReader()
+        writer = unittest.mock.Mock()
+        task = asyncio.create_task(stream.receive(reader, writer))
+        try:
+            with patch.object(camera, "FaceFinder", side_effect=AssertionError("stale model")):
+                reader.feed_data(struct.pack(">I", first["切替番号"]) + MODEL[:50])
+                await asyncio.sleep(0)
+                off = stream.configure(dict(first, 顔追従=False, ジェスチャー操作=True))
+                self.assertFalse(off["画像認識"])
+                reader.feed_data(MODEL[50:])
+                reader.feed_eof()
+                await asyncio.wait_for(task, 1)
+                self.assertIsNone(stream.detector)
+                meta = await stream.metadata(b"gesture", 5, lambda: 5)
+                self.assertEqual(struct.unpack(">I6H", meta), (off["切替番号"], 4, 0, 0, 0, 0, 0))
+                for settings in (dict(first, 自律操縦=False), dict(first, 顔追従=False, 音声解析="AI自律")):
+                    self.assertFalse(stream.configure(settings)["画像認識"])
+                    self.assertEqual(await stream.metadata(b"off", 5, lambda: 5), b"")
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
     async def test_slow_image_cannot_disable_tracking_or_supply_box_for_a_new_frame(self):
         hold = Event()
         calls = []
@@ -104,8 +136,8 @@ class LateFrames(unittest.IsolatedAsyncioTestCase):
                     return (1, 3000, 3000, 1000, 1600)
                 return camera.FACE_EMPTY
 
-        stream = camera.VideoFaces()
-        stream.serial, stream.detector = 7, Detector()
+        stream = self.stream()
+        stream.detector = Detector()
         clock = lambda: 5
         try:
             self.assertEqual(await stream.metadata(b"slow", 5, clock), b"")
@@ -116,12 +148,12 @@ class LateFrames(unittest.IsolatedAsyncioTestCase):
         await asyncio.wait_for(stream.pending, 1)
         self.assertFalse(stream.failed)
         current = await stream.metadata(b"fresh", 5, clock)
-        self.assertEqual(struct.unpack(">I6H", current), (7, *camera.FACE_EMPTY, 0))
+        self.assertEqual(struct.unpack(">I6H", current), (stream.serial, *camera.FACE_EMPTY, 0))
         self.assertEqual(await stream.metadata(b"stale", 4, clock), b"")
         self.assertFalse(stream.failed)
 
     async def test_switch_during_detection_drops_old_generation(self):
-        stream = camera.VideoFaces()
+        stream = self.stream()
         began = Event()
         release = Event()
 
@@ -135,7 +167,7 @@ class LateFrames(unittest.IsolatedAsyncioTestCase):
         pending = asyncio.create_task(stream.metadata(b"old", 0, lambda: 0))
         try:
             self.assertTrue(await asyncio.to_thread(began.wait, 1))
-            stream.serial, stream.detector = 2, None
+            stream.configure(remote_defaults())
         finally:
             release.set()
         self.assertIsNone(await pending)

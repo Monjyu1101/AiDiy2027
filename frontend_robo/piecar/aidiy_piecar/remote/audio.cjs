@@ -7,9 +7,9 @@ const robo=require("../../../protocol/robo_protocol.cjs");
 
 const FORMAT="pcm16-wav-v1", RATE=16000, FRAME_MS=40, PCM_BYTES=RATE*2*FRAME_MS/1000;
 const MAX_FRAMES=12*RATE*2/PCM_BYTES;
-// AIコアの MIN_AUDIO_BYTES と同じ 1 秒。最初から最後の検出までを数え、
-// 末尾の送信継続と認識用に後から足す無音は含めない。
-const MIN_SPEECH_MS=1000;
+// 「右見て」など短い発話も扱う。短音では離れた二つの物音を一発話と数えない。
+// 末尾の送信継続と認識用に後から足す無音はどちらにも含めない。
+const SHORT_SPEECH_MS=480, MIN_LOUD_FRAMES=5;
 const NO_ECHO=0x80000000, LOUD=0x40000000;
 const validMode=mode=>["オフ","AI自律"].includes(mode);
 
@@ -61,11 +61,13 @@ function wavPacket(number, frames) {
 // PCで聞く音と自律操縦の返送は独立。制御側の受理後、同じ音声番号のWAVだけを送る。
 function audioReceiver({monitor, speaker, request, write, autonomy, operate, capture, trace, clock=()=>performance.now()}) {
   let bytes=Buffer.alloc(0), segment=0, last=0, receivedAt=0;
-  let ready=false, automatic=false, epoch=0, closed=false, failed=false;
+  let ready=false, automatic=false, textOnly=false, epoch=0, closed=false, failed=false;
   let mode="オフ", phase="", processing, analyzing=0, operationResult="";
   let playing=false, inputBars=null, outputAt=0, output=[], outputIndex=-1, outputBars=null;
-  let frames=[], voiced=0, incomplete=false, speechTurn, pendingSound;
+  let frames=[], voiced=0, loudFrames=0, incomplete=false, speechTurn, pendingSound;
+  const hasSpeech=()=>voiced*FRAME_MS>=1000 || voiced*FRAME_MS>=SHORT_SPEECH_MS && loudFrames>=MIN_LOUD_FRAMES;
   let motorUntil=0, motorSegment=0;
+  let bargeSegment=0, shortUntil=0;
   let playbackId=0, pilotGeneration=0;
   const notices=[];
   let guide=Promise.resolve();
@@ -85,7 +87,7 @@ function audioReceiver({monitor, speaker, request, write, autonomy, operate, cap
   }
   function discard() {
     frames=[];
-    voiced=0;
+    voiced=loudFrames=0;
     pendingSound?.release();
     pendingSound=undefined;
   }
@@ -108,7 +110,12 @@ function audioReceiver({monitor, speaker, request, write, autonomy, operate, cap
     for(let i=0;i<aligned.length;i+=PCM_BYTES) clip.push(aligned.subarray(i,i+PCM_BYTES));
     return clip;
   }
-  async function play(clip,number,current,kind) {
+  async function play(clip,number,active,kind,scope) {
+    // 通知・途中案内・最終回答の区別なく、交代時には車体に渡し済みの声だけを残す。
+    // 明示停止、モード解除、マイク割込では active 自体が失効する。
+    const current=()=>active() && (!scope?.aborted ||
+      output.length>0 && ["指令変更","音声指令"].includes(scope.reason));
+    if(!current()) return false;
     // テキストや完了通知にも一意な番号を採番する。同じ制御接続では番号を戻さない。
     const id=playbackId=Math.max(playbackId+1,number);
     playing=true;
@@ -166,7 +173,7 @@ function audioReceiver({monitor, speaker, request, write, autonomy, operate, cap
     if(processing || playing) return;
     // 途中の発話で取り消された指令の案内を、マイクの処理後に読み上げない。
     while(notices[0]?.scope?.aborted) notices.shift();
-    if(!notices.length || !ready || closed || !automatic ||
+    if(!notices.length || (!ready && !textOnly) || closed || !automatic ||
        segment || mode!=="AI自律" || !autonomy?.say) return;
     const {text,kind,scope}=notices[0];
     const generation=epoch,current=()=>generation===epoch && !closed && automatic;
@@ -179,7 +186,7 @@ function audioReceiver({monitor, speaker, request, write, autonomy, operate, cap
       notices.shift();
       processing=null;
       phase="";
-      await play(samples(pcm),0,()=>current() && !scope?.aborted,kind);
+      await play(samples(pcm),0,current,kind,scope);
     } catch {
       if(current() && !scope?.aborted) {
         if(processing===controller) notices.shift();
@@ -208,10 +215,11 @@ function audioReceiver({monitor, speaker, request, write, autonomy, operate, cap
     let used=false;
     return {
       announce,
-      async execute(operation,confirmed) {
-        if(used || !current() || !autonomy.available()) return null;
+      async execute(operation,confirmed,valid,options) {
+        if(used || !current() || !autonomy.available() || valid && !valid()) return null;
         used=true;
-        return operate(operation,seconds=>{if(current()) motorUntil=clock()+seconds*1000+400;},confirmed);
+        return operate(operation,seconds=>{if(current()) motorUntil=clock()+seconds*1000+400;},confirmed,
+          {...options,valid:()=>current() && (!valid || valid())});
       },
     };
   }
@@ -227,7 +235,7 @@ function audioReceiver({monitor, speaker, request, write, autonomy, operate, cap
       const signal=processing.signal;
       // 反復中も、途中で届いた依頼のWAVを直接OpenAIに渡す。
       trace?.("音声解析開始",{番号:number,送信先:"OpenAI",音声ms:clip.length*FRAME_MS,
-        ...(turn?.context.指令 ? {途中依頼:true} : {})});
+        ...(turn?.context?.指令 ? {途中依頼:true} : {})});
       // 発話開始直後の音が WAV の先頭に密着するため、音声入力用だけに無音を足す。
       // 12秒の上限では余白を減らし、送られてきた発話を切らない。
       autonomy.log?.("発話",{番号:number,長さms:clip.length*FRAME_MS});
@@ -237,18 +245,22 @@ function audioReceiver({monitor, speaker, request, write, autonomy, operate, cap
       const wav=wavPacket(number,clip).subarray(8);
       const progress=text=>{if(current()) phase=text;};
       let used=false;
-      const execute=async (operation,confirmed,valid)=>{
+      const execute=async (operation,confirmed,valid,options,notSent)=>{
         // 次の物音を判定する間は、前の指令から新しく車輪を動かさない。
         if(operation!=="停止" && operation!=="状態確認") {
           while(pendingSound && current()) await pendingSound.done;
-          if(valid && !valid()) return null;
+          if(valid && !valid()) {
+            // まだ operate に渡していないことが分かるのは、この時点だけ。
+            notSent?.();
+            return null;
+          }
         }
         if(used || !current() || signal.aborted || !ready || !autonomy.available()) return null;
         used=true;
         // 単発操縦の送信時点から、駆動時間とUSB入力の余韻を含めて扱う。
         const result=await operate(operation,seconds=>{
           if(current()) motorUntil=clock()+seconds*1000+400;
-        },confirmed);
+        },confirmed,{...options,valid:()=>current() && !signal.aborted && (!valid || valid())});
         if(!current() || signal.aborted) return null;
         operationResult=result || "";
         return result;
@@ -264,7 +276,7 @@ function audioReceiver({monitor, speaker, request, write, autonomy, operate, cap
           try {
             const spoken=await autonomy.say(text,scope);
             if(!active() || playing || segment) return false;
-            announced=await play(samples(spoken),number,active,kind);
+            announced=await play(samples(spoken),number,()=>current() && !signal.aborted,kind,scope);
             return announced;
           } finally {if(current()) clearOutput();}
         })();
@@ -281,7 +293,7 @@ function audioReceiver({monitor, speaker, request, write, autonomy, operate, cap
       processing=null;
       phase="";
       // 音声が準備できてから通常の再生命令を送り、車体の受信期限を守る。
-      await play(clip,number,current,"AI自律");
+      await play(clip,number,current,"AI自律",turn?.signal);
     } catch {
       if(generation===epoch) {
         processing?.abort();
@@ -305,10 +317,13 @@ function audioReceiver({monitor, speaker, request, write, autonomy, operate, cap
     if(!number) {
       ready=word===1;
       inputBars=null;
-      resetReply();
+      // サーボや駆動中の一時的なマイク中断は再生停止の指示ではない。
+      resetReply(playing && output.length>0);
       segment=motorSegment=0;
       return;
     }
+    // マイクを明示的に休止して始めた自律操縦には、切り替え前の遅延フレームも渡さない。
+    if(textOnly) return;
     const now=clock();
     if(!ready || (segment ? segment!==number : number<=last || !(word&LOUD))) throw Error("音声番号が不正です");
     // 欠落した区間や通信の遅れを発話終了にしない。終了を知らせるのは車体だけ。
@@ -321,10 +336,12 @@ function audioReceiver({monitor, speaker, request, write, autonomy, operate, cap
       const turn=speechTurn;
       speechTurn=undefined;
       if(automatic && mode==="AI自律" && incomplete) autonomy.log?.("発話除外",{番号:number});
-      if(automatic && voiced && voiced*FRAME_MS<MIN_SPEECH_MS && !incomplete) {
+      if(automatic && voiced && !hasSpeech() && !incomplete) {
         trace?.("短音除外",{番号:number,送信先:"OpenAI",音声ms:voiced*FRAME_MS});
+        // 再生を止めた入力だけ、指令にはならなかったことを画面に短く示す。
+        if(number===bargeSegment) shortUntil=now+5000;
         turn?.cancel();
-      } else if(automatic && voiced*FRAME_MS>=MIN_SPEECH_MS && !playing && !turn?.signal.aborted && !incomplete) {
+      } else if(automatic && hasSpeech() && !playing && !turn?.signal.aborted && !incomplete) {
         // 言葉の間は残し、最後の検出後は 120 ms だけ残す。
         void respond(number,frames.slice(0,voiced+3),epoch,turn);
       } else turn?.cancel();
@@ -335,9 +352,20 @@ function audioReceiver({monitor, speaker, request, write, autonomy, operate, cap
     }
     if(!segment) {
       incomplete=false;
+      // AIライブと同様、ゲイン補正後にしきい値以上となった最初の入力で割り込む。
+      // 認識に必要な長さの判定は発話終了時。短い音でも再生だけは直ちに止める。
+      const bargeIn=playing && ready && (word&LOUD) && !(word&NO_ECHO);
+      bargeSegment=bargeIn ? number : 0;
+      shortUntil=0;
+      if(bargeIn) {
+        trace?.("音声割込",{番号:number,音声番号:playbackId,
+          ...(output.length ? {音声ms:output.length*FRAME_MS,送信後ms:Math.round(now-outputAt)} : {})});
+        notices.length=0;
+        interrupt();
+      }
       // モーター音を次の指示と誤認して合成中の返答を取り消さない。
       // 途中から声が重なっても、指示の一部を切り出さず同じ番号の末尾まで除外する。
-      motorSegment=automatic && mode==="AI自律" && now<motorUntil ? number : 0;
+      motorSegment=!bargeIn && automatic && mode==="AI自律" && now<motorUntil ? number : 0;
       if(automatic && mode==="AI自律") autonomy.log?.("マイク受信",{番号:number,再生音除外:!!(word&NO_ECHO)});
       if(motorSegment) autonomy.log?.("駆動音除外",{番号:number});
     }
@@ -357,10 +385,10 @@ function audioReceiver({monitor, speaker, request, write, autonomy, operate, cap
     }
     if(frames.length || (word&LOUD)) {
       frames.push(Buffer.from(pcm));
-      if(word&LOUD) voiced=frames.length;
+      if(word&LOUD) {voiced=frames.length;loudFrames++;}
       // 物音が一度しただけでは処理中の返事を取り消さない。
       if(processing && !playing && !incomplete) {
-        if(voiced*FRAME_MS>=MIN_SPEECH_MS) {
+        if(hasSpeech()) {
           if(analyzing) trace?.("音声解析終了",{番号:analyzing,段階:phase,理由:"次の発話"});
           interrupt();
           pendingSound?.release();
@@ -371,11 +399,11 @@ function audioReceiver({monitor, speaker, request, write, autonomy, operate, cap
           pendingSound={done,release};
         }
       }
-      if(!speechTurn && !processing && autonomy.repeating?.()) speechTurn=autonomy.beginSpeech();
+      if(!speechTurn && !processing) speechTurn=autonomy.beginSpeech?.();
     }
   }
-  function resetReply() {
-    interrupt();
+  function resetReply(keepPlayback=false) {
+    if(!keepPlayback) interrupt();
     speechTurn?.cancel();
     speechTurn=undefined;
     if(segment) incomplete=true;
@@ -401,21 +429,26 @@ function audioReceiver({monitor, speaker, request, write, autonomy, operate, cap
       pilotGeneration++;
       notices.length=0;
       automatic=on;
+      shortUntil=bargeSegment=0;
       resetReply();
     },
-    setMode(value) {
+    setMode(value,withoutMic=false) {
       if(!validMode(value)) return false;
-      if(value==="AI自律" && (!autonomy?.available() || !operate || !ready || !speaker || closed)) return false;
-      if(mode!==value) {
+      const nextTextOnly=value==="AI自律" && withoutMic===true;
+      if(value==="AI自律" && (!autonomy?.available() || !operate || (!nextTextOnly && !ready) || !speaker || closed)) return false;
+      if(mode!==value || textOnly!==nextTextOnly) {
         pilotGeneration++;
         notices.length=0;
         mode=value;
+        textOnly=nextTextOnly;
+        shortUntil=bargeSegment=0;
         resetReply();
+        if(textOnly) segment=motorSegment=0;
       }
       return true;
     },
-    status:()=>({mic:ready,speaker,mode,phase,operationResult,receiving:!!segment && clock()-receivedAt<500,failed,closed,
-      buffering:automatic && !!voiced,playing,...levels(clock())}),
+    status:()=>({mic:ready && !textOnly,textOnly,speaker,mode,phase,operationResult,receiving:!!segment && clock()-receivedAt<500,failed,closed,
+      shortInterruption:automatic && clock()<shortUntil,buffering:automatic && !!voiced,playing,...levels(clock())}),
     close() {
       closed=true;
       notices.length=0;

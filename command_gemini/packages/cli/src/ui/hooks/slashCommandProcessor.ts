@@ -8,6 +8,7 @@ import {
   useCallback,
   useMemo,
   useEffect,
+  useRef,
   useState,
   createElement,
 } from 'react';
@@ -22,6 +23,7 @@ import type {
   AgentDefinition,
 } from '@google/gemini-cli-core';
 import {
+  aidiyGeminiRoot,
   GitService,
   Logger,
   logSlashCommand,
@@ -111,6 +113,7 @@ export const useSlashCommandProcessor = (
   setCustomDialog: (dialog: React.ReactNode | null) => void,
 ) => {
   const session = useSessionStats();
+  const commandLoad = useRef<Promise<CommandService> | null>(null);
   const [commands, setCommands] = useState<readonly SlashCommand[] | undefined>(
     undefined,
   );
@@ -339,27 +342,25 @@ export const useSlashCommandProcessor = (
   useEffect(() => {
     const controller = new AbortController();
 
-    // eslint-disable-next-line @typescript-eslint/no-floating-promises
-    (async () => {
-      const commandService = await CommandService.create(
-        [
-          new BuiltinCommandLoader(config),
-          new SkillCommandLoader(config),
-          new McpPromptLoader(config),
-          new FileCommandLoader(config),
-        ],
-        controller.signal,
-      );
-
-      if (controller.signal.aborted) {
-        return;
+    const loading = CommandService.create(
+      [
+        new BuiltinCommandLoader(config),
+        new SkillCommandLoader(config),
+        new McpPromptLoader(config),
+        new FileCommandLoader(config),
+      ],
+      controller.signal,
+    );
+    commandLoad.current = loading;
+    void loading.then((service) => {
+      if (!controller.signal.aborted) {
+        setCommands(service.getCommands());
       }
-
-      setCommands(commandService.getCommands());
-    })();
+    });
 
     return () => {
       controller.abort();
+      commandLoad.current = null;
     };
   }, [config, reloadTrigger, isConfigInitialized]);
 
@@ -370,9 +371,6 @@ export const useSlashCommandProcessor = (
       overwriteConfirmed?: boolean,
       addToHistory: boolean = true,
     ): Promise<SlashCommandProcessorResult | false> => {
-      if (!commands) {
-        return false;
-      }
       if (typeof rawQuery !== 'string') {
         return false;
       }
@@ -382,11 +380,27 @@ export const useSlashCommandProcessor = (
         return false;
       }
 
+      let availableCommands = commands;
+      if (!availableCommands) {
+        if (!aidiyGeminiRoot()) return false;
+        // 起動直後の /about や /model を通常の質問として送信しない。
+        // 読み込みがやり直された場合は古いコマンドを実行しない。
+        while (commandLoad.current) {
+          const loading = commandLoad.current;
+          const service = await loading;
+          if (loading === commandLoad.current) {
+            availableCommands = service.getCommands();
+            break;
+          }
+        }
+        if (!availableCommands) return { type: 'handled' };
+      }
+
       const {
         commandToExecute,
         args,
         canonicalPath: resolvedCommandPath,
-      } = parseSlashCommand(trimmed, commands);
+      } = parseSlashCommand(trimmed, availableCommands);
 
       // If the input doesn't match any known command, check if MCP servers
       // are still loading (the command might come from an MCP server).

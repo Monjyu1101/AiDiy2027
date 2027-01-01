@@ -9,10 +9,12 @@
 - upstream (Nous Research hermes-agent) からの調整点を確認する
 
 ## 関連ファイル
-- `command_hermes/cli_main.py` — CLI/TUI エントリ
+- `command_hermes/cli_main.py` — CLI/TUI エントリと AiDiy のモデル選択
+- `command_hermes/hermes_cli/cli_render.py`、`cli_tui/` — コンパクトバナー、画面・入力補助
+- `command_hermes/hermes_cli/cli_commands_mixin.py`、`aidiy_session_store.py` — コマンド処理、会話の保存と再開
 - `command_hermes/hermes_cli/commands.py` — `COMMAND_REGISTRY` と補完
-- `command_hermes/base/toolsets.py` — toolset 定義
-- `command_hermes/base/model_tools.py` — agent loop tool 定義
+- `command_hermes/tools/toolsets.py` — toolset 定義
+- `command_hermes/tools/schemas.py`、`command_hermes/tools/calls.py` — モデルへ送るツール定義と呼び出し
 - `command_hermes/tools/` — 各ツール実装
 - `command_hermes/AGENTS.md` — Hermes 実装方針
 - `_config/AiDiy_key.json` — AiDiy provider/モデル設定
@@ -20,7 +22,7 @@
 
 ## upstream と役割分担
 
-レイアウト読み替え、同梱資産、AiDiy レイヤの再適用は [upstream 移植手順](./command_hermes,upstream移植手順.md)に集約します。
+レイアウトの読み替えと同梱資産は [再移植の進め方](../../command_hermes/再移植の進め方.md)、本家からの変更は [修正サンプル](../../command_hermes/再移植パッチ例/README.md) で確認します。
 本書は対話 UI の変更に限定します。旧版フォルダは前提にせず、必要な過去実装は Git 履歴から参照します。
 
 ## TUI 調整方針
@@ -104,7 +106,7 @@ AiDiy の常駐起動対象かどうかと、Python モジュールの同梱要�
 - 依存追加は `command_hermes/pyproject.toml` の dependencies へ追加する
 - `.venv` がない環境では、全 Python 構文確認と `tomllib` による `pyproject.toml` 検証を先に行う
 - console script ランチャは `_setup.py` が Windows では `~/.local/bin/aidiy_hermes.cmd`、Linux / macOS では `~/.local/bin/aidiy_hermes` として生成する
-- 依存追加後は `uv sync --upgrade` と `python ..\_setup.py` で同期・ランチャ再生成を行う
+- 検証用ツリーでは [移植結果の検証](../../command_hermes/再移植の進め方.md#移植結果を検証する) に従い、そのツリーの Python から起動する。ランチャーを登録し直す場合は反映先で `command_hermes/_setup.py` を実行する
 - provider SDK は `openai`、`anthropic`、`google-genai` を明示する
 
 ## Windows / 非TTY の注意点

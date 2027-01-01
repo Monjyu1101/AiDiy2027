@@ -64,4 +64,76 @@ class CredentialsTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 credentials.wire_api_key("https://generativelanguage.googleapis.com/v1beta/openai", "env-key")
 
+    def test_config_and_mcp_templates_do_not_forward_credentials(self):
+        import hermes_main  # noqa: F401
+        from hermes_cli.config_env_refs import _expand_env_vars
+        from hermes_cli.secret_snapshot import build_profile_secret_snapshot
+        from hermes_cli.config import env_write_refusal
+        from tools.mcp.transport import _build_safe_env, _interpolate_env_vars
+
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {
+            "OPENAI_API_KEY": "ambient", "UPSTREAM_ACCESS_TOKEN": "ambient", "AIDIY_TEST_OPTION": "ok"
+        }), patch.object(credentials, "read_config", return_value={"openai_key_id": "json-only"}):
+            home = Path(tmp)
+            (home / ".env").write_text("OPENAI_API_KEY=fixture\n", encoding="utf-8")
+            self.assertEqual(build_profile_secret_snapshot(home).as_env(), {})
+            template = "$"+"{OPENAI_API_KEY}"
+            option = "$"+"{AIDIY_TEST_OPTION}"
+            self.assertEqual(_expand_env_vars(template), template)
+            self.assertEqual(_expand_env_vars(option), "ok")
+            self.assertEqual(_interpolate_env_vars(template), template)
+            env = _build_safe_env({"DEMO": _interpolate_env_vars(template),
+                                   "TOKEN": "fixture", "AIDIY_TEST_OPTION": "ok"})
+            for name in ["OPENAI_API_KEY", "UPSTREAM_ACCESS_TOKEN", "TOKEN", "CLIENT_SECRET", "DB_PASSWORD"]:
+                self.assertNotIn(name, env)
+                self.assertNotIn(name, credentials.non_secret_env(os.environ))
+                self.assertTrue(env_write_refusal(name, "set"))
+            self.assertNotIn("DEMO", env)
+            self.assertEqual(env["AIDIY_TEST_OPTION"], "ok")
+
+    def test_public_endpoint_must_match_protocol_and_provider(self):
+        with patch.object(credentials, "read_config", return_value={"openai_key_id": "fixture"}):
+            for url in ["http://api.openai.com/v1", "https://api.openai.com:8080/v1",
+                        "https://abc@api.openai.com/v1", "https://api.anthropic.com",
+                        "https://chatgpt.com/backend-api/codex"]:
+                with self.subTest(url=url), self.assertRaises(ValueError):
+                    credentials.api_runtime("openai", url)
+            self.assertEqual(credentials.wire_api_key("https://cli-chat-proxy.grok.com/v1", "login"), "login")
+            with self.assertRaises(ValueError):
+                credentials.wire_api_key("http://chatgpt.com", "login")
+
+    def test_protected_text_is_redacted_on_main_and_auxiliary_requests_only(self):
+        import hermes_main  # noqa: F401
+        from types import SimpleNamespace
+        from agent import auxiliary_client, chat_completion_helpers as helper
+        from hermes_cli import aidiy_security
+
+        messages = [{"role": "user", "content": "入力 AIDIY_FIXTURE"},
+                    {"role": "tool", "tool_call_id": "AIDIY_FIXTURE", "content": '{"result":"AIDIY_FIXTURE"}'}]
+        tools = [{"type": "function", "function": {
+            "name": "fixture", "description": "AIDIY_FIXTURE",
+            "parameters": {"type": "object", "properties": {"AIDIY_FIXTURE": {"type": "string"}}}}}]
+        original = json.dumps([messages, tools])
+
+        def build(_agent, msgs, schema):
+            return {"messages": msgs, "instructions": "AIDIY_FIXTURE", "tools": schema,
+                    "extra_headers": {"Authorization": "AIDIY_FIXTURE"}}
+
+        with patch.object(aidiy_security, "read_values", return_value={"AIDIY_FIXTURE": "試験"}), \
+             patch.object(helper, "_build_api_kwargs_for_mode", side_effect=build):
+            main = helper.build_api_kwargs(SimpleNamespace(provider="custom"), messages, tools)
+            aux = auxiliary_client._build_call_kwargs(
+                "custom", "test", messages, tools=tools, base_url="http://localhost:8096/v1")
+        self.assertEqual(json.dumps([messages, tools]), original)
+        for payload in (main, aux):
+            self.assertIn("試験は保護されています", payload["messages"][0]["content"])
+            self.assertNotIn("AIDIY_FIXTURE", payload["messages"][1]["content"])
+            self.assertEqual(payload["messages"][1]["tool_call_id"], "AIDIY_FIXTURE")
+            fn = payload["tools"][0]["function"]
+            self.assertIn("試験は保護されています", fn["description"])
+            self.assertIn("AIDIY_FIXTURE", fn["parameters"]["properties"])
+        self.assertIn("試験は保護されています", main["instructions"])
+        self.assertEqual(main["extra_headers"]["Authorization"], "AIDIY_FIXTURE")
+
+
 if __name__ == "__main__": unittest.main()

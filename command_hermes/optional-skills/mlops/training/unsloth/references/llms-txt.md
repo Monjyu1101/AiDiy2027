@@ -10356,9 +10356,9 @@ model, tokenizer = FastModel.from_pretrained(
 - Run Grok 2 Tutorial:
   - ✨ Run in llama.cpp
 
-Run Grok 2 model locally!
+Run xAI's Grok 2 model locally!
 
-You can now run **Grok 2** (aka Grok 2.5), the 270B parameter model by Grok. Full precision requires **539GB**, while the Unsloth Dynamic 3-bit version shrinks size down to just **118GB** (a 75% reduction). GGUF: [Grok-2-GGUF](https://huggingface.co/unsloth/grok-2-GGUF)
+You can now run **Grok 2** (aka Grok 2.5), the 270B parameter model by xAI. Full precision requires **539GB**, while the Unsloth Dynamic 3-bit version shrinks size down to just **118GB** (a 75% reduction). GGUF: [Grok-2-GGUF](https://huggingface.co/unsloth/grok-2-GGUF)
 
 The **3-bit Q3\_K\_XL** model runs on a single **128GB Mac** or **24GB VRAM + 128GB RAM**, achieving **5+ tokens/s** inference. Thanks to the llama.cpp team and community for [supporting Grok 2](https://github.com/ggml-org/llama.cpp/pull/15539) and making this possible. We were also glad to have helped a little along the way!&#x20;
 
@@ -10655,7 +10655,7 @@ Baseline Model Performance
 Number of samples: 200
 Mean CER: 149.07%
 Median CER: 80.00%
-Std IDE: 310.39%
+Std Dev: 310.39%
 Min CER: 0.00%
 Max CER: 3500.00%
 ============================================================
@@ -10699,7 +10699,7 @@ With 60 steps, we reduced CER from 149.07% to 60.43% (89% CER improvement)
 Number of samples: 200
 Mean CER: 60.43%
 Median CER: 50.00%
-Std IDE: 80.63%
+Std Dev: 80.63%
 Min CER: 0.00%
 Max CER: 916.67%
 ============================================================

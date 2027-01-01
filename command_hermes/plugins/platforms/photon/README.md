@@ -1,6 +1,6 @@
 # Photon iMessage platform plugin
 
-This plugin connects AiDiy Hermes to iMessage (and other Spectrum
+This plugin connects Hermes Agent to iMessage (and other Spectrum
 interfaces) through [Photon][photon] — a managed service that handles
 iMessage line allocation, delivery, and abuse-prevention so users don't
 have to run their own Mac relay.
@@ -55,7 +55,7 @@ hermes gateway start
 
 1. **Device login** (RFC 8628, `client_id=photon-cli`) — opens
    `https://app.photon.codes/` for approval and stores the bearer token.
-2. **Find or create** the `AiDiy Hermes` project on the Photon dashboard.
+2. **Find or create** the `Hermes Agent` project on the Photon dashboard.
 3. **Provision the project secret** — mint a fresh project secret (the
    dashboard reveals it only once) and persist it to `~/.hermes/.env` so the
    sidecar can authenticate `spectrum-ts`. Spectrum is always on, so there's no
@@ -96,7 +96,7 @@ Management metadata lives in `~/.hermes/auth.json` under `credential_pool`:
         "dashboard_project_id": "<project id>",
         "spectrum_project_id": "<project id>",
         "project_secret": "<projectSecret>",
-        "name": "AiDiy Hermes"
+        "name": "Hermes Agent"
       }
     ]
   }
@@ -176,7 +176,7 @@ All env vars are documented in `plugin.yaml`. The most important:
 - **Cron/standalone sends require a running gateway.** Processes outside
   the gateway (cron subprocesses, `hermes send`) cannot spawn the sidecar;
   they authenticate to the gateway's live sidecar via the runtime record at
-  `<hermes-home>/runtime/photon-sidecar.json` (written after the sidecar's
+  `<hermes-home>/photon-sidecar.json` (written after the sidecar's
   `/healthz` readiness check, `0600`, removed on stop/failed start). Also
   note that shared/free-tier Photon lines cannot INITIATE conversations
   with numbers that never texted the line — that's Photon-side policy, not

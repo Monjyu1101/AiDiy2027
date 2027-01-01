@@ -3,7 +3,7 @@ import { Minimatch } from "minimatch";
 import path from "path";
 import { type Static, Type } from "typebox";
 import type { ExtensionContext, ToolDefinition } from "../extensions/types.ts";
-import { pathExists, resolveToCwd } from "./path-utils.ts";
+import { existing, findExisting, localEntry, lookupFailure, pathExists, readCandidates } from "./path-utils.ts";
 import { findRenderers } from "./renderers/find.ts";
 import { type TypeBoxAgentTool, wrapToolDefinition } from "./tool-definition-wrapper.ts";
 import { DEFAULT_MAX_BYTES, formatSize, type TruncationResult, truncateHead } from "./truncate.ts";
@@ -79,9 +79,22 @@ export function createFindToolDefinition(
 			ctx?: ExtensionContext,
 		) {
 			checkSearchAbort(signal);
-			const searchPath = resolveToCwd(searchDir || ".", ctx?.cwd || cwd);
+			const lookup = await findExisting(
+				readCandidates(searchDir || ".", ctx?.cwd || cwd),
+				customOps ? existing((candidate) => customOps.exists(candidate)) : localEntry,
+				signal,
+			);
+			checkSearchAbort(signal);
+			if (lookup.kind === "failed") throw lookupFailure(lookup.candidate, lookup.error);
+			const searchPath = lookup.candidate.absolutePath;
 			const effectiveLimit = Number.isFinite(limit) ? Math.max(1, Math.floor(limit!)) : DEFAULT_LIMIT;
-			if (!(await (customOps?.exists ?? pathExists)(searchPath))) throw new Error(`Path not found: ${searchPath}`);
+			if (
+				lookup.kind === "missing" ||
+				(lookup.kind === "unchecked" && !(await (customOps ? customOps.exists(searchPath) : pathExists(searchPath))))
+			) {
+				throw new Error(`Path not found: ${searchPath}`);
+			}
+			checkSearchAbort(signal);
 			const results: string[] = [];
 			let count = 0;
 			let outputBytes = 0;

@@ -1,11 +1,11 @@
 # Native MCP Client
 
-AiDiy Hermes has a built-in MCP client that connects to MCP servers at startup, discovers their tools, and makes them available as first-class tools the agent can call directly. No bridge CLI needed -- tools from MCP servers appear alongside built-in tools like `terminal`, `read_file`, etc.
+Hermes Agent has a built-in MCP client that connects to MCP servers at startup, discovers their tools, and makes them available as first-class tools the agent can call directly. No bridge CLI needed -- tools from MCP servers appear alongside built-in tools like `terminal`, `read_file`, etc.
 
 ## When to Use
 
 Use this whenever you want to:
-- Connect to MCP servers and use their tools from within AiDiy Hermes
+- Connect to MCP servers and use their tools from within Hermes Agent
 - Add external capabilities (filesystem access, GitHub, databases, APIs) via MCP
 - Run local stdio-based MCP servers (npx, uvx, or any command)
 - Connect to remote HTTP/StreamableHTTP MCP servers
@@ -15,16 +15,14 @@ For ad-hoc, one-off MCP tool calls from the terminal without configuring anythin
 
 ## Prerequisites
 
-- **mcp Python package** -- optional dependency; install with `pip install mcp`. If not installed, MCP support is silently disabled.
+- **MCP Python dependencies** — included in the standard PM install through the `all` extra. Use PM to add the `mcp` extra.
 - **Node.js** -- required for `npx`-based MCP servers (most community servers)
 - **uv** -- required for `uvx`-based MCP servers (Python-based servers)
 
 Install the MCP SDK:
 
 ```bash
-pip install mcp
-# or, if using uv:
-uv pip install mcp
+python -c "import pm; pm.sync_venv(['mcp'], explicit=True)"
 ```
 
 ## Quick Start
@@ -38,7 +36,7 @@ mcp_servers:
     args: ["mcp-server-time"]
 ```
 
-Restart AiDiy Hermes. On startup it will:
+Restart Hermes Agent. On startup it will:
 1. Connect to the server
 2. Discover available tools
 3. Register them with the prefix `mcp_time_*`
@@ -93,7 +91,7 @@ Note: A server config must have either `command` (stdio) or `url` (HTTP), not bo
 
 ### Startup Discovery
 
-When AiDiy Hermes starts, `discover_mcp_tools()` is called during tool initialization:
+When Hermes Agent starts, `discover_mcp_tools()` is called during tool initialization:
 
 1. Reads `mcp_servers` from `~/.hermes/config.yaml`
 2. For each server, spawns a connection in a dedicated background event loop
@@ -187,7 +185,7 @@ If an MCP tool call fails, any credential-like patterns in the error message are
 - GitHub PATs (`ghp_...`)
 - OpenAI-style keys (`sk-...`)
 - Bearer tokens
-- Generic `token=`, `key=`, `API_KEY=`, `password=`, `secret=` patterns
+- Generic assignments to `token`, `key`, `API_KEY`, `password` and `secret` names
 
 ## Troubleshooting
 
@@ -196,7 +194,7 @@ If an MCP tool call fails, any credential-like patterns in the error message are
 The `mcp` Python package is not installed. Install it:
 
 ```bash
-pip install mcp
+python -c "import pm; pm.sync_venv(['mcp'], explicit=True)"
 ```
 
 ### "No MCP servers configured"
@@ -213,17 +211,20 @@ Common causes:
 
 ### "MCP server 'X' requires HTTP transport but mcp.client.streamable_http is not available"
 
-Your `mcp` package version doesn't include HTTP client support. Upgrade:
+The parenthesized cause, when present, is the import's own error. A transient failure (two
+threads importing the SDK at once, or a dependency mid-swap during an update) is retried on the
+next connect attempt, so it recovers without a restart. If the error persists, the MCP
+dependencies are damaged; rebuild the recorded environment through PM:
 
 ```bash
-pip install --upgrade mcp
+hermes pm repair
 ```
 
 ### Tools not appearing
 
 - Check that the server is listed under `mcp_servers` (not `mcp` or `servers`)
 - Ensure the YAML indentation is correct
-- Look at AiDiy Hermes startup logs for connection messages
+- Look at Hermes Agent startup logs for connection messages
 - Tool names are prefixed with `mcp_{server}_{tool}` -- look for that pattern
 
 ### Connection keeps dropping
@@ -263,9 +264,11 @@ mcp_servers:
     command: "npx"
     args: ["-y", "@modelcontextprotocol/server-github"]
     env:
-      GITHUB_PERSONAL_ACCESS_TOKEN: "ghp_xxxxxxxxxxxxxxxxxxxx"
+      GITHUB_PERSONAL_ACCESS_TOKEN: "${GITHUB_PERSONAL_ACCESS_TOKEN}"
     timeout: 60
 ```
+
+`${VAR}` placeholders resolve from the environment (which includes `~/.hermes/.env`) when the server connects, so the token itself never sits in `config.yaml`.
 
 Registers tools like `mcp_github_list_issues`, `mcp_github_create_pull_request`, etc.
 
@@ -276,7 +279,7 @@ mcp_servers:
   company_api:
     url: "https://mcp.mycompany.com/v1/mcp"
     headers:
-      Authorization: "Bearer sk-xxxxxxxxxxxxxxxxxxxx"
+      Authorization: "Bearer ${COMPANY_API_KEY}"
       X-Team-Id: "engineering"
     timeout: 180
     connect_timeout: 30
@@ -292,18 +295,18 @@ mcp_servers:
 
   filesystem:
     command: "npx"
-    args: ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"]
+    args: ["-y", "@modelcontextprotocol/server-filesystem", "/path/to/allowed/dir"]
 
   github:
     command: "npx"
     args: ["-y", "@modelcontextprotocol/server-github"]
     env:
-      GITHUB_PERSONAL_ACCESS_TOKEN: "ghp_xxxxxxxxxxxxxxxxxxxx"
+      GITHUB_PERSONAL_ACCESS_TOKEN: "${GITHUB_PERSONAL_ACCESS_TOKEN}"
 
   company_api:
     url: "https://mcp.internal.company.com/mcp"
     headers:
-      Authorization: "Bearer sk-xxxxxxxxxxxxxxxxxxxx"
+      Authorization: "Bearer ${COMPANY_API_KEY}"
     timeout: 300
 ```
 
@@ -328,10 +331,11 @@ mcp_servers:
       max_rpm: 10             # max requests per minute
       allowed_models: []      # model whitelist (empty = all)
       max_tool_rounds: 5      # tool loop limit (0 = disable)
+      expose_client_tools: false # advertise extended sampling.tools capability
       log_level: "info"       # audit verbosity
 ```
 
-Servers can also include `tools` in sampling requests for multi-turn tool-augmented workflows. The `max_tool_rounds` config prevents infinite tool loops. Per-server audit metrics (requests, errors, tokens, tool use count) are tracked via `get_mcp_status()`.
+Servers can also include `tools` in sampling requests for multi-turn tool-augmented workflows. The `max_tool_rounds` config prevents infinite tool loops. Hermes does not advertise the extended `sampling.tools` client capability unless `expose_client_tools: true` is set, because some strict MCP servers reject unknown sampling sub-capabilities during initialization. Most servers only need normal sampling; enable `expose_client_tools` only for servers that explicitly support sampling tool callbacks. Per-server audit metrics (requests, errors, tokens, tool use count) are tracked via `get_mcp_status()`.
 
 Disable sampling for untrusted servers with `sampling: { enabled: false }`.
 

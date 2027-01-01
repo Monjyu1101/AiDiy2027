@@ -30,7 +30,7 @@ _path_spec = importlib.util.spec_from_file_location("aidiy_gemini_setup_path", P
 _path_helper = importlib.util.module_from_spec(_path_spec)
 _path_spec.loader.exec_module(_path_helper)
 
-PIN = "3b93d2adadb078e516eb71c51b97d5150ff05c15"
+PIN = "00d49bae856eb7a2d3b722ec0830fce3f00dac5c"
 
 
 class Colors:

@@ -18,6 +18,7 @@ setup・起動・検証・モデル設定などの HowTo は [command_pi,AiDiy�
 |---|---|
 | `aidiy/aidiy_pi.ts` | AiDiy 用起動入口、引数、初期モデル |
 | `aidiy/aidiy-providers.ts` | AiDiy モデル・キー・MCP・最終選択の連携 |
+| `aidiy/aidiy-auth.ts` | 資格情報を表示・更新しない `auth check` |
 | `aidiy/aidiy-oauth.ts` | Codex / Grok の共有ログイン |
 | `aidiy/aidiy-cli.ts` / `aidiy-cli.py` | 既存 CodeAI 基盤への外部CLI委譲 |
 | `aidiy/aidiy-mode.ts` | YOLO / read-only の実行制約 |
@@ -29,6 +30,7 @@ setup・起動・検証・モデル設定などの HowTo は [command_pi,AiDiy�
 ## 変更時の基本方針
 
 - AiDiy 固有の処理は原則 `aidiy/` に置き、upstream 側の変更は必要最小限にする。既存の AiDiy-Pi ロゴを維持する。
+- `--version` と対話画面は `DISPLAY_VERSION`（`1.12.0 (2026.12.31) + AiDiy`）を共用する。通信と依存の版には日付を付けず、`VERSION` を使う。
 - Node のソース実行と source resolver を維持する。日常の検証のためだけに配布ビルドを追加しない。
 - AiDiy のモデル区分・設定キー・CodeAI 実行基盤を再利用し、独自の設定や別の認証保存先を増やさない。
 - キー・トークン・認証ファイルの内容をログ、テスト証跡、コミットに含めない。read-only の制限を弱めない。
@@ -41,7 +43,7 @@ setup・起動・検証・モデル設定などの HowTo は [command_pi,AiDiy�
 
 ## ライセンスと upstream
 
-同梱 Pi の [LICENSE](LICENSE)（MIT、Mario Zechner）と各第三者資材の表示を維持します。
+同梱 Pi の [LICENSE](LICENSE)（MIT、Mario Zechner / Earendil Inc.）と各第三者資材の表示を維持します。
 AiDiy 独自部分の利用条件は [リポジトリルートの LICENSE](../LICENSE) に従います。両者を混同してライセンス表示を一括置換しません。
 
 upstream の寄稿承認制度、GitHub 運用、リリース指示、ローカル開発拡張は AiDiy の運用ルールではありません。

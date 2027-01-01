@@ -592,8 +592,8 @@ async function openTransport(pair, config, onClose, signal) {
   let selected=false;
   const eyes=autonomousEyes();
   const capture=(repeat=false)=>{
-    const {telemetry,wheels,lcd}=controls.status();
-    const snapshot=voiceObservation(displayed,telemetry,performance.now(),wheels,!repeat);
+    const {telemetry,lcd}=controls.status();
+    const snapshot=voiceObservation(displayed,telemetry,performance.now(),!repeat);
     if(snapshot && selected && lcd) snapshot.display=true;
     return snapshot;
   };
@@ -721,21 +721,23 @@ async function openTransport(pair, config, onClose, signal) {
       }
       tracker?.observe();
       const state=tracker?.status();
-      const sound=audio?.status(),t=controls.status().telemetry;
+      const sound=audio?.status(),{telemetry:t,wheels}=controls.status();
       controls.setEyes(eyes.read(selected,state,t,sound));
-      if(!config.autonomy?.log || sound?.mode!=="AI自律") {lastMotion=lastMode=null;return;}
+      // AI自律の選択は手動に戻った後も残る。手動運転をAIの判断結果として扱わない。
+      if(!config.autonomy?.log || sound?.mode!=="AI自律" || !state?.automatic) {lastMotion=lastMode=null;return;}
       const mode=state?.voiceOnly ? "音声指示待ち" : state?.holding ? "操縦保留" : "待機";
       if(lastMode!==mode) {
         config.autonomy.log("状態",{操縦:mode,...(state?.holding ? {理由:state.holding} : {})});
         lastMode=mode;
       }
+      if(t && t.方向!=="停止") config.autonomy.observeDrive?.(t);
       if(!t || t.方向===lastMotion) return;
       lastMotion=t.方向;
-      config.autonomy.log("車体応答",{モード:t.モード,方向:t.方向,左輪:t.左輪出力率,右輪:t.右輪出力率,距離:t.距離});
+      config.autonomy.log("車体応答",{モード:t.モード,方向:t.方向,車輪有効:wheels,左輪:t.左輪出力率,右輪:t.右輪出力率,距離:t.距離});
     }});
     config.trace?.step("devices");
     const soundDevices=await controls.start();
-    if(!await controls.setWheels(config.wheels!==false)) throw Error("車体のタイヤ設定を確認できません。");
+    if(!await controls.setWheels(config.wheels!==false)) throw Error("車体の車輪設定を確認できません。");
     // 実データ用TLSを開く前に両機器の選択を適用。休止状態で1フレームも流さない。
     if((!cameraOn && !await controls.media("車載カメラ",false)) ||
        (!micOn && !await controls.media("マイク",false))) throw Error("入力機器の休止を確認できません。");
@@ -762,15 +764,15 @@ async function openTransport(pair, config, onClose, signal) {
     vid.on("data",data=>{ try { receive(data); } catch {close("映像データが不正・停止");} });
     await secure(vid,"映像側のTLS接続に失敗しました。");
     if (!active) throw Error("接続を終了しました。");
-    if(faceCapable) tracker=faces.faceControl({control:controls,
+    if(faceCapable) tracker=faces.faceControl({control:controls,preferences:config.preferences,
       onPilot:on=>{
         selected=on;
         if(!on) controls.setEyes(eyes.read(false));
-        audio?.pilot(on && micOn);
+        audio?.pilot(on && (micOn || audio.status().textOnly));
       },
       audioReady:()=>{
         const state=audio?.status();
-        return !!(micOn && state?.mic && state.speaker && !state.closed);
+        return !!(state?.speaker && !state.closed && (micOn ? state.mic : state.textOnly));
       },
       focused:config.focused ?? (()=>false),lowPower:config.lowPower,fail:close,
       prepare:current=>prepareModule(config.ca,"自律操縦",current,config.programDir),
@@ -780,13 +782,15 @@ async function openTransport(pair, config, onClose, signal) {
     vid.write(robo.encode({role:"video",token:config.token,session,device:"車載カメラ",...(faceCapable?{face:faces.FORMAT}:{}),
       protocol:robo.protocol,version:robo.version}));
     if(soundDevices) audio=sound.openAudio(opts,{session,token:config.token,speaker:soundDevices.speaker,
-      monitor:pcm=>{if(micOn) config.onAudio?.(pcm);},request:controls.requestPlayback,
+      monitor:pcm=>{if(micOn) config.onAudio?.(pcm);},
+      request:(id,transfer,current)=>controls.requestPlayback(id,transfer,current,micOn),
       trace:config.trace?.pilot,
-      autonomy:config.autonomy,operate:(operation,onMotion,confirmed)=>tracker?.voiceCommand(operation,onMotion,()=>{
+      autonomy:config.autonomy,operate:(operation,onMotion,confirmed,options)=>tracker?.voiceCommand(operation,onMotion,result=>{
         // 0.1秒の指令でも、確定した一手は通信確認の周期をまたいで表示する。
-        if(selected) eyes.movement(operation);
-        confirmed?.();
-      }),capture});
+        if(selected && operation!=="測距") eyes.movement(operation);
+        confirmed?.(result);
+      },options),capture});
+    if(tracker && !await tracker.syncSettings(false)) throw Error("リモコン設定を確認できません。");
     const trackingStatus=()=>tracker?.status() ?? null;
     config.checkDeadline?.();
     ready=true;
@@ -795,7 +799,7 @@ async function openTransport(pair, config, onClose, signal) {
       close, observe:controls.observe, syncTiming:()=>endTiming ?? controls.syncTiming(),
       setWheels:controls.setWheels,
       expression:value=>active && selected && eyes.show(value),
-      track:on=>cameraOn && !mediaChanging && (tracker?.track(on) ?? false),
+      preference:(key,value)=>tracker?.preference(key,value) ?? false,
       async media(device,enabled) {
         if(!active || mediaChanging || resetting || !["車載カメラ","マイク"].includes(device) ||
            typeof enabled!=="boolean") return false;
@@ -817,7 +821,7 @@ async function openTransport(pair, config, onClose, signal) {
           if(camera) cameraOn=enabled;
           else {
             micOn=enabled;
-            if(!micOn) audio?.setMode("オフ");
+            audio?.setMode("オフ");
           }
           if(cameraOn) vid.setTimeout(3500);
           audio?.pilot(selected && micOn);
@@ -841,7 +845,8 @@ async function openTransport(pair, config, onClose, signal) {
         if(on && (!micOn || !sound?.mic || !sound.speaker || sound.closed)) return false;
         return controls.setEcho(on);
       },
-      async audioMode(mode,announce=false) {
+      async audioMode(mode,announce=false,preferenceOnly=false) {
+        if(preferenceOnly && !selected && sound.validMode(mode)) return tracker?.changeVoiceMode(mode==="AI自律") ?? false;
         if(!await setAudioMode(mode)) return false;
         if(announce && micOn) void audio?.announceMode(mode);
         return true;
@@ -861,7 +866,7 @@ async function openTransport(pair, config, onClose, signal) {
         current=>prepareRemoval(config.ca,device,current,config.programDir)),
       async initialize(){
         if(resetting) return null;
-        if(tracker && !await tracker.stopTracking()) return null;
+        if(tracker && !await tracker.pilot(false)) return null;
         resetting=true;
         latest=pendingFrame=displayed=null;
         try { return await controls.initialize(); }
@@ -904,14 +909,13 @@ async function openTransport(pair, config, onClose, signal) {
     throw e;
   }
   async function setAudioMode(mode) {
-    if(!active || !sound.validMode(mode) || !micOn && mode!=="オフ" ||
+    if(!active || mediaChanging || !sound.validMode(mode) ||
        !cameraOn && mode==="AI自律") return false;
-    if(!audio) return mode==="オフ";
-    const previous=audio.status().mode;
-    if(!audio.setMode(mode)) return false;
-    if(previous===mode) return true;
+    if(!audio) return mode==="オフ" && !!await tracker?.changeVoiceMode(false);
+    const previous=audio.status();
+    if(!audio.setMode(mode,!micOn)) return false;
     if(tracker && await tracker.changeVoiceMode(mode==="AI自律")) return true;
-    audio.setMode(previous);
+    audio.setMode(previous.mode,previous.textOnly);
     return false;
   }
 }

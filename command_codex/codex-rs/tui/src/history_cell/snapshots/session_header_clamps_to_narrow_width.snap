@@ -4,7 +4,7 @@ assertion_line: 1867
 expression: "render_lines(&lines).join(\"\\n\")"
 ---
 
-  >_ AiDiy CODEX (vtest)
+  >_ AiDiy CODEX test
       █    ██            ██  █  ██  ███ █ █
      █ █ █ █ █ █ █ █    █   █ █ █ █ █   █ █
      ███   █ █   █ █ ██ █   █ █ █ █ ██   █

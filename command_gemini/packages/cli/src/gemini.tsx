@@ -82,6 +82,10 @@ import {
   initializeApp,
   type InitializationResult,
 } from './core/initializer.js';
+import {
+  applyIdeTrustToSettings,
+  syncInitialIdeTrust,
+} from './core/ideTrust.js';
 import { validateAuthMethod } from './config/auth.js';
 import { runAcpClient } from './acp/acpStdioTransport.js';
 import { validateNonInteractiveAuth } from './validateNonInterActiveAuth.js';
@@ -626,25 +630,14 @@ export async function main() {
     if (switchedModel && !aidiyGeminiSelectableModels(true).includes(route.id)) {
       throw new Error('選択したモデルは Diag の Gemini 一覧にありません。');
     }
-    const auth =
+    settings.setAiDiyAuthType(
       route.provider === 'google_oauth'
         ? AuthType.LOGIN_WITH_GOOGLE
-        : aidiyBridgeProvider(route.provider) ? AuthType.GATEWAY : AuthType.USE_GEMINI;
-    if (
-      settings.merged.security.auth.enforcedType &&
-      settings.merged.security.auth.enforcedType !== auth
-    ) {
-      throw new Error(
-        '選択したプロバイダは組織の認証設定で許可されていません。',
-      );
-    }
-    if (settings.merged.security.auth.useExternal) {
-      throw new Error(
-        'AiDiy のプロバイダ選択では外部認証設定を使用できません。',
-      );
-    }
+        : aidiyBridgeProvider(route.provider)
+          ? AuthType.GATEWAY
+          : AuthType.USE_GEMINI,
+    );
     process.env['AIDIY_GEMINI_PROVIDER'] = route.provider;
-    settings.merged.security.auth.selectedType = auth;
     argv.model = route.model;
   }
 
@@ -721,6 +714,16 @@ export async function main() {
     }
   }
 
+  if (
+    !argv.listExtensions &&
+    !argv.listSessions &&
+    !argv.deleteSession &&
+    !argv.listModels
+  ) {
+    await syncInitialIdeTrust(settings.merged);
+    applyIdeTrustToSettings(settings);
+  }
+
   const partialConfig = await loadCliConfig(settings.merged, sessionId, argv, {
     projectHooks: settings.workspace.settings.hooks,
     skipExtensions: true,
@@ -781,21 +784,6 @@ export async function main() {
   // Set remote admin settings if returned from CCPA.
   if (remoteAdminSettings) {
     settings.setRemoteAdminSettings(remoteAdminSettings);
-    if (aidiyGeminiRoot() && !argv.isCommand) {
-      const auth =
-        process.env['AIDIY_GEMINI_PROVIDER'] === 'google_oauth'
-          ? AuthType.LOGIN_WITH_GOOGLE
-          : aidiyBridgeProvider() ? AuthType.GATEWAY : AuthType.USE_GEMINI;
-      if (
-        settings.merged.security.auth.enforcedType &&
-        settings.merged.security.auth.enforcedType !== auth
-      ) {
-        throw new Error(
-          '選択したプロバイダは組織の認証設定で許可されていません。',
-        );
-      }
-      settings.merged.security.auth.selectedType = auth;
-    }
     if (process.send) {
       process.send({
         type: 'admin-settings-update',
@@ -876,11 +864,12 @@ export async function main() {
 
       const sandboxArgs = injectStdinIntoArgs(process.argv, stdinData);
 
-      // Resolve folder trust before entering the sandbox, because the macOS
-      // Seatbelt profiles deny the sandboxed process access to the trusted
-      // folders file. A cancelled prompt or failed save throws a FatalError,
-      // which the main().catch handler in index.ts prints before exiting with
-      // its exit code.
+      // Resolve folder trust before entering the sandbox, for every sandbox
+      // method: the sandboxed process can't read or update the host trusted
+      // folders file, and the launcher needs the decision to choose which
+      // project sandbox files to apply. A cancelled prompt or failed save
+      // throws a FatalError, which the main().catch handler in index.ts prints
+      // before exiting with its exit code.
       await resolveFolderTrustForSandbox({
         sandboxCommand: sandboxConfig.command,
         settings,
@@ -902,6 +891,10 @@ export async function main() {
   // to run Gemini CLI. It is now safe to perform expensive initialization that
   // may have side effects.
   {
+    if (!argv.listExtensions && !argv.listSessions && !argv.deleteSession) {
+      applyIdeTrustToSettings(settings);
+    }
+
     const loadConfigHandle = startupProfiler.start('load_cli_config');
     config = await loadCliConfig(settings.merged, sessionId, argv, {
       projectHooks: settings.workspace.settings.hooks,
@@ -1103,7 +1096,9 @@ export async function main() {
       }
     }
 
-    if (input) await rejectAiDiyGeminiInput(config.getTargetDir(), input);
+    if (input && aidiyGeminiRoot()) {
+      await rejectAiDiyGeminiInput(config.getTargetDir(), input);
+    }
 
     // Fire SessionStart hook through MessageBus (only if hooks are enabled)
     // Must be called AFTER config.initialize() to ensure HookRegistry is loaded

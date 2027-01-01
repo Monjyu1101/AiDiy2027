@@ -1,5 +1,6 @@
-"""Tiny:bit と PieCar の共通 CLI。専用環境と配布ファイルは製品別。"""
+"""Robo の共通 CLI。専用環境と配布ファイルは製品別。"""
 from contextlib import contextmanager
+import errno
 from hashlib import sha256
 import os
 from pathlib import Path
@@ -11,7 +12,7 @@ from urllib.request import Request, urlopen
 import venv
 
 import _robo_launcher as launcher
-from _robo_electron import check_closed, install_piecar, setup_reuse
+from _robo_electron import check_closed, install_piecar, setup_reuse, stop_for_cleanup
 from _robo_messages import error, header, info, ok, warn
 
 PIECAR = Path(__file__).resolve().parent / "piecar"
@@ -112,20 +113,75 @@ def _確認(path, *, root=PIECAR):
         raise ValueError(f"PieCar の作業場所にリンクがあります: {path}")
 
 
+def remove_owned_workspace(work, label):
+    """各機種で所有印を確認した後に呼ぶ。削除に失敗した場合は所有印を残して再試行できるようにする。"""
+    stop_for_cleanup(work, label)
+    marker = work / ".owner"
+    children = [child for child in work.iterdir() if child != marker]
+    for child in children:
+        if child.is_symlink() or child.resolve() != child:
+            raise ValueError(f"{label} の専用環境にリンクがあります: {child}")
+    info(f"専用環境と一時ビルドを削除します: {work}")
+    for child in children:
+        if child.is_dir():
+            shutil.rmtree(child)
+        else:
+            child.unlink()
+    marker.unlink()
+    work.rmdir()
+
+
+@contextmanager
+def workspace_lock(lock, label):
+    """作業中だけ OS で排他し、異常終了後の空のロックフォルダは再利用する。"""
+    if lock.is_symlink() or lock.resolve() != lock:
+        raise ValueError(f"{label} の作業ロックがリンクです。")
+    lock.mkdir(exist_ok=True)
+    busy = f"{label} の別の処理が実行中です。"
+    if any(lock.iterdir()):
+        raise ValueError(busy)
+    if os.name == "nt":
+        # Windows はプロセスが強制終了された場合も最後のハンドルと一緒に印を消す。
+        try:
+            fd = os.open(lock / "active", os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_TEMPORARY)
+        except FileExistsError:
+            raise ValueError(busy) from None
+        try:
+            yield
+        finally:
+            os.close(fd)
+            try:
+                lock.rmdir()
+            except OSError as exc:
+                # ハンドルを閉じた直後に次の処理が取得・解放した場合。
+                if exc.errno not in (errno.ENOENT, errno.ENOTEMPTY):
+                    raise
+        return
+
+    import fcntl
+    fd = os.open(lock, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError(busy) from None
+        if not os.path.samestat(os.fstat(fd), lock.lstat()):
+            raise ValueError(busy)
+        try:
+            yield
+        finally:
+            lock.rmdir()
+    finally:
+        os.close(fd)
+
+
 @contextmanager
 def _排他(root):
     _確認(root, root=root)
     if not root.is_dir():
         raise ValueError("PieCar フォルダがありません。")
-    lock = root / ".piecar.lock"
-    try:
-        lock.mkdir()
-    except FileExistsError:
-        raise ValueError("PieCar の別の処理が実行中です。異常終了時は処理終了を確認してから .piecar.lock を確認してください。") from None
-    try:
+    with workspace_lock(root / ".piecar.lock", "PieCar"):
         yield root / ".piecar"
-    finally:
-        lock.rmdir()
 
 
 def _環境確認(work, root, owner=OWNER):
@@ -254,21 +310,11 @@ def build_piecar(replace=False, root=PIECAR):
 def cleanup_piecar(root=PIECAR):
     label, program, owner = "PieCar", launcher.PIECAR, OWNER
     with _排他(root) as work:
-        check_closed(work, label)
         if not _exists(work):
             launcher.remove(root, program)
             info("削除する専用環境はありません。")
             return
-        marker = _環境確認(work, root, owner)
-        children = [child for child in work.iterdir() if child != marker]
-        for child in children:
-            _確認(child, root=root)
-        for child in children:
-            if child.is_dir():
-                shutil.rmtree(child)
-            else:
-                child.unlink()
-        marker.unlink()
-        work.rmdir()
+        _環境確認(work, root, owner)
+        remove_owned_workspace(work, label)
         launcher.remove(root, program)
         ok(f"{label} 専用環境を削除しました。生成済みイメージとOSキャッシュは残しています。")

@@ -149,7 +149,7 @@ async function replaceChecked(file,before,after) {
 
 function allowRequest(call) {
   if(!call || !["調査","変更"].includes(call.種類) || typeof call.発話!=="string" ||
-     !call.発話.trim() || call.発話.length>200 || /[\u0000-\u001f\u007f]/u.test(call.発話) ||
+     !call.発話.trim() || call.発話.length>200 || /\p{Cc}/u.test(call.発話.replaceAll("\n","")) ||
      (call.対象!=="速度設定" && !sourceNames.has(call.対象))) return false;
   return call.種類==="調査" || !/しないで|やめて|禁止|取り消|[?？]|不要|だったら|という例|と言って/.test(call.発話);
 }

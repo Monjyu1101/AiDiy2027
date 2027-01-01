@@ -14,6 +14,7 @@
 //   3. それ以外は前回選んだモデル（aidiy_model.json）、無ければ openai_oauth/gpt-6.2-sol
 //      OpenAI OAuth が未ログインなら、FreeAI（Gemini）の先頭モデルへ退避する
 
+import { applyAgentDirArg } from "../packages/coding-agent/src/cli/agent-dir-arg.ts";
 import { setupCli } from "../packages/coding-agent/src/cli/setup.ts";
 import { parseArgs } from "../packages/coding-agent/src/cli/args.ts";
 import { main } from "../packages/coding-agent/src/main.ts";
@@ -96,25 +97,33 @@ export function aidiyArgs(input: string[]): string[] {
 	return model ? ["--model", model, ...args] : args;
 }
 
-enableAidiyAuthPolicy();
 setupCli();
 // 実行中の Pi から見た作業フォルダは、aidiy_pi を起動したフォルダ（プロジェクト）のまま。
 let mode: ReturnType<typeof aidiyModeArgs>;
 let startupArgs: string[];
 try {
-	mode = aidiyModeArgs(process.argv.slice(2));
-	if (parseArgs(mode.args).apiKey) throw new Error("API キーは _config/AiDiy_key.json に設定してください（--api-key は使用できません）。");
+	// サブコマンド判定と前回モデルの復元より先に、Pi 本体と同じ設定フォルダを確定する。
+	const agentDir = applyAgentDirArg(process.argv.slice(2));
+	if (agentDir.kind === "error") throw new Error(agentDir.message);
+	mode = aidiyModeArgs(agentDir.args);
+	enableAidiyAuthPolicy(mode.readOnly);
+	if (parseArgs(mode.args).apiKey !== undefined) throw new Error("API キーは _config/AiDiy_key.json に設定してください（--api-key は使用できません）。");
 	startupArgs = aidiyArgs(mode.args);
 } catch (error) {
 	console.error(`[aidiy_pi] ${error instanceof Error ? error.message : String(error)}`);
 	process.exit(2);
 }
-await main(startupArgs, {
-	extensionFactories: [{
-		name: "aidiy",
-		factory: (pi) => {
-			aidiyModeExtension(pi, mode.readOnly);
-			aidiyExtension(pi, { readOnly: mode.readOnly, noMcp: parseArgs(startupArgs).noMcp });
-		},
-	}],
-});
+if (startupArgs[0] === "auth") {
+	const { runAidiyAuth } = await import("./aidiy-auth.ts");
+	process.exitCode = await runAidiyAuth(startupArgs);
+} else {
+	await main(startupArgs, {
+		extensionFactories: [{
+			name: "aidiy",
+			factory: (pi) => {
+				aidiyModeExtension(pi, mode.readOnly);
+				aidiyExtension(pi, { readOnly: mode.readOnly, noMcp: parseArgs(startupArgs).noMcp });
+			},
+		}],
+	});
+}

@@ -1,0 +1,2262 @@
+diff --git a/agent/gemini_model_family.py b/agent/gemini_model_family.py
+index 5409734945813d8fd21b1c6bd526afb81205fe6a..8d9f53b3bb91bb3096f5b21834dbaf7b18de66d7 100644
+--- a/agent/gemini_model_family.py
++++ b/agent/gemini_model_family.py
+@@ -125,6 +125,8 @@ def build_gemini_thinking_config(model: str, reasoning_config: dict | None) -> d
+             else GEMINI4_THINKING_LEVELS
+         )
+         disabled = reasoning_config.get("enabled") is False or effort == "none"
++        if normalized_model.startswith(("gemini-helium", "gemini-4-helium", "gemini-4-neon")):
++            levels = (*levels, "xhigh")
+         level = levels[0] if disabled else clamp_effort(effort, levels)
+         return {"includeThoughts": not disabled, "thinkingLevel": level if level in levels else "medium"}
+     if reasoning_config.get("enabled") is False or effort == "none":
+@@ -140,6 +142,12 @@ def build_gemini_thinking_config(model: str, reasoning_config: dict | None) -> d
+         return thinking_config
+     if effort not in {"minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"}:
+         effort = "medium"
++    if effort == "minimal" and normalized_model in {
++        "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3-flash-preview",
++    }:
++        return {"includeThoughts": True, "thinkingLevel": "minimal"}
++    if normalized_model == "gemini-3.1-pro-preview" and effort == "medium":
++        return {"includeThoughts": True, "thinkingLevel": "medium"}
+     if gemini_uses_thinking_level(normalized_model):
+         if "pro" in normalized_model:
+             thinking_config["thinkingLevel"] = "high" if effort in _HIGH_EFFORTS else "low"
+diff --git a/agent/model_metadata.py b/agent/model_metadata.py
+index 6faee39cc8e97d760b89d174a4e17d0c6d9eb1df..014a0793717b74b9e4369e50ddfa859321cad8d4 100644
+--- a/agent/model_metadata.py
++++ b/agent/model_metadata.py
+@@ -1853,6 +1853,10 @@ def _resolve_codex_oauth_context_length_with_source(model: str, access_token: st
+         return (bumped or ctx), source
+     # The catalog knows only the base slug: drop ``-900k`` and any ``vendor/`` namespace display/aux callers pass.
+     lookup_bare = _bare_codex_slug(model_bare).removesuffix(CODEX_CONTEXT_VARIANT_SUFFIX)
++    from hermes_cli.aidiy_model_catalog import catalog_path, read_model_capabilities
++    diag_ctx, _ = read_model_capabilities(catalog_path(), "openai_oauth", lookup_bare)
++    if diag_ctx is not None:
++        return diag_ctx, "diag"
+     catalog_max = None
+     if access_token:
+         live, fresh_probe = _fetch_codex_oauth_context_lengths_with_source(access_token, base_url=base_url)
+@@ -2166,6 +2170,21 @@ def get_model_context_length(
+     # a generic family default. Mirrors the validation path's base/suffix split
+     # in hermes_cli.models.validate_requested_model.
+     model = _strip_openrouter_routing_variant(model, base_url=base_url, provider=provider)
++    from hermes_cli.aidiy_model_catalog import catalog_path, read_model_capabilities, runtime_catalog_key
++    diag_route = runtime_catalog_key(provider, base_url)
++    if diag_route:
++        diag_ctx, _ = read_model_capabilities(catalog_path(), diag_route, model)
++        if diag_route == "google_chat" and provider == "custom":
++            free_ctx, _ = read_model_capabilities(catalog_path(), "freeai_chat", model)
++            if free_ctx is not None:
++                diag_ctx = min(diag_ctx, free_ctx) if diag_ctx is not None else free_ctx
++        if diag_ctx is not None:
++            return diag_ctx
++
++    if provider in {"grok_oauth", "xai-oauth"} and base_url_hostname(base_url) in {"api.x.ai", "cli-chat-proxy.grok.com"}:
++        grok_ctx, _ = read_model_capabilities(catalog_path(), "grok_oauth", model)
++        if grok_ctx is not None:
++            return grok_ctx
+     # Endpoint-scoped metadata goes AHEAD of the persistent cache so a value learned on a
+     # multiplexed provider's other endpoint cannot override it.
+     endpoint_context = _endpoint_scoped_context_length(model, base_url)
+diff --git a/agent/transports/chat_completions.py b/agent/transports/chat_completions.py
+index 8ecac6ded764a83f03101dfb51e73a5a48c2770b..4bb6d3966b6734782d4a7fc5bfbce70bc973274b 100644
+--- a/agent/transports/chat_completions.py
++++ b/agent/transports/chat_completions.py
+@@ -345,8 +345,36 @@ def _base_kwargs(model: str, sanitized: list, tools: Any, params: dict, profile:
+     return api_kwargs
+ 
+ 
++def _aidiy_first_party_effort(base_url: str, model: str, config: dict | None) -> str | None:
++    if not isinstance(config, dict):
++        return None
++    from hermes_cli.aidiy_model_catalog import catalog_path, read_model_capabilities, runtime_catalog_key
++    route = runtime_catalog_key("custom", base_url)
++    if not route:
++        return None
++    _, allowed = read_model_capabilities(catalog_path(), route, model)
++    # FreeAI is the same Google API with a separately selected key.
++    if allowed is None and route == "google_chat":
++        _, allowed = read_model_capabilities(catalog_path(), "freeai_chat", model)
++    effort = "none" if config.get("enabled") is False else requested_effort(config)
++    return effort if allowed and effort in allowed else None
++
++
+ def _finish_kwargs(api_kwargs: dict[str, Any], sanitized: list, params: dict, compat) -> dict[str, Any]:
+     """Tail shared by both build paths: content-addressed prompt_cache_key, then return."""
++    # 直結時は Diag にある強度を両方の経路で同じように送る。
++    effort = _aidiy_first_party_effort(params.get("base_url"), api_kwargs.get("model", ""),
++                                      params.get("reasoning_config"))
++    if effort is not None:
++        api_kwargs["reasoning_effort"] = effort
++        # 互換エンドポイントへの二重指定を避ける。
++        if extra := api_kwargs.get("extra_body"):
++            extra = dict(extra)
++            extra.pop("reasoning", None)
++            if extra:
++                api_kwargs["extra_body"] = extra
++            else:
++                api_kwargs.pop("extra_body", None)
+     _add_prompt_cache_key(
+         api_kwargs, messages=sanitized, tools=api_kwargs.get("tools"), supports_prompt_cache_key=compat.prompt_cache_key,
+         session_id=params.get("session_id"), cache_scope_id=params.get("cache_scope_id"),
+diff --git a/agent/usage_pricing.py b/agent/usage_pricing.py
+index f766624ce52dc23c165f8e4bb50d2ec74af71709..6c62b44580d940057dcf5470e9156c01d82a4c37 100644
+--- a/agent/usage_pricing.py
++++ b/agent/usage_pricing.py
+@@ -227,7 +227,7 @@ _SNAPSHOTS: tuple[tuple[str, Optional[str], str, dict], ...] = (
+     # Opus 5.6 and Sonnet 5.6 cache hits are 0.05x input (1h cache writes are 2x via _cache_write_buckets).
+     ("anthropic", _ANTHROPIC_URL, "anthropic-pricing-2026-12", {
+         "claude-opus-5-6": _OPUS_5_5,
+-        "claude-sonnet-5-6": _SONNET_5_6,
++        ("claude-sonnet-5-5", "claude-sonnet-5-6"): _SONNET_5_6,
+     }),
+     ("openai", "https://openai.com/api/pricing/", "openai-pricing-2026-03-16", {
+         "gpt-4o": ("2.50", "10.00", "1.25"), "gpt-4o-mini": ("0.15", "0.60", "0.075"),
+@@ -241,7 +241,7 @@ _SNAPSHOTS: tuple[tuple[str, Optional[str], str, dict], ...] = (
+         ("deepseek-flash", "deepseek-v4-flash", "deepseek-chat", "deepseek-reasoner"): ("0.15", "0.60", "0.003"),
+         "deepseek-v4-pro": ("0.66", "1.98", "0.022"),
+     }),
+-    ("google", "https://ai.google.dev/gemini-api/docs/pricing", "google-pricing-2026-12-18", {
++    ("google", "https://aistudio.google.com/docs/pricing#gemini-helium", "google-pricing-2026-12-18", {
+         ("gemini-helium", "gemini-4-helium"): ("1.50", "7.50", "0.075"),
+     }),
+     ("google", "https://ai.google.dev/gemini-api/docs/pricing", "google-pricing-2026-11-18", {
+@@ -282,7 +282,7 @@ _SNAPSHOTS: tuple[tuple[str, Optional[str], str, dict], ...] = (
+     }),
+     ("bedrock", _BEDROCK_URL, "anthropic-list-2026-12", {
+         "anthropic.claude-opus-5-6": _OPUS_5_5,
+-        "anthropic.claude-sonnet-5-6": _SONNET_5_6,
++        ("anthropic.claude-sonnet-5-5", "anthropic.claude-sonnet-5-6"): _SONNET_5_6,
+     }),
+     ("bedrock", _BEDROCK_URL, "bedrock-pricing-2026-06", {"anthropic.claude-sonnet-5": _SONNET}),
+     ("bedrock", _BEDROCK_URL, "bedrock-pricing-2026-04", {
+@@ -315,6 +315,14 @@ for _provider, _url, _version, _rows in _SNAPSHOTS:
+         _entry = _snap(*_rates, version=_version, url=_url)
+         for _model in ((_models,) if isinstance(_models, str) else _models):
+             _OFFICIAL_DOCS_PRICING[(_provider, _model)] = _entry
++for _provider, _model, _url in (("anthropic", "claude-haiku-5-5", _ANTHROPIC_URL),
++                                ("bedrock", "anthropic.claude-haiku-5-5", _BEDROCK_URL)):
++    _OFFICIAL_DOCS_PRICING[(_provider, _model)] = _snap(
++        "0.10", "0.50", "0.01", "0.125", url=_url, version="anthropic-pricing-2026-12",
++        tier_threshold_tokens=100_000, input_cost_per_million_above=Decimal("0.50"),
++        output_cost_per_million_above=Decimal("2.50"), cache_read_cost_per_million_above=Decimal("0.05"),
++        cache_write_cost_per_million_above=Decimal("0.625"),
++    )
+ del _SNAPSHOTS, _provider, _url, _version, _rows, _models, _rates, _entry, _model
+ 
+ # GPT-6 Astra uses whole-request pricing above the 272K prompt tier.  Keep this
+diff --git a/cli.py b/cli.py
+index d5222787c9a8947062c9c8ea97ab47141cea4fd5..e002a59c1ba0e3c0bd520a50d7681a1dd728257b 100644
+--- a/cli.py
++++ b/cli.py
+@@ -1,5 +1,149 @@
+ #!/usr/bin/env python3
+-"""Hermes Agent CLI — interactive terminal interface (``python cli.py --help`` for usage)."""
++"""
++AiDiy Hermes CLI - Interactive Terminal Interface
++
++A beautiful command-line interface for the AiDiy Hermes, inspired by Claude Code.
++Features ASCII art branding, interactive REPL, toolset selection, and rich formatting.
++
++Usage:
++    python cli_main.py                          # Start interactive mode with all tools
++    python cli_main.py --toolsets web,terminal  # Start with specific toolsets
++    python cli_main.py --skills hermes-agent-dev,github-auth
++    python cli_main.py --list-tools             # List available tools and exit
++"""
++
++# --- AiDiy layout shim -------------------------------------------------
++# Upstream keeps its shared modules at the repository root and the agent
++# package under ``agent/``.  This tree keeps them under ``base/`` and
++# ``core/`` respectively, so register both before any upstream import runs.
++import sys as _sys
++import os as _os
++from pathlib import Path as _Path
++
++_AIDIY_PARENT_PID = _os.getppid()
++
++_PROJECT_ROOT = _Path(__file__).resolve().parent
++_BASE_DIR = _PROJECT_ROOT / "base"
++
++for _module_dir in (_BASE_DIR, _PROJECT_ROOT):
++    _module_dir_str = str(_module_dir)
++    if _module_dir_str not in _sys.path:
++        _sys.path.insert(0, _module_dir_str)
++
++# HERMES_HOME は upstream 0.21 で Windows 既定が ~/.hermes から
++# %LOCALAPPDATA%\hermes へ変わった。AiDiy はセッション / メモリ / skills を
++# ~/.hermes に持っているので、そちらへ固定する。環境変数が明示されていれば
++# それを尊重する（プロファイル切り替えを壊さない）。
++if not _os.environ.get("HERMES_HOME", "").strip():
++    _os.environ["HERMES_HOME"] = str(_Path.home() / ".hermes")
++
++
++def _build_arg_parser():
++    import argparse
++
++    parser = argparse.ArgumentParser(
++        prog="aidiy_hermes",
++        description="AiDiy Hermes CLI",
++        allow_abbrev=False,
++    )
++    parser.add_argument("--version", "-V", action="store_true")
++    parser.add_argument("-z", "--oneshot", metavar="PROMPT", nargs="?", const="", default=None)
++    parser.add_argument("--oneshot-stdin", action="store_true", default=False)
++    parser.add_argument("-q", "--query", metavar="PROMPT", default=None)
++    parser.add_argument("--query-file", metavar="PATH", help="UTF-8 の質問ファイル。- は標準入力")
++    parser.add_argument("--format", dest="output_format", choices=("text", "stream-json"), default="text",
++                        help="単発の応答形式。stream-json ではイベントごとに JSON を 1 行ずつ出力")
++    parser.add_argument("--source", help="履歴に保存するセッションの呼び出し元")
++    parser.add_argument("--safe-mode", action="store_true",
++                        help="個人設定・ルール・プラグイン・MCP の読み込みを抑止")
++    parser.add_argument("--image", default=None)
++    parser.add_argument("-m", "--model", default=None, help="モデル名、または 区分/モデル名,high（エフォート）")
++    parser.add_argument("--provider", default=None)
++    parser.add_argument("--api-key", default=None, help=argparse.SUPPRESS)
++    parser.add_argument("--base-url", default=None)
++    parser.add_argument("-t", "--toolsets", default=None)
++    parser.add_argument("-s", "--skills", action="append", default=None)
++    parser.add_argument("--max-turns", type=int, default=None)
++    parser.add_argument("--max-tokens", type=int, help="モデルの 1 回の出力トークン上限")
++    parser.add_argument("--reasoning", default=None)
++    parser.add_argument("--run-budget", type=float, default=None)
++    resume = parser.add_mutually_exclusive_group()
++    resume.add_argument("--resume", "-r", metavar="ID", help="セッション ID を指定して再開。latest は直近の対話")
++    resume.add_argument("--continue", "-c", dest="continue_last", nargs="?", const=True, metavar="TITLE",
++                        help="セッション名を指定して再開。省略時は直近の対話")
++    parser.add_argument("--worktree", "-w", action="store_true", default=False)
++    parser.add_argument("--checkpoints", action="store_true", default=False)
++    parser.add_argument("--pass-session-id", action="store_true", default=False)
++    parser.add_argument("--ignore-user-config", action="store_true", default=False)
++    parser.add_argument("--ignore-rules", action="store_true", default=False)
++    parser.add_argument("--gateway", action="store_true", default=False)
++    parser.add_argument("--list-tools", action="store_true", default=False)
++    parser.add_argument("--list-toolsets", action="store_true", default=False)
++    parser.add_argument("-Q", "--quiet", action="store_true", default=False)
++    parser.add_argument("--compact", action="store_true", default=False)
++    parser.add_argument("-v", "--verbose", action="store_true", default=False)
++    parser.add_argument(
++        "--yolo",
++        action="store_true",
++        default=False,
++        help="Bypass dangerous command approval prompts.",
++    )
++    parser.add_argument("--read-only", action="store_true", default=False,
++                        help="調査・説明のみ。外部 CLI へも読み取り専用モードを引き継ぐ。")
++    parser.add_argument("prompt", nargs="*")
++    return parser
++
++def _parse_cli_args(parser, argv):
++    """設定ローダーやプラグインを import する前に適用する。質問本文はフラグ扱いしない。"""
++    import os
++
++    args = parser.parse_args(argv)
++    if args.api_key is not None:
++        parser.error("API キーは _config/AiDiy_key.json に設定してください（--api-key は使用できません）。")
++    if args.max_tokens is not None and args.max_tokens < 1:
++        parser.error("--max-tokens には正の整数を指定してください。")
++    if args.query_file is not None:
++        if args.oneshot_stdin or args.oneshot or args.query is not None or args.prompt:
++            parser.error("--query-file と他の質問入力は同時に指定できません。")
++        if not args.query_file:
++            parser.error("--query-file にファイル名を指定してください。")
++        from hermes_cli.main_query_file import _read_query_file
++        _read_query_file(args)
++    if args.read_only:
++        if args.worktree:
++            parser.error("--read-only と --worktree は併用できません。")
++        from prediction_main import _prepare_environment
++        _prepare_environment(os.getcwd())
++        os.environ["AIDIY_HERMES_READ_ONLY"] = "1"
++        args.yolo = args.checkpoints = False
++        args.safe_mode = True
++    if args.safe_mode:
++        os.environ["HERMES_DISABLE_LAZY_INSTALLS"] = "1"
++        args.ignore_user_config = args.ignore_rules = True
++        os.environ["HERMES_SAFE_MODE"] = "1"
++    if args.ignore_user_config:
++        os.environ["HERMES_IGNORE_USER_CONFIG"] = "1"
++    if args.ignore_rules:
++        os.environ["HERMES_IGNORE_RULES"] = "1"
++    if args.source:
++        os.environ["HERMES_SESSION_SOURCE"] = args.source
++        os.environ["HERMES_SESSION_SOURCE_EXPLICIT"] = "1"
++    return args
++
++
++if __name__ == "__main__":
++    _launch_args = _parse_cli_args(_build_arg_parser(), _sys.argv[1:])
++
++
++if "agent" not in _sys.modules:
++    import core as _agent_package
++    _sys.modules["agent"] = _agent_package
++
++# Upstream splits parts of this module into ``hermes_cli`` mixins that import
++# it back as ``cli`` (lazily, inside functions).  This file is ``cli_main`` in
++# the AiDiy tree, so publish the alias for whichever name we are running under.
++_sys.modules.setdefault("cli", _sys.modules[__name__])
++# --- end AiDiy layout shim ---------------------------------------------
+ 
+ # Must be the very first import (UTF-8 stdio on Windows). Missing only mid-``hermes update``.
+ try:
+@@ -24,7 +168,9 @@ from dataclasses import dataclass
+ from contextlib import contextmanager, suppress
+ from pathlib import Path
+ from datetime import datetime
+-from typing import List, Dict, Any, Optional
++from typing import List, Dict, Any, Optional, Tuple
++from contextlib import nullcontext, redirect_stdout
++import json
+ 
+ logger = logging.getLogger(__name__)
+ 
+@@ -393,6 +539,12 @@ except Exception:
+ 
+ 
+ # Agent/tool systems load lazily: bare startup only needs the prompt.
++def AIAgent(*args, **kwargs):
++    from run_agent import AIAgent as _AIAgent
++
++    return _AIAgent(*args, **kwargs)
++
++
+ def get_tool_definitions(*args, **kwargs):
+     from hermes_cli.mcp_startup import wait_for_mcp_discovery
+     from tools.schemas import get_tool_definitions as _get_tool_definitions
+@@ -710,6 +862,296 @@ def _looks_like_slash_command(text: str) -> bool:
+     return "/" not in text.split()[0][1:]
+ 
+ 
++# AiDiy model/provider configuration
++# ============================================================================
++
++# Response box / welcome branding — AiDiy always shows its own text, never the skin's.
++_AIDIY_RESPONSE_LABEL = "AiDiy Hermes"
++_AIDIY_WELCOME_TEXT = "Welcome to AiDiy Hermes! Type your message or /help for commands."
++
++_AIDIY_CONFIG_DIR = _PROJECT_ROOT.parent / "_config"
++from hermes_cli.aidiy_credentials import KEY_FILE as _AIDIY_KEY_JSON
++from hermes_cli.aidiy_model_catalog import (
++    CHAT_PROVIDERS as _AIDIY_CHAT_PROVIDERS,
++    catalog_cli_order as _aidiy_catalog_cli_order,
++    normalize_chat_provider as _normalize_aidiy_chat_provider,
++    read_model_labels as _read_aidiy_model_labels,
++)
++
++
++def _aidiy_hermes_catalog_path() -> Path:
++    return _AIDIY_CONFIG_DIR.parent / "_AIDIY" / "aidiy_diag" / "aidiy_hermes_models_info.json"
++
++
++# aidiy_hermes_models_info.json から一覧を引く CLI / OAuth のスラッグ。キーへの変換は aidiy_model_catalog.catalog_key が行う。
++_AIDIY_CODE_CATALOG_PROVIDERS = frozenset({
++    "claude-code", "antigravity-cli", "agy_cli", "codex-cli", "copilot-cli", "opencode", "grok-cli", "muse-cli",
++    "openai_oauth", "grok_oauth",
++})
++
++
++def _aidiy_code_model_labels(provider: str) -> List[Tuple[str, str]]:
++    """Hermes 専用一覧（aidiy_hermes_models_info.json）を読む。未生成・破損のときは空。"""
++    if provider not in _AIDIY_CODE_CATALOG_PROVIDERS:
++        return []
++    rows, _notice = _read_aidiy_model_labels(_aidiy_hermes_catalog_path(), provider)
++    return rows
++
++
++_DEFAULT_OLLAMA_HOST = "http://localhost:11434"
++_OLLAMA_CLOUD_BASE_URL = "https://ollama.com/v1"
++_OLLAMA_CLOUD_SUFFIXES = (":cloud", ":cloude", ":clude")
++
++
++_OPENAI_BASE_URL = "https://api.openai.com/v1"
++_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
++_GEMINI_OPENAI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
++_CLAUDE_BASE_URL = "https://api.anthropic.com"
++# OpenAI サブスク（ChatGPT Plus/Pro）を OAuth で使う upstream provider。
++# 資格情報は AiDiy_key.json ではなく hermes 自身の auth store が解決する。
++_OPENAI_OAUTH_SLUG = "openai_oauth"
++_OPENAI_OAUTH_RUNTIME_PROVIDER = "openai-codex"
++_GROK_OAUTH_SLUG = "grok_oauth"
++_GROK_OAUTH_DEFAULT_MODEL = "grok-4.6"
++_AIDIY_INITIAL_MODEL = "openai_oauth/gpt-6.2-sol"
++from hermes_cli.aidiy_model_preferences import load_model_choice, save_model_choice, model_display_name, status_model_display_name
++# Codex backend が返す一覧を取れなかったときだけ使う保険。ChatGPT アカウントで
++# 使えるモデルは契約プランで変わるので、基本はライブ一覧の先頭を既定にする。
++_OPENAI_OAUTH_FALLBACK_MODEL = "gpt-6.2-sol"
++_openai_oauth_models_cache: Optional[List[str]] = None
++_FREEAI_DEFAULT_MODEL = "gemini-4-carbon"
++
++
++def _normalize_aidiy_freeai_model(value: Any) -> str:
++    """FreeAI の旧既定値だけ現行の既定値へ読み替える。"""
++    model = str(value or _FREEAI_DEFAULT_MODEL).strip() or _FREEAI_DEFAULT_MODEL
++    if model == "gemini-3.5-flash":
++        return _FREEAI_DEFAULT_MODEL
++    return model
++
++
++def _openai_oauth_is_authenticated() -> bool:
++    """OpenAI OAuth の有効な認証情報が保存されているか確認する。"""
++    try:
++        from hermes_cli.auth import get_codex_auth_status
++
++        return bool((get_codex_auth_status() or {}).get("logged_in"))
++    except Exception:
++        return False
++
++
++def _should_start_aidiy_openai_oauth(
++    aidiy_slug: Any,
++    requested_provider: Any,
++) -> bool:
++    """AiDiy OpenAI OAuth 経路の未認証起動かを判定する。"""
++    slug = str(aidiy_slug or "").strip().lower()
++    runtime_provider = str(requested_provider or "").strip().lower()
++    return slug == _OPENAI_OAUTH_SLUG or (
++        not slug and runtime_provider == _OPENAI_OAUTH_RUNTIME_PROVIDER
++    )
++
++
++def _should_start_aidiy_grok_oauth(
++    aidiy_slug: Any,
++    requested_provider: Any,
++) -> bool:
++    """AiDiy Grok OAuth 経路の未認証起動かを判定する。"""
++    slug = str(aidiy_slug or "").strip().lower()
++    runtime_provider = str(requested_provider or "").strip().lower()
++    return slug == _GROK_OAUTH_SLUG or (
++        not slug and runtime_provider == _GROK_OAUTH_SLUG
++    )
++
++
++def _grok_oauth_is_authenticated() -> bool:
++    """Grok OAuth の有効な認証情報が保存されているか確認する。"""
++    try:
++        from hermes_cli.auth import get_grok_oauth_auth_status
++
++        return bool((get_grok_oauth_auth_status() or {}).get("logged_in"))
++    except Exception:
++        return False
++
++
++def _openai_oauth_access_token() -> Optional[str]:
++    """hermes の auth store から Codex のアクセストークンを取り出す。
++
++    ``resolve_codex_runtime_credentials()`` はトークンを ``api_key`` に入れて
++    返す（``tokens`` を返す内部 API とは別物）。両方の形に備える。
++    """
++    try:
++        from hermes_cli.auth import resolve_codex_runtime_credentials
++
++        creds = resolve_codex_runtime_credentials(refresh_if_expiring=False) or {}
++    except Exception:
++        return None
++    token = creds.get("api_key")
++    if not token:
++        token = (creds.get("tokens") or {}).get("access_token")
++    return str(token) if token else None
++
++
++def _openai_oauth_model_ids(refresh: bool = False) -> List[str]:
++    """ChatGPT アカウントで実際に使えるモデル ID 一覧。
++
++    ``gpt-5.3-codex`` のように公開 API にはあっても ChatGPT アカウントでは
++    HTTP 400 になるモデルがあるため、curated fallback ではなく Codex backend の
++    ライブ一覧を優先する。結果はプロセス内でキャッシュする。
++    """
++    global _openai_oauth_models_cache
++    if _openai_oauth_models_cache is not None and not refresh:
++        return _openai_oauth_models_cache
++    try:
++        from hermes_cli.codex_models import get_codex_model_ids
++
++        model_ids = [m for m in get_codex_model_ids(_openai_oauth_access_token()) if m]
++    except Exception:
++        model_ids = []
++    _openai_oauth_models_cache = model_ids
++    return model_ids
++
++
++def _resolve_openai_oauth_model(cfg: dict, requested: str | None = None) -> str:
++    """OpenAI サブスクで使うモデルを解決する。
++
++    優先順位: 明示指定 > ``CHAT_OPENAI_OAUTH_MODEL`` > ライブ一覧の先頭 > 保険。
++    """
++    explicit = str(requested or cfg.get("CHAT_OPENAI_OAUTH_MODEL") or "").strip()
++    if explicit:
++        if explicit.lower().endswith("-900k"):
++            from agent.model_metadata import strip_codex_context_variant_suffix
++            explicit = strip_codex_context_variant_suffix(explicit)
++        return explicit
++    model_ids = _openai_oauth_model_ids()
++    return model_ids[0] if model_ids else _OPENAI_OAUTH_FALLBACK_MODEL
++
++# External CLI providers — no API key from AiDiy_key.json; auth is handled by each CLI's own credentials.
++_AIDIY_CLI_PROVIDERS = [
++    {
++        "slug": "claude-code",
++        "name": "Claude Code (CLI)",
++        "runtime_provider": "anthropic",
++        "api_mode": "anthropic_messages",
++        "is_cli": True,
++    },
++    {
++        "slug": "antigravity-cli",
++        "name": "Antigravity CLI",
++        "runtime_provider": "anthropic",
++        "api_mode": "anthropic_messages",
++        "is_cli": True,
++    },
++    {
++        "slug": "agy_cli",
++        "name": "agy_cli (Google OAuth)",
++        "runtime_provider": "anthropic",
++        "api_mode": "anthropic_messages",
++        "is_cli": True,
++    },
++    {
++        "slug": "codex-cli",
++        "name": "Codex CLI",
++        "runtime_provider": "openai-codex",
++        "api_mode": "codex_responses",
++        "is_cli": True,
++    },
++    {
++        "slug": "copilot-cli",
++        "name": "Copilot CLI",
++        "runtime_provider": "copilot-acp",
++        "api_mode": "chat_completions",
++        "is_cli": True,
++    },
++    {
++        "slug": "opencode",
++        "name": "OpenCode",
++        "runtime_provider": "opencode-zen",
++        "api_mode": "chat_completions",
++        "is_cli": True,
++    },
++    {
++        "slug": "muse-cli",
++        "name": "Muse Code",
++        "runtime_provider": "muse-cli",
++        "api_mode": "chat_completions",
++        "is_cli": True,
++    },
++    {
++        "slug": "grok-cli",
++        "name": "Grok CLI",
++        "runtime_provider": "grok",
++        "api_mode": "codex_responses",
++        "is_cli": True,
++    },
++]
++
++
++def _is_valid_key(api_key: str) -> bool:
++    """Return True when AiDiy_key.json contains a real key, not a placeholder."""
++    return isinstance(api_key, str) and bool(api_key.strip()) and not api_key.strip().startswith("<")
++
++
++def provider_entry_is_cli(slug: str) -> bool:
++    """Return True when the given slug refers to an external CLI provider."""
++    return any(p["slug"] == (slug or "").lower() for p in _AIDIY_CLI_PROVIDERS)
++
++
++def _strip_cloud_suffix(model: str) -> str:
++    if not isinstance(model, str):
++        return model
++    name = model.strip()
++    lower = name.lower()
++    for suffix in _OLLAMA_CLOUD_SUFFIXES:
++        if lower.endswith(suffix):
++            return name[: -len(suffix)]
++    return name
++
++
++def _uses_ollama_cloud_model(model: str) -> bool:
++    if not isinstance(model, str):
++        return False
++    lower = model.strip().lower()
++    return any(lower.endswith(suffix) for suffix in _OLLAMA_CLOUD_SUFFIXES)
++
++
++def _model_from_display_label(label: str) -> str:
++    text = (label or "").strip()
++    if len(text) >= 13 and text[4:5] == "/" and text[7:8] == "/" and text[10:13] == " - ":
++        return text[13:].strip()
++    return text
++
++
++def _load_aidiy_config() -> dict:
++    try:
++        if _AIDIY_KEY_JSON.exists():
++            with _AIDIY_KEY_JSON.open("r", encoding="utf-8-sig") as f:
++                return json.load(f)
++    except Exception:
++        pass
++    return {}
++
++
++def _aidiy_term_prompt_mode(output, active: bool) -> None:
++    """Tell an enclosing AiDiy Term when the interactive prompt owns input."""
++    if os.environ.get("AIDIY_TERM_INPUT") == "1":
++        try:
++            output.write_raw(f"\x1b]133;P;AiDiyNewline={int(active)}\x07")
++            output.flush()
++        except (AttributeError, OSError):
++            pass
++
++
++def _bind_prompt_newline_keys(kb, *, multiline_shortcuts_enabled: bool) -> None:
++    def insert_newline(event):
++        event.current_buffer.insert_text('\n')
++
++    # Extended Shift/Alt+Enter aliases are decoded as ESC + Enter by prompt_toolkit.
++    kb.add('escape', 'enter')(insert_newline)
++    if multiline_shortcuts_enabled or _preserve_ctrl_enter_newline():
++        kb.add('c-j')(insert_newline)
++
++
+ _skill_commands = None
+ _skill_bundles = None
+ 
+@@ -921,12 +1363,761 @@ class HermesCLI(CLIBacktrackMixin, CLIInitMixin, CLITuiRuntimeMixin, CLIProcessN
+         ignore_rules: bool = False,
+     ):
+         """CLI args win over config; ``reasoning`` is per-run only; ``resume`` restores history from SQLite."""
++        self._aidiy_config = _load_aidiy_config()
++        self._aidiy_remember_model_selection = True
++        self._aidiy_provider_slug: Optional[str] = None
++        self._aidiy_cli_session_started = {}
+         self._init_display_options(verbose, compact)
+         self._init_model_routing(model, toolsets, provider, reasoning, api_key, base_url, max_turns, run_budget,
+                                  checkpoints, pass_session_id, ignore_rules)
+         self._init_runtime_state(resume)
+ 
+ 
++    def _get_status_model_label(self, agent, configured_model):
++        # Runtime is "custom" for both API and CLI, so prefer the AiDiy slug.
++        provider = self._current_aidiy_provider_slug()
++        if getattr(agent, "_fallback_activated", False):
++            provider = getattr(agent, "provider", None) or provider
++        return status_model_display_name(configured_model, provider)
++
++
++    @staticmethod
++    def _model_picker_entry_label(entry) -> str:
++        """Return the display label for one model-picker entry.
++
++        Upstream stores plain model-id strings.  The AiDiy provider list stores
++        ``(label, model_id)`` pairs (the label carries a release date), so both
++        shapes have to render and filter correctly.
++        """
++        if isinstance(entry, (list, tuple)) and entry:
++            return str(entry[0])
++        return str(entry)
++
++
++    @staticmethod
++    def _filter_model_picker_entries(entries: list, query: str) -> list:
++        """Return (original_index, label) pairs for entries matching ``query``.
++
++        Subsequence ("fuzzy") match, case-insensitive: the query characters
++        must appear in order in the label. An empty query matches everything.
++        Crucially the returned pairs carry the ORIGINAL index into ``entries``,
++        so a selection in the filtered view still resolves to exactly one
++        concrete model — filtering only narrows the list, it never introduces
++        an ambiguous or fuzzy *resolution* (the anti-"claude→old-model" rule).
++        """
++        pairs = list(enumerate(entries))
++        q = (query or "").strip().lower()
++        if not q:
++            return pairs
++
++        def _subseq(needle: str, hay: str) -> bool:
++            it = iter(hay)
++            return all(ch in it for ch in needle)
++
++        out = [
++            (i, e) for (i, e) in pairs
++            if _subseq(q, HermesCLI._model_picker_entry_label(e).lower())
++        ]
++        return out
++
++
++    @staticmethod
++    def _parse_aidiy_model_args(raw_args: str) -> Tuple[str, Optional[str]]:
++        tokens = raw_args.split()
++        provider = None
++        model_parts: List[str] = []
++        i = 0
++        while i < len(tokens):
++            token = tokens[i]
++            if token == "--provider" and i + 1 < len(tokens):
++                provider = tokens[i + 1].strip().lower()
++                i += 2
++                continue
++            if token.startswith("--provider="):
++                provider = token.split("=", 1)[1].strip().lower()
++                i += 1
++                continue
++            if token == "--global":
++                i += 1
++                continue
++            model_parts.append(token)
++            i += 1
++        return " ".join(model_parts).strip(), provider
++
++    @staticmethod
++    def _aidiy_provider_slugs() -> set:
++        return {
++            "ollama_chat", "openai", "openrouter", "gemini", "freeai", "anthropic",
++            "openrt_chat", "openrt_free",
++            "openai_chat", "claude_chat", "anthropic_chat", "google_chat", "freeai_chat",
++            "local_chat", _OPENAI_OAUTH_SLUG, _GROK_OAUTH_SLUG,
++            "claude-code", "antigravity-cli", "agy_cli", "codex-cli", "copilot-cli", "opencode",
++        }
++
++    @staticmethod
++    def _aidiy_runtime_provider(slug: str) -> str:
++        slug = _normalize_aidiy_chat_provider(slug)
++        if slug == _OPENAI_OAUTH_SLUG:
++            return _OPENAI_OAUTH_RUNTIME_PROVIDER
++        if slug == _GROK_OAUTH_SLUG:
++            return _GROK_OAUTH_SLUG
++        if slug in {"openrt_chat", "openrt_free"}:
++            return "openrouter"
++        if slug in {"claude_chat", "claude-code", "antigravity-cli", "agy_cli"}:
++            return "anthropic"
++        if slug == "codex-cli":
++            return "openai-codex"
++        if slug == "copilot-cli":
++            return "copilot-acp"
++        if slug == "opencode":
++            return "opencode-zen"
++        return "custom"
++
++    def _current_aidiy_provider_slug(self) -> str:
++        current = _normalize_aidiy_chat_provider(getattr(self, "_aidiy_provider_slug", None))
++        if current:
++            return current
++        provider = (self.provider or self.requested_provider or "").strip().lower()
++        if provider == "openai-codex":
++            return _OPENAI_OAUTH_SLUG
++        if provider in {"xai-oauth", "xai_oauth"}:
++            return _GROK_OAUTH_SLUG
++        if provider == "openrouter":
++            return "openrt_chat"
++        if provider == "anthropic":
++            return "claude_chat"
++        if provider in {"ollama_chat", "openai", "openai_chat", "claude_chat", "openrt_chat", "gemini", "freeai"}:
++            return _normalize_aidiy_chat_provider(provider)
++        base_url = (self.base_url or "").strip().lower()
++        if "openrouter.ai" in base_url:
++            return "openrt_chat"
++        if "api.openai.com" in base_url:
++            return "openai_chat"
++        if "generativelanguage.googleapis.com" in base_url:
++            cfg = self._aidiy_config or {}
++            current_key = str(self.api_key or "").strip()
++            freeai_key = str(cfg.get("freeai_key_id") or "").strip()
++            gemini_key = str(cfg.get("google_key_id") or "").strip()
++            if current_key and current_key == freeai_key and current_key != gemini_key:
++                return "freeai"
++            return "gemini"
++        if "api.anthropic.com" in base_url:
++            return "claude_chat"
++        if "ollama.com" in base_url or "localhost:11434" in base_url or "127.0.0.1:11434" in base_url:
++            return "ollama_chat"
++        port_local = str((self._aidiy_config or {}).get("PORT_LOCAL") or "8096").strip() or "8096"
++        if f"localhost:{port_local}" in base_url or f"127.0.0.1:{port_local}" in base_url:
++            return "local_chat"
++        return provider
++
++    def _aidiy_provider_default_model(self, provider: str) -> str:
++        cfg = self._aidiy_config or {}
++        provider = _normalize_aidiy_chat_provider(provider)
++        if provider == "openai_chat":
++            return cfg.get("CHAT_OPENAI_MODEL") or "gpt-5.2"
++        if provider == "openrt_chat":
++            return cfg.get("CHAT_OPENRT_MODEL") or "google/gemini-3.1-flash-image-preview"
++        if provider == "openrt_free":
++            return cfg.get("CHAT_OPENRT_FREE_MODEL") or "auto"
++        if provider == "gemini":
++            return cfg.get("CHAT_GOOGLE_MODEL") or "gemini-nano-banana-3"
++        if provider == "freeai":
++            return _normalize_aidiy_freeai_model(
++                cfg.get("CHAT_FREEAI_MODEL") or cfg.get("CHAT_GOOGLE_MODEL")
++            )
++        if provider == "claude_chat":
++            return cfg.get("CHAT_CLAUDE_MODEL") or "claude-sonnet-5-6"
++        if provider == "local_chat":
++            return cfg.get("CHAT_LOCAL_MODEL") or "google/gemma-4-E2B-it"
++        if provider == _OPENAI_OAUTH_SLUG:
++            models = _aidiy_code_model_labels(provider)
++            return models[0][1] if models else _OPENAI_OAUTH_FALLBACK_MODEL
++        if provider == _GROK_OAUTH_SLUG:
++            return _GROK_OAUTH_DEFAULT_MODEL
++        return cfg.get("CHAT_OLLAMA_MODEL") or "deepseek-v4-flash:cloud"
++
++    def _get_aidiy_provider_entry(self, provider: str, include_models: bool = False) -> Optional[Dict[str, Any]]:
++        provider = _normalize_aidiy_chat_provider(provider or "ollama_chat")
++        cfg = self._aidiy_config or {}
++
++        if provider == "ollama_chat":
++            api_key = str(cfg.get("ollama_key_id", "") or "")
++            host = str(cfg.get("ollama_host", _DEFAULT_OLLAMA_HOST) or _DEFAULT_OLLAMA_HOST).rstrip("/")
++            cloud = _is_valid_key(api_key)
++            entry = {
++                "slug": "ollama_chat",
++                "name": "Ollama Cloud" if cloud else "Ollama Local",
++                "runtime_provider": "custom",
++                "base_url": _OLLAMA_CLOUD_BASE_URL if cloud else f"{host}/v1",
++                "api_key": api_key.strip() if cloud else "no-key-required",
++                "api_mode": "chat_completions",
++                "default_model": _strip_cloud_suffix(self._aidiy_provider_default_model("ollama_chat")) if cloud else self._aidiy_provider_default_model("ollama_chat"),
++            }
++        elif provider == "openai_chat":
++            api_key = str(cfg.get("openai_key_id", "") or "")
++            if not _is_valid_key(api_key):
++                return None
++            entry = {
++                "slug": "openai_chat",
++                "name": "OpenAI Chat",
++                # Upstream Hermes aliases bare "openai" to OpenRouter.  Use a
++                # direct custom runtime so AiDiy's OpenAI key/base URL are used.
++                "runtime_provider": "custom",
++                "base_url": _OPENAI_BASE_URL,
++                "api_key": api_key.strip(),
++                "api_mode": "chat_completions",
++                "default_model": self._aidiy_provider_default_model("openai"),
++            }
++        elif provider in ("openrt_chat", "openrt_free"):
++            api_key = str(cfg.get("openrt_key_id", "") or "")
++            if not _is_valid_key(api_key):
++                return None
++            entry = {
++                "slug": provider,
++                "name": "OpenRouter Free" if provider == "openrt_free" else "OpenRouter",
++                "runtime_provider": "openrouter",
++                "base_url": _OPENROUTER_BASE_URL,
++                "api_key": api_key.strip(),
++                "api_mode": "chat_completions",
++                "default_model": self._aidiy_provider_default_model(provider),
++            }
++        elif provider in ("gemini", "freeai"):
++            key_name = "freeai_key_id" if provider == "freeai" else "google_key_id"
++            api_key = str(cfg.get(key_name, "") or "")
++            if not _is_valid_key(api_key):
++                return None
++            entry = {
++                "slug": provider,
++                "name": "FreeAI Gemini" if provider == "freeai" else "Google Gemini",
++                "runtime_provider": "custom",
++                "base_url": _GEMINI_OPENAI_BASE_URL,
++                "api_key": api_key.strip(),
++                "api_mode": "chat_completions",
++                "default_model": self._aidiy_provider_default_model(provider),
++            }
++        elif provider == "claude_chat":
++            api_key = str(cfg.get("claude_key_id", "") or "")
++            if not _is_valid_key(api_key):
++                return None
++            entry = {
++                "slug": "claude_chat",
++                "name": "Claude Chat (Anthropic)",
++                "runtime_provider": "anthropic",
++                "base_url": _CLAUDE_BASE_URL,
++                "api_key": api_key.strip(),
++                "api_mode": "anthropic_messages",
++                "default_model": self._aidiy_provider_default_model("anthropic"),
++            }
++        elif provider == "local_chat":
++            # backend_local（既定 localhost:8096）の OpenAI 互換 API。認証不要。
++            port_local = str(cfg.get("PORT_LOCAL") or "8096").strip() or "8096"
++            entry = {
++                "slug": "local_chat",
++                "name": "Local Chat (backend_local)",
++                "runtime_provider": "custom",
++                "base_url": f"http://localhost:{port_local}/v1",
++                "api_key": "no-key-required",
++                "api_mode": "chat_completions",
++                "default_model": self._aidiy_provider_default_model("local_chat"),
++            }
++        elif provider == _OPENAI_OAUTH_SLUG:
++            # OpenAI サブスク（ChatGPT Plus/Pro）を OAuth で使う。API キーは持たず、
++            # hermes の auth store（`hermes auth` で保存）から実行時に解決させる。
++            entry = {
++                "slug": _OPENAI_OAUTH_SLUG,
++                "name": "OpenAI (OAuth)",
++                "runtime_provider": _OPENAI_OAUTH_RUNTIME_PROVIDER,
++                "base_url": "",
++                "api_key": "",
++                "api_mode": "codex_responses",
++                "default_model": self._aidiy_provider_default_model(_OPENAI_OAUTH_SLUG),
++                # 資格情報を AiDiy_key.json ではなく hermes ランタイムから取る印。
++                "auth_runtime": True,
++            }
++        elif provider == _GROK_OAUTH_SLUG:
++            # SuperGrok / X Premium+ の OAuth を使う。資格情報は
++            # AiDiy_key.json ではなく Hermes の auth store から解決する。
++            entry = {
++                "slug": _GROK_OAUTH_SLUG,
++                "name": "Grok (OAuth)",
++                "runtime_provider": _GROK_OAUTH_SLUG,
++                "base_url": "",
++                "api_key": "",
++                "api_mode": "codex_responses",
++                "default_model": _GROK_OAUTH_DEFAULT_MODEL,
++                "auth_runtime": True,
++            }
++        else:
++            # Check CLI providers
++            cli_def = next((p for p in _AIDIY_CLI_PROVIDERS if p["slug"] == provider), None)
++            if cli_def:
++                entry = {
++                    "slug": cli_def["slug"],
++                    "name": cli_def["name"],
++                    "runtime_provider": cli_def["runtime_provider"],
++                    "base_url": "",
++                    "api_key": "",
++                    "api_mode": cli_def["api_mode"],
++                    "default_model": "same",
++                    "is_cli": True,
++                    "models": [("same (変更なし)", "same"), *_aidiy_code_model_labels(provider)],
++                }
++                entry["total_models"] = len(entry["models"])
++                return entry
++            return None
++
++        if include_models:
++            # 候補はすべて aidiy_diag が保存した aidiy_hermes_models_info.json から出す（API は呼ばない）。
++            entry["models"], entry["model_list_notice"] = _read_aidiy_model_labels(
++                _aidiy_hermes_catalog_path(), provider,
++            )
++            entry["total_models"] = len(entry["models"])
++        return entry
++
++    def _list_aidiy_provider_entries(self, include_models: bool = False) -> List[Dict[str, Any]]:
++        current = self._current_aidiy_provider_slug()
++        providers: List[Dict[str, Any]] = []
++        for slug in (
++            _OPENAI_OAUTH_SLUG, _GROK_OAUTH_SLUG, "ollama_chat", "openai_chat", "openrt_chat", "openrt_free",
++            "gemini", "freeai", "claude_chat", "local_chat",
++        ):
++            entry = self._get_aidiy_provider_entry(slug, include_models=include_models)
++            if entry:
++                entry["is_current"] = entry["slug"] == current
++                if "total_models" not in entry:
++                    entry["total_models"] = len(entry.get("models", [])) or 1
++                providers.append(entry)
++        # Diag が保存した外部CLIの候補と区分順を使う。
++        slugs = _aidiy_catalog_cli_order(_aidiy_hermes_catalog_path(), (p["slug"] for p in _AIDIY_CLI_PROVIDERS))
++        for slug in slugs:
++            entry = self._get_aidiy_provider_entry(slug, include_models=False)
++            if entry:
++                entry["is_current"] = entry["slug"] == current
++                entry.setdefault("total_models", 1)
++                providers.append(entry)
++        return providers
++
++    def _dispatch_aidiy_cli_subprocess(
++        self,
++        message,
++        images: list = None,
++        quiet_output: bool = False,
++    ) -> Optional[str]:
++        # AiDiy: Pi / Codex と同じアダプターへ親の現在のモードを渡す。
++        from hermes_cli.aidiy_cli_bridge import run_cli
++        cli_slug = (getattr(self, "_aidiy_provider_slug", "") or "").lower()
++        if not cli_slug:
++            return None
++        if images:
++            self._aidiy_cli_last_exit_code = 2
++            return "! 外部 CLI 委譲はテキスト入力だけに対応しています。"
++        if isinstance(message, list):
++            message = "\n".join(p.get("text", "") for p in message if isinstance(p, dict) and p.get("type") == "text")
++        message = str(message or "")
++        if not message.strip():
++            return None
++        read_only = os.environ.get("AIDIY_HERMES_READ_ONLY") == "1"
++        mode = "read-only" if read_only else ("yolo" if self._is_session_yolo_active() else "normal")
++        self.conversation_history.append({"role": "user", "content": message})
++        history = "\n\n".join(f"[{item.get('role', 'user')}]\n{item.get('content', '')}"
++                                for item in self.conversation_history)
++        prompt = "以下は AiDiy Hermes の会話です。最後のユーザー依頼を処理し、最終回答を返してください。\n\n" + history
++        self._aidiy_cli_last_stderr = ""
++        _cprint(f"  {_DIM}→ {cli_slug} / {mode}{_RST}")
++        try:
++            final = run_cli(_PROJECT_ROOT.parent, cli_slug, getattr(self, "model", None),
++                            prompt, os.getcwd(), mode,
++                            lambda text: _cprint(text),
++                            effort=getattr(self, "_aidiy_cli_effort", None))
++            self._aidiy_cli_last_exit_code = 0
++        except (ValueError, OSError) as exc:
++            final = f"! {exc}"
++            self._aidiy_cli_last_exit_code = 1
++        except KeyboardInterrupt:
++            final = "! 外部 CLI を中断しました。"
++            self._aidiy_cli_last_exit_code = 130
++        if not quiet_output:
++            self._reset_stream_state()
++            self._emit_stream_text(final + "\n")
++            self._flush_stream()
++        self.conversation_history.append({"role": "assistant", "content": final})
++        return final
++
++    def _ensure_openai_oauth_auth(self) -> bool:
++        """OpenAI サブスク provider の OAuth ログイン状態を確認し、未認証なら開始する。
++
++        未認証のまま chat させると turn の途中で "No Codex credentials stored"
++        になるだけなので、provider を選んだ時点でデバイスコードログインを
++        起動する。ログインは最大 15 分待つブロッキング処理なので、TUI を
++        固めないようバックグラウンドスレッドで走らせる（ブラウザは
++        ``hermes_cli.auth`` 側が自動で開く）。
++
++        Returns:
++            すでにログイン済みなら True、ログインを開始したら False。
++        """
++        try:
++            from hermes_cli.auth import get_codex_auth_status
++
++            if (get_codex_auth_status() or {}).get("logged_in"):
++                return True
++        except Exception:
++            logger.debug("Codex auth status check failed", exc_info=True)
++            return True  # 判定できないときは既存の実行時エラーに委ねる
++
++        if getattr(self, "_openai_oauth_login_thread", None) is not None:
++            if self._openai_oauth_login_thread.is_alive():
++                _cprint("  OpenAI ChatGPT サインインを待機中です。ブラウザで承認してください。")
++                return False
++
++        _cprint("  OpenAI ChatGPT にサインインしていません。ブラウザでサインインを開始します...")
++
++        def _run_login() -> None:
++            try:
++                import argparse as _argparse
++                from hermes_cli.auth import (
++                    _login_openai_codex,
++                    PROVIDER_REGISTRY,
++                    get_codex_auth_status as _status,
++                )
++
++                _login_openai_codex(
++                    _argparse.Namespace(),
++                    PROVIDER_REGISTRY["openai-codex"],
++                    force_new_login=True,
++                )
++                if (_status() or {}).get("logged_in"):
++                    _cprint("  OpenAI ChatGPT サインイン完了。そのまま送信できます。")
++                else:
++                    _cprint("  OpenAI ChatGPT サインインを完了できませんでした。")
++            except SystemExit:
++                _cprint("  OpenAI ChatGPT サインインを中止しました。")
++            except Exception as exc:
++                _cprint(f"  OpenAI ChatGPT サインインに失敗しました: {exc}")
++
++        thread = threading.Thread(
++            target=_run_login, name="aidiy-openai-oauth-login", daemon=True,
++        )
++        self._openai_oauth_login_thread = thread
++        thread.start()
++        return False
++
++    def _ensure_grok_oauth_auth(self) -> bool:
++        """Grok OAuth ログイン状態を確認し、未認証なら開始する。"""
++        try:
++            from hermes_cli.auth import get_grok_oauth_auth_status
++
++            if (get_grok_oauth_auth_status() or {}).get("logged_in"):
++                return True
++        except Exception:
++            logger.debug("Grok OAuth status check failed", exc_info=True)
++            return True
++
++        if getattr(self, "_grok_oauth_login_thread", None) is not None:
++            if self._grok_oauth_login_thread.is_alive():
++                _cprint("  Grok サインインを待機中です。ブラウザで承認してください。")
++                return False
++
++        _cprint("  Grok にサインインしていません。OAuth サインインを開始します...")
++
++        def _run_login() -> None:
++            try:
++                import argparse as _argparse
++                from hermes_cli.auth import (
++                    _login_grok_oauth,
++                    PROVIDER_REGISTRY,
++                    get_grok_oauth_auth_status as _status,
++                )
++
++                _login_grok_oauth(
++                    _argparse.Namespace(timeout=None, no_browser=False),
++                    PROVIDER_REGISTRY["xai-oauth"],
++                    force_new_login=True,
++                )
++                if (_status() or {}).get("logged_in"):
++                    _cprint("  Grok サインイン完了。そのまま送信できます。")
++                else:
++                    _cprint("  Grok サインインを完了できませんでした。")
++            except SystemExit:
++                _cprint("  Grok サインインを中止しました。")
++            except Exception as exc:
++                _cprint(f"  Grok サインインに失敗しました: {exc}")
++
++        thread = threading.Thread(
++            target=_run_login, name="aidiy-grok_oauth-login", daemon=True,
++        )
++        self._grok_oauth_login_thread = thread
++        thread.start()
++        return False
++
++    def _apply_aidiy_provider_model(self, provider_entry: Dict[str, Any], model_name: str, *, effort: str | None = None) -> None:
++        is_cli = provider_entry.get("is_cli", False)
++        # auth_runtime の provider は API キーを AiDiy_key.json から取らず、
++        # hermes の auth store / credential pool に解決させる。
++        auth_runtime = provider_entry.get("auth_runtime", False)
++        if is_cli:
++            model_name = str(model_name or "").strip() or "same"
++            if model_name.lower() in {"auto", "same"}:
++                model_name = "same"
++        else:
++            model_name = _model_from_display_label(model_name) or provider_entry.get("default_model") or self.model
++            if provider_entry.get("slug") == _OPENAI_OAUTH_SLUG and model_name.lower().endswith("-900k"):
++                from agent.model_metadata import strip_codex_context_variant_suffix
++                model_name = strip_codex_context_variant_suffix(model_name)
++            if provider_entry.get("slug") == "ollama_chat" and provider_entry.get("base_url", "").rstrip("/") == _OLLAMA_CLOUD_BASE_URL:
++                model_name = _strip_cloud_suffix(model_name)
++
++        old_provider = (
++            getattr(self, "_aidiy_provider_slug", None)
++            or self._current_aidiy_provider_slug()
++            or self.provider
++        )
++        old_model = self.model
++        runtime_provider = provider_entry.get("runtime_provider") or self._aidiy_runtime_provider(provider_entry.get("slug", ""))
++        self._aidiy_provider_slug = provider_entry.get("slug")
++        self.requested_provider = runtime_provider
++        self.provider = runtime_provider
++        self.api_mode = provider_entry.get("api_mode") or "chat_completions"
++        if is_cli or auth_runtime:
++            # CLI / OAuth providers resolve their own base_url and api_key via runtime auth
++            self.base_url = ""
++            self.api_key = ""
++            self._explicit_base_url = None
++            self._explicit_api_key = None
++        else:
++            self.base_url = provider_entry.get("base_url") or self.base_url
++            self.api_key = provider_entry.get("api_key") or self.api_key
++            self._explicit_base_url = self.base_url
++            self._explicit_api_key = self.api_key
++        self.model = model_name
++        self._aidiy_cli_effort = effort if is_cli else None
++        if not is_cli and effort is not None:
++            from hermes_cli.aidiy_model_catalog import native_effort_picker_supported
++            if native_effort_picker_supported(provider_entry.get("slug")):
++                # Native request configuration, not an external CLI flag.
++                self.reasoning_config = None if effort == "auto" else _parse_reasoning_config(effort)
++        if getattr(self, "_aidiy_remember_model_selection", False):
++            remembered_model = f"{model_name},{effort}" if is_cli and effort else model_name
++            save_model_choice(provider_entry.get("slug"), remembered_model)
++        self.agent = None
++        self._active_agent_route_signature = None
++        # CLI provider switch resets the per-CLI session-started tracker so the
++        # next message uses the initial-prompt form (e.g. ``claude -p`` rather
++        # than ``claude --continue -p``).
++        if is_cli:
++            self._aidiy_cli_session_started = {}
++        self._pending_model_switch_note = (
++            f"[Note: model was just switched from {old_provider}/{old_model} "
++            f"to {provider_entry.get('slug')}/{self.model}. Adjust your self-identification accordingly.]"
++        )
++        _cprint(f"  Model switched: {old_provider}/{old_model} -> {provider_entry.get('slug')}/{self.model}")
++        _cprint(f"    Provider: {provider_entry.get('name', provider_entry.get('slug', runtime_provider))}")
++        # OAuth provider は未認証だとこの後の送信が必ず失敗するので、
++        # 切り替え直後にサインインを促す（ブラウザは自動で開く）。
++        if provider_entry.get("slug") == _OPENAI_OAUTH_SLUG:
++            self._ensure_openai_oauth_auth()
++        elif provider_entry.get("slug") == _GROK_OAUTH_SLUG:
++            self._ensure_grok_oauth_auth()
++
++    def _show_aidiy_model_picker_fallback(self) -> None:
++        current = self._current_aidiy_provider_slug() or self.provider
++        _cprint(f"  Current: {current} / {self.model}")
++        all_entries = self._list_aidiy_provider_entries(include_models=False)
++        api_entries = [e for e in all_entries if not e.get("is_cli")]
++        cli_entries = [e for e in all_entries if e.get("is_cli")]
++        if api_entries:
++            _cprint("  API Providers (AiDiy_key.json):")
++            for entry in api_entries:
++                marker = "*" if entry.get("is_current") else " "
++                _cprint(f"   {marker} {entry['slug']:<12} {entry['name']}")
++        if cli_entries:
++            _cprint("  CLI Providers (external, same = default model):")
++            for entry in cli_entries:
++                marker = "*" if entry.get("is_current") else " "
++                _cprint(f"   {marker} {entry['slug']:<12} {entry['name']}")
++        _cprint("  Usage:")
++        _cprint("    /model --provider openai_chat")
++        _cprint("    /model gpt-5.2 --provider openai_chat")
++        _cprint("    /model --provider claude_chat")
++        _cprint("    /model --provider openrt_free")
++        _cprint("    /model grok-4.6 --provider grok_oauth")
++        _cprint("    /model --provider claude-code")
++        _cprint("    /model openrt_chat:anthropic/claude-sonnet-5.6")
++
++    def _open_aidiy_model_picker(self) -> None:
++        providers = self._list_aidiy_provider_entries(include_models=True)
++        if not providers:
++            _cprint("  No available providers in AiDiy_key.json.")
++            return
++        selected = next((i for i, p in enumerate(providers) if p.get("is_current")), 0)
++        self._capture_modal_input_snapshot()
++        self._model_picker_state = {
++            "source": "aidiy",
++            "stage": "provider",
++            "providers": providers,
++            "selected": selected,
++            "current_provider": self._current_aidiy_provider_slug() or self.provider,
++            "current_model": self.model,
++        }
++        self._invalidate(min_interval=0.0)
++
++    def _handle_aidiy_model_command(self, cmd_original: str) -> bool:
++        # Diag で更新したキー・候補は次の /model から反映する。
++        self._aidiy_config = _load_aidiy_config()
++        parts = cmd_original.split(None, 1)
++        raw_args = parts[1].strip() if len(parts) > 1 else ""
++        model_input, explicit_provider = self._parse_aidiy_model_args(raw_args)
++
++        if not model_input and not explicit_provider:
++            if self._app:
++                self._open_aidiy_model_picker()
++            else:
++                self._show_aidiy_model_picker_fallback()
++            return True
++
++        if explicit_provider and explicit_provider not in self._aidiy_provider_slugs():
++            return False
++
++        if explicit_provider and not model_input:
++            provider_entry = self._get_aidiy_provider_entry(explicit_provider, include_models=not provider_entry_is_cli(explicit_provider))
++            if not provider_entry:
++                _cprint(f"  Provider is not available: {explicit_provider}")
++                return True
++            if provider_entry.get("is_cli"):
++                self._apply_aidiy_provider_model(provider_entry, "same")
++                return True
++            models = provider_entry.get("models") or []
++            if not models:
++                _cprint(f"  {provider_entry.get('model_list_notice') or 'No models listed for provider: ' + explicit_provider}")
++                return True
++            self._apply_aidiy_provider_model(provider_entry, models[0][1])
++            return True
++
++        model_name = _model_from_display_label(model_input)
++        provider_name = explicit_provider
++        if ":" in model_name and not provider_name:
++            prefix, rest = model_name.split(":", 1)
++            if prefix.lower() in self._aidiy_provider_slugs():
++                provider_name = prefix.lower()
++                model_name = rest.strip()
++
++        provider_name = provider_name or self._current_aidiy_provider_slug() or self.provider or self.requested_provider
++        provider_entry = self._get_aidiy_provider_entry(provider_name, include_models=False)
++        if not provider_entry:
++            if _normalize_aidiy_chat_provider(provider_name) in _AIDIY_CHAT_PROVIDERS:
++                _cprint(f"  Provider is not available in AiDiy_key.json: {provider_name}")
++                return True
++            return False
++        if provider_entry.get("is_cli"):
++            from hermes_cli.aidiy_model_catalog import cli_model_efforts, split_model_effort
++            try:
++                model_name, effort = split_model_effort(model_name)
++            except ValueError as exc:
++                _cprint(f"  {exc}")
++                return True
++            if effort and effort not in cli_model_efforts(_aidiy_hermes_catalog_path(), provider_name, model_name):
++                _cprint("  この CLI モデルでは指定したエフォートを選択できません。")
++                return True
++            self._apply_aidiy_provider_model(provider_entry, model_name, effort=effort)
++        else:
++            self._apply_aidiy_provider_model(provider_entry, model_name)
++        return True
++
++
++    def _handle_model_picker_selection(self, persist_global: bool = False) -> None:
++        state = self._model_picker_state
++        if not state:
++            return
++        selected = state.get("selected", 0)
++        stage = state.get("stage")
++        if state.get("source") == "aidiy":
++            if stage == "provider":
++                providers = state.get("providers") or []
++                if selected >= len(providers):
++                    self._close_model_picker()
++                    return
++                provider_data = providers[selected]
++                if provider_data.get("model_list_notice"):
++                    _cprint(f"  {provider_data['model_list_notice']}")
++                state["stage"] = "model"
++                state["provider_data"] = provider_data
++                state["model_list"] = provider_data.get("models") or []
++                state["selected"] = 0
++                state["filter"] = ""
++                state["_filtered_pairs"] = None
++                self._invalidate(min_interval=0.0)
++                return
++            if stage == "model":
++                provider_data = state.get("provider_data") or {}
++                model_list = state.get("model_list") or []
++                # Rows are the fuzzy-filtered view, so map the selected index
++                # back through _filtered_pairs to the concrete entry.
++                filtered_pairs = state.get("_filtered_pairs")
++                if filtered_pairs is None:
++                    filtered_pairs = list(enumerate(model_list))
++                visible = [e for (_i, e) in filtered_pairs]
++                back_idx = len(visible)
++                cancel_idx = len(visible) + 1
++                if selected == back_idx:
++                    state["stage"] = "provider"
++                    state["filter"] = ""
++                    state["_filtered_pairs"] = None
++                    state["selected"] = next(
++                        (i for i, p in enumerate(state.get("providers") or [])
++                         if p.get("slug") == provider_data.get("slug")),
++                        0,
++                    )
++                    self._invalidate(min_interval=0.0)
++                    return
++                if selected >= cancel_idx:
++                    self._close_model_picker()
++                    return
++                if 0 <= selected < len(visible):
++                    entry = visible[selected]
++                    if isinstance(entry, (list, tuple)) and len(entry) >= 2:
++                        model_id = str(entry[1])
++                    else:
++                        model_id = str(entry)
++                    from hermes_cli.aidiy_model_catalog import native_effort_picker_supported, picker_model_efforts
++                    slug = provider_data.get("slug", "")
++                    if provider_data.get("is_cli") or native_effort_picker_supported(slug):
++                        levels = picker_model_efforts(_aidiy_hermes_catalog_path(), slug, model_id)
++                        if levels:
++                            state.update(stage="effort", effort_model=model_id, effort_levels=levels,
++                                         model_selected=selected, selected=0, _scroll_offset=0)
++                            self._invalidate(min_interval=0.0)
++                            return
++                    self._close_model_picker()
++                    self._apply_aidiy_provider_model(provider_data, model_id)
++                    return
++                self._close_model_picker()
++                return
++            if stage == "effort":
++                levels = (None, *state["effort_levels"])
++                if selected == len(levels):
++                    state.update(stage="model", selected=state["model_selected"], _scroll_offset=0)
++                    self._invalidate(min_interval=0.0)
++                else:
++                    self._close_model_picker()
++                    if 0 <= selected < len(levels):
++                        provider_data = state["provider_data"]
++                        effort = levels[selected]
++                        if effort is None and not provider_data.get("is_cli"):
++                            effort = "auto"
++                        self._apply_aidiy_provider_model(provider_data, state["effort_model"], effort=effort)
++                return
++
++        return super()._handle_model_picker_selection(persist_global=persist_global)
++
++    def _handle_model_switch(self, cmd_original: str):
++        if not self._handle_aidiy_model_command(cmd_original):
++            return super()._handle_model_switch(cmd_original)
++
++    def chat(self, message, images: list | None = None, voice_input: bool = False) -> Optional[str]:
++        """CLI delegation must precede both credential resolution and agent creation."""
++        if provider_entry_is_cli(getattr(self, "_aidiy_provider_slug", "") or ""):
++            return self._dispatch_aidiy_cli_subprocess(message, images=images)
++        return super().chat(message, images=images, voice_input=voice_input)
++
+     def _claim_active_session(self, surface: str = "cli", *, stderr: bool = False) -> bool:
+         """Claim a global active-session slot for this CLI process."""
+         if self._active_session_lease is not None:
+@@ -1542,7 +2733,11 @@ class HermesCLI(CLIBacktrackMixin, CLIInitMixin, CLITuiRuntimeMixin, CLIProcessN
+                     _enable_extended_enter_keys(app.output)
+                 self._pet_start_anim()
+                 from hermes_cli.cli_typeahead import replay_on_start
+-                app.run(pre_run=lambda: replay_on_start(app))
++                _aidiy_term_prompt_mode(app.output, True)
++                try:
++                    app.run(pre_run=lambda: replay_on_start(app))
++                finally:
++                    _aidiy_term_prompt_mode(app.output, False)
+         except (EOFError, KeyboardInterrupt, BrokenPipeError):
+             pass
+         except (KeyError, OSError) as _stdin_err:
+@@ -1654,6 +2849,189 @@ def _build_cli_from_args(model, toolsets, provider, reasoning, api_key, base_url
+     return cli
+ 
+ 
++class _OneShotStderrProgress:
++    """ワンショット実行の途中経過だけを stderr へ出す。
++
++    stdout は最終回答を機械的に取得するための専用チャネルとして残す。
++    spinner のような更新表示は行わず、状態が変わったときだけ静的な
++    1 行を出すため、WebSocket やログへ転送しても同じ行が増殖しない。
++    """
++
++    _ANSI_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
++
++    def __init__(self, stream=None):
++        self.stream = stream
++        self._last_line = ""
++        self._active_tools = 0
++        self._lock = threading.Lock()
++
++    @classmethod
++    def _compact(cls, value: Any, max_length: int = 240) -> str:
++        text = cls._ANSI_RE.sub("", str(value or ""))
++        text = " ".join(text.split())
++        if len(text) > max_length:
++            return text[: max_length - 3] + "..."
++        return text
++
++    def _emit(self, kind: str, message: Any) -> None:
++        text = self._compact(message)
++        if not text:
++            return
++        line = f"[{kind}] {text}"
++        with self._lock:
++            if line == self._last_line:
++                return
++            self._last_line = line
++            output = self.stream or sys.stderr
++            try:
++                output.write(line + "\n")
++                output.flush()
++            except (AttributeError, OSError, ValueError):
++                pass
++
++    def waiting_for_agent(self) -> None:
++        self._emit("wait", "エージェント初期化待機")
++
++    def waiting_for_ai(self) -> None:
++        self._emit("wait", "AI応答待機")
++
++    def thinking(self, text: str) -> None:
++        if text:
++            # ランダムな face / verb や spinner frame は転送せず、安定した
++            # 1 行だけを残す。
++            self.waiting_for_ai()
++
++    def tool_generating(self, tool_name: str) -> None:
++        name = self._compact(tool_name, max_length=100) or "ツール"
++        self._emit("wait", f"{name}待機")
++
++    def tool_progress(
++        self,
++        event_type: str,
++        function_name: str = None,
++        preview: str = None,
++        function_args: dict = None,
++        **kwargs,
++    ) -> None:
++        del function_args
++        name = self._compact(function_name, max_length=100) or "ツール"
++
++        if event_type == "tool.started":
++            with self._lock:
++                self._active_tools += 1
++            detail = self._compact(preview) or name
++            self._emit("step", f"{name}: {detail}" if detail != name else name)
++            return
++
++        if event_type == "tool.completed":
++            with self._lock:
++                self._active_tools = max(0, self._active_tools - 1)
++                active_tools = self._active_tools
++            duration = kwargs.get("duration")
++            suffix = ""
++            if isinstance(duration, (int, float)):
++                suffix = f" ({duration:.1f}s)"
++            self._emit("error" if kwargs.get("is_error") else "done", f"{name}{suffix}")
++            if active_tools == 0:
++                self.waiting_for_ai()
++            return
++
++        if event_type in {"_thinking", "reasoning.available"}:
++            detail = self._compact(preview)
++            if detail:
++                self._emit("thinking", detail)
++            return
++
++        if event_type == "moa.reference":
++            index = kwargs.get("moa_index")
++            count = kwargs.get("moa_count")
++            position = f" {index}/{count}" if index and count else ""
++            self._emit("step", f"MoA参照{position}: {name}")
++            return
++
++        if event_type == "moa.aggregating":
++            self._emit("wait", f"MoA集約待機: {name}")
++            return
++
++        if event_type == "tool.output_risk":
++            self._emit("warn", f"{name}: ツール出力に注意が必要です")
++
++    def status(self, event_type: str, message: str = None) -> None:
++        text = message if message is not None else event_type
++        kind = "warn" if event_type in {"warn", "warning", "error"} else "step"
++        self._emit(kind, text)
++
++    def finished(self, *, failed: bool = False) -> None:
++        self._emit("error" if failed else "done", "AI応答失敗" if failed else "AI応答完了")
++
++
++def _configure_aidiy_cli_provider(
++    cli: "HermesCLI",
++    provider: str | None,
++    *,
++    resumed: bool = False,
++    requested_model: str | None = None,
++    requested_effort: str | None = None,
++) -> bool:
++    """外部 CLI provider を Hermes の API provider 解決から切り離す。"""
++    slug = (provider or "").strip().lower()
++    if not provider_entry_is_cli(slug):
++        return False
++    entry = cli._get_aidiy_provider_entry(slug, include_models=False)
++    if not entry or not entry.get("is_cli"):
++        return False
++    from hermes_cli.aidiy_model_catalog import cli_model_efforts
++    model = requested_model or "same"
++    effort = requested_effort.strip().lower() if requested_effort else None
++    if effort == "off":
++        effort = "none"
++    if effort and effort not in cli_model_efforts(_aidiy_hermes_catalog_path(), slug, model):
++        _cprint("  この CLI モデルでは指定したエフォートを選択できません。CLI の既定値を使用します。")
++        effort = None
++    cli._apply_aidiy_provider_model(entry, model, effort=effort)
++    if resumed:
++        cli._aidiy_cli_session_started[slug] = True
++    return True
++
++
++def _run_aidiy_cli_quiet(
++    cli: "HermesCLI",
++    query: str,
++    images: list | None = None,
++    *, emitter=None,
++) -> int:
++    """外部 CLI の進捗を stderr、完成回答だけを stdout へ出す。"""
++    progress = None if emitter else _OneShotStderrProgress()
++    if progress:
++        progress.waiting_for_ai()
++    with redirect_stdout(sys.stderr):
++        response = cli._dispatch_aidiy_cli_subprocess(
++            query,
++            images=images,
++            quiet_output=True,
++        )
++
++    raw_exit_code = getattr(cli, "_aidiy_cli_last_exit_code", None)
++    exit_code = raw_exit_code if isinstance(raw_exit_code, int) and raw_exit_code >= 0 else 1
++    has_response = bool(response and response != "(no output)")
++    failed = exit_code != 0 or not has_response
++    if emitter:
++        result = ({"failed": True, "error": response if has_response else "External CLI returned no response"}
++                  if failed else {"final_response": response})
++        return emitter.emit_result(result, session_id=cli.session_id, exit_code=exit_code)
++    if failed:
++        if has_response:
++            print(response, file=sys.stderr)
++        elif exit_code == 0:
++            print("External CLI completed without a response.", file=sys.stderr)
++        exit_code = exit_code or 1
++    else:
++        print(response)
++    progress.finished(failed=failed)
++    print(f"\nsession_id: {cli.session_id}", file=sys.stderr)
++    return exit_code
++
++
+ def _run_legacy_gateway():
+     """Legacy `cli.py --gateway` entry: arm the startup watchdog (before importing the gateway graph), then run it."""
+     import asyncio
+@@ -1766,6 +3144,8 @@ def main(
+     output_format: str = "text",
+     ignore_user_config: bool = False,
+     ignore_rules: bool = False,
++    aidiy_provider_slug: str | None = None,
++    max_tokens: int | None = None,
+ ):
+     """
+     Hermes Agent CLI - Interactive AI Assistant
+@@ -1828,8 +3208,32 @@ def main(
+         if not query:
+             raise ValueError("--format stream-json requires -q/--query")
+         quiet = True
+-    cli = _build_cli_from_args(model, toolsets, provider, reasoning, api_key, base_url, max_turns, run_budget,
+-                               verbose, compact, resume, checkpoints, pass_session_id, ignore_rules, skills)
++    # The standalone entry bypasses hermes_cli.main and never starts a gateway.
++    # Preserve stdout as the answer channel for Code/Navi and the Channels bridge.
++    with redirect_stdout(sys.stderr) if quiet else nullcontext():
++        if not (os.environ.get("AIDIY_HERMES_READ_ONLY") or os.environ.get("HERMES_SAFE_MODE") == "1"):
++            from tools.skills_sync import sync_skills
++            try:
++                sync_skills(quiet=True)
++            except Exception:
++                logger.debug("Bundled skill sync failed before CLI startup", exc_info=True)
++            if not (ignore_user_config or provider_entry_is_cli(provider or "")):
++                from tools.mcp.manager import discover_mcp_tools
++                try:
++                    discover_mcp_tools()
++                except Exception:
++                    logger.debug("MCP tool discovery failed before CLI startup", exc_info=True)
++        cli = _build_cli_from_args(model, toolsets, provider, reasoning, api_key, base_url, max_turns, run_budget,
++                                   verbose, compact, resume, checkpoints, pass_session_id, ignore_rules, skills)
++        cli.max_tokens = max_tokens
++        cli._aidiy_remember_model_selection = not quiet and not ignore_user_config
++        if aidiy_provider_slug:
++            cli._aidiy_provider_slug = _normalize_aidiy_chat_provider(aidiy_provider_slug)
++        if provider_entry_is_cli(provider or "") and not _configure_aidiy_cli_provider(
++            cli, provider, resumed=bool(resume), requested_model=model, requested_effort=reasoning,
++        ):
++            print(f"External CLI provider is not available: {provider}", file=sys.stderr)
++            raise SystemExit(2)
+ 
+     # Join the background worktree creation before anything consumes TERMINAL_CWD.
+     # A requested worktree whose setup failed aborts: never silently run without isolation.
+@@ -1853,7 +3257,451 @@ def main(
+     cli.run()
+ 
+ 
+-if __name__ == "__main__":
+-    import fire
++def _flatten_skills(skills: list[str] | None) -> str | None:
++    if not skills:
++        return None
++    return ",".join(skills)
++
++
++def _local_chat_model_from_value(value: str) -> str | None:
++    model = (value or "").strip()
++    lower_model = model.lower()
++    for prefix in ("local_chat/", "local_chat:"):
++        if lower_model.startswith(prefix):
++            return model[len(prefix):].strip() or ""
++    if lower_model == "local_chat":
++        return ""
++    return None
++
++
++def _freeai_model_from_value(value: str) -> str | None:
++    model = (value or "").strip()
++    lower_model = model.lower()
++    for prefix in ("freeai/", "freeai:"):
++        if lower_model.startswith(prefix):
++            return model[len(prefix):].strip() or ""
++    if lower_model == "freeai":
++        return ""
++    return None
++
++
++def _load_local_chat_defaults(cfg: dict[str, Any], model_override: str | None = None) -> dict[str, str]:
++    # backend_local（既定 localhost:8096）の OpenAI 互換 API。認証不要。
++    port_local = str(cfg.get("PORT_LOCAL") or "8096").strip() or "8096"
++    model = str(model_override or cfg.get("CHAT_LOCAL_MODEL") or "google/gemma-4-E2B-it").strip()
++    return {
++        "provider": "custom",
++        "base_url": f"http://localhost:{port_local}/v1",
++        "api_key": "no-key-required",
++        "model": model,
++    }
++
++
++def _load_freeai_defaults(cfg: dict[str, Any], model_override: str | None = None) -> dict[str, str]:
++    model = _normalize_aidiy_freeai_model(
++        model_override
++        or cfg.get("CHAT_FREEAI_MODEL")
++        or cfg.get("CHAT_GOOGLE_MODEL")
++    )
++    api_key = str(cfg.get("freeai_key_id") or "").strip()
++    defaults = {
++        "provider": "custom",
++        "aidiy_provider_slug": "freeai",
++        "base_url": _GEMINI_OPENAI_BASE_URL,
++        "model": model,
++    }
++    if api_key:
++        defaults["api_key"] = api_key
++    return defaults
++
++
++def _openai_oauth_model_from_value(value: str) -> str | None:
++    """``openai_oauth`` / ``openai_oauth/<model>`` を検出しモデル名を返す。
++
++    OpenAI サブスク（ChatGPT Plus/Pro）を OAuth で使う指定。該当しなければ None。
++    """
++    model = (value or "").strip()
++    lower_model = model.lower()
++    for prefix in (f"{_OPENAI_OAUTH_SLUG}/", f"{_OPENAI_OAUTH_SLUG}:", "openai-oauth/", "openai-oauth:",
++                   "openai-codex/", "openai-codex:"):
++        if lower_model.startswith(prefix):
++            return model[len(prefix):].strip() or ""
++    if lower_model in {_OPENAI_OAUTH_SLUG, "openai-oauth", "openai-codex"}:
++        return ""
++    return None
++
++
++def _load_openai_oauth_defaults(cfg: dict[str, Any], model_override: str | None = None) -> dict[str, str]:
++    """OpenAI サブスク（ChatGPT OAuth）用の既定値。
++
++    API キーと base_url は返さない。hermes の auth store（``hermes auth`` で保存した
++    OAuth トークン）と provider overlay がランタイムで解決する。
++    """
++    return {
++        "provider": _OPENAI_OAUTH_RUNTIME_PROVIDER,
++        "model": _resolve_openai_oauth_model(cfg, model_override),
++    }
++
++
++def _grok_oauth_model_from_value(value: str) -> str | None:
++    """``grok_oauth`` / ``grok_oauth/<model>`` を検出しモデル名を返す。"""
++    model = (value or "").strip()
++    lower_model = model.lower()
++    for prefix in (f"{_GROK_OAUTH_SLUG}/", f"{_GROK_OAUTH_SLUG}:"):
++        if lower_model.startswith(prefix):
++            return model[len(prefix):].strip() or ""
++    if lower_model == _GROK_OAUTH_SLUG:
++        return ""
++    return None
++
++
++def _load_grok_oauth_defaults(model_override: str | None = None) -> dict[str, str]:
++    """SuperGrok / X Premium+ OAuth 用のGrok provider 既定値。"""
++    return {
++        "provider": _GROK_OAUTH_SLUG,
++        "model": str(model_override or _GROK_OAUTH_DEFAULT_MODEL).strip(),
++    }
+ 
+-    fire.Fire(main)
++
++def _load_openai_chat_defaults(cfg: dict[str, Any], model_override: str | None = None) -> dict[str, str]:
++    """OpenAI API key route; never borrow ChatGPT OAuth or another provider's key."""
++    defaults = {
++        "provider": "custom",
++        "aidiy_provider_slug": "openai_chat",
++        "base_url": _OPENAI_BASE_URL,
++        "model": str(model_override or cfg.get("CHAT_OPENAI_MODEL") or "gpt-5.2").strip(),
++    }
++    key = str(cfg.get("openai_key_id") or "").strip()
++    if _is_valid_key(key):
++        defaults["api_key"] = key
++    return defaults
++
++
++def _load_aidiy_hermes_defaults(requested_model: str | None = None) -> dict[str, str]:
++    config_path = _AIDIY_KEY_JSON
++    try:
++        with config_path.open("r", encoding="utf-8-sig") as f:
++            cfg = json.load(f)
++    except Exception:
++        # AiDiy の共通設定が未作成でも、初回起動は OpenAI OAuth を使う。
++        cfg = {}
++
++    host = str(cfg.get("ollama_host") or "http://localhost:11434").strip().rstrip("/")
++    model = str(
++        requested_model
++        or cfg.get("CODE_AIDIY_HERMES_MODEL")
++        or _AIDIY_INITIAL_MODEL
++    ).strip()
++    if not model or model.lower() == "auto":
++        model = str(cfg.get("CHAT_OLLAMA_MODEL") or "deepseek-v4-flash:cloud").strip()
++    # AiDiy callers pass a catalog ID, e.g. openai_chat/gpt-6.2-sol.
++    # Resolve this before the generic Ollama path and keep it distinct from OAuth.
++    for prefix in ("openai_chat/", "openai_chat:", "openai/", "openai:"):
++        if model.lower().startswith(prefix):
++            return _load_openai_chat_defaults(cfg, model[len(prefix):].strip() or None)
++    if model.lower() in {"openai_chat", "openai"}:
++        return _load_openai_chat_defaults(cfg)
++    openai_oauth_model = _openai_oauth_model_from_value(model)
++    if openai_oauth_model is not None:
++        if _openai_oauth_is_authenticated():
++            return _load_openai_oauth_defaults(cfg, openai_oauth_model or None)
++        # 別 PC の初回起動や OAuth 切れでは、FreeAI の現行既定へ退避する。
++        return _load_freeai_defaults(cfg)
++    grok_oauth_model = _grok_oauth_model_from_value(model)
++    if grok_oauth_model is not None:
++        if _grok_oauth_is_authenticated():
++            return _load_grok_oauth_defaults(grok_oauth_model or None)
++        # Code AI の非対話起動では OAuth 承認を開始できないため FreeAI へ退避する。
++        return _load_freeai_defaults(cfg)
++    local_chat_model = _local_chat_model_from_value(model)
++    if local_chat_model is not None:
++        return _load_local_chat_defaults(cfg, local_chat_model or None)
++    freeai_model = _freeai_model_from_value(model)
++    if freeai_model is not None:
++        return _load_freeai_defaults(cfg, freeai_model or None)
++    if _uses_ollama_cloud_model(model):
++        return {
++            "provider": "custom",
++            "base_url": _OLLAMA_CLOUD_BASE_URL,
++            "api_key": str(cfg.get("ollama_key_id") or "no-key-required").strip() or "no-key-required",
++            "model": _strip_cloud_suffix(model),
++        }
++    return {
++        "provider": "custom",
++        "base_url": host if host.endswith("/v1") else f"{host}/v1",
++        "api_key": str(cfg.get("ollama_key_id") or "no-key-required").strip() or "no-key-required",
++        "model": _resolve_aidiy_ollama_model(host, model),
++    }
++
++
++def _load_aidiy_hermes_provider_defaults(provider: str | None, api_key_override: str | None = None) -> dict[str, str]:
++    provider_slug = _normalize_aidiy_chat_provider(provider)
++    if not provider_slug:
++        return {}
++
++    config_path = _AIDIY_KEY_JSON
++    try:
++        with config_path.open("r", encoding="utf-8-sig") as f:
++            cfg = json.load(f)
++    except Exception:
++        cfg = {}
++
++    if provider_slug in _AIDIY_CHAT_PROVIDERS | {"ollama_chat"}:
++        picker = HermesCLI.__new__(HermesCLI)
++        picker._aidiy_config = cfg
++        entry = picker._get_aidiy_provider_entry(provider_slug, include_models=False)
++        if entry:
++            return {"provider": entry["runtime_provider"], "model": entry["default_model"],
++                    "base_url": entry["base_url"], "api_key": entry["api_key"],
++                    "aidiy_provider_slug": entry["slug"]}
++        return {}
++
++    if provider_slug == "local_chat":
++        return _load_local_chat_defaults(cfg)
++
++    if provider_slug in {_OPENAI_OAUTH_SLUG, "openai-oauth", "openai-codex"}:
++        return _load_openai_oauth_defaults(cfg)
++
++    if provider_slug == _GROK_OAUTH_SLUG:
++        return _load_grok_oauth_defaults()
++
++    return {}
++
++
++def _resolve_aidiy_ollama_model(host: str, configured_model: str) -> str:
++    model = (configured_model or "").strip()
++    if not host or not model:
++        return model
++    try:
++        import requests
++
++        resp = requests.get(host.rstrip("/") + "/api/tags", timeout=3)
++        if not resp.ok:
++            return model
++        names = [
++            str(item.get("name") or item.get("model") or "").strip()
++            for item in (resp.json().get("models") or [])
++            if isinstance(item, dict)
++        ]
++        names = [name for name in names if name]
++        if model in names:
++            return model
++        cloud_dash = re.sub(r":cloud$", "-cloud", model)
++        if cloud_dash in names:
++            return cloud_dash
++        cloud_colon = re.sub(r"-cloud$", ":cloud", model)
++        if cloud_colon in names:
++            return cloud_colon
++        return names[0] if names else model
++    except Exception:
++        return model
++
++
++def _resolve_aidiy_selection(args, quiet: bool):
++    """通常の入口と管理 CLI の chat で同じモデル名・推論強度を使う。"""
++    from hermes_cli.aidiy_model_catalog import split_model_effort
++    args.model, model_effort = split_model_effort(args.model)
++    # AiDiy: 個別指定 --reasoning がカンマ省略指定より優先。
++    if args.reasoning is None:
++        args.reasoning = model_effort
++
++    # モデル未指定の再開では、初回の認証より前に元の AiDiy 区分へ戻す。
++    if args.resume and not any((args.provider, args.model, args.base_url, args.api_key)):
++        from hermes_cli.aidiy_session_store import previous_route
++        route = previous_route(args.resume)
++        if route:
++            args.provider, args.model = route
++
++    # 対話起動で引数を省略した場合は、前回の手動選択を使う。
++    # 非対話のモデル未指定は従来どおり。明示した auto/auto は自動解決を保つ。
++    if (not quiet and args.provider is None and args.model is None
++            and not args.resume and not args.base_url and not args.api_key):
++        args.provider = args.model = "same"
++    # same/same は保存した手動選択を復元。auto/auto は従来の自動解決を保つ。
++    if (args.model or "").lower() in {"same/same", "auto/auto"} and not args.provider:
++        args.provider, args.model = args.model.lower().split("/")
++    restore_previous = (args.provider or "").lower() == "same" and (args.model or "").lower() == "same"
++    if restore_previous:
++        previous = None if args.ignore_user_config else load_model_choice()
++        args.provider = previous["provider"] if previous else None
++        args.model = previous["model"] if previous else None
++        # 旧版が保存した provider 名だけを現行ルートへ引き継ぐ。
++        # picker / 明示指定の候補に旧名を復活させず、保存ファイルも変更しない。
++        args.provider = {"openrt": "openrt_chat", "ollama": "ollama_chat"}.get(
++            args.provider, args.provider
++        )
++    elif (args.provider or "").lower() in {"", "auto"} and (args.model or "").lower() in {"", "auto"}:
++        args.provider = args.model = None
++
++    # モデル・provider の両方が未指定なら、Hermes 本来の auto 解決へ任せる。
++    # AIコードパネルで CODE_AI<N>_MODEL="auto" を選んだ場合もこの経路を通る。
++    # ここで AiDiy_key.json の CODE_AIDIY_HERMES_MODEL を補完すると、画面上は
++    # auto なのに特定モデル（OAuth 未認証時は FreeAI）を指定した起動になってしまう。
++    # AiDiy: Pi / Codex と同じ区分付き CLI モデルをそのまま受け取る。
++    cli_aliases = {"claude_cli": "claude-code", "antigravity_cli": "antigravity-cli",
++                   "codex_cli": "codex-cli", "copilot_cli": "copilot-cli",
++                   "opencode_cli": "opencode", "grok_cli": "grok-cli", "muse_cli": "muse-cli"}
++    if args.model and not args.provider:
++        prefix, separator, suffix = args.model.partition("/")
++        if separator and (prefix in cli_aliases or provider_entry_is_cli(prefix)
++                          or _normalize_aidiy_chat_provider(prefix) in _AIDIY_CHAT_PROVIDERS | {"local_chat", "ollama_chat"}):
++            args.provider, args.model = cli_aliases.get(prefix, prefix), suffix
++    # --provider と区分付き --model の重複だけを除き、ベンダー階層は残す。
++    section = _normalize_aidiy_chat_provider(args.provider)
++    if args.model and section in _AIDIY_CHAT_PROVIDERS | {"ollama_chat", "local_chat", "openai_oauth", "grok_oauth"}:
++        parts = re.split(r"[:/]", args.model, maxsplit=1)
++        if len(parts) == 2 and _normalize_aidiy_chat_provider(parts[0]) == section:
++            args.model = parts[1].strip() or None
++    args.provider = cli_aliases.get(args.provider, args.provider)
++    cli_provider = provider_entry_is_cli(args.provider or "")
++    if args.provider and not cli_provider:
++        defaults = _load_aidiy_hermes_provider_defaults(args.provider, args.api_key)
++    elif args.provider:
++        defaults = {}
++    elif args.model:
++        defaults = _load_aidiy_hermes_defaults(args.model)
++    else:
++        defaults = {}
++    # AiDiy 解決済みの runtime provider を優先（例: local_chat → "custom"）。
++    # defaults に provider が無い未知プロバイダのみ args.provider をそのまま使う。
++    provider = defaults.get("provider") or args.provider
++    base_url = args.base_url or defaults.get("base_url")
++    api_key = args.api_key or defaults.get("api_key")
++    aidiy_provider_slug = defaults.get("aidiy_provider_slug") or _normalize_aidiy_chat_provider(args.provider)
++    if aidiy_provider_slug in _AIDIY_CHAT_PROVIDERS and not _is_valid_key(api_key or ""):
++        message = f"AiDiy_key.json に {aidiy_provider_slug} の API キーを設定してください。"
++        if getattr(args, "output_format", None) == "stream-json":
++            # 接続前に拒否した場合も、常駐ゲートウェイと同じく init / result で閉じる。
++            from hermes_cli.stream_json import StreamJsonEmitter
++            emitter = StreamJsonEmitter(model=args.model or "")
++            raise SystemExit(emitter.emit_result({"failed": True, "error": message}, exit_code=1))
++        raise ValueError(message)
++    model = args.model if args.provider and args.model else (defaults.get("model") or args.model)
++    if model and section == "ollama_chat" and base_url == _OLLAMA_CLOUD_BASE_URL:
++        model = _strip_cloud_suffix(model)
++    # AiDiy_key.json のプロバイダ別既定モデルもCLIと同じ形式で解釈する。
++    model, default_effort = split_model_effort(model)
++    if args.reasoning is None:
++        args.reasoning = default_effort
++    if cli_provider and (model or "").strip().lower() in {"auto", "same"}:
++        model = None
++
++    # 対話起動で明示選択した値を記憶する。非対話のAI検索・Code実行は上書きしない。
++    if not quiet and not restore_previous and not args.ignore_user_config and not args.resume:
++        selected_provider = args.provider
++        selected_model = args.model or defaults.get("model")
++        if not selected_provider and args.model:
++            prefix, separator, suffix = args.model.partition("/")
++            if separator and prefix in HermesCLI._aidiy_provider_slugs():
++                selected_provider, selected_model = prefix, suffix
++        if selected_provider and selected_model:
++            if cli_provider and args.reasoning and "," not in selected_model:
++                selected_model = f"{selected_model},{args.reasoning}"
++            save_model_choice(selected_provider, selected_model)
++
++    return model, provider, api_key, base_url, aidiy_provider_slug
++
++
++def cli_entry(argv: list[str] | None = None) -> int:
++    """Console-script entry point for aidiy_hermes."""
++    parser = _build_arg_parser()
++    args = (_launch_args if argv is None and __name__ == "__main__"
++            else _parse_cli_args(parser, sys.argv[1:] if argv is None else argv))
++    # AiDiy: read-only は --yolo より優先。API の実行境界と外部 CLI の両方に適用。
++    if args.read_only:
++        import prediction_main as readonly
++        import toolsets as readonly_toolsets
++        import agent.tool_executor as readonly_executor
++        import tools.builtin.files.extract as readonly_extraction
++        readonly._install_readonly_policy(sys.modules[__name__], readonly_toolsets,
++                                         readonly_executor, readonly_extraction, allow_cli=True)
++        args.toolsets = readonly.READONLY_TOOLSET
++
++    if args.version:
++        from hermes_cli import AIDIY_DISPLAY_VERSION
++        print(AIDIY_DISPLAY_VERSION)
++        return 0
++
++    # 親 CLI / 拡張が終了したら MCP・terminal の子孫も破棄する。
++    sys.path.insert(0, str(_PROJECT_ROOT.parent / "backend_tools"))
++    from tools_proc.process_lifetime import guard_parent
++    guard_parent(_AIDIY_PARENT_PID)
++
++    if args.continue_last or (args.resume or "").lower() == "latest":
++        from hermes_cli.main import _resolve_continue_arg
++        if args.resume:
++            args.resume, args.continue_last = None, True
++        _resolve_continue_arg(args, use_tui=False)
++    if args.yolo:
++        os.environ["HERMES_YOLO_MODE"] = "1"
++
++    query = sys.stdin.read() if args.oneshot_stdin else (
++        args.oneshot or args.query or (" ".join(args.prompt) if args.prompt else None)
++    )
++    if args.oneshot_stdin and not query.strip():
++        print("--oneshot-stdin requires non-empty UTF-8 input.", file=sys.stderr)
++        return 2
++
++    if args.output_format == "stream-json" and not (query or "").strip():
++        parser.error("--format stream-json には質問を指定してください。")
++    quiet = bool(args.quiet or args.oneshot is not None or args.oneshot_stdin or args.output_format == "stream-json")
++    # ``-z`` is AiDiy's answer-and-exit flag; upstream keeps an interactive
++    # session alive for a bare ``-q`` on a TTY, so force the one-shot path.
++    # AiDiy integration uses --oneshot-stdin to keep long prompts out of argv.
++    oneshot = args.oneshot is not None or args.oneshot_stdin
++    try:
++        model, provider, api_key, base_url, aidiy_provider_slug = _resolve_aidiy_selection(args, quiet)
++    except ValueError as exc:
++        print(str(exc), file=sys.stderr)
++        return 2
++
++    try:
++        main(
++            query=query,
++            oneshot=oneshot,
++            image=args.image,
++            toolsets=args.toolsets,
++            skills=_flatten_skills(args.skills),
++            model=model,
++            provider=provider,
++            reasoning=args.reasoning,
++            api_key=api_key,
++            base_url=base_url,
++            max_turns=args.max_turns,
++            max_tokens=args.max_tokens,
++            output_format=args.output_format,
++            run_budget=args.run_budget,
++            verbose=args.verbose,
++            quiet=quiet,
++            compact=args.compact,
++            list_tools=args.list_tools,
++            list_toolsets=args.list_toolsets,
++            gateway=args.gateway,
++            resume=args.resume,
++            worktree=args.worktree,
++            checkpoints=args.checkpoints,
++            pass_session_id=args.pass_session_id,
++            ignore_user_config=args.ignore_user_config,
++            ignore_rules=args.ignore_rules,
++            aidiy_provider_slug=aidiy_provider_slug if aidiy_provider_slug in _AIDIY_CHAT_PROVIDERS else None,
++        )
++    except SystemExit as exc:
++        code = exc.code
++        if code is None or isinstance(code, int):
++            return code or 0
++        print(str(code), file=sys.stderr)
++        return 1
++    return 0
++
++
++def text_main(argv: list[str] | None = None) -> int:
++    """Console-script entry point for `text-hermes PROMPT`."""
++    argv = list(sys.argv[1:] if argv is None else argv)
++    if not argv or argv[0] in {"-h", "--help"}:
++        print("usage: text-hermes PROMPT")
++        return 0 if argv else 2
++    return cli_entry(["-Q", "-z", " ".join(argv)])
++
++
++if __name__ == "__main__":
++    sys.exit(cli_entry())
+diff --git a/hermes_cli/cli_status_bar_mixin.py b/hermes_cli/cli_status_bar_mixin.py
+index 30971d747b1def7f8c1079dde750a2ed1768b127..69599d9bbce5014fb20db1da472c408357e6b353 100644
+--- a/hermes_cli/cli_status_bar_mixin.py
++++ b/hermes_cli/cli_status_bar_mixin.py
+@@ -245,14 +245,11 @@ class CLIStatusBarMixin:
+         # Prefer the agent's model name — it updates on fallback; self.model never changes.
+         from hermes_cli.cli_info_mixin import startup_info
+         model_name = getattr(agent, "model", None) or startup_info(self).get("model") or self.model or t("cli.shared.unknown")
++        model_name = self._get_status_model_label(agent, model_name)
+         # Friendly display: reverse-alias from config ``model_aliases:`` first (turns long
+         # Palantir RIDs into the user's short name), else slash/length truncation.
+-        model_short = _reverse_alias_for_display(model_name)
+-        if model_short == model_name:
+-            model_short = model_name.split("/")[-1] if "/" in model_name else model_name
+-            # Shared RID-prefix stripper so this and ModelSwitchResult can't drift.
+-            from hermes_cli.model_switch import format_model_for_display
+-            model_short = format_model_for_display(model_short)
++        # 同名モデルを扱う複数の接続先を区別できるように provider も残す。
++        model_short = model_name
+         model_short = model_short.removesuffix(".gguf")
+         if len(model_short) > 26:
+             model_short = f"{model_short[:23]}..."
+diff --git a/hermes_cli/codex_models.py b/hermes_cli/codex_models.py
+index d81249cfa2d248667f7b2ee2fed19ca52020289d..a195f8418e9ec030d3f3a9a8d0738d7d88715411 100644
+--- a/hermes_cli/codex_models.py
++++ b/hermes_cli/codex_models.py
+@@ -20,7 +20,8 @@ logger = logging.getLogger(__name__)
+ # using Codex with a ChatGPT account"), so listing them leaked dead picker choices (#52492). If
+ # OpenAI re-enables any, live discovery (_fetch_models_from_api) picks them up automatically.
+ DEFAULT_CODEX_MODELS: list[str] = [
+-    "gpt-6-sol",  # Implicit default must also work on plans without GPT-6.2.
++    "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra",  # AiDiy のローカル候補
++    "gpt-6-sol",
+     "gpt-6-luna",
+     "gpt-5.6-sol",
+     "gpt-5.6-terra",
+@@ -30,6 +31,8 @@ DEFAULT_CODEX_MODELS: list[str] = [
+ # retired slug, as target or template: synthesis also runs on live catalogs, so a retired template
+ # would keep inventing rows and a retired target would resurrect a dead picker entry.
+ _FORWARD_COMPAT_TEMPLATE_MODELS: list[tuple[str, tuple[str, ...]]] = [
++    ("gpt-6.3-astra", ("gpt-6-astra", "gpt-6.2-sol", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna")),
++    ("gpt-6.2-sol", ("gpt-6.1-sol",)),
+     ("gpt-6-sol", ("gpt-5.6-sol",)),
+     ("gpt-6-luna", ("gpt-5.6-luna",))]
+ 
+diff --git a/hermes_cli/config_defaults.py b/hermes_cli/config_defaults.py
+index ad5be47dcbc1ba6dc20e7694e4c7b03240da7402..8604d2af4cc366029ddbeb9e4a21e8f677165b8d 100644
+--- a/hermes_cli/config_defaults.py
++++ b/hermes_cli/config_defaults.py
+@@ -1059,7 +1059,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
+             "pcm_sample_rate": 24000,
+         },
+         "gemini": {
+-            "model": "gemini-2.5-flash-preview-tts",
++            "model": "gemini-3.8-flash-tts",
+             "voice": "Kore",
+             # Gemini 3.1: aux-model rewrite inserts [audio tags] into the TTS script only.
+             "audio_tags": False,
+diff --git a/plugins/model-providers/anthropic/__init__.py b/plugins/model-providers/anthropic/__init__.py
+index 3269c27c75e785c370f78c567064bc9107d27cb3..525e76149bd3ee65c0207ac8c2548403cc48a2fa 100644
+--- a/plugins/model-providers/anthropic/__init__.py
++++ b/plugins/model-providers/anthropic/__init__.py
+@@ -53,7 +53,7 @@ class AnthropicProfile(ProviderProfile):
+ anthropic = AnthropicProfile(
+     name="anthropic", aliases=("claude", "claude-oauth", "claude-code"), api_mode="anthropic_messages",
+     env_vars=("ANTHROPIC_API_KEY", "ANTHROPIC_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"),
+-    base_url="https://api.anthropic.com", auth_type="api_key", default_aux_model="claude-haiku-4-5-20251001",
++    base_url="https://api.anthropic.com", auth_type="api_key", default_aux_model="claude-haiku-5-5",
+     relay_aware_catalog=True,  # _anthropic_catalog lists a configured model.base_url itself
+ )
+ 
+diff --git a/plugins/model-providers/router/__init__.py b/plugins/model-providers/router/__init__.py
+index 638b47432d6c6b06e1412fefe0f8ca7904f80f59..c8234419398e6987a23202271382538c59278a92 100644
+--- a/plugins/model-providers/router/__init__.py
++++ b/plugins/model-providers/router/__init__.py
+@@ -29,6 +29,8 @@ ROUTER_DEFAULT_BASE_URL = "https://api.router.com/v1"
+ 
+ #: model id -> accepted effort levels. ``[]`` = model accepts NO reasoning
+ #: fields; absent = unknown (callers keep their defaults).
++# Match the disk mirror lifetime in hermes_cli.models_reasoning_caps.
++_DISK_TTL_SECONDS = 24 * 3600
+ _efforts_cache: Optional[dict[str, list[str]]] = None
+ _efforts_lock = threading.Lock()
+ _warm_started = False
+diff --git a/speech/synthesis/providers.py b/speech/synthesis/providers.py
+index a758f9b46def66eaecc956b7a57e37dc0f873cca..1badb2335d9f04a17e6f38fba166b2b0ce3a356a 100644
+--- a/speech/synthesis/providers.py
++++ b/speech/synthesis/providers.py
+@@ -50,12 +50,12 @@ DEFAULT_XAI_SPEED_MAX = 1.5
+ DEFAULT_XAI_SPEED_DEFAULT = 1.0
+ DEFAULT_XAI_OPTIMIZE_STREAMING_LATENCY_DEFAULT = 0
+ DEFAULT_XAI_TEXT_NORMALIZATION_DEFAULT = False
+-DEFAULT_GEMINI_TTS_MODEL = "gemini-2.5-flash-preview-tts"
++DEFAULT_GEMINI_TTS_MODEL = "gemini-3.8-flash-tts"
+ DEFAULT_GEMINI_TTS_VOICE = "Kore"
+ DEFAULT_GEMINI_TTS_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
+ DEFAULT_GEMINI_AUDIO_TAGS = False
+ GEMINI_AUDIO_TAG_REWRITE_TASK = "tts_audio_tags"
+-TTS_RESPONSE_BODY_LIMIT_BYTES = 16 * 1024 * 1024
++TTS_RESPONSE_BODY_LIMIT_BYTES = 20 * 1024 * 1024
+ TTS_RESPONSE_BODY_CHUNK_BYTES = 64 * 1024
+ 
+ _TRUE_WORDS = {"1", "true", "yes", "on", "enabled"}
+@@ -567,9 +567,12 @@ def _generate_gemini_tts(text: str, output_path: str, tts_config: dict[str, Any]
+     api_key = origin._resolve_provider_key("GEMINI_API_KEY", "gemini") or origin._resolve_provider_key(
+         "GOOGLE_API_KEY", "gemini")
+     if not api_key:
+-        raise ValueError("GEMINI_API_KEY not set. Get one at https://aistudio.google.com/app/apikey")
++        raise ValueError("AiDiy_key.json の google_key_id を設定してください。")
+     gemini_config = _section(tts_config, "gemini")
+     model = str(gemini_config.get("model", DEFAULT_GEMINI_TTS_MODEL)).strip() or DEFAULT_GEMINI_TTS_MODEL
++    if model == "gemini-2.5-flash-preview-tts":
++        model = DEFAULT_GEMINI_TTS_MODEL
++    is_38 = model in (DEFAULT_GEMINI_TTS_MODEL, "gemini-3.8-flash-lite-tts")
+     voice = str(gemini_config.get("voice", DEFAULT_GEMINI_TTS_VOICE)).strip() or DEFAULT_GEMINI_TTS_VOICE
+     from hermes_cli.config import get_env_value
+     from agent.gemini_urls import normalize_gemini_base_url
+@@ -578,15 +581,16 @@ def _generate_gemini_tts(text: str, output_path: str, tts_config: dict[str, Any]
+     )
+     persona_prompt = _read_gemini_persona_prompt(gemini_config)
+     tts_script = text
+-    if _gemini_audio_tags_enabled(gemini_config, model):
++    if not is_38 and _gemini_audio_tags_enabled(gemini_config, model):
+         tts_script = _rewrite_gemini_tts_audio_tags(text, persona_prompt=persona_prompt)
+-    prompt_text = _compose_gemini_tts_prompt(
++    prompt_text = text if is_38 else _compose_gemini_tts_prompt(
+         tts_script, gemini_config, persona_prompt=persona_prompt)
+     max_len = origin._resolve_max_text_length("gemini", tts_config)
+-    if len(prompt_text) > max_len:
++    request_length = len(prompt_text) + (len(persona_prompt) if is_38 else 0)
++    if request_length > max_len:
+         raise ValueError(
+             "Gemini TTS composed prompt exceeds the provider request limit "
+-            f"({len(prompt_text)} > {max_len} chars). Reduce the persona/audio-tag "
++            f"({request_length} > {max_len} chars). Reduce the persona/audio-tag "
+             "prompt or lower tts.gemini.max_text_length so long-form text is "
+             "split with enough prompt headroom.")
+     payload: dict[str, Any] = {
+@@ -597,6 +601,8 @@ def _generate_gemini_tts(text: str, output_path: str, tts_config: dict[str, Any]
+         },
+     }
+     # HTTP errors include request URLs, so credentials must stay in headers.
++    if is_38 and persona_prompt:
++        payload["contents"][0]["parts"][0]["speechMetadata"] = {"style": persona_prompt}
+     headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
+     if urlparse(base_url).hostname == "generativelanguage.googleapis.com":
+         try:
+@@ -618,4 +624,23 @@ def _generate_gemini_tts(text: str, output_path: str, tts_config: dict[str, Any]
+         raise RuntimeError(f"Gemini TTS response was malformed: {e}") from e
+     if not audio_b64:
+         raise RuntimeError("Gemini TTS returned empty audio data")
+-    return _write_wav_bytes_as(_wrap_pcm_as_wav(base64.b64decode(audio_b64)), output_path)
++    audio_bytes = base64.b64decode(audio_b64, validate=True)
++    if audio_bytes[:4] == b"RIFF" and audio_bytes[8:12] == b"WAVE":
++        # Unary 3.8 returns a complete WAV, not headerless PCM. Validate once,
++        # preserve its header/sample rate and never wrap a WAV inside another WAV.
++        import io
++        import wave
++        with wave.open(io.BytesIO(audio_bytes), "rb") as wav:
++            if wav.getnframes() <= 0:
++                raise RuntimeError("Gemini TTS returned empty WAV audio")
++            expected = wav.getnframes() * wav.getnchannels() * wav.getsampwidth()
++            if len(wav.readframes(wav.getnframes())) != expected:
++                raise RuntimeError("Gemini TTS returned truncated WAV audio")
++        wav_bytes = audio_bytes
++    elif is_38:
++        raise RuntimeError("Gemini 3.8 TTS response was not a WAV audio file")
++    else:
++        wav_bytes = _wrap_pcm_as_wav(audio_bytes)
++
++    # Fast path: caller wants WAV directly, just write.
++    return _write_wav_bytes_as(wav_bytes, output_path)

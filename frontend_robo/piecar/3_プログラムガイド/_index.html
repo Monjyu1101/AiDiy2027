@@ -10,7 +10,7 @@
 <main id="top">
   <header><a href="../_index.html">← PieCar 総合ガイド</a><b>PieCar　｜　3　プログラム</b></header>
   <h1>Python で停止条件を調べる</h1>
-  <p class="lead">パソコンだけで、距離やラインの値を変えて停止判定を確かめます。実際の車輪や無線は使いません。<a href="操縦と停止.html#sensors">先に画面で試す →</a></p>
+  <p class="lead">パソコンだけで、距離やラインの値を変えて微速になる条件を確かめます。実際の車輪や無線は使いません。<a href="操縦と停止.html#sensors">先に画面で試す →</a></p>
   <nav aria-label="このページの目次">
     <a href="#start">準備</a>
     <a href="#experiment">入力例</a>
@@ -24,26 +24,26 @@
     <p>Python 3.10 以上で試せます。エクスプローラーで <b>frontend_robo/piecar/raspi</b> を開き、「ターミナルで開く」を選んで次のコマンドを入力します。</p>
     <pre><code>python -B</code></pre>
     <p><code>&gt;&gt;&gt;</code> が出たら次の 1 行を入力します。<code>Reading</code> は、1 回分のセンサー値を表します。</p>
-    <pre><code>from piecar_control import Reading, SENSOR_STOP</code></pre>
+    <pre><code>from piecar_control import Reading</code></pre>
     <p class="note">モジュールが見つからない場合は、<a href="../raspi/piecar_control.py">piecar_control.py</a> があるフォルダでターミナルを開いたか確認します。</p>
   </section>
 
   <section id="experiment">
     <div class="tag">手順 2</div>
     <h2>前に物があるときと、黒線の上を比べる</h2>
-    <p>次は前方 1.5 cm に物があり、中央の 1 点だけが黒の例です。<code>block</code> は指定した向きで停止する理由を返します。ここで使う F は前進、B は後退を表すプログラム内部の記号です。</p>
-    <pre><code>値 = Reading(distance=1.5, lines="00100")
-print(SENSOR_STOP.get(値.block("F"), "該当なし"))
-print(SENSOR_STOP.get(値.block("B"), "該当なし"))</code></pre>
-    <p><b>結果</b>　1 行目は「前方2cm以内」、2 行目は「該当なし」です。後退のときは前方距離で止めないためです。後ろに何があるかは測っていません。</p>
+    <p>距離と床面を別々に変えます。<code>slow_reason</code> で微速になる理由を確認できます。</p>
+    <pre><code>print(Reading(distance=1.5, lines="00000").slow_reason)
+print(Reading(distance=30.0, lines="00100").slow_reason)
+print(Reading(distance=30.0, lines="00-00").slow_reason)</code></pre>
+    <p><b>結果</b>　順に「前方接近」「ライン検出」「ライン未取得」です。いずれも全方向で微速になります。</p>
     <h3>次は推力が制限される条件を試します</h3>
-    <pre><code>for ライン in ("00000", "00100", "11111"):
+    <pre><code>for ライン in ("00000", "00100", "11111", "00-00", "-----"):
     値 = Reading(distance=30.0, lines=ライン)
     print(ライン, 値.slow)</code></pre>
-    <p><b>結果</b>　順に False、True、True です。黒が 1 点でもあれば推力を最大 0.05 に抑えます。前方 20 cm 以内や距離未取得でも同じ制限がかかります。ラインの欠測は操縦前の検査で別に判定します。</p>
+    <p><b>結果</b>　最初だけ False、残りは True です。床面に黒または未取得が 1 点でもあれば、左右の比を保って推力を最大 0.05 に抑えます。前方 20 cm 以内や距離未取得でも同じ制限がかかります。</p>
     <details>
-      <summary>練習問題　距離がちょうど 2 cm なら？</summary>
-      <p><code>lines="00100"</code> に戻し、<code>distance=2.0</code> と <code>distance=2.1</code> で前進の判定を比べます。2.0 は停止の対象です。2.1 ではこの距離条件には該当しません。</p>
+      <summary>練習問題　距離がちょうど 20 cm なら？</summary>
+      <p><code>lines="00000"</code> で <code>distance=20.0</code> と <code>distance=20.1</code> を比べます。20.0 は微速、20.1 は通常速度です。</p>
     </details>
     <p>終了するときは <code>exit()</code> と入力します。</p>
   </section>

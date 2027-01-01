@@ -29,19 +29,21 @@
 
 PieCar のセットアップ、ビルド、クリーンアップは Bluetooth と Wi-Fi Direct で共通です。
 
-自動実行では `--auto` または `--target all` で全対象、`--target tinybit` / `--target piecar` / `--target esp32dsp` で個別を確認なしで実行します。AiDiy本体の標準setupとは独立しています。本体ルートの `_cleanup.py` は専用作業環境がある場合に限り Robo の削除選択を表示し、`--auto` では既存の Robo クリーンアップを実行します。共有の `~/.aidiy` や配布用イメージは残します。
+自動実行では `--auto` または `--target all` で全対象、`--target tinybit` / `--target piecar` / `--target esp32dsp` で個別を確認なしで実行します。AiDiy本体の標準setupとは独立しています。本体ルートの `_cleanup.py` は専用作業環境か機種別ランチャーの `bin/` があるときに Robo の削除選択を表示し、`--auto` ではそのまま実行します。空になった機種別の `bin/` と親フォルダは削除します。接続設定と `~/.aidiy/bin/` の成果物は残します。
 
 | 対象 | 準備・生成 | ビルド操作 |
 | --- | --- | --- |
 | Tiny:bit | Python・Electron・MakeCode、複合HEXのビルド | `python _build.py --target tinybit`（転送用への反映は `--apply`） |
 | [PieCar](./piecar/README.md) | Electron、Python、両方式に対応した起動用 `piecar.img` | `python _build.py --target piecar` |
-| [esp32dsp](./esp32dsp/_index.html) | 独立Electron、Arduinoファームウェア | `python _build.py --target esp32dsp`（USB書き込みは別） |
+| [esp32dsp](./esp32dsp/_index.html) | 独立Electron、`~/.aidiy/bin/esp32dsp/` のArduinoファームウェア | `python _build.py --target esp32dsp`（USB書き込みは別） |
 
 PieCar は `python _build.py --target piecar` で入力と生成物を確認し、変更や不足があれば作り直します。`piecar` フォルダでの `python _build.py` も同じ処理です。強制再作成は `frontend_robo` で `python _build.py --target piecar --replace-piecar` を実行します。
 
 Tiny:bit と esp32dsp はビルドの成功記録と成果物の日付を確認し、未変更なら再利用します。setupとbuildのソース監視は共通で、`package-lock.json` と一時フォルダは対象外です。強制作成は `AIDIY_FORCE_BUILD=1`、Tiny:bit の配布用更新は `--apply` です。
 
 セットアップ・ビルド・クリーンアップでは SD カードに書き込みません。クリーンアップは生成済みイメージと公式 OS キャッシュを残します。
+
+クリーンアップでは、この配置元で選択した機種のリモコンと子プロセスを強制終了します。実機を使っているときは先に操縦を停止し、切断してください。SD・USB への書き込みを検出した場合は、書き込み完了後に再実行してください。異常終了で起動記録だけが残った場合は、そのままクリーンアップを再実行できます。セットアップとビルドではリモコンを強制終了しません。
 
 Windows の PieCar リモコンで、車体から切断して「SD書き込み」を開きます。対象ドライブを選んで書き込むと **カード全体のデータが消えます**。[生成先、書き込みと照合の手順](./piecar/README.md#起動用sdの作成) を参照してください。
 
@@ -86,7 +88,7 @@ Windows の PieCar リモコンで、車体から切断して「SD書き込み�
 | リモコン起動 | 新しいターミナルで `aidiy_tinybit`、または [aidiy_tinybit.cmd](./aidiy_tinybit.cmd) をダブルクリック |
 | テスト一覧を出さず、複合版を作成 | `python _build.py --target tinybit` |
 | 自己テスト成功後に転送用の複合版も更新 | `python _build.py --apply` |
-| 専用環境と一時ビルドの削除 | リモコンを閉じて `python _cleanup.py --target tinybit` |
+| 専用環境と一時ビルドの削除 | `python _cleanup.py --target tinybit` |
 
 MakeCode のネイティブ HEX をまだ取得していない環境では、ビルド時に外部接続が必要です。接続がタイムアウトする場合は、Node.js 24.5 以上を使い、必要な環境ではシェルに組織指定の `HTTPS_PROXY` と `NO_PROXY` を設定してください。ビルドは既存のプロキシ設定を子プロセスに渡します。同梱済みの転送用 HEX をそのまま使う場合は再ビルド不要です。
 

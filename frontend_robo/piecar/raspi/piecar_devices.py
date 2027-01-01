@@ -7,7 +7,7 @@ _here = Path(__file__).resolve().parent
 if _here.name == "raspi" and _here.parent.name == "piecar":
     sys.path.insert(0, str(_here.parents[1] / "protocol"))
 
-from piecar_control import HOLD_SECONDS, MAX_PWM_PERCENT, Reading, thrust_direction
+from piecar_control import HOLD_SECONDS, MAX_PWM_PERCENT, MAX_TURN_ANGLE, Reading, thrust_direction
 from piecar_lcd import valid_eyes
 from robo_protocol import StateBoard, check
 
@@ -31,7 +31,12 @@ def observation(control, reading):
                 経過時間=reading.age_ms if reading.valid_distance else None, ライン=reading.lines)
 
 
-def state_board(clock, audio=()):
+def remote_defaults():
+    return dict(前進速度="低速", PC再生=False, 自律操縦=False, 顔追従=False,
+                ジェスチャー操作=False, 音声解析="オフ", 反復継続=False)
+
+
+def state_board(clock, audio=(), *, remote=False):
     # 掲示板だけに指令と実測値の区別を加える。通信上の既存の読み出し項目は変えない。
     schemas = {name: COMMANDS[name][cmd]["returns"] for name, cmd in PARTS.items()}
     # 認証を終えて制御権を持つ方式だけを公開。通信相手のアドレスや接続情報は渡さない。
@@ -48,7 +53,9 @@ def state_board(clock, audio=()):
     props = {**drive["properties"], "左輪推力": params["左輪推力"], "右輪推力": params["右輪推力"]}
     schemas["操縦部"] = {**drive, "properties": props, "required": list(props)}
     # 標準 V4.0 は車速計なし。将来計測できる車体では計測用の定義にする。
-    return StateBoard(schemas, valid_ms=250, clock=clock, constants={"操縦部": {"車速": None}})
+    settings = {"リモコン": (COMMANDS["車体"]["リモコン設定を反映"]["returns"],
+                         dict(remote_defaults(), 画像認識=False, 切替番号=0))} if remote else None
+    return StateBoard(schemas, valid_ms=250, clock=clock, constants={"操縦部": {"車速": None}}, settings=settings)
 
 
 def combined(board):
@@ -107,6 +114,11 @@ def test_frame(sample):
 
 
 def check_plan(device, command, params, plan):
+    if device == "車体" and command == "リモコン設定を反映":
+        if (type(plan) is not dict or plan != params or
+                any(type(plan[k]) is not bool for k in ("PC再生", "自律操縦", "顔追従", "ジェスチャー操作", "反復継続"))):
+            raise ValueError("invalid analysis settings")
+        return plan
     if device == "車体" and command == "タイヤを設定":
         if type(plan) is not dict or plan != params or type(plan.get("有効")) is not bool:
             raise ValueError("invalid wheel setting")
@@ -131,7 +143,7 @@ def check_plan(device, command, params, plan):
         return plan["音声番号"]
     if device == "前方距離計" and command == "角度を指定":
         if (not isinstance(plan, dict) or plan.keys() != {"角度"} or type(plan["角度"]) is not int
-                or not -45 <= plan["角度"] <= 45 or plan["角度"] != params["角度"]):
+                or abs(plan["角度"]) > MAX_TURN_ANGLE or plan["角度"] != params["角度"]):
             raise ValueError("invalid sonar angle")
         return plan["角度"]
     if (device != "操縦部" or command != "操縦" or not isinstance(plan, dict)

@@ -5,17 +5,13 @@
 // https://github.com/monjyu1101/AiDiy2027
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { PI_VALUE_FLAGS } from "../packages/coding-agent/src/cli/agent-dir-arg.ts";
 import { parseArgs } from "../packages/coding-agent/src/cli/args.ts";
+
+export { PI_VALUE_FLAGS };
 
 const READ_TOOLS = ["read", "grep", "find", "ls"];
 const READ_ONLY_PROMPT = "読み取り専用モードです：調査・説明だけを行い、ファイルの作成・変更・削除、外部サービスへの変更操作は禁止です。Pi 自身では read / grep / find / ls だけを使い、シェルは実行しないでください。外部 CLI に委譲された場合は、その CLI の read-only 制約の下で読み取りツールを使ってください。読み取り手段がコマンドの場合も、read-only sandbox 内の非変更操作だけに限定し、制約の回避や権限昇格は行わないでください。";
-// Pi の値付きオプションの値を、AiDiy のモード指定と取り違えない。
-export const PI_VALUE_FLAGS = new Set([
-	"--mode", "--provider", "--model", "--api-key", "--system-prompt", "--append-system-prompt",
-	"--name", "-n", "--session", "--session-id", "--fork", "--session-dir", "--models",
-	"--tools", "-t", "--exclude-tools", "-xt", "--thinking", "--export", "--extension", "-e",
-	"--skill", "--prompt-template", "--theme", "--use-theme", "--tui-mode",
-]);
 const SUBCOMMANDS = new Set(["auth", "mcp", "update", "install", "remove", "uninstall", "list", "config"]);
 
 /** AiDiy 独自のモード指定を取り出し、read-only の起動制約を Pi に渡す。 */

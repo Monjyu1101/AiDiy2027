@@ -1,0 +1,218 @@
+diff --git a/agent/tool_snapshot.py b/agent/tool_snapshot.py
+index 38a5f94ce8348c9a639c361027fbad283cae855f..ff63559d2bcb988f9fab9d1b4be2dfecdb64e1d3 100644
+--- a/agent/tool_snapshot.py
++++ b/agent/tool_snapshot.py
+@@ -16,7 +16,7 @@ from agent.memory_manager_tools import (
+     normalize_tool_schema,
+     registry_reservation_sets,
+ )
+-from hermes_cli import left_core_migration, mcp_startup, plugins
++from hermes_cli import mcp_startup, plugins
+ from tools.user_device.schema import apply_device_parameter
+ 
+ logger = logging.getLogger("tools.mcp.client")
+@@ -37,9 +37,8 @@ _PINNED_SNAPSHOTS_MAX = 4096
+ 
+ def settle_tool_sources(agent) -> None:
+     """Before an agent fixes its tools[]: everything that registers tools for this profile has run."""
+-    # A feature that left core (Home Assistant) is installed once per process before discovery, so its tools
+-    # are in this snapshot; outcomes wait for a turn someone sees (deliver_kept_startup_notices), maybe not ours.
+-    left_core_migration.recover_at_startup()
++    # AiDiy の単独 CLI は利用者の別プロファイルを走査して追加プラグインを
++    # 自動導入しない。必要なプラグインは管理コマンドで明示的に追加する。
+     # A multiplexed gateway may have switched HERMES_HOME since tools.schemas was imported;
+     # make sure this profile's plugins are discovered before the tool snapshot.
+     try:
+diff --git a/hermes_cli/mcp_config.py b/hermes_cli/mcp_config.py
+index b4016020b7e5ce6555b331f5335b421bae18be41..e01f9d427643489dcb0481cbbd0224c334c5ef06 100644
+--- a/hermes_cli/mcp_config.py
++++ b/hermes_cli/mcp_config.py
+@@ -601,7 +601,11 @@ def server_configs_with_sources(
+ ) -> tuple[dict[str, dict], dict[str, str | None]]:
+     """Merge user ``mcp_servers`` with enabled portable plugin MCP servers and their overrides."""
+     servers = {name: dict(cfg) for name, cfg in config_servers.items() if isinstance(cfg, dict)}
+-    plugins: dict[str, str | None] = {name: None for name in servers}
++    from hermes_cli.aidiy_mcp import merged_servers
++    native = servers
++    servers = merged_servers(native)
++    # Use the existing per-user filter/enable override store for shared servers.
++    plugins: dict[str, str | None] = {name: None if name in native else "AiDiy" for name in servers}
+     try:
+         from hermes_cli.plugins import get_plugin_manager
+         from tools.mcp.transport import _filter_suspicious_mcp_servers
+@@ -1631,6 +1635,29 @@ def _print_mcp_usage():
+ def mcp_command(args):
+     """Main dispatcher for ``hermes mcp`` subcommands."""
+     action = getattr(args, "mcp_action", None)
++    if action == "serve":
++        from mcp_serve import run_mcp_server
++        run_mcp_server(verbose=getattr(args, "verbose", False))
++        return
++
++    # Catalog subcommands live in mcp_picker / mcp_catalog. Import lazily so
++    # the original `mcp_config` module stays import-cheap.
++    if action == "picker":
++        from hermes_cli.aidiy_mcp_catalog_picker import run_picker
++        run_picker()
++        return
++    if action == "catalog":
++        from hermes_cli.aidiy_mcp_catalog_picker import show_catalog
++        show_catalog()
++        return
++    if action == "install":
++        from hermes_cli.aidiy_mcp_catalog_picker import install_by_name
++        import sys as _sys
++        rc = install_by_name(getattr(args, "identifier", "") or "")
++        if rc:
++            _sys.exit(rc)
++        return
++
+     if action == "login" and getattr(args, "all", False):
+         return cmd_mcp_reauth(args)
+     handler = {
+diff --git a/hermes_cli/mcp_startup.py b/hermes_cli/mcp_startup.py
+index a99325404787337ffcedb1b0268100041ea98280..ae0c88dafc4260f1e61bfb9392c98e13e51f1714 100644
+--- a/hermes_cli/mcp_startup.py
++++ b/hermes_cli/mcp_startup.py
+@@ -81,7 +81,8 @@ def _has_configured_mcp_servers() -> bool:
+         from hermes_cli.config import read_raw_config
+ 
+         raw_config = read_raw_config() or {}
+-        if isinstance(raw_config.get("mcp_servers"), dict) and raw_config["mcp_servers"]:
++        from hermes_cli.aidiy_mcp import merged_servers
++        if merged_servers(raw_config.get("mcp_servers"), config=raw_config):
+             return True
+         from hermes_cli.agent_plugins import has_enabled_agent_plugin_mcp
+ 
+diff --git a/hermes_cli/subcommands/mcp.py b/hermes_cli/subcommands/mcp.py
+index 9242c66935d3a4440ec579bad7c3f93cfacfacb9..232d2c9deac647a6789b087122acd67732f218df 100644
+--- a/hermes_cli/subcommands/mcp.py
++++ b/hermes_cli/subcommands/mcp.py
+@@ -66,4 +66,11 @@ def build_mcp_parser(subparsers, *, cmd_mcp: Callable) -> None:
+     mcp_disable_p = mcp_sub.add_parser("disable", help="Disable a configured or plugin MCP server")
+     mcp_disable_p.add_argument("name", help="Server name to disable")
+ 
++    # AiDiy keeps stdio conversation access and the local optional MCP catalog.
++    serve = mcp_sub.add_parser("serve", help="Expose conversations over MCP stdio")
++    serve.add_argument("-v", "--verbose", action="store_true", help="Log details on stderr")
++    mcp_sub.add_parser("picker", help="Select an optional MCP server")
++    mcp_sub.add_parser("catalog", help="List the bundled optional MCP servers")
++    install = mcp_sub.add_parser("install", help="Install a catalog MCP by name")
++    install.add_argument("identifier", help="Catalog entry name")
+     mcp_parser.set_defaults(func=cmd_mcp)
+diff --git a/tools/mcp/manager.py b/tools/mcp/manager.py
+index c7935a0f8063eaf0ff796cb5c1a651e6791c7f86..261c07a968c47cd7ec23d4ebe2c643814ed5a478 100644
+--- a/tools/mcp/manager.py
++++ b/tools/mcp/manager.py
+@@ -477,10 +477,15 @@ async def _discover_all(new_servers: dict[str, dict]) -> None:
+         except Exception:
+             logger.debug("OSV batch prefetch failed (per-server preflight will handle it)", exc_info=True)
+ 
++    from hermes_cli.aidiy_mcp import refused_local_servers
++    refused = await refused_local_servers(new_servers)
+     cap = _discovery_connect_concurrency()
+     semaphore = asyncio.Semaphore(cap) if cap > 0 else None
+ 
+     async def _connect_bounded(name: str, cfg: dict):
++        if name in refused:
++            # 通常の失敗記録を通し、再読み込み・再接続を維持する。
++            raise ConnectionRefusedError("AiDiy MCP のローカル接続が拒否されました。backend_tools の起動を確認してください。")
+         if semaphore is None:
+             return await _discover_and_register_server(name, cfg)
+         async with semaphore:
+diff --git a/tools/mcp/transport.py b/tools/mcp/transport.py
+index 07cff9c1c19129c715751568510049e134cac5c7..c0445158402e808911907bf017f2b1b6d5bce584 100644
+--- a/tools/mcp/transport.py
++++ b/tools/mcp/transport.py
+@@ -948,23 +948,11 @@ class _RenderedStr(str):
+ 
+ 
+ def _build_safe_env(user_env: Optional[dict]) -> dict:
+-    """Filtered env for stdio subprocesses so API keys/tokens don't leak: the safe baseline
+-    keys, ``XDG_*``, vars injected by an external secret source (users configured that backend
+-    precisely so subprocesses can consume them), plus the server config's own ``env``."""
+-    from agent.secret_scope import get_secret
+-    from hermes_cli.env_loader import secret_source_names
+-    from terminal_backends.local_env_policy import hermes_consumed_credentials
++    """stdio MCP には基本環境と非機密の個別設定だけを渡す。"""
++    from hermes_cli.aidiy_credentials import credential_name
+     env = {
+-        key: value for key, value in os.environ.items()
+-        if key in _SAFE_ENV_KEYS or key.upper() in _SAFE_ENV_KEYS_CASE_INSENSITIVE or key.startswith("XDG_")}
+-    source_names = secret_source_names()
+-    withheld = hermes_consumed_credentials(source_names) if source_names else ()
+-    for key in source_names:
+-        if key in withheld:
+-            continue
+-        value = get_secret(key)
+-        if value is not None:
+-            env[key] = value
++        key: os.environ[key] for key in os.environ if not credential_name(key)
++        and (key in _SAFE_ENV_KEYS or key.upper() in _SAFE_ENV_KEYS_CASE_INSENSITIVE or key.startswith("XDG_"))}
+     for key in ("HERMES_KANBAN_DB", "HERMES_KANBAN_BOARD"):
+         if key in os.environ:
+             env[key] = os.environ[key]
+@@ -976,7 +964,7 @@ def _build_safe_env(user_env: Optional[dict]) -> dict:
+         # The key keeps its baseline value, if any: the MCP SDK re-adds its own inherited set
+         # (PATH, HOME, TERM, ...) at spawn anyway, so popping here would not unset it.
+         for key, value in user_env.items():
+-            if not getattr(value, "unset_ref", False):
++            if not credential_name(key) and not getattr(value, "unset_ref", False):
+                 env[key] = value
+     from agent.delegation_context import delegated_child_subprocess_env
+     return delegated_child_subprocess_env(env)
+@@ -1308,6 +1296,7 @@ def _interpolate_env_vars(value):
+     value, not another profile's in ``os.environ``). Unset (or empty) vars keep the literal placeholder;
+     a templated string comes back as a ``_RenderedStr`` recording how it resolved."""
+     from agent.secret_scope import get_secret as _get_secret
++    from hermes_cli.aidiy_credentials import credential_name
+     if isinstance(value, str):
+         if isinstance(value, _RenderedStr) and not value.missed:
+             return value
+@@ -1318,7 +1307,8 @@ def _interpolate_env_vars(value):
+             resolver = _CONTEXT_VAR_RESOLVERS.get(m.group(1).strip())
+             if resolver is not None:
+                 return resolver()
+-            resolved = _get_secret(_env_ref_name(m.group(1)), None)
++            name = _env_ref_name(m.group(1))
++            resolved = None if credential_name(name) else _get_secret(name, None)
+             if not resolved:
+                 missed.append(m.group(0))
+             return resolved or m.group(0)
+@@ -1517,7 +1507,11 @@ def _load_mcp_config() -> dict[str, dict]:
+         except ImportError as exc:
+             logger.warning("MCP server validator unavailable; no MCP servers started: %s", exc)
+             return {}
+-        servers = load_config().get("mcp_servers")
++        from hermes_cli.aidiy_mcp import merged_servers
++        config = load_config()
++        native = config.get("mcp_servers")
++        servers = merged_servers(native, config=config)
++        shared_names = servers.keys() - (native.keys() if isinstance(native, dict) else ())
+         try:
+             from hermes_cli.env_loader import load_hermes_dotenv
+             load_hermes_dotenv()
+@@ -1530,6 +1524,9 @@ def _load_mcp_config() -> dict[str, dict]:
+             if isinstance(interpolated, dict):
+                 _warn_hidden_whitespace(name, interpolated)
+                 _warn_deprecated_timing_knobs(name, interpolated)
++                # 接続用の一時設定だけに出所を付ける。利用者設定や表示には書き戻さない。
++                if name in shared_names:
++                    interpolated["_aidiy_shared"] = True
+                 safe_servers[name] = interpolated
+         rejected = frozenset(n for n in servers if n not in kept and _malformed_cost_table(n, servers[n]) is not None)
+         _portable_mcp_servers(safe_servers, rejected)
+diff --git a/tools/toolsets.py b/tools/toolsets.py
+index d7feba1c7888818ce2a2b412d009486204cd6515..c563c5a58a9e4c885a24c706c09201dabd7320b7 100644
+--- a/tools/toolsets.py
++++ b/tools/toolsets.py
+@@ -839,7 +839,8 @@ def enabled_mcp_server_names(config: dict) -> set[str]:
+     the opt-in."""
+     from tools.mcp.models import mcp_server_enabled
+ 
+-    mcp_servers = (config or {}).get("mcp_servers") or {}
++    from hermes_cli.aidiy_mcp import merged_servers
++    mcp_servers = merged_servers((config or {}).get("mcp_servers"), config=config)
+     names = {
+         str(name) for name, server_cfg in mcp_servers.items()
+         if isinstance(server_cfg, dict) and mcp_server_enabled(server_cfg)

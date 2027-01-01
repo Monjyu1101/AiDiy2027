@@ -8,9 +8,10 @@ import re
 from datetime import datetime
 from pathlib import Path
 import tempfile
+import tomllib
 import types
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -22,6 +23,22 @@ def load(relative):
 
 compile = load('command_codex/_build.py')
 helper = load('command_codex/aidiy/setup_tools.py')
+
+
+class ReleaseVersionTests(unittest.TestCase):
+    def test_runtime_and_local_packages_match_workspace(self):
+        # Windows ホスト・初期送信版・ローカル依存を本体と同じ版で配布する。
+        workspace = compile.WORKSPACE_DIR
+        manifest = tomllib.loads((workspace / "Cargo.toml").read_text(encoding="utf-8"))
+        version = manifest["workspace"]["package"]["version"]
+        self.assertNotEqual(version, "0.0.0")
+        self.assertEqual(compile.DEFAULT_CLIENT_VERSION, version)
+        packages = tomllib.loads((workspace / "Cargo.lock").read_text(encoding="utf-8"))["package"]
+        local = {pkg["name"]: pkg["version"] for pkg in packages if "source" not in pkg}
+        self.assertIn("codex-cli", local)
+        self.assertIn("codex-code-mode-host", local)
+        self.assertEqual({name: v for name, v in local.items() if v != version}, {})
+
 
 class CompilePromptTests(unittest.TestCase):
     def test_direct_compile_empty_input_accepts_but_no_declines(self):
@@ -114,11 +131,19 @@ class ReuseTests(unittest.TestCase):
 
 
 class BootstrapTests(unittest.TestCase):
+    def setUp(self):
+        # ここではビルドコマンドだけを検証する。実際の成功記録に触れず、
+        # キャッシュの判定は一時ディレクトリを使う ReuseTests で確認する。
+        cache = Mock()
+        cache.ready.return_value = False
+        self.enterContext(patch.object(compile, "compile_cache", return_value=(cache, None)))
+
     def test_unix_rustup_inherits_proxy_case_and_keeps_unrelated_secrets_out(self):
         env = {"https_proxy": "http://proxy.invalid:8080", "no_proxy": "localized.invalid",
                "HTTP_PROXY": "http://fallback.invalid:8080", "SSL_CERT_FILE": "/fixture.pem",
                "API_KEY": "not-for-rustup", "RUSTUP_DIST_SERVER": "https://untrusted.invalid"}
-        with patch.dict(os.environ, env, clear=True):
+        # Windows の os.environ はキーを大文字にする。Unix の大文字・小文字を区別して試す。
+        with patch.object(helper.os, "environ", env.copy()):
             child = helper.tool_environment()
         for name in ("https_proxy", "no_proxy", "HTTP_PROXY", "SSL_CERT_FILE"):
             self.assertEqual(child[name], env[name])

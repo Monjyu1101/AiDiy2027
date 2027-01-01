@@ -25,7 +25,7 @@ use crate::resume_picker::SessionSelection;
 use crate::tui::FrameRequester;
 use crate::tui::TuiEvent;
 
-fn startup_test_pump<I>(events: I) -> StartupDraftPump
+pub(crate) fn startup_test_pump<I>(events: I) -> StartupDraftPump
 where
     I: Iterator<Item = TuiEvent> + Send + 'static,
 {
@@ -34,6 +34,7 @@ where
     blossom.start_fresh();
     let header = startup_session_header(/*cwd*/ None);
     StartupDraftPump {
+        command_center: None,
         header,
         blossom: std::cell::RefCell::new(blossom),
         motion: crate::motion::MotionMode::Animated,
@@ -52,7 +53,7 @@ where
         pending_paste_newline: None,
         submission_pending: false,
         key_chord_matcher: Default::default(),
-        key_chords: crate::keymap::RuntimeKeymap::defaults().chords,
+        key_chords: crate::keymap::RuntimeKeymap::defaults().chords.clone(),
     }
 }
 
@@ -252,7 +253,7 @@ fn startup_draft_renders_full_empty_and_multiline_composer_frames() {
             })
             .collect::<Vec<_>>()
             .join("\n")
-            .replace(crate::version::CODEX_CLI_VERSION, "<VERSION>");
+            .replace(crate::version::AIDIY_DISPLAY_VERSION, "<VERSION>");
 
         assert!(
             cursor.1 >= pump.header.desired_height(width),
@@ -267,7 +268,7 @@ fn startup_draft_renders_full_empty_and_multiline_composer_frames() {
 }
 
 #[test]
-fn terminal_app_ssh_fallback_renders_inline_startup() {
+fn ssh_fallback_renders_inline_startup() {
     let pump = startup_test_pump(std::iter::empty());
     let owned_layout = super::layout::OwnedStartupLayout::new(&pump);
     let mut frames = Vec::new();
@@ -312,15 +313,15 @@ fn terminal_app_ssh_fallback_renders_inline_startup() {
             .collect::<Vec<_>>()
             .join("\n");
         frames.push(format!(
-            "terminal_app_over_ssh={prefer_inline_screen}, owned={owned}\n{frame}"
+            "prefer_inline_screen={prefer_inline_screen}, owned={owned}\n{frame}"
         ));
     }
     insta::with_settings!({prepend_module_to_snapshot => false}, {
         insta::assert_snapshot!(
-        "terminal_app_ssh_startup",
+        "ssh_startup",
         frames
             .join("\n---\n")
-            .replace(crate::version::CODEX_CLI_VERSION, "<VERSION>")
+            .replace(crate::version::AIDIY_DISPLAY_VERSION, "<VERSION>")
     )
     });
 }
@@ -350,7 +351,7 @@ async fn startup_draft_clears_loading_status_when_starting_fresh() {
             })
             .collect::<Vec<_>>()
             .join("\n")
-            .replace(crate::version::CODEX_CLI_VERSION, "<VERSION>")
+            .replace(crate::version::AIDIY_DISPLAY_VERSION, "<VERSION>")
     };
 
     for (label, initial_screen, session_action) in [
@@ -687,6 +688,71 @@ async fn startup_draft_preserves_japanese_raw_paste_after_redraw() {
         .unwrap();
     assert!(pump.submission_pending);
     assert!(pump.app_event_rx.try_recv().is_err());
+}
+
+// AiDiy: Windows sends press/release pairs even for pasted Enter and Tab.
+#[tokio::test(start_paused = true)]
+async fn startup_draft_keeps_pasted_newlines_across_key_releases() {
+    let mut pump = startup_test_pump(std::iter::empty());
+    let mut tui = crate::tui::test_support::make_test_tui().expect("create test terminal");
+    for ch in "確認\n\t一行目\n  次".chars() {
+        let code = match ch {
+            '\n' => KeyCode::Enter,
+            '\t' => KeyCode::Tab,
+            ch => KeyCode::Char(ch),
+        };
+        for kind in [KeyEventKind::Press, KeyEventKind::Release] {
+            let key = KeyEvent::new_with_kind(code, KeyModifiers::NONE, kind);
+            pump.handle_event(&mut tui, TuiEvent::Key(key)).unwrap();
+            assert!(!pump.submission_pending);
+        }
+    }
+    pump.bottom_pane.flush_composer_paste_burst();
+    assert_eq!(pump.bottom_pane.composer_text(), "確認\n\t一行目\n  次");
+    tokio::time::advance(Duration::from_secs(1)).await;
+    pump.handle_event(&mut tui, TuiEvent::Key(KeyCode::Enter.into()))
+        .unwrap();
+    assert!(pump.submission_pending);
+}
+
+#[tokio::test(start_paused = true)]
+async fn startup_draft_preserves_raw_paste_across_slow_windows_redraws() {
+    let mut pump = startup_test_pump(std::iter::empty());
+    let mut tui = crate::tui::test_support::make_test_tui().expect("create test terminal");
+    let text = "一行目です。\n  二行目の文字 列\n\t三行目終了";
+    for ch in text.chars() {
+        let code = match ch {
+            '\n' => KeyCode::Enter,
+            '\t' => KeyCode::Tab,
+            ch => KeyCode::Char(ch),
+        };
+        for kind in [KeyEventKind::Press, KeyEventKind::Release] {
+            let key = KeyEvent::new_with_kind(code, KeyModifiers::NONE, kind);
+            pump.handle_event(&mut tui, TuiEvent::Key(key)).unwrap();
+            // The preview itself took longer than the ordinary inter-key interval.
+            tokio::time::advance(Duration::from_millis(15)).await;
+            pump.handle_event(&mut tui, TuiEvent::Draw).unwrap();
+        }
+    }
+    pump.flush_pending_paste_newline(&mut tui).await.unwrap();
+    assert_eq!(pump.bottom_pane.composer_text(), text);
+    assert!(!pump.take_submission_intent());
+    assert!(pump.app_event_rx.try_recv().is_err());
+}
+
+#[tokio::test(start_paused = true)]
+async fn startup_draft_lone_ime_enter_still_confirms_after_a_slow_draw() {
+    let mut pump = startup_test_pump(std::iter::empty());
+    let mut tui = crate::tui::test_support::make_test_tui().expect("create test terminal");
+    pump.handle_event(&mut tui, TuiEvent::Key(KeyCode::Char('確').into()))
+        .unwrap();
+    tokio::time::advance(Duration::from_millis(40)).await;
+    pump.handle_event(&mut tui, TuiEvent::Key(KeyCode::Enter.into()))
+        .unwrap();
+    tokio::time::advance(Duration::from_millis(150)).await;
+    pump.flush_pending_paste_newline(&mut tui).await.unwrap();
+    assert!(pump.take_submission_intent());
+    assert_eq!(pump.bottom_pane.composer_text(), "確");
 }
 
 #[tokio::test(start_paused = true)]
@@ -1054,7 +1120,7 @@ async fn startup_draft_waits_for_onboarding_before_accepting_input() {
         })
         .collect::<Vec<_>>()
         .join("\n")
-        .replace(crate::version::CODEX_CLI_VERSION, "<VERSION>");
+        .replace(crate::version::AIDIY_DISPLAY_VERSION, "<VERSION>");
     drop(renderable);
     frames.push_str(&format!("\n---\nafter onboarding:\n{visible_frame}"));
     insta::with_settings!({prepend_module_to_snapshot => false}, {

@@ -88,11 +88,11 @@ infsh completion fish > ~/.config/fish/completions/infsh.fish
 
 Apps use the format `namespace/app-name`:
 
-- `falai/flux-dev-lora` - fal.ai's FLUX 2 IDE
+- `falai/flux-dev-lora` - fal.ai's FLUX 2 Dev
 - `google/veo-3` - Google's Veo 3
 - `infsh/sdxl` - inference.sh's SDXL
 - `bytedance/seedance-1-5-pro` - ByteDance's Seedance
-- `xai/grok-imagine-image` - Grok
+- `xai/grok-imagine-image` - xAI's Grok
 
 Version pinning: `namespace/app-name@version`
 

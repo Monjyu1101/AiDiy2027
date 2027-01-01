@@ -17,6 +17,7 @@ import { theme } from '../semantic-colors.js';
 import { ThemedGradient } from './ThemedGradient.js';
 import { CliSpinner } from './CliSpinner.js';
 import { AidiyWelcomeLogo } from './AidiyWelcomeLogo.js';
+import { AIDIY_DISPLAY_SUFFIX } from '../../utils/aidiyDisplayVersion.js';
 
 import { isAppleTerminal } from '@google/gemini-cli-core';
 
@@ -81,7 +82,14 @@ export const AppHeader = ({ version, showDetails = true }: AppHeaderProps) => {
     settings.merged.ui.hideBanner || config.getScreenReader()
   );
 
-  const isAidiy = version.endsWith('+aidiy');
+  const isAidiy = version.endsWith(AIDIY_DISPLAY_SUFFIX);
+  const versionText = isAidiy ? version : `v${version}`;
+  const stackVersion =
+    isAidiy && terminalWidth < ' Gemini CLI '.length + versionText.length;
+  const versionLabel =
+    stackVersion && versionText.length >= terminalWidth
+      ? versionText.replace(' + AiDiy', '\n+ AiDiy')
+      : versionText;
   const ICON = isAppleTerminal() ? MAC_TERMINAL_ICON : DEFAULT_ICON;
 
   let logoTextArt = '';
@@ -118,12 +126,15 @@ export const AppHeader = ({ version, showDetails = true }: AppHeaderProps) => {
 
   const renderMetadata = (isBelow = false) => (
     <Box marginLeft={isBelow ? 0 : 2} flexDirection="column">
-      {/* Line 1: Gemini CLI vVersion [Updating] */}
-      <Box>
+      {/* Keep the full AiDiy label legible on narrow terminals. */}
+      <Box flexDirection={stackVersion ? 'column' : 'row'}>
         <Text bold color={theme.text.primary}>
           Gemini CLI
         </Text>
-        <Text color={theme.text.secondary}> v{version}</Text>
+        <Text color={theme.text.secondary}>
+          {stackVersion ? '' : ' '}
+          {versionLabel}
+        </Text>
         {updateInfo?.isUpdating && (
           <Box marginLeft={2}>
             <Text color={theme.text.secondary}>

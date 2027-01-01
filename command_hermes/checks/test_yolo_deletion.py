@@ -37,7 +37,8 @@ with patch.object(os, "environ", _fixture):
     import cli_main
     from agent import codex_runtime
     from agent.transports import codex_app_server_session as codex_transport
-    from tools import approval, terminal_tool
+    from approval import gate as approval, context as approval_context
+    from tools import terminal_tool
 
 
 def tearDownModule():
@@ -57,20 +58,17 @@ class YoloDeletionTest(unittest.TestCase):
         self.command = f'rm -rf "{self.path.as_posix()}"'
         self.session = f"yolo-fixture-{id(self)}"
         self.prompt = Mock(return_value="deny")
-        for target, value in (
-            ("_YOLO_MODE_FROZEN", False),
-            ("_get_approval_config", Mock(return_value={"mode": "manual"})),
-            ("_release_permission_mode_dependents", Mock()),
-            ("_fire_approval_hook", Mock()),
+        for owner, target, value in (
+            (approval, "_YOLO_MODE_FROZEN", False),
+            (approval_context, "_get_approval_config", Mock(return_value={"mode": "manual"})),
+            (approval, "_release_permission_mode_dependents", Mock()),
+            (approval_context, "_fire_approval_hook", Mock()),
         ):
-            patcher = patch.object(approval, target, value)
+            patcher = patch.object(owner, target, value)
             patcher.start()
             self.addCleanup(patcher.stop)
-        security = patch("tools.tirith_security.check_command_security", return_value={"action": "allow"})
-        security.start()
-        self.addCleanup(security.stop)
-        token = approval.set_current_session_key("")
-        self.addCleanup(approval.reset_current_session_key, token)
+        token = approval_context.set_current_session_key("")
+        self.addCleanup(approval_context.reset_current_session_key, token)
         terminal_tool.set_approval_callback(self.prompt)
         self.addCleanup(terminal_tool.set_approval_callback, None)
         self.addCleanup(approval.disable_session_yolo, self.session)
@@ -128,8 +126,8 @@ class YoloDeletionTest(unittest.TestCase):
         self.assertEqual(approval.get_current_session_key(default=""), "")
 
     def test_normal_terminal_delete_and_windows_delete_follow_yolo(self):
-        token = approval.set_current_session_key(self.session)
-        self.addCleanup(approval.reset_current_session_key, token)
+        token = approval_context.set_current_session_key(self.session)
+        self.addCleanup(approval_context.reset_current_session_key, token)
         for command in (self.command, r'powershell -Command "Remove-Item fixture.txt -Force"'):
             with self.subTest(command=command):
                 self.assertFalse(approval.check_all_command_guards(command, "local")["approved"])
@@ -141,20 +139,20 @@ class YoloDeletionTest(unittest.TestCase):
         self.assertTrue(self.path.exists())
 
     def test_yolo_keeps_hardline_and_explicit_deny(self):
-        token = approval.set_current_session_key(self.session)
-        self.addCleanup(approval.reset_current_session_key, token)
+        token = approval_context.set_current_session_key(self.session)
+        self.addCleanup(approval_context.reset_current_session_key, token)
         approval.enable_session_yolo(self.session)
         # 判定のみ。シェルには一切渡さない。
         self.assertFalse(approval.check_all_command_guards("rm -rf /", "local")["approved"])
-        with patch.object(approval, "_get_approval_config", return_value={"deny": ["rm *"]}):
+        with patch.object(approval_context, "_get_approval_config", return_value={"deny": ["rm *"]}):
             self.assertFalse(approval.check_all_command_guards(self.command, "local")["approved"])
         self.assertTrue(self.path.exists())
 
     def test_yolo_keeps_protected_files_and_write_roots(self):
         from agent.file_safety import get_write_denied_error
-        from tools.file_tools import _check_protected_instruction_write, _check_sensitive_path
-        token = approval.set_current_session_key(self.session)
-        self.addCleanup(approval.reset_current_session_key, token)
+        from tools.builtin.files.guards import _check_protected_instruction_write, _check_sensitive_path
+        token = approval_context.set_current_session_key(self.session)
+        self.addCleanup(approval_context.reset_current_session_key, token)
         approval.enable_session_yolo(self.session)
         self.assertIn("protected", get_write_denied_error(str(Path(_home.name) / ".ssh" / "id_rsa")))
         self.assertIsNotNone(_check_sensitive_path(str(Path(os.environ["HERMES_HOME"]) / "config.yaml")))
@@ -165,20 +163,26 @@ class YoloDeletionTest(unittest.TestCase):
         self.assertTrue(self.path.exists())
 
     def test_reused_codex_session_tracks_yolo_on_and_off(self):
-        token = approval.set_current_session_key(self.session)
-        self.addCleanup(approval.reset_current_session_key, token)
+        token = approval_context.set_current_session_key(self.session)
+        self.addCleanup(approval_context.reset_current_session_key, token)
         decisions = []
 
         class FakeCodexSession(codex_transport.CodexAppServerSession):
-            def run_turn(inner, *, user_input):
+            def ensure_started(inner):
+                return "offline-thread"
+
+            def run_turn(inner, *, user_input, model, reasoning_effort, service_tier):
                 decisions.append((
                     inner._decide_exec_approval({"command": self.command}),
                     inner._decide_apply_patch_approval({"reason": "Delete disposable fixture"}),
                 ))
                 return codex_transport.TurnResult(final_text="fixture result")
 
-        agent = SimpleNamespace(session_cwd=self.directory.name, _skill_nudge_interval=0)
+        agent = SimpleNamespace(session_id=self.session, session_cwd=self.directory.name,
+                                model="fixture", provider="openai-codex", _skill_nudge_interval=0)
         with patch.object(codex_transport, "CodexAppServerSession", wraps=FakeCodexSession) as factory, \
+                patch.object(codex_runtime, "_persist_projected_messages", return_value=False), \
+                patch.object(codex_runtime, "_transform_codex_reply", return_value={"final_response": "fixture result"}), \
                 patch.object(codex_runtime, "_record_codex_app_server_compaction"), \
                 patch.object(codex_runtime, "_record_codex_app_server_usage", return_value={}):
             for enabled in (False, True, False):
@@ -190,14 +194,14 @@ class YoloDeletionTest(unittest.TestCase):
                     agent, user_message="fixture", original_user_message="fixture",
                     messages=[], effective_task_id="fixture",
                 )
-                self.assertTrue(result["completed"])
+                self.assertTrue(result["completed"], result.get("error"))
             factory.assert_called_once()
         self.assertEqual(decisions, [("decline", "decline"), ("accept", "accept"), ("decline", "decline")])
         self.assertTrue(self.path.exists())
 
     def test_codex_live_policy_is_checked_for_every_request(self):
-        token = approval.set_current_session_key(self.session)
-        self.addCleanup(approval.reset_current_session_key, token)
+        token = approval_context.set_current_session_key(self.session)
+        self.addCleanup(approval_context.reset_current_session_key, token)
         session = codex_transport.CodexAppServerSession(
             cwd=self.directory.name, approval_callback=self.prompt,
             approval_bypass_callback=approval.is_approval_bypass_active,
@@ -214,11 +218,11 @@ class YoloDeletionTest(unittest.TestCase):
             self.assertEqual(self.prompt.call_count, 0 if enabled else 2)
         self.assertEqual(session._permission_profile, "workspace-write")
         approval.enable_session_yolo(self.session)
-        other = approval.set_current_session_key("other-session")
+        other = approval_context.set_current_session_key("other-session")
         try:
             self.assertEqual(session._decide_apply_patch_approval({}), "decline")
         finally:
-            approval.reset_current_session_key(other)
+            approval_context.reset_current_session_key(other)
 
     def test_codex_policy_failure_never_revives_static_yolo(self):
         session = codex_transport.CodexAppServerSession(
@@ -237,13 +241,11 @@ from unittest.mock import patch
 import cli_main
 sys.modules["tools_proc.process_lifetime"] = SimpleNamespace(guard_parent=lambda pid: None)
 def fake_main(**kwargs):
-    from tools import approval
+    from approval import gate as approval, context as approval_context
     from tools.terminal_tool import set_approval_callback
     set_approval_callback(lambda *a, **kw: "deny")
-    with patch.object(approval, "_get_approval_config", return_value={"mode": "manual"}), \
-         patch.object(approval, "_fire_approval_hook"), \
-         patch("tools.tirith_security.check_command_security", return_value={"action": "allow"}):
-        # 判定のみ。ファイル操作・Codex・LLM 起動はしない。
+    with patch.object(approval_context, "_get_approval_config", return_value={"mode": "manual"}), \
+         patch.object(approval_context, "_fire_approval_hook"):
         result = approval.check_all_command_guards("rm -rf fixture.txt", "local")
         print(json.dumps({"frozen": approval._YOLO_MODE_FROZEN, "approved": result["approved"]}))
 cli_main.main = fake_main

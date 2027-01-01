@@ -21,8 +21,8 @@ async function diagnostics(command) {
 }
 
 // AIDE と同様、表示完了までは起動結果を待ち、その後は端末から独立させる。
-async function launchDetached(electron, appDir, command, env) {
-  const child = spawn(electron,[appDir],{
+async function launchDetached(electron, appDir, command, env, appArgs = []) {
+  const child = spawn(electron,[appDir,...appArgs],{
     detached:true, windowsHide:false, stdio:['ignore','ignore','ignore','ipc'], env
   })
   try {
@@ -62,14 +62,18 @@ function launch({appDir, environment, command, checkFiles = [], appFiles = ["pac
   const dir = path.resolve(environment,'node_modules/electron')
   try {
     const args = process.argv.slice(2)
-    const usage = `${command} [--check${allowDiagnostics?' | --diagnostics':''} | --foreground | --wait]`
-    if (args.length > 1 || (args.length && !['--check','--help','-h','--foreground','--wait', ...(allowDiagnostics ? ['--diagnostics'] : [])].includes(args[0]))) {
+    const piecar = command === 'aidiy_piecar'
+    const wheelsOff = piecar && args[0] === '--wheels-off'
+    const usage = `${command} [--check${allowDiagnostics?' | --diagnostics':''}${piecar?' | --wheels-off':''} | --foreground | --wait]`
+    if (args.length > 1 || (args.length && !wheelsOff && !['--check','--help','-h','--foreground','--wait', ...(allowDiagnostics ? ['--diagnostics'] : [])].includes(args[0]))) {
       console.error(`使い方: ${usage}`)
       process.exitCode = 2
       return
     }
     if (args[0] === '--help' || args[0] === '-h') {
-      console.log(usage+'\n--check  起動ファイルの確認'+(allowDiagnostics?'\n--diagnostics  PC の Bluetooth 環境診断（機器には接続しません）':'\nWindows Wi-Fi Direct 専用')+'\n通常起動は画面表示後にコマンドラインへ戻ります。--foreground / --wait は終了まで待機します。')
+      console.log(usage+'\n--check  起動ファイルの確認'+(allowDiagnostics?'\n--diagnostics  PC の Bluetooth 環境診断（機器には接続しません）':'\nWindows Wi-Fi Direct 専用')+
+        (piecar?'\n--wheels-off  今回だけタイヤをオフにしてリモコンを起動します。':'')+
+        '\n通常起動は画面表示後にコマンドラインへ戻ります。--foreground / --wait は終了まで待機します。')
       return
     }
     if (args[0] === '--diagnostics') return diagnostics(command).catch(fail)
@@ -91,7 +95,7 @@ function launch({appDir, environment, command, checkFiles = [], appFiles = ["pac
     }
     const env = {...process.env}
     delete env.ELECTRON_RUN_AS_NODE
-    if (!args.length) return launchDetached(electron,appDir,command,env).catch(fail)
+    if (!args.length || wheelsOff) return launchDetached(electron,appDir,command,env,args).catch(fail)
     const child = spawn(electron,[appDir],{stdio:'inherit',env})
     child.on('error',error => fail(error))
     child.on('exit',code => { process.exitCode = code ?? 1 })

@@ -10,13 +10,15 @@ sys.path[:0] = [str(ROOT), str(ROOT / 'base')]
 from hermes_cli.aidiy_model_preferences import status_model_display_name
 
 # SDK・実キーを読み込まず、実際の TUI メソッドをそのまま検証する。
+from hermes_cli.cli_status_bar_mixin import CLIStatusBarMixin
+
+# 起動やモデル解決をせず、実際の表示と同じ mixin を使う。
 tree = ast.parse((ROOT / 'cli_main.py').read_text(encoding='utf-8'))
 source = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'HermesCLI')
-names = {'_get_status_model_label', '_status_bar_display_width', '_trim_status_bar_text',
-         '_right_align_status_title', '_right_align_status_title_fragments'}
-cls = ast.ClassDef(name='Footer', bases=[], keywords=[], decorator_list=[],
-                  body=[n for n in source.body if isinstance(n, ast.FunctionDef) and n.name in names])
-ns = {'status_model_display_name': status_model_display_name}
+cls = ast.ClassDef(name='Footer', bases=[ast.Name(id='CLIStatusBarMixin', ctx=ast.Load())], keywords=[],
+                  decorator_list=[], body=[n for n in source.body if isinstance(n, ast.FunctionDef)
+                                           and n.name == '_get_status_model_label'])
+ns = {'status_model_display_name': status_model_display_name, 'CLIStatusBarMixin': CLIStatusBarMixin}
 exec(compile(ast.fix_missing_locations(ast.Module(body=[cls], type_ignores=[])), str(ROOT / 'cli_main.py'), 'exec'), ns)
 Footer = ns['Footer']
 

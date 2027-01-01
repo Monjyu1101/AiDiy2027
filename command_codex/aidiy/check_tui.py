@@ -51,7 +51,17 @@ def test_environment(temp):
     llvm = build.find_llvm_mingw_bin(build.windows_target())
     if llvm:
         env["PATH"] = str(llvm) + os.pathsep + env.get("PATH", "")
-    env.update(TEMP=str(temp), TMP=str(temp), RUST_MIN_STACK="33554432", INSTA_UPDATE="no",
+    # 試験から共有ログインや利用者の Git 設定を参照しない。
+    home = temp / "user"
+    codex_home = home / ".codex"
+    for path in (codex_home, home / "AppData/Local", home / "AppData/Roaming"):
+        path.mkdir(exist_ok=True, parents=True)
+    env.update(HOME=str(home), USERPROFILE=str(home), HOMEDRIVE=home.drive, HOMEPATH=str(home)[len(home.drive):],
+               CODEX_HOME=str(codex_home), LOCALAPPDATA=str(home / "AppData/Local"),
+               APPDATA=str(home / "AppData/Roaming"), GIT_CONFIG_NOSYSTEM="1",
+               PYTHONDONTWRITEBYTECODE="1", TEMP=str(temp), TMP=str(temp), RUST_MIN_STACK="33554432", INSTA_UPDATE="no",
+               # 隔離したホームでは cargo metadata が失敗しても見本の基準位置を変えない。
+               INSTA_WORKSPACE_ROOT=str(build.WORKSPACE_DIR),
                CARGO_MANIFEST_DIR=str(build.WORKSPACE_DIR / "tui"), CARGO_TARGET_DIR=str(build.TARGET_DIR),
                CARGO_PKG_NAME="codex-tui", CARGO_PKG_VERSION=build.DEFAULT_CLIENT_VERSION,
                GIT_ALLOW_PROTOCOL="file", CARGO="cargo", CARGO_TERM_COLOR="never", NO_COLOR="1")
@@ -78,7 +88,9 @@ def test_temp(parent):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path, help="cargo test --lib --no-run で出力された codex_tui-*.exe")
-    parser.add_argument("--temp", type=Path, help="試験用一時フォルダの親")
+    # 共有ソケットのパス長と、ホーム配下のパスが ~ に短縮される表示を避ける。
+    parser.add_argument("--temp", type=Path, default=Path("C:/tmp"),
+                        help="試験用一時フォルダの親（既定 C:/tmp）")
     parser.add_argument("--threads", type=int, default=2)
     parser.add_argument("--filter", action="append", default=[], help="絞り込む試験名（複数可）")
     args = parser.parse_args()
@@ -100,8 +112,20 @@ def main():
         (root / "aidiy_codex_settings.json").write_text(
             json.dumps({"aidiy_root": str(root), "client_version": build.DEFAULT_CLIENT_VERSION}),
             encoding="utf-8")
+        cwd = build.WORKSPACE_DIR / "tui"
+        env = test_environment(temp)
+        if args.filter:
+            # 名前の変更で対象が0件になっても、Rust の試験ランナーは正常終了する。
+            # 複数指定した場合も各フィルターが実在する試験に対応することを確認する。
+            listing = subprocess.check_output(
+                [str(exe), "--list", "--format", "terse"], cwd=cwd, env=env, encoding="utf-8"
+            )
+            names = [line.removesuffix(": test") for line in listing.splitlines() if line.endswith(": test")]
+            missing = [f for f in args.filter if not f or not any(f in name for name in names)]
+            if missing:
+                parser.error("該当する試験がありません " + ", ".join(missing))
         return subprocess.run([str(exe), "--color", "never", f"--test-threads={args.threads}", *args.filter],
-                              cwd=build.WORKSPACE_DIR / "tui", env=test_environment(temp)).returncode
+                              cwd=cwd, env=env).returncode
 
 
 if __name__ == "__main__":

@@ -120,6 +120,8 @@ export interface Terminal {
 	// Cursor visibility
 	hideCursor(): void; // Hide the cursor
 	showCursor(): void; // Show the cursor
+	/** A terminal that supports inline cursor control can include it in a synchronized frame. */
+	cursorVisibilitySequence?(visible: boolean): string;
 
 	// Clear operations
 	clearLine(): void; // Clear current line
@@ -583,12 +585,16 @@ export class ProcessTerminal implements Terminal {
 		// lines === 0: no movement
 	}
 
+	cursorVisibilitySequence(visible: boolean): string {
+		return visible ? "\x1b[?25h" : "\x1b[?25l";
+	}
+
 	hideCursor(): void {
-		process.stdout.write("\x1b[?25l");
+		process.stdout.write(this.cursorVisibilitySequence(false));
 	}
 
 	showCursor(): void {
-		process.stdout.write("\x1b[?25h");
+		process.stdout.write(this.cursorVisibilitySequence(true));
 	}
 
 	clearLine(): void {

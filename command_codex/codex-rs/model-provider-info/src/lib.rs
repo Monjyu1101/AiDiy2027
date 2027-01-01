@@ -40,6 +40,8 @@ pub use aidiy_sections::AIDIY_SETTINGS_FILE;
 pub use aidiy_sections::aidiy_api_model;
 pub use aidiy_sections::aidiy_api_key;
 pub use aidiy_sections::aidiy_model_provider;
+pub use aidiy_sections::aidiy_model_provider_id;
+pub use aidiy_sections::is_aidiy_internal_provider;
 // AiDiy: expose the authoritative section parser for UI labels.
 pub use aidiy_sections::split_aidiy_model;
 
@@ -56,6 +58,7 @@ pub use capabilities::RemoteCompactionSupport;
 pub use gateway_oauth::GatewayOAuthConfig;
 pub use gateway_oauth::GatewayOAuthDelivery;
 pub use gateway_oauth::GatewayOAuthSettings;
+pub use gateway_oauth::OpenAiDelivery;
 pub use oauth_session::OAuthCredentialsStore;
 pub use oauth_session::OAuthSessionConfig;
 
@@ -267,6 +270,11 @@ pub struct ModelProviderInfo {
     #[serde(skip)]
     #[schemars(skip)]
     pub include_internal_metadata: bool,
+    /// AiDiy: only dynamically constructed sections use the bundled and Diag catalogs.
+    /// Never infer this from a user-configurable name or URL.
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub aidiy_local_catalog: bool,
 }
 
 /// AWS SigV4 auth configuration for a model provider.
@@ -399,14 +407,8 @@ other non-default provider fields are not supported"
         }
         if let Some(url) = &self.usage_url {
             codex_http_client::validate_endpoint_url(url, "usage_url")?;
-            if self.requires_openai_auth
-                || self.aws.is_some()
-                || self.is_amazon_bedrock()
-                || self.is_gcp()
-            {
-                return Err(
-                    "usage_url requires a custom provider with its own authentication".into(),
-                );
+            if uses_builtin_auth(&self.name) {
+                return Err("usage_url requires a custom provider".into());
             }
         }
         if let Some(gateway) = &self.gateway_oauth {
@@ -657,6 +659,7 @@ other non-default provider fields are not supported"
             location: None,
             credential_file: None,
             include_internal_metadata: true,
+            aidiy_local_catalog: false,
         }
     }
 
@@ -701,6 +704,7 @@ other non-default provider fields are not supported"
             location: None,
             credential_file: None,
             include_internal_metadata: false,
+            aidiy_local_catalog: false,
         }
     }
 
@@ -741,6 +745,7 @@ other non-default provider fields are not supported"
             location: None,
             credential_file: None,
             include_internal_metadata: false,
+            aidiy_local_catalog: false,
         }
     }
 
@@ -999,6 +1004,7 @@ pub fn create_oss_provider_with_base_url(base_url: &str, wire_api: WireApi) -> M
         location: None,
         credential_file: None,
         include_internal_metadata: false,
+        aidiy_local_catalog: false,
     }
 }
 

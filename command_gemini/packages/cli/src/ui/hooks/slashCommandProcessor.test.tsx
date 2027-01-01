@@ -171,6 +171,7 @@ describe('useSlashCommandProcessor', () => {
 
   const setupProcessorHook = async (
     options: {
+      waitForCommands?: boolean;
       builtinCommands?: SlashCommand[];
       fileCommands?: SlashCommand[];
       mcpCommands?: SlashCommand[];
@@ -248,9 +249,11 @@ describe('useSlashCommandProcessor', () => {
       unmount();
     };
 
-    await waitFor(() => {
-      expect(result.current.slashCommands).toBeDefined();
-    });
+    if (options.waitForCommands !== false) {
+      await waitFor(() => {
+        expect(result.current.slashCommands).toBeDefined();
+      });
+    }
 
     return {
       get current() {
@@ -304,6 +307,46 @@ describe('useSlashCommandProcessor', () => {
   });
 
   describe('Initialization and Command Loading', () => {
+    it.each([false, true])(
+      'keeps an early AiDiy /about command out of chat (reload: %s)',
+      async (reload) => {
+        vi.stubEnv('AIDIY_GEMINI_ROOT', '/fixture');
+        try {
+          let finish!: (commands: SlashCommand[]) => void;
+          mockBuiltinLoadCommands.mockReturnValueOnce(
+            new Promise<SlashCommand[]>((resolve) => {
+              finish = resolve;
+            }),
+          );
+          const action = vi.fn().mockResolvedValue(undefined);
+          const staleAction = vi.fn();
+          const command = createTestCommand({ name: 'about', action });
+          const result = await setupProcessorHook({
+            waitForCommands: false,
+            builtinCommands: [command],
+          });
+          expect(result.current.slashCommands).toBeUndefined();
+          const pending = result.current.handleSlashCommand('/about');
+          if (reload) {
+            await act(async () => {
+              coreEvents.emit('extensionsStarting');
+            });
+          }
+          await act(async () => {
+            finish([reload ? { ...command, action: staleAction } : command]);
+            expect(await pending).toEqual({ type: 'handled' });
+          });
+          expect(action).toHaveBeenCalledTimes(1);
+          expect(staleAction).not.toHaveBeenCalled();
+          expect(
+            await result.current.handleSlashCommand('/home/user/file.txt'),
+          ).toBe(false);
+        } finally {
+          vi.unstubAllEnvs();
+        }
+      },
+    );
+
     it('should initialize CommandService with all required loaders', async () => {
       await setupProcessorHook();
       expect(BuiltinCommandLoader).toHaveBeenCalledWith(mockConfig);

@@ -38,7 +38,8 @@ test('bundled Gemini uses OpenAI OAuth, executes its file tool and honors the in
      if(body.model!=='gpt-6.2-sol')throw Error('Wrong model');
      if(Object.hasOwn(body,'temperature'))throw Error('Codex OAuth does not accept temperature');
      const hasResult=body.input.some(item=>item.type==='function_call_output'&&item.output.includes('fixture file was read'));
-     const tool=body.tools?.find(tool=>tool.name==='read_file');
+     const tools=[...(body.tools??[]),...body.input.flatMap(item=>item.type==='additional_tools'?item.tools:[])];
+     const tool=tools.find(tool=>tool.type==='function'&&tool.name==='read_file');
      appendFileSync(new URL('./requests.jsonl',import.meta.url),JSON.stringify({model:body.model,hasResult,tool:!!tool})+'\\n');
      const item=tool&&!hasResult?{type:'function_call',id:'fc_fixture',call_id:'call_fixture',name:'read_file',arguments:JSON.stringify({file_path:'fixture.txt'}),status:'completed'}:
        {type:'message',id:'msg_fixture',role:'assistant',status:'completed',content:[{type:'output_text',text:'fixture final answer',annotations:[]}]};

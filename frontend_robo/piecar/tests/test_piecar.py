@@ -140,7 +140,7 @@ class Motion(unittest.TestCase):
         self.assertEqual(self.motor.pwm_percent, 5)
         self.control.receive(b"STOP#")
         self.now += .2
-        self.sample = Reading(45)
+        self.sample = Reading(45, "00000")
         self.assertEqual(self.control.receive(b"F,25,25#"), b"OK#")
         self.assertEqual(self.motor.pwm_percent,25)
         self.assertEqual(self.control.receive(b"KEEP#"), b"OK#")
@@ -157,7 +157,8 @@ class Motion(unittest.TestCase):
         for frame, full, slow in [(b"F,30,60#", (60, 30), (5, 2.5)),
                                   (b"F,60,30#", (30, 60), (2.5, 5)),
                                   (b"STEP,F,10,05#", (5, 10), (2.5, 5))]:
-            for sensor in [Reading(20, "00000"), Reading(35, "10000"), Reading(35, "00001"), Reading()]:
+            for sensor in [Reading(20, "00000"), Reading(35, "10000"), Reading(35, "00001"),
+                           Reading(35, "00-00"), Reading(35, "-----"), Reading()]:
                 with self.subTest(frame=frame, sensor=sensor):
                     self.sample = Reading(20.01, "00000")
                     self.control.reset()
@@ -332,11 +333,12 @@ class Motion(unittest.TestCase):
         for distance, expected in [(1.99, True), (2.0, True), (2.0001, True), (20, True), (20.01, False)]:
             with self.subTest(distance=distance):
                 pulse = distance / 17150
-                self.assertEqual(Reading(cm_from_pulse(pulse)).slow, expected)
+                self.assertEqual(Reading(cm_from_pulse(pulse), "00000").slow, expected)
 
     def test_missing_readings_independent(self):
         cases = [
             (Reading(2, "-----"), "前方接近"), (Reading(45, "11111"), "ライン検出"),
+            (Reading(45, "00-00"), "ライン未取得"), (Reading(45, "-----"), "ライン未取得"),
             (Reading(None, "1111-"), "距離未取得"), (Reading(None, "-----"), "距離未取得"),
             (Reading(0, "00000"), "距離未取得"), (Reading(float("nan")), "距離未取得"),
         ]

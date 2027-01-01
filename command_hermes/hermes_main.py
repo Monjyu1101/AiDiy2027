@@ -36,6 +36,21 @@ import os as _os
 if not _os.environ.get("HERMES_HOME", "").strip():
     _os.environ["HERMES_HOME"] = str(_Path.home() / ".hermes")
 
+# 管理 CLI は argparse より前の import 中にも設定を参照する。区切り以降の
+# 文字列は質問や委譲先の引数なので、起動オプションとして扱わない。
+if __name__ == "__main__":
+    _flags = _sys.argv[1:_sys.argv.index("--") if "--" in _sys.argv else None]
+    # 未対応の引数を argparse がエラー文へ出力する前に、値を表示せず停止する。
+    if any(arg == "--api-key" or arg.startswith("--api-key=") for arg in _flags):
+        print("API キーは _config/AiDiy_key.json に設定してください。", file=_sys.stderr)
+        raise SystemExit(2)
+    if "--safe-mode" in _flags:
+        _os.environ["HERMES_SAFE_MODE"] = "1"
+        _os.environ["HERMES_DISABLE_LAZY_INSTALLS"] = "1"
+        _os.environ["HERMES_IGNORE_RULES"] = "1"
+    if "--safe-mode" in _flags or "--ignore-user-config" in _flags:
+        _os.environ["HERMES_IGNORE_USER_CONFIG"] = "1"
+
 if "agent" not in _sys.modules:
     import core as _agent_package
     _sys.modules["agent"] = _agent_package

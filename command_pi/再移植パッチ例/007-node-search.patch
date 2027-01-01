@@ -1,0 +1,1050 @@
+diff --git a/packages/coding-agent/src/core/tools/find.ts b/packages/coding-agent/src/core/tools/find.ts
+index 2c18007888c7c6fec41a30ddfa10d9d57b49b994..455ae3e176b04662238fc244d9bee2638a86994a 100644
+--- a/packages/coding-agent/src/core/tools/find.ts
++++ b/packages/coding-agent/src/core/tools/find.ts
+@@ -1,9 +1,7 @@
+-import { createInterface } from "node:readline";
+-import { spawn } from "child_process";
++import { checkSearchAbort, walkSearchEntries } from "@earendil-works/pi-tui";
+ import { Minimatch } from "minimatch";
+ import path from "path";
+ import { type Static, Type } from "typebox";
+-import { ensureTool } from "../../utils/tools-manager.ts";
+ import type { ExtensionContext, ToolDefinition } from "../extensions/types.ts";
+ import { existing, findExisting, localEntry, lookupFailure, pathExists, readCandidates } from "./path-utils.ts";
+ import { findRenderers } from "./renderers/find.ts";
+@@ -57,14 +55,8 @@ export interface FindOperations {
+ 	glob: (pattern: string, cwd: string, options: { ignore: string[]; limit: number }) => Promise<string[]> | string[];
+ }
+
+-const defaultFindOperations: FindOperations = {
+-	exists: pathExists,
+-	// This is a placeholder. Actual fd execution happens in execute() when no custom glob is provided.
+-	glob: () => [],
+-};
+-
+ export interface FindToolOptions {
+-	/** Custom operations for find. Default: local filesystem plus fd */
++	/** Custom operations for find. Default: local filesystem and Node.js search */
+ 	operations?: FindOperations;
+ }
+
+@@ -86,292 +78,95 @@ export function createFindToolDefinition(
+ 			_onUpdate?,
+ 			ctx?: ExtensionContext,
+ 		) {
+-			return new Promise((resolve, reject) => {
+-				if (signal?.aborted) {
+-					reject(new Error("Operation aborted"));
+-					return;
++			checkSearchAbort(signal);
++			const lookup = await findExisting(
++				readCandidates(searchDir || ".", ctx?.cwd || cwd),
++				customOps ? existing((candidate) => customOps.exists(candidate)) : localEntry,
++				signal,
++			);
++			checkSearchAbort(signal);
++			if (lookup.kind === "failed") throw lookupFailure(lookup.candidate, lookup.error);
++			const searchPath = lookup.candidate.absolutePath;
++			const effectiveLimit = Number.isFinite(limit) ? Math.max(1, Math.floor(limit!)) : DEFAULT_LIMIT;
++			if (
++				lookup.kind === "missing" ||
++				(lookup.kind === "unchecked" && !(await (customOps ? customOps.exists(searchPath) : pathExists(searchPath))))
++			) {
++				throw new Error(`Path not found: ${searchPath}`);
++			}
++			checkSearchAbort(signal);
++			const results: string[] = [];
++			let count = 0;
++			let outputBytes = 0;
++			let resultLimitReached = false;
++			const add = (value: string) => {
++				checkSearchAbort(signal);
++				if (count === effectiveLimit) {
++					resultLimitReached = true;
++					return false;
+ 				}
+-
+-				let settled = false;
+-				let stopChild: (() => void) | undefined;
+-				const settle = (fn: () => void) => {
+-					if (settled) return;
+-					settled = true;
+-					signal?.removeEventListener("abort", onAbort);
+-					stopChild = undefined;
+-					fn();
+-				};
+-				const onAbort = () => {
+-					stopChild?.();
+-					settle(() => reject(new Error("Operation aborted")));
+-				};
+-				signal?.addEventListener("abort", onAbort, { once: true });
+-
+-				(async () => {
+-					try {
+-						const ops = customOps ?? defaultFindOperations;
+-						const lookup = await findExisting(
+-							readCandidates(searchDir || ".", ctx?.cwd || cwd),
+-							customOps ? existing((candidate) => ops.exists(candidate)) : localEntry,
+-							signal,
+-						);
+-						if (signal?.aborted) {
+-							settle(() => reject(new Error("Operation aborted")));
+-							return;
+-						}
+-						if (lookup.kind === "failed") {
+-							settle(() => reject(lookupFailure(lookup.candidate, lookup.error)));
+-							return;
+-						}
+-						const searchPath = lookup.candidate.absolutePath;
+-						// fd treats --max-results 0 as unlimited, so a limit below 1 means 1.
+-						const effectiveLimit = Math.max(1, Math.floor(limit ?? DEFAULT_LIMIT));
+-
+-						// If custom operations provide glob(), use that instead of fd.
+-						if (customOps?.glob) {
+-							const checked = lookup.kind === "found" && lookup.answer === "exists";
+-							if (lookup.kind === "missing" || (!checked && !(await ops.exists(searchPath)))) {
+-								settle(() => reject(new Error(`Path not found: ${searchPath}`)));
+-								return;
+-							}
+-							if (signal?.aborted) {
+-								settle(() => reject(new Error("Operation aborted")));
+-								return;
+-							}
+-							// One result past the limit tells "exactly N matches" apart from "more than N".
+-							const results = await ops.glob(pattern, searchPath, {
+-								ignore: ["**/node_modules/**", "**/.git/**"],
+-								limit: effectiveLimit + 1,
+-							});
+-							if (signal?.aborted) {
+-								settle(() => reject(new Error("Operation aborted")));
+-								return;
+-							}
+-							if (results.length === 0) {
+-								settle(() =>
+-									resolve({
+-										content: [{ type: "text", text: "No files found matching pattern" }],
+-										details: undefined,
+-									}),
+-								);
+-								return;
+-							}
+-
+-							const resultLimitReached = results.length > effectiveLimit;
+-							// Relativize paths against the search root for stable output.
+-							const relativized = results
+-								.slice(0, effectiveLimit)
+-								.map((p) => relativizeFindResultPath(p, searchPath));
+-							const rawOutput = relativized.join("\n");
+-							const truncation = truncateHead(rawOutput, { maxLines: Number.MAX_SAFE_INTEGER });
+-							let resultOutput = truncation.content;
+-							const details: FindToolDetails = {};
+-							const notices: string[] = [];
+-							if (resultLimitReached) {
+-								notices.push(`${effectiveLimit} results limit reached`);
+-								details.resultLimitReached = effectiveLimit;
+-							}
+-							if (truncation.truncated) {
+-								notices.push(`${formatSize(DEFAULT_MAX_BYTES)} limit reached`);
+-								details.truncation = truncation;
+-							}
+-							if (notices.length > 0) {
+-								resultOutput += `\n\n[${notices.join(". ")}]`;
+-							}
+-							settle(() =>
+-								resolve({
+-									content: [{ type: "text", text: resultOutput }],
+-									details: Object.keys(details).length > 0 ? details : undefined,
+-								}),
+-							);
+-							return;
+-						}
+-
+-						// Default implementation uses fd.
+-						const fdPath = await ensureTool("fd");
+-						if (signal?.aborted) {
+-							settle(() => reject(new Error("Operation aborted")));
+-							return;
+-						}
+-						if (!fdPath) {
+-							settle(() => reject(new Error("fd is not available and could not be downloaded")));
+-							return;
+-						}
+-
+-						const args: string[] = ["--color=never", "--hidden"];
+-
+-						// fd normally ignores .gitignore outside git repos, so keep --no-require-git
+-						// there. Inside repos, use fd's default git-aware behavior so parent
+-						// .gitignore rules stop at nested repo boundaries:
+-						// https://github.com/earendil-works/pi/issues/5960
+-						let insideGitRepo = false;
+-						for (let current = searchPath; ; ) {
+-							if (await pathExists(path.join(current, ".git"))) {
+-								insideGitRepo = true;
+-								break;
+-							}
+-							const parent = path.dirname(current);
+-							if (parent === current) break;
+-							current = parent;
+-						}
+-						if (!insideGitRepo) args.push("--no-require-git");
+-
+-						// fd --glob matches against the basename unless --full-path is set; in --full-path
+-						// mode it matches against the absolute candidate path.
+-						// On Windows `\` is a path separator, so native patterns like 'src\**\*.ts' are
+-						// normalized to '/' (#9262). On POSIX `\` stays a glob escape character.
+-						let effectivePattern = process.platform === "win32" ? pattern.replaceAll("\\", "/") : pattern;
+-						// fd's full paths never contain "/./", so "./src/*.ts" would find nothing; drop the "./".
+-						effectivePattern = effectivePattern.replace(/^(?:\.\/)+/, "");
+-						const isPathPattern = effectivePattern.includes("/");
+-						// fd's smart case: an all-lowercase pattern matches case-insensitively.
+-						const ignoreCase = effectivePattern === effectivePattern.toLowerCase();
+-						// A relative path pattern is anchored at the search path, like grep's glob (#12066):
+-						// 'src/*.ts' finds 'src/a.ts' but not 'pkg/src/b.ts'; '**/src/*.ts' finds both.
+-						// Absolute patterns are matched as given.
+-						const isRelativePathPattern = isPathPattern && !path.isAbsolute(effectivePattern);
+-						// fd before 10.5.1 never matches --full-path globs on Windows, and workarounds for that
+-						// break on fd 10.5.1 (sharkdp/fd#2067). pi cannot rely on either fd version, so on
+-						// Windows fd lists every entry and minimatch matches path patterns against the path
+-						// relative to the search path, or the absolute path for absolute patterns. The options
+-						// keep fd's glob behavior: `*` matches dotfiles, `+(a|b)` is literal, and smart case.
+-						// A trailing '/**' becomes '/**/*' because minimatch's 'src/**' also matches 'src'
+-						// itself and fd's does not.
+-						const windowsPathMatcher =
+-							process.platform === "win32" && isPathPattern
+-								? new Minimatch(effectivePattern.replace(/\/\*\*$/, "/**/*"), {
+-										dot: true,
+-										noext: true,
+-										nocase: ignoreCase,
+-									})
+-								: undefined;
+-						if (windowsPathMatcher) {
+-							args.push("--", "", searchPath);
+-						} else {
+-							// One result past the limit tells "exactly N matches" apart from "more than N" (#7121).
+-							args.push("--glob", "--max-results", String(effectiveLimit + 1));
+-							if (isPathPattern) args.push("--full-path");
+-							if (isRelativePathPattern) {
+-								// fd matches the absolute path, so the pattern is prefixed with the glob-escaped
+-								// search path. Smart case is decided by the user's pattern, not by the search
+-								// path's letters, so it is set explicitly.
+-								const escapedRoot = searchPath.replace(/\/+$/, "").replace(/[\\*?[\]{}]/g, "\\$&");
+-								effectivePattern = `${escapedRoot}/${effectivePattern}`;
+-								if (ignoreCase) args.push("--ignore-case");
+-							}
+-							args.push("--", effectivePattern, searchPath);
+-						}
+-
+-						// An abort during the .git lookup above already rejected the call, but there was no
+-						// child to stop yet. Do not start fd.
+-						if (signal?.aborted) return;
+-						const child = spawn(fdPath, args, { stdio: ["ignore", "pipe", "pipe"] });
+-						const rl = createInterface({ input: child.stdout });
+-						let stderr = "";
+-						// Results within the limit, stored only up to the first one past the byte cap:
+-						// truncateHead drops the rest anyway, so they are counted but not kept.
+-						const storedResults: string[] = [];
+-						let resultCount = 0;
+-						// Byte size of all results within the limit, each counted with a trailing newline.
+-						let outputBytes = 0;
+-						let resultLimitReached = false;
+-
+-						stopChild = () => {
+-							if (!child.killed) {
+-								child.kill();
+-							}
+-						};
+-
+-						const cleanup = () => {
+-							rl.close();
+-						};
+-
+-						child.stderr?.on("data", (chunk) => {
+-							stderr += chunk.toString();
+-						});
+-
+-						rl.on("line", (rawLine) => {
+-							const line = rawLine.replace(/\r$/, "").trim();
+-							if (!line) return;
+-							const result = relativizeFindResultPath(line, searchPath);
+-							if (windowsPathMatcher && !windowsPathMatcher.match(isRelativePathPattern ? result : line)) return;
+-							if (resultCount === effectiveLimit) {
+-								resultLimitReached = true;
+-								// Without --max-results, fd keeps listing after the limit.
+-								if (windowsPathMatcher) stopChild?.();
+-								return;
+-							}
+-							resultCount++;
+-							if (outputBytes - 1 <= DEFAULT_MAX_BYTES) storedResults.push(result);
+-							outputBytes += Buffer.byteLength(result, "utf-8") + 1;
+-						});
+-
+-						child.on("error", (error) => {
+-							cleanup();
+-							settle(() => reject(new Error(`Failed to run fd: ${error.message}`)));
+-						});
+-
+-						child.on("close", (code) => {
+-							cleanup();
+-							if (signal?.aborted) {
+-								settle(() => reject(new Error("Operation aborted")));
+-								return;
+-							}
+-							if (code !== 0 && resultCount === 0) {
+-								const errorMsg = stderr.trim() || `fd exited with code ${code}`;
+-								settle(() => reject(new Error(errorMsg)));
+-								return;
+-							}
+-							if (resultCount === 0) {
+-								settle(() =>
+-									resolve({
+-										content: [{ type: "text", text: "No files found matching pattern" }],
+-										details: undefined,
+-									}),
+-								);
+-								return;
+-							}
+-
+-							// Stored results extend past the byte cap when more exist, so truncateHead decides
+-							// truncation as for the full output; only the totals need the unstored rest.
+-							const truncation = {
+-								...truncateHead(storedResults.join("\n"), { maxLines: Number.MAX_SAFE_INTEGER }),
+-								totalLines: resultCount,
+-								totalBytes: outputBytes - 1,
+-							};
+-							let resultOutput = truncation.content;
+-							const details: FindToolDetails = {};
+-							const notices: string[] = [];
+-							if (resultLimitReached) {
+-								notices.push(
+-									`${effectiveLimit} results limit reached. Use limit=${effectiveLimit * 2} for more, or refine pattern`,
+-								);
+-								details.resultLimitReached = effectiveLimit;
+-							}
+-							if (truncation.truncated) {
+-								notices.push(`${formatSize(DEFAULT_MAX_BYTES)} limit reached`);
+-								details.truncation = truncation;
+-							}
+-							if (notices.length > 0) {
+-								resultOutput += `\n\n[${notices.join(". ")}]`;
+-							}
+-							settle(() =>
+-								resolve({
+-									content: [{ type: "text", text: resultOutput }],
+-									details: Object.keys(details).length > 0 ? details : undefined,
+-								}),
+-							);
+-						});
+-					} catch (e) {
+-						if (signal?.aborted) {
+-							settle(() => reject(new Error("Operation aborted")));
+-							return;
+-						}
+-						const error = e instanceof Error ? e : new Error(String(e));
+-						settle(() => reject(error));
+-					}
+-				})();
+-			});
++				const relative = relativizeFindResultPath(value, searchPath);
++				if (outputBytes - 1 <= DEFAULT_MAX_BYTES) results.push(relative);
++				outputBytes += Buffer.byteLength(relative, "utf8") + 1;
++				count++;
++				return true;
++			};
++			if (customOps?.glob) {
++				const found = await customOps.glob(pattern, searchPath, {
++					ignore: ["**/node_modules/**", "**/.git/**"],
++					limit: effectiveLimit + 1,
++				});
++				checkSearchAbort(signal);
++				for (const value of found) if (!add(value)) break;
++			} else {
++				const normalized = (process.platform === "win32" ? pattern.replaceAll("\\", "/") : pattern).replace(
++					/^(?:\.\/)+/,
++					"",
++				);
++				const matcher = new Minimatch(normalized.replace(/\/\*\*$/, "/**/*"), {
++					dot: true,
++					noext: true,
++					nonegate: true,
++					nocomment: true,
++					nocase: normalized === normalized.toLowerCase(),
++					matchBase: !normalized.includes("/"),
++				});
++				for await (const entry of walkSearchEntries(searchPath, {
++					signal,
++					ignoreFiles: [".gitignore", ".ignore", ".fdignore"],
++				})) {
++					const candidate = path.isAbsolute(normalized)
++						? entry.absolutePath.split(path.sep).join("/")
++						: entry.path.replace(/\/$/, "");
++					if (matcher.match(candidate) && !add(entry.path)) break;
++				}
++			}
++			checkSearchAbort(signal);
++			if (count === 0)
++				return { content: [{ type: "text", text: "No files found matching pattern" }], details: undefined };
++			const truncation = {
++				...truncateHead(results.join("\n"), { maxLines: Number.MAX_SAFE_INTEGER }),
++				totalLines: count,
++				totalBytes: outputBytes - 1,
++			};
++			let output = truncation.content;
++			const details: FindToolDetails = {};
++			const notices: string[] = [];
++			if (resultLimitReached) {
++				notices.push(
++					`${effectiveLimit} results limit reached. Use limit=${effectiveLimit * 2} for more, or refine pattern`,
++				);
++				details.resultLimitReached = effectiveLimit;
++			}
++			if (truncation.truncated) {
++				notices.push(`${formatSize(DEFAULT_MAX_BYTES)} limit reached`);
++				details.truncation = truncation;
++			}
++			if (notices.length > 0) output += `\n\n[${notices.join(". ")}]`;
++			return {
++				content: [{ type: "text", text: output }],
++				details: Object.keys(details).length > 0 ? details : undefined,
++			};
+ 		},
+ 		...findRenderers,
+ 	};
+diff --git a/packages/coding-agent/src/core/tools/grep.ts b/packages/coding-agent/src/core/tools/grep.ts
+index 51557d26a7ad8566377b6d83579c281708085826..7cd66c9bde82e1b42c3cf42d6100d6906cac4da0 100644
+--- a/packages/coding-agent/src/core/tools/grep.ts
++++ b/packages/coding-agent/src/core/tools/grep.ts
+@@ -1,9 +1,6 @@
+ import { stat as fsStat } from "node:fs/promises";
+-import { createInterface } from "node:readline";
+-import { spawn } from "child_process";
+-import path from "path";
+ import { type Static, Type } from "typebox";
+-import { ensureTool } from "../../utils/tools-manager.ts";
++import { runNodeGrep } from "../../utils/node-grep.ts";
+ import type { ExtensionContext, ToolDefinition } from "../extensions/types.ts";
+ import { findExisting, isAbsence, localEntry, lookupFailure, readCandidates } from "./path-utils.ts";
+ import { grepRenderers } from "./renderers/grep.ts";
+@@ -14,11 +11,10 @@ import {
+ 	GREP_MAX_LINE_LENGTH,
+ 	type TruncationResult,
+ 	truncateHead,
+-	truncateLine,
+ } from "./truncate.ts";
+
+ const grepSchema = Type.Object({
+-	pattern: Type.String({ description: "Search pattern (regex or literal string)" }),
++	pattern: Type.String({ description: "Search pattern (JavaScript regex or literal string)" }),
+ 	path: Type.Optional(Type.String({ description: "Directory or file to search (default: current directory)" })),
+ 	glob: Type.Optional(
+ 		Type.String({
+@@ -52,16 +48,13 @@ export interface GrepToolDetails {
+
+ /**
+  * Pluggable operations for the grep tool.
+- * The search itself always runs the local ripgrep; to search a remote system, override the tool's execute().
++ * The search itself runs locally in Node.js; to search a remote system, override the tool's execute().
+  */
+ export interface GrepOperations {
+-	/**
+-	 * Check if path is a directory. Throws if path does not exist, with an error whose `code` is `ENOENT`: only then
+-	 * does the tool try the path's other spellings (Unicode spaces, macOS screenshot names).
+-	 */
++	/** Check if path is a directory. Throws if path does not exist. */
+ 	isDirectory: (absolutePath: string) => Promise<boolean> | boolean;
+ 	/**
+-	 * @deprecated Ignored. Context lines come directly from ripgrep. Override the tool's execute() for remote search.
++	 * @deprecated Ignored. Context lines come directly from the Node.js search worker. Override the tool's execute() for remote search.
+ 	 */
+ 	readFile?: (absolutePath: string) => Promise<string> | string;
+ }
+@@ -70,15 +63,8 @@ const defaultGrepOperations: GrepOperations = {
+ 	isDirectory: async (p) => (await fsStat(p)).isDirectory(),
+ };
+
+-/** Decode a ripgrep JSON text field (path or line). Non-UTF-8 data arrives base64-encoded in `bytes`. */
+-function decodeRgText(data: { text?: string; bytes?: string } | undefined): string {
+-	if (typeof data?.text === "string") return data.text;
+-	if (typeof data?.bytes === "string") return Buffer.from(data.bytes, "base64").toString("utf-8");
+-	return "";
+-}
+-
+ export interface GrepToolOptions {
+-	/** Custom operations for grep. Default: local filesystem plus ripgrep */
++	/** Custom operations for grep. Default: local filesystem and Node.js search */
+ 	operations?: GrepOperations;
+ }
+
+@@ -116,255 +102,73 @@ export function createGrepToolDefinition(
+ 			_onUpdate?,
+ 			ctx?: ExtensionContext,
+ 		) {
+-			return new Promise((resolve, reject) => {
+-				if (signal?.aborted) {
+-					reject(new Error("Operation aborted"));
+-					return;
++			if (signal?.aborted) throw new Error("Operation aborted");
++			const ops = customOps ?? defaultGrepOperations;
++			const lookup = await findExisting<boolean | "entry">(
++				readCandidates(searchDir || ".", ctx?.cwd || cwd),
++				customOps ? (candidate) => ops.isDirectory(candidate) : localEntry,
++				signal,
++			);
++			if (signal?.aborted) throw new Error("Operation aborted");
++			const searchPath = lookup.candidate.absolutePath;
++			if (lookup.kind === "failed") throw lookupFailure(lookup.candidate, lookup.error);
++			if (lookup.kind === "missing") throw new Error(`Path not found: ${searchPath}`);
++			let isDirectory: boolean;
++			if (lookup.kind === "found" && lookup.answer !== "entry") {
++				isDirectory = lookup.answer;
++			} else {
++				try {
++					isDirectory = await ops.isDirectory(searchPath);
++				} catch (error) {
++					if (isAbsence(error)) throw new Error(`Path not found: ${searchPath}`);
++					throw lookupFailure(lookup.candidate, error);
+ 				}
+-				let settled = false;
+-				const settle = (fn: () => void) => {
+-					if (!settled) {
+-						settled = true;
+-						fn();
+-					}
+-				};
+-				// Before each step that asks the file system: an abort since the last one rejects and ends the search.
+-				const stoppedByAbort = (): boolean => {
+-					if (!signal?.aborted) return false;
+-					settle(() => reject(new Error("Operation aborted")));
+-					return true;
+-				};
+-
+-				(async () => {
+-					try {
+-						const rgPath = await ensureTool("rg");
+-						if (!rgPath) {
+-							settle(() => reject(new Error("ripgrep (rg) is not available and could not be downloaded")));
+-							return;
+-						}
+-
+-						if (stoppedByAbort()) return;
+-
+-						const ops = customOps ?? defaultGrepOperations;
+-						// Custom `isDirectory` rejects with ENOENT for a path that names nothing; the lookup keeps its
+-						// answer. Locally the entry is found by lstat and then asked.
+-						const lookup = await findExisting<boolean | "entry">(
+-							readCandidates(searchDir || ".", ctx?.cwd || cwd),
+-							customOps ? (candidate) => ops.isDirectory(candidate) : localEntry,
+-							signal,
+-						);
+-						if (stoppedByAbort()) return;
+-						const searchPath = lookup.candidate.absolutePath;
+-						if (lookup.kind === "missing") {
+-							settle(() => reject(new Error(`Path not found: ${searchPath}`)));
+-							return;
+-						}
+-						if (lookup.kind === "failed") {
+-							settle(() => reject(lookupFailure(lookup.candidate, lookup.error)));
+-							return;
+-						}
+-						let isDirectory: boolean;
+-						if (lookup.kind === "found" && lookup.answer !== "entry") {
+-							isDirectory = lookup.answer;
+-						} else {
+-							try {
+-								isDirectory = await ops.isDirectory(searchPath);
+-							} catch (error) {
+-								settle(() =>
+-									reject(
+-										isAbsence(error)
+-											? new Error(`Path not found: ${searchPath}`)
+-											: lookupFailure(lookup.candidate, error),
+-									),
+-								);
+-								return;
+-							}
+-							if (stoppedByAbort()) return;
+-						}
+-
+-						// Clamp so String() never yields exponent notation, which rg rejects.
+-						const contextValue =
+-							context && context > 0 ? Math.min(Math.floor(context), Number.MAX_SAFE_INTEGER) : 0;
+-						const effectiveLimit = Math.max(1, Math.floor(limit ?? DEFAULT_LIMIT));
+-						const formatPath = (filePath: string): string => {
+-							if (isDirectory) {
+-								const relative = path.relative(searchPath, path.resolve(searchPath, filePath));
+-								if (relative && !relative.startsWith("..")) {
+-									return relative.replace(/\\/g, "/");
+-								}
+-							}
+-							return path.basename(filePath);
+-						};
+-
+-						// --no-config: the tool contract (literal, glob, limit, ...) must not depend on
+-						// ambient user config like RIPGREP_CONFIG_PATH. Users can customize via bash or extensions.
+-						const args: string[] = ["--no-config", "--json", "--line-number", "--color=never", "--hidden"];
+-						if (ignoreCase) args.push("--ignore-case");
+-						if (literal) args.push("--fixed-strings");
+-						// rg never matches a leading "./" ("./src/*.ts" finds nothing), so drop it; "!" negates.
+-						if (glob) args.push("--glob", glob.replace(/^(!?)(?:\.\/)+/, "$1"));
+-						// rg emits the surrounding lines as `context` events, so no matched file is ever read here (#9276).
+-						if (contextValue > 0) args.push("--context", String(contextValue));
+-						// rg roots --glob at its own cwd, so a directory search runs inside searchPath (#11807).
+-						// It searches "." because rg canonicalizes its cwd: with an absolute path, a symlinked
+-						// searchPath (macOS /tmp) would no longer lie under the glob root.
+-						args.push("--", pattern, isDirectory ? "." : searchPath);
+-
+-						const child = spawn(rgPath, args, {
+-							cwd: isDirectory ? searchPath : undefined,
+-							stdio: ["ignore", "pipe", "pipe"],
+-						});
+-						const rl = createInterface({ input: child.stdout });
+-						let stderr = "";
+-						let matchCount = 0;
+-						let matchLimitReached = false;
+-						let linesTruncated = false;
+-						let aborted = false;
+-						let killedDueToLimit = false;
+-						const outputLines: string[] = [];
+-
+-						const cleanup = () => {
+-							rl.close();
+-							signal?.removeEventListener("abort", onAbort);
+-						};
+-						const stopChild = (dueToLimit = false) => {
+-							if (!child.killed) {
+-								killedDueToLimit = dueToLimit;
+-								child.kill();
+-							}
+-						};
+-						const onAbort = () => {
+-							aborted = true;
+-							stopChild();
+-						};
+-						signal?.addEventListener("abort", onAbort, { once: true });
+-						child.stderr?.on("data", (chunk) => {
+-							stderr += chunk.toString();
+-						});
+-
+-						// Size of the full output, including lines past the byte cap that are counted but not stored.
+-						let outputBytes = 0;
+-						let outputLineCount = 0;
+-						let lastFile: string | undefined;
+-						// Set at the last allowed match. rg still sends that match's trailing context, kept up to
+-						// trailingContextEnd, and the limit notice waits for proof of one more match.
+-						let limitHit = false;
+-						let trailingContextEnd = 0;
+-						let done = false;
+-						const finish = () => {
+-							done = true;
+-							stopChild(true);
+-						};
+-						const pushLine = (filePath: string, lineNumber: number, lineText: string, isMatch: boolean) => {
+-							lastFile = filePath;
+-							const relativePath = formatPath(filePath);
+-							// Strip only the line terminator: a lone CR inside a line is content, as in the read tool.
+-							const sanitized = lineText.replace(/\r?\n?$/, "");
+-							// Truncate long lines so grep output stays compact.
+-							const { text: truncatedText, wasTruncated } = truncateLine(sanitized);
+-							if (wasTruncated) linesTruncated = true;
+-							const line = isMatch
+-								? `${relativePath}:${lineNumber}: ${truncatedText}`
+-								: `${relativePath}-${lineNumber}- ${truncatedText}`;
+-							// Byte truncation below drops everything past the cap, so keep counting but stop storing (#9276).
+-							// outputBytes counts a newline after every line; the joined output has one fewer.
+-							if (outputBytes - 1 <= DEFAULT_MAX_BYTES) outputLines.push(line);
+-							outputBytes += Buffer.byteLength(line, "utf-8") + 1;
+-							outputLineCount++;
+-						};
+-
+-						rl.on("line", (line) => {
+-							if (done || !line.trim()) return;
+-							let event: any;
+-							try {
+-								event = JSON.parse(line);
+-							} catch {
+-								return;
+-							}
+-							const isMatch = event.type === "match";
+-							if (!isMatch && event.type !== "context") return;
+-							const filePath = decodeRgText(event.data?.path);
+-							const lineNumber = event.data?.line_number;
+-							if (!filePath || typeof lineNumber !== "number") return;
+-							const lineText = decodeRgText(event.data?.lines);
+-							if (!limitHit) {
+-								pushLine(filePath, lineNumber, lineText, isMatch);
+-								if (!isMatch) return;
+-								matchCount++;
+-								if (matchCount >= effectiveLimit) {
+-									limitHit = true;
+-									trailingContextEnd = lineNumber + contextValue;
+-								}
+-								return;
+-							}
+-							const inWindow = filePath === lastFile && lineNumber <= trailingContextEnd;
+-							// A match inside the last match's trailing context is shown as context.
+-							if (inWindow) pushLine(filePath, lineNumber, lineText, false);
+-							// Only another match proves that the limit cut results off.
+-							if (isMatch) matchLimitReached = true;
+-							if (matchLimitReached && !(inWindow && lineNumber < trailingContextEnd)) finish();
+-						});
+-
+-						child.on("error", (error) => {
+-							cleanup();
+-							settle(() => reject(new Error(`Failed to run ripgrep: ${error.message}`)));
+-						});
+-						child.on("close", (code) => {
+-							cleanup();
+-							if (aborted) {
+-								settle(() => reject(new Error("Operation aborted")));
+-								return;
+-							}
+-							if (!killedDueToLimit && code !== 0 && code !== 1) {
+-								const errorMsg = stderr.trim() || `ripgrep exited with code ${code}`;
+-								settle(() => reject(new Error(errorMsg)));
+-								return;
+-							}
+-							if (matchCount === 0) {
+-								settle(() =>
+-									resolve({ content: [{ type: "text", text: "No matches found" }], details: undefined }),
+-								);
+-								return;
+-							}
+-
+-							const rawOutput = outputLines.join("\n");
+-							// Apply byte truncation. There is no line limit here because the match limit already capped rows.
+-							const truncation = truncateHead(rawOutput, { maxLines: Number.MAX_SAFE_INTEGER });
+-							truncation.totalLines = outputLineCount;
+-							truncation.totalBytes = outputBytes - 1;
+-							let output = truncation.content;
+-							const details: GrepToolDetails = {};
+-							// Build actionable notices for truncation and match limits.
+-							const notices: string[] = [];
+-							if (matchLimitReached) {
+-								notices.push(
+-									`${effectiveLimit} matches limit reached. Use limit=${effectiveLimit * 2} for more, or refine pattern`,
+-								);
+-								details.matchLimitReached = effectiveLimit;
+-							}
+-							if (truncation.truncated) {
+-								notices.push(`${formatSize(DEFAULT_MAX_BYTES)} limit reached`);
+-								details.truncation = truncation;
+-							}
+-							if (linesTruncated) {
+-								notices.push(
+-									`Some lines truncated to ${GREP_MAX_LINE_LENGTH} chars. Use read tool to see full lines`,
+-								);
+-								details.linesTruncated = true;
+-							}
+-							if (notices.length > 0) output += `\n\n[${notices.join(". ")}]`;
+-							settle(() =>
+-								resolve({
+-									content: [{ type: "text", text: output }],
+-									details: Object.keys(details).length > 0 ? details : undefined,
+-								}),
+-							);
+-						});
+-					} catch (err) {
+-						settle(() => reject(err as Error));
+-					}
+-				})();
+-			});
++				if (signal?.aborted) throw new Error("Operation aborted");
++			}
++			const contextValue = context && Number.isFinite(context) && context > 0 ? Math.floor(context) : 0;
++			const effectiveLimit = Number.isFinite(limit) ? Math.max(1, Math.floor(limit!)) : DEFAULT_LIMIT;
++			const result = await runNodeGrep(
++				{
++					searchPath,
++					isDirectory,
++					pattern,
++					glob,
++					ignoreCase,
++					literal,
++					context: contextValue,
++					limit: effectiveLimit,
++				},
++				signal,
++			);
++			if (result.matchCount === 0)
++				return { content: [{ type: "text", text: "No matches found" }], details: undefined };
++			const truncation = {
++				...truncateHead(result.lines.join("\n"), { maxLines: Number.MAX_SAFE_INTEGER }),
++				totalLines: result.totalLines,
++				totalBytes: result.totalBytes,
++			};
++			let output = truncation.content;
++			const details: GrepToolDetails = {};
++			const notices: string[] = [];
++			if (result.matchLimitReached) {
++				notices.push(
++					`${effectiveLimit} matches limit reached. Use limit=${effectiveLimit * 2} for more, or refine pattern`,
++				);
++				details.matchLimitReached = effectiveLimit;
++			}
++			if (truncation.truncated) {
++				notices.push(`${formatSize(DEFAULT_MAX_BYTES)} limit reached`);
++				details.truncation = truncation;
++			}
++			if (result.linesTruncated) {
++				notices.push(`Some lines truncated to ${GREP_MAX_LINE_LENGTH} chars. Use read tool to see full lines`);
++				details.linesTruncated = true;
++			}
++			if (notices.length > 0) output += `\n\n[${notices.join(". ")}]`;
++			return {
++				content: [{ type: "text", text: output }],
++				details: Object.keys(details).length > 0 ? details : undefined,
++			};
+ 		},
+ 		...grepRenderers,
+ 	};
+diff --git a/packages/tui/src/autocomplete.ts b/packages/tui/src/autocomplete.ts
+index 56b482d02490cfbfee8011b7ad384840763701fd..d8be3368c0ed16ef03363aabd8dd96863543441b 100644
+--- a/packages/tui/src/autocomplete.ts
++++ b/packages/tui/src/autocomplete.ts
+@@ -1,7 +1,7 @@
+-import { spawn } from "child_process";
+ import { readdirSync, statSync } from "fs";
+ import { homedir } from "os";
+ import { basename, dirname, join } from "path";
++import { walkSearchEntries } from "./file-search.ts";
+ import { fuzzyFilter } from "./fuzzy.ts";
+ import { autocompleteBoundaryRegex, autocompleteSeparatorRegex } from "./utils.ts";
+
+@@ -14,35 +14,6 @@ function toDisplayPath(value: string): string {
+ 	return value.replace(/\\/g, "/");
+ }
+
+-function escapeRegex(value: string): string {
+-	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+-}
+-
+-function buildFdPathQuery(query: string): string {
+-	const normalized = toDisplayPath(query);
+-	if (!normalized.includes("/")) {
+-		return escapeRegex(normalized);
+-	}
+-
+-	const hasTrailingSeparator = normalized.endsWith("/");
+-	const trimmed = normalized.replace(/^\/+|\/+$/g, "");
+-	if (!trimmed) {
+-		return normalized;
+-	}
+-
+-	const separatorPattern = "[\\\\/]";
+-	const segments = trimmed
+-		.split("/")
+-		.filter(Boolean)
+-		.map((segment) => escapeRegex(segment));
+-
+-	let pattern = segments.join(separatorPattern);
+-	if (hasTrailingSeparator) {
+-		pattern += separatorPattern;
+-	}
+-	return pattern;
+-}
+-
+ function findLastDelimiter(text: string): number {
+ 	let lastDelimiter = -1;
+ 	let index = 0;
+@@ -156,106 +127,35 @@ function buildCompletionValue(
+ 	return `${openQuote}${text}${closeQuote}`;
+ }
+
+-// Use fd to walk directory tree (fast, respects .gitignore)
+-async function walkDirectoryWithFd(
++// Search in Node.js; completion never downloads or launches a search executable.
++async function walkDirectory(
+ 	baseDir: string,
+-	fdPath: string,
+ 	query: string,
+ 	maxResults: number,
+ 	signal: AbortSignal,
+ 	maxDepth?: number,
+ ): Promise<Array<{ path: string; isDirectory: boolean }>> {
+-	const args = [
+-		"--base-directory",
+-		baseDir,
+-		"--max-results",
+-		String(maxResults),
+-		"--type",
+-		"f",
+-		"--type",
+-		"d",
+-		"--follow",
+-		"--hidden",
+-		"--exclude",
+-		".git",
+-		"--exclude",
+-		".git/*",
+-		"--exclude",
+-		".git/**",
+-	];
+-
+-	if (maxDepth !== undefined) {
+-		args.push("--max-depth", String(maxDepth));
+-	}
+-
+-	if (toDisplayPath(query).includes("/")) {
+-		args.push("--full-path");
+-	}
+-
+-	if (query) {
+-		args.push("--", buildFdPathQuery(query));
+-	}
+-
+-	return await new Promise((resolve) => {
+-		if (signal.aborted) {
+-			resolve([]);
+-			return;
++	const results: Array<{ path: string; isDirectory: boolean }> = [];
++	const normalized = toDisplayPath(query);
++	const ignoreCase = normalized === normalized.toLowerCase();
++	const needle = ignoreCase ? normalized.toLowerCase() : normalized;
++	try {
++		for await (const entry of walkSearchEntries(baseDir, {
++			signal,
++			maxDepth,
++			followSymlinks: true,
++			tolerateErrors: true,
++			ignoreFiles: [".gitignore", ".ignore", ".fdignore"],
++		})) {
++			const candidate = normalized.includes("/") ? entry.path : basename(entry.path.replace(/\/$/, ""));
++			if (!(ignoreCase ? candidate.toLowerCase() : candidate).includes(needle)) continue;
++			results.push({ path: entry.path, isDirectory: entry.isDirectory });
++			if (results.length >= maxResults) break;
+ 		}
+-
+-		const child = spawn(fdPath, args, {
+-			stdio: ["ignore", "pipe", "pipe"],
+-		});
+-		let stdout = "";
+-		let resolved = false;
+-
+-		const finish = (results: Array<{ path: string; isDirectory: boolean }>) => {
+-			if (resolved) return;
+-			resolved = true;
+-			signal.removeEventListener("abort", onAbort);
+-			resolve(results);
+-		};
+-
+-		const onAbort = () => {
+-			if (child.exitCode === null) {
+-				child.kill("SIGKILL");
+-			}
+-		};
+-
+-		signal.addEventListener("abort", onAbort, { once: true });
+-		child.stdout.setEncoding("utf-8");
+-		child.stdout.on("data", (chunk: string) => {
+-			stdout += chunk;
+-		});
+-		child.on("error", () => {
+-			finish([]);
+-		});
+-		child.on("close", (code) => {
+-			if (signal.aborted || code !== 0 || !stdout) {
+-				finish([]);
+-				return;
+-			}
+-
+-			const lines = stdout.trim().split("\n").filter(Boolean);
+-			const results: Array<{ path: string; isDirectory: boolean }> = [];
+-
+-			for (const line of lines) {
+-				// fd prefixes paths that start with "-" with "./" (e.g. "./-config.ts") so they are not read as options.
+-				const displayLine = toDisplayPath(line).replace(/^\.\//, "");
+-				const hasTrailingSeparator = displayLine.endsWith("/");
+-				const normalizedPath = hasTrailingSeparator ? displayLine.slice(0, -1) : displayLine;
+-				if (normalizedPath === ".git" || normalizedPath.startsWith(".git/") || normalizedPath.includes("/.git/")) {
+-					continue;
+-				}
+-
+-				results.push({
+-					path: displayLine,
+-					isDirectory: hasTrailingSeparator,
+-				});
+-			}
+-
+-			finish(results);
+-		});
+-	});
++	} catch {
++		return [];
++	}
++	return signal.aborted ? [] : results;
+ }
+
+ export interface AutocompleteItem {
+@@ -321,12 +221,14 @@ export interface AutocompleteProvider {
+ export class CombinedAutocompleteProvider implements AutocompleteProvider {
+ 	private commands: (SlashCommand | AutocompleteItem)[];
+ 	private basePath: string;
+-	private fdPath: string | null;
+
+-	constructor(commands: (SlashCommand | AutocompleteItem)[] = [], basePath: string, fdPath: string | null = null) {
++	constructor(
++		commands: (SlashCommand | AutocompleteItem)[] = [],
++		basePath: string,
++		_legacyFdPath: string | null = null,
++	) {
+ 		this.commands = commands;
+ 		this.basePath = basePath;
+-		this.fdPath = fdPath;
+ 	}
+
+ 	async getSuggestions(
+@@ -780,28 +682,28 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
+ 		query: string,
+ 		signal: AbortSignal,
+ 	): Promise<Array<{ path: string; isDirectory: boolean }>> {
+-		if (!this.fdPath || signal.aborted) {
++		if (signal.aborted) {
+ 			return [];
+ 		}
+
+-		return await walkDirectoryWithFd(baseDir, this.fdPath, query, 100, signal, 1);
++		return await walkDirectory(baseDir, query, 100, signal, 1);
+ 	}
+
+-	// Fuzzy file search using fd (fast, respects .gitignore)
++	// Fuzzy file search using Node.js (respects .gitignore)
+ 	private async getFuzzyFileSuggestions(
+ 		query: string,
+ 		options: { isQuotedPrefix: boolean; signal: AbortSignal },
+ 	): Promise<AutocompleteItem[]> {
+-		if (!this.fdPath || options.signal.aborted) {
++		if (options.signal.aborted) {
+ 			return [];
+ 		}
+
+ 		try {
+ 			const scopedQuery = this.resolveScopedFuzzyQuery(query);
+-			const fdBaseDir = scopedQuery?.baseDir ?? this.basePath;
+-			const fdQuery = scopedQuery?.query ?? query;
+-			const baseDirEntries = await this.getBaseDirSuggestions(fdBaseDir, fdQuery, options.signal);
+-			const recursiveEntries = await walkDirectoryWithFd(fdBaseDir, this.fdPath, fdQuery, 100, options.signal);
++			const searchBaseDir = scopedQuery?.baseDir ?? this.basePath;
++			const searchQuery = scopedQuery?.query ?? query;
++			const baseDirEntries = await this.getBaseDirSuggestions(searchBaseDir, searchQuery, options.signal);
++			const recursiveEntries = await walkDirectory(searchBaseDir, searchQuery, 100, options.signal);
+ 			const seenPaths = new Set(baseDirEntries.map((entry) => entry.path));
+ 			const entries = [
+ 				...baseDirEntries,
+@@ -818,7 +720,7 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
+ 			const scoredEntries = entries
+ 				.map((entry) => ({
+ 					...entry,
+-					score: fdQuery ? this.scoreEntry(entry.path, fdQuery, entry.isDirectory) : 1,
++					score: searchQuery ? this.scoreEntry(entry.path, searchQuery, entry.isDirectory) : 1,
+ 				}))
+ 				.filter((entry) => entry.score > 0);
+
+diff --git a/packages/tui/src/index.ts b/packages/tui/src/index.ts
+index c3d6a26ce10d54a88a4e0ddf8fc2a49208c394c2..d0df5c53d45066afc03d8e3c6462ef3615f3a715 100644
+--- a/packages/tui/src/index.ts
++++ b/packages/tui/src/index.ts
+@@ -1,3 +1,4 @@
++export { checkSearchAbort, type SearchEntry, type WalkSearchOptions, walkSearchEntries } from "./file-search.ts";
+ // Core TUI interfaces and classes
+
+ export { Marked, type Token, type Tokens } from "marked";

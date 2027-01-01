@@ -14,10 +14,11 @@ import contextlib
 import importlib.util
 import io
 import json
+import posixpath
 import tempfile
 import types
 import unittest
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -110,11 +111,14 @@ class CancelCompileTests(unittest.TestCase):
     def test_linux_proc_keeps_spaces_in_legacy_wrapper_and_reads_real_cwd(self):
         process = self.process("python3 -X utf8 /old wrapper path/_compile.py --yes")
         argv = b"/usr/bin/python3.13\0-X\0utf8\0command_codex/_compile.py\0--yes\0"
+        # Windows でも /proc と作業フォルダは Linux のパス規則で照合する。
+        read_cwd = Mock(return_value="/home/AiDiy Work")
+        linux_os = Mock(wraps=compile_module.os, path=posixpath, readlink=read_cwd)
         with patch.object(compile_module.sys, "platform", "linux"), \
                 patch.object(compile_module, "IS_WINDOWS", False), \
-                patch.object(compile_module, "CODEX_DIR", Path("/home/AiDiy Work/command_codex")), \
+                patch.object(compile_module, "CODEX_DIR", PurePosixPath("/home/AiDiy Work/command_codex")), \
                 patch.object(compile_module.Path, "read_bytes", return_value=argv) as read_argv, \
-                patch.object(compile_module.os, "readlink", return_value="/home/AiDiy Work") as read_cwd:
+                patch.object(compile_module, "os", linux_os):
             self.assertTrue(compile_module.compile_worker_matches(process, {"pid": 4321}, process_helper.process_arguments))
         self.assertEqual(read_argv.call_count, 1)
         read_cwd.assert_called_once_with(Path("/proc/4321/cwd"))

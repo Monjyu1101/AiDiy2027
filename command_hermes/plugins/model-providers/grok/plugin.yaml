@@ -1,5 +1,0 @@
-name: grok-provider
-kind: model-provider
-version: 1.0.0
-description: Grok (Responses API)
-author: Nous Research

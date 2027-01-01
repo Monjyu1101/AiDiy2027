@@ -1,5 +1,3 @@
-import { aidiyGoogleOAuthApplication } from '../aidiy/routes.js';
-vi.mock('../aidiy/routes.js', () => ({ aidiyGoogleOAuthApplication: vi.fn() }));
 /**
  * @license
  * Copyright 2025 Google LLC
@@ -29,6 +27,10 @@ import {
   authEvents,
   readOAuthCredsWithRetry,
 } from './oauth2.js';
+import {
+  activeAiDiyGoogleProvider,
+  aidiyGoogleOAuthApplication,
+} from '../aidiy/routes.js';
 import { UserAccountManager } from '../utils/userAccountManager.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -67,6 +69,10 @@ vi.mock('../utils/paths.js', async (importOriginal) => {
   };
 });
 
+vi.mock('../aidiy/routes.js', () => ({
+  activeAiDiyGoogleProvider: vi.fn(),
+  aidiyGoogleOAuthApplication: vi.fn(),
+}));
 vi.mock('google-auth-library');
 vi.mock('http');
 vi.mock('open');
@@ -121,7 +127,11 @@ global.fetch = vi.fn();
 
 describe('oauth2', () => {
   beforeEach(() => {
-    vi.mocked(aidiyGoogleOAuthApplication).mockReturnValue({clientId: 'mock-oauth-client', clientSecret: 'mock-oauth-secret'});
+    vi.mocked(activeAiDiyGoogleProvider).mockReturnValue(undefined);
+    vi.mocked(aidiyGoogleOAuthApplication).mockReturnValue({
+      clientId: 'mock-oauth-client',
+      clientSecret: 'mock-oauth-secret',
+    });
     vi.mocked(isHeadlessMode).mockReturnValue(false);
     (readline.createInterface as Mock).mockReturnValue({
       question: vi.fn((_query, callback) => callback('')),
@@ -153,11 +163,34 @@ describe('oauth2', () => {
     });
 
     it('requires an authorized application configuration before OAuth login', async () => {
-      vi.mocked(aidiyGoogleOAuthApplication).mockReturnValue({clientId: 'mock-oauth-client', clientSecret: undefined});
+      vi.mocked(aidiyGoogleOAuthApplication).mockReturnValue({
+        clientId: 'mock-oauth-client',
+        clientSecret: undefined,
+      });
       await expect(
         getOauthClient(AuthType.LOGIN_WITH_GOOGLE, mockConfig),
       ).rejects.toThrow('Google OAuth client configuration is missing');
       expect(OAuth2Client).not.toHaveBeenCalled();
+    });
+
+    it('does not use cached ADC for the AiDiy Google OAuth route', async () => {
+      vi.mocked(activeAiDiyGoogleProvider).mockReturnValue('google_oauth');
+      const file = path.join(tempHomeDir, GEMINI_DIR, 'oauth_creds.json');
+      await fs.promises.mkdir(path.dirname(file), { recursive: true });
+      await fs.promises.writeFile(
+        file,
+        JSON.stringify({ type: 'service_account' }),
+      );
+      const headless = {
+        ...mockConfig,
+        isInteractive: () => false,
+        isBrowserLaunchSuppressed: () => true,
+      } as Config;
+
+      await expect(
+        getOauthClient(AuthType.LOGIN_WITH_GOOGLE, headless),
+      ).rejects.toThrow('Manual authorization is required');
+      expect(GoogleAuth).not.toHaveBeenCalled();
     });
 
     it('should perform a web login', async () => {

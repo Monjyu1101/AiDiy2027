@@ -4,7 +4,7 @@ use crate::session_state::ConfirmedPermissions;
 use crate::style::accent_color;
 use crate::token_usage::TokenUsage;
 use crate::token_usage::TokenUsageInfo;
-use crate::version::CODEX_CLI_VERSION;
+use crate::version::AIDIY_DISPLAY_VERSION;
 use chrono::DateTime;
 use chrono::Local;
 use codex_app_server_protocol::AskForApproval;
@@ -216,6 +216,7 @@ pub(crate) fn new_status_output_with_rate_limits(
         config,
         model_name.to_string(),
         Some(&ConfirmedPermissions {
+            block_directory_fork: false,
             profile: config.permissions.effective_permission_profile(),
             active: config.permissions.active_permission_profile(),
             policy: config.permissions.approval_policy.value().into(),
@@ -493,11 +494,16 @@ impl StatusReport {
             match &row.value {
                 StatusRateLimitValue::Window {
                     percent_used,
+                    less_than_one_percent_left,
                     resets_at,
                     details,
                 } => {
                     let percent_remaining = (100.0 - percent_used).clamp(0.0, 100.0);
-                    let summary = format_status_limit_summary(percent_remaining);
+                    let summary = if *less_than_one_percent_left {
+                        "<1% left".to_owned()
+                    } else {
+                        format_status_limit_summary(percent_remaining)
+                    };
                     value = summary.clone();
                     let full_value_spans = vec![
                         Span::from(render_status_limit_progress_bar(percent_remaining)),
@@ -927,11 +933,14 @@ impl StatusReport {
         };
         let mut rendered = Vec::new();
         if !tabbed {
-            let mut title = vec![indent.into()];
-            title.extend(crate::history_cell::codex_title(CODEX_CLI_VERSION));
+            // The title helper already indents each line, including a separately placed version.
             rendered = word_wrap_lines(
-                [Line::from(title)],
-                RtOptions::new(available_width).subsequent_indent(indent.into()),
+                crate::history_cell::codex_title_lines(
+                    AIDIY_DISPLAY_VERSION,
+                    available_width,
+                    indent,
+                ),
+                RtOptions::new(available_width),
             );
             rendered.push(Line::default());
             // Providers such as Bedrock manage limits and billing elsewhere.

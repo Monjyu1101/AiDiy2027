@@ -2,7 +2,7 @@
 
 APIキーは `_config/AiDiy_key.json` のみから取得し、環境変数・`.env`・別の保存APIキーへのフォールバックや、キーの環境変数への書き出しを行わない。OAuthは各CLIの共有ログインを使用する。 外部機能へ委譲する際の例外は、[全体方針](../AGENTS.md)の条件を満たす呼び出しに限る。同梱ライブラリの既定動作を理由にAiDiy内部で環境変数を使わない。
 
-本家更新時は [再移植の進め方](再移植の進め方.md) と [再移植パッチ例](再移植パッチ例/README.md) を参照してください。
+本家更新時は [再移植の進め方](再移植の進め方.md) と [再移植パッチ例](再移植パッチ例/README.md) を参照してください。[ソース比較](aidiy/check_source.py) と [パッチ検査](再移植パッチ例/check_patches.py) はローカルの Git と一時コピーで実行します。
 
 ## 位置づけ
 
@@ -38,7 +38,8 @@ OpenAI Codex（openai/codex、Apache-2.0）の Rust ワークスペース `codex
 
 - Chat Completions（`wire_api = "chat"`、upstream では削除済み）と Anthropic Messages は AiDiy が追加した接続方式。実装は `codex-rs/codex-api/src/endpoint/chat_completions.rs` / `anthropic_messages.rs`。Codex が組み立てた Responses 形式の要求を変換し、ストリームを `ResponseEvent` に戻すので、core の再試行・認証・ツール実行はそのまま使う。
 - ツールは function をそのまま、custom（`apply_patch` など）を文字列 `input` 1つの function に、namespace 内を `<namespace>__<name>` にして送り、呼び出しを元のツールに戻す。Web 検索などの組み込みツールは送らない。Anthropic は `input_schema` 最上位の `oneOf` / `anyOf` / `allOf` を受け付けないため、各候補の `properties` を1つの object にまとめる（`required` は `allOf` の分だけ残す）。
-- aidiy_codex の設定は実行ファイルの隣の `~/.aidiy/bin/codex/aidiy_codex_settings.json` の1ファイルにまとめる。`_build.py` は `aidiy_root`（AiDiy の場所）と `client_version`（送る版番号）のうち無い項目だけを書き足す。`openai_oauth_fast` は対話画面で選んだときだけ保存する任意の真偽値で、対応する `openai_oauth/` モデルの直接実行にも引き継ぐ。Persistent を確定すると速度を標準に切り替えて保存し、Persistent の間は `/fast` を表示しない。手修正した他の項目や読み取れない JSON は上書きしない。キーそのものは `~/.aidiy/bin/codex` にコピーしない。
+- aidiy_codex の設定は実行ファイルの隣の `~/.aidiy/bin/codex/aidiy_codex_settings.json` の1ファイルにまとめる。`_build.py` は `aidiy_root`（AiDiy の場所）と `client_version`（送る版番号）のうち無い項目だけを書き足す。`openai_oauth_fast` は対話画面で選んだときだけ保存する任意の真偽値で、対応する `openai_oauth/` モデルの直接実行にも引き継ぐ。`exec` の新規・分岐・レビューで `--service-tier` を明示した場合はその指定を優先し、速度の保存値を変更しない。`exec --effort` は `-m モデル名,推論強度` の末尾指定より優先する。Persistent を確定すると速度を標準に切り替えて保存し、Persistent の間は `/fast` を表示しない。手修正した他の項目や読み取れない JSON は上書きしない。キーそのものは `~/.aidiy/bin/codex` にコピーしない。
+- `exec resume`・`exec fork` でモデルを省略した場合、保存された区分付きモデルを使う。再開時に推論強度だけを指定しても区分を維持する。分岐でモデルを明示する場合を除き、内部の接続先からモデルを復元できないときは既定の接続先に会話を送らない。
 - `/model` の AiDiy 区分付きモデルは、API / OAuth / 外部 CLI 間で同じ会話のまま切り替える。接続先・認証・プロトコルを区分から一体で解決し、変更時に接続・WebSocket・sticky routing を再作成する。第三者 API へ OpenAI の認証を引き継がない。圧縮・prewarm も選択区分に合わせ、送信直前の区分不一致は送信せずエラーにする。管理者の必須 provider と矛盾する変更、および runtime 認証セッションの provider 変更は拒否する。
 
 ## メタハーネス
@@ -55,6 +56,7 @@ Hermes / Pi と同じく、AI コア（Code）・AIタスク・入力予測・Na
 引数は `codex_cli` と同じ経路（`exec`、`resume`、読取専用の予測）を使い、実行ファイルだけを `~/.aidiy/bin/codex/aidiy_codex(.exe)` に固定する（PATH 上の同名は使わない）。
 
 - 有効・無効は Diag の `installedCodeClis()`（`codexInstalled()`：実行ファイルの有無だけを見る）で決まる。未ビルドなら `code_models_info.json` / `prediction_models_info.json` / `navi_models_info.json` に `aidiy_codex` 区分が入らず、各画面の選択肢にも出ない。
+- `openai_oauth` 以外の AiDiy 専用接続先は、実行時の `aidiy_local_catalog` により一覧の自動探索を行わない。明示したカタログがあれば優先し、それ以外は同梱のモデル情報と Diag の候補を使う。共有 OAuth や外部 CLI をカタログの取得に使わない。
 - 候補の正本は Diag が書き出す `_AIDIY/aidiy_diag/aidiy_codex_models_info.json`。Pi と同じ API / OAuth / 外部 CLI 区分を保存する。Code の `aidiy_codex` 区分は `<区分>/<モデル名>` に変換し、`openai_oauth` を先頭に置く。CLI の `xx/same` と明示モデルも渡す。CLI 委譲は `core/src/aidiy_cli.rs` と共通 `backend_tools/tools_proc/harness_cli.py` で行う。Navi・入力予測では外部 CLI 区分を除外する。
 - 他社の区分（`google_chat/…` など）も候補に出て、上の「区分ごとの接続」で実行する。AiDiy 側（Diag・backend・画面）は `<区分>/<モデル名>` をそのまま渡す。
 - 設定キーは `CODE_AIDIY_CODEX_MODEL`（既定 `auto`）と `PREDICTION_AIDIY_CODEX_MODEL`（既定 `openai_oauth/gpt-6-luna`）。
@@ -74,7 +76,7 @@ Hermes / Pi と同じく、AI コア（Code）・AIタスク・入力予測・Na
 | `codex-rs/LICENSE` / `NOTICE` | 同梱元の Apache-2.0 表示 |
 | `codex-rs/rust-toolchain.toml` | Rust の版。初回ビルド時に rustup が取得する |
 | `codex-rs/.cargo/config.toml` | ビルド環境変数とリンク設定（upstream ルートの `.cargo/` から移設） |
-| `codex-rs/login/src/aidiy_settings.rs` | aidiy_codex の設定（`~/.aidiy/bin/codex/aidiy_codex_settings.json`）のうち、サーバーへ送る版番号 `client_version`（新規作成時の既定は `0.177.3`。既存の有効値は維持）を読む。`login` の User-Agent と `models-manager` の `client_version_to_whole()` から使う。`aidiy_root` は `aidiy_sections.rs` が読む |
+| `codex-rs/login/src/aidiy_settings.rs` | aidiy_codex の設定（`~/.aidiy/bin/codex/aidiy_codex_settings.json`）のうち、サーバーへ送る版番号 `client_version`（新規作成時の既定は `0.180.0`。既存の有効値は維持）を読む。`login` の User-Agent と `models-manager` の `client_version_to_whole()` から使う。`aidiy_root` は `aidiy_sections.rs` が読む |
 | `codex-rs/login/src/auth/aidiy_grok.rs` | grok_oauth のトークン取り出し（Grok の共有ログインを読み、期限前に更新して書き戻す。Pi と同じ処理）。接続先の `auth.command` が内部名 `aidiy:grok-login` のとき、`external_bearer.rs` が外部コマンドの代わりに呼ぶ（キャッシュ・401 時の再取得は Codex のまま） |
 | `codex-rs/model-provider-info/src/aidiy_sections.rs` | `--model <区分>/<モデル名>` の区分から内部の接続先を作る（`aidiy_model_provider`。接続先・キー・AiDiy の場所の読み取り）と、API へ送るモデル名（`aidiy_api_model`）。`core/src/config/mod.rs` のプロバイダ確定箇所と `core/src/client.rs` の送信箇所（`AiDiy:` コメント）から呼ぶ。モデル情報は models-manager 既存の `namespace/model` 検索で引く |
 | `codex-rs/codex-api/src/endpoint/chat_completions.rs` / `anthropic_messages.rs` | AiDiy が追加した Chat Completions / Anthropic Messages の接続（`model-provider-info` の `WireApi::Chat` / `Anthropic`、`core/src/client.rs` で切り替え） |
@@ -85,8 +87,8 @@ Hermes / Pi と同じく、AI コア（Code）・AIタスク・入力予測・Na
 
 - AiDiy 固有の処理は原則 `_build.py` と `aidiy/` に置き、`codex-rs/` 側の変更は必要最小限にする。変更した箇所には `AiDiy:` のコメントを残す。
 - Windows は MSVC / Visual Studio を使わず、`x86_64-pc-windows-gnullvm`（ARM64 は `aarch64-pc-windows-gnullvm`）と llvm-mingw でビルドする。不足する Rust と Windows llvm-mingw は `_build.py` の通常実行時に公式配布元から導入する（Windows の自動導入は x64）。既存ツールは尊重し、`--check` では導入しない。Linux / macOS は OS の C ツールチェーンを使い、不足時は管理者操作を自動実行せず案内する。
-- サーバーはクライアントの版でモデルを出し分ける（例: `gpt-6-luna` は `0.155.0` 以上）。送る版は実行ファイルと同じフォルダの `~/.aidiy/bin/codex/aidiy_codex_settings.json` の `client_version` に外出ししてある（`codex-rs/login/src/aidiy_settings.rs`）。通常は `_build.py` が配置時に書き出し、設定ファイル自体が無ければ初回起動時に `{"client_version": "0.177.3"}` で書き出し、手修正されていればその値を送る（再ビルド不要。不正な内容ならビルドに対応する既定 `0.177.3` を使い、ファイルは上書きしない）。使うのは User-Agent とモデル一覧取得の `client_version`。
-- 現在の土台は本家タグ `rust-v0.177.3`。`codex-rs/Cargo.toml` の `[workspace.package] version` と `Cargo.lock` のワークスペース分は `0.177.3`、CLI の `--version` は `0.177.3+aidiy` とする。既存の `client_version` は送信用設定なので、過去の `0.169.0` などが残っていても自動上書きしない。
+- サーバーはクライアントの版でモデルを出し分ける（例: `gpt-6-luna` は `0.155.0` 以上）。送る版は実行ファイルと同じフォルダの `~/.aidiy/bin/codex/aidiy_codex_settings.json` の `client_version` に外出ししてある（`codex-rs/login/src/aidiy_settings.rs`）。通常は `_build.py` が配置時に書き出し、設定ファイル自体が無ければ初回起動時に `{"client_version": "0.180.0"}` で書き出し、手修正されていればその値を送る（再ビルド不要。不正な内容ならビルドに対応する既定 `0.180.0` を使い、ファイルは上書きしない）。使うのは User-Agent とモデル一覧取得の `client_version`。
+- 現在の土台は本家タグ `rust-v0.180.0`。`codex-rs/Cargo.toml` の `[workspace.package] version` と `Cargo.lock` のワークスペース分は `0.180.0`、CLI の `--version` は `0.180.0 (2026.12.31) + AiDiy` とする。`login/src/aidiy_settings.rs` の `AIDIY_DISPLAY_VERSION` は人向けの表示専用。送信用の `client_version` は数値3項目だけを使い、既存の有効な設定は自動上書きしない。
 - 依存は `Cargo.lock` に従い `--locked` でビルドする。lockfile や toolchain の版を検証目的で勝手に更新しない。
 - 通常実行・全体 setup・Diag では、共通の更新日時チェックを Rust / llvm-mingw の確認・導入より先に実施する。ソース・ビルド条件が同じで、成功記録と本体・Code Mode ホスト（Windows は DLL も）がそろえば既存成果物を使い、ランチャーを再登録する。成功記録が無い、ソースが変わった、成果物が足りない場合は通常ビルドする。`AIDIY_FORCE_BUILD=1` で強制でき、`--check` は従来どおり前提ツールの診断のみを行う。
 - `_build.py` は `~/.aidiy/bin/codex`、Windows の公式同版 Code Mode ホスト（配布物のハッシュ検証付き）、`libunwind.dll`、設定 JSON、PATH をビルド前に準備する。Linux / macOS はホストも同時にビルド・配置する。本体は `aidiy_codex_temp(.exe)` を完成させて最後に入れ替え、交換失敗時は手動配置用に残す。ビルド後の起動確認（`--version`）は行わない。
@@ -107,4 +109,5 @@ AiDiy が upstream に加えた変更の一覧と移植履歴は [変更点と�
 upstream リポジトリの `codex-rs/` 以外（npm パッケージ、SDK、ドキュメント、CI 設定など）は同梱しません。
 upstream の寄稿規則、GitHub 運用、リリース手順は AiDiy の運用ルールではありません。upstream 更新時も、それらを無条件に復活させず、`codex-rs/` の差し替えと `.cargo/config.toml` の移設、移植先タグの実版と `Cargo.toml` / `Cargo.lock` の整合（外部依存は安易に更新しない）、送る版番号の外出し（`aidiy_settings.rs` と呼び出し2か所）、Chat Completions / Anthropic の接続（`WireApi` の追加、`codex-api` の2モジュール、`core/src/client.rs` の切り替え）、区分ごとの接続（`model-provider-info` の `aidiy_sections.rs`）と `AiDiy:` コメントの箇所、AiDiy の入口とナレッジを維持してください。
 
+- 起動時に `CODEX_HOME/.env` を取り込まない。`--remote-auth-token-env` は環境変数を読む前に拒否する。API キーが必須の区分では未設定・雛形のまま要求を送らない。
 - 明示 `openai_oauth/` はモデル解決時に ChatGPT OAuth 認証を確認する。同じ provider の再利用時も確認し、保存済み API キーや provider 固定 Bearer / 認証コマンドでは実行しない。APIキーの利用は `openai_chat/` と `_config/AiDiy_key.json` の `openai_key_id` に分離する。この分離はサービス側の利用条件・組織制限を変更するものではない。

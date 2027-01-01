@@ -152,9 +152,9 @@ class ApplicationProtocol(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(worker.close)
         await worker.start(SOURCE)
         self.assertEqual((worker.fps, worker.quality), (15, 70))
-        self.assertEqual((await worker.sample("S--,-----#", "stop"))["note"], "")
+        self.assertEqual((await worker.sample("S--,-----#", "stop"))["note"], "ライン未取得・微速")
         self.assertEqual((await worker.sample("S2.00,00100#", "F"))["note"], "前方2cm以内")
-        self.assertEqual((await worker.sample("S--,11111#", "B"))["note"], "ライン検出・ごく低速")
+        self.assertEqual((await worker.sample("S--,11111#", "B"))["note"], "ライン検出・微速")
 
     async def test_updated_worker_runs_under_restricted_account(self):
         worker = Worker()
@@ -438,13 +438,15 @@ const pair={remote:"127.0.0.1",local:"127.0.0.1"};
    await until(s=>s.faces.label==="顔に接近中","next drive");
    assert.equal(await t.pilot(false),true);
    assert.equal(t.status().faces.automatic,false);
-   assert.equal(t.status().faces.enabled,true);
+   assert.equal(t.status().faces.enabled,false);
    await until(s=>s.motion==="停止"&&!s.updating,"stop");
    const entries=await t.getLogs();
    assert.ok(entries.some(i=>i.機器名==="自律操縦" && i.イベント==="部品除去"));
    await until(s=>s.faces.ready&&!s.faces.blocked,"reactivate");
-   assert.equal(await t.pilot(true),true);
-   assert.equal(await t.track(false),true);
+   assert.equal(await t.pilot(true,false,true,"オフ",false),true);
+   assert.equal(t.status().faces.enabled,false);
+   assert.equal(t.status().faces.automatic,true);
+   assert.equal(await t.pilot(false),true);
    assert.equal(t.status().faces.automatic,false);
    assert.equal(t.status().faces.enabled,false);
  } finally { clearInterval(poll);t.close(); }
@@ -486,6 +488,7 @@ const pair={remote:"127.0.0.1",local:"127.0.0.1"};
             self.assertEqual({call.args for call in drive.call_args_list}, {(25., 25.)})
             events = [json.loads(row) for row in self.state.history.store.events]
             self.assertEqual(sum(e["機器名"] == "自律操縦" and e["イベント"] == "部品除去" for e in events), 2)
+            self.assertEqual([e["有効"] for e in events if e["イベント"] == "顔追跡切替"], [True, False])
             self.assertEqual(list(self.pi.glob("module-v1-*.json")), [])
         finally:
             task.cancel()

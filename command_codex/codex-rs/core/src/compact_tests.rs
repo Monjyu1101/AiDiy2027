@@ -24,6 +24,34 @@ use pretty_assertions::assert_eq;
 use serde_json::json;
 use test_case::test_case;
 
+#[tokio::test]
+async fn aidiy_compaction_resolves_switched_client_and_rejects_cli() -> anyhow::Result<()> {
+    let (session, turn) = crate::session::tests::make_session_and_context().await;
+    let original = &session.services.model_client;
+    let local = turn
+        .with_model(
+            "local_chat/fixture".into(),
+            &session.services.models_manager,
+        )
+        .await;
+    let client = session.aidiy_compaction_client(&local)?;
+    assert!(!client.shares_aidiy_transport(original));
+    assert_eq!(
+        client.remote_compaction_support(),
+        codex_model_provider::RemoteCompactionSupport::Unsupported
+    );
+    let cli = turn
+        .with_model("copilot_cli/test".into(), &session.services.models_manager)
+        .await;
+    assert!(session.aidiy_compaction_client(&cli).is_err());
+    assert!(
+        session
+            .aidiy_compaction_client(&turn)?
+            .shares_aidiy_transport(original)
+    );
+    Ok(())
+}
+
 #[test_case(true; "metadata enabled")]
 #[test_case(false; "metadata disabled after capture")]
 #[tokio::test]
@@ -38,6 +66,7 @@ async fn local_compaction_retries_preserve_instructions_and_tool_metadata(
         Vec::new(),
         move |config| {
             config.model = Some("gpt-5.2".to_string());
+            config.compact_prompt = Some("Summarize the conversation.".to_string());
             config.model_provider = provider;
             config.model_provider.supports_websockets = false;
             config
@@ -182,15 +211,7 @@ async fn local_compaction_retries_preserve_instructions_and_tool_metadata(
             .await?,
     );
     // OpenAI identity keeps the client from removing passthrough for compatibility.
-    run_compact_task(
-        Arc::clone(&session),
-        step,
-        world_state,
-        vec![ResolvedUserInput::text(
-            "Summarize the conversation.".to_string(),
-        )],
-    )
-    .await?;
+    run_compact_task(Arc::clone(&session), step, world_state).await?;
 
     let requests = mock.requests();
     assert_eq!(
@@ -206,6 +227,7 @@ async fn local_compaction_retries_preserve_instructions_and_tool_metadata(
     );
     for request in &requests {
         assert!(request.inputs_of_type("compaction_trigger").is_empty());
+        assert!(request.has_content_kinds(&["compaction.prompt"]));
         assert_eq!(
             request.custom_tool_call_output("exec"),
             serde_json::to_value(&expected_code_mode_output)?,
@@ -358,7 +380,7 @@ fn content_items_to_text_joins_non_empty_segments() {
 fn content_items_to_text_ignores_image_only_content() {
     let items = vec![ContentItem::InputImage {
         image: ImageReference::Inline {
-            image_url: "file://image.png".to_string(),
+            image_url: Arc::from("file://image.png"),
         },
         detail: Some(DEFAULT_IMAGE_DETAIL),
     }];

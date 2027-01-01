@@ -2,7 +2,7 @@ import { stat as fsStat } from "node:fs/promises";
 import { type Static, Type } from "typebox";
 import { runNodeGrep } from "../../utils/node-grep.ts";
 import type { ExtensionContext, ToolDefinition } from "../extensions/types.ts";
-import { resolveToCwd } from "./path-utils.ts";
+import { findExisting, isAbsence, localEntry, lookupFailure, readCandidates } from "./path-utils.ts";
 import { grepRenderers } from "./renderers/grep.ts";
 import { type TypeBoxAgentTool, wrapToolDefinition } from "./tool-definition-wrapper.ts";
 import {
@@ -103,13 +103,27 @@ export function createGrepToolDefinition(
 			ctx?: ExtensionContext,
 		) {
 			if (signal?.aborted) throw new Error("Operation aborted");
-			const searchPath = resolveToCwd(searchDir || ".", ctx?.cwd || cwd);
 			const ops = customOps ?? defaultGrepOperations;
+			const lookup = await findExisting<boolean | "entry">(
+				readCandidates(searchDir || ".", ctx?.cwd || cwd),
+				customOps ? (candidate) => ops.isDirectory(candidate) : localEntry,
+				signal,
+			);
+			if (signal?.aborted) throw new Error("Operation aborted");
+			const searchPath = lookup.candidate.absolutePath;
+			if (lookup.kind === "failed") throw lookupFailure(lookup.candidate, lookup.error);
+			if (lookup.kind === "missing") throw new Error(`Path not found: ${searchPath}`);
 			let isDirectory: boolean;
-			try {
-				isDirectory = await ops.isDirectory(searchPath);
-			} catch {
-				throw new Error(`Path not found: ${searchPath}`);
+			if (lookup.kind === "found" && lookup.answer !== "entry") {
+				isDirectory = lookup.answer;
+			} else {
+				try {
+					isDirectory = await ops.isDirectory(searchPath);
+				} catch (error) {
+					if (isAbsence(error)) throw new Error(`Path not found: ${searchPath}`);
+					throw lookupFailure(lookup.candidate, error);
+				}
+				if (signal?.aborted) throw new Error("Operation aborted");
 			}
 			const contextValue = context && Number.isFinite(context) && context > 0 ? Math.floor(context) : 0;
 			const effectiveLimit = Number.isFinite(limit) ? Math.max(1, Math.floor(limit!)) : DEFAULT_LIMIT;

@@ -1,0 +1,372 @@
+diff --git a/agent/proxy_sources/iron_proxy.py b/agent/proxy_sources/iron_proxy.py
+index b8485843fdf20104460e256725c2a50b5fe6bd7d..45530077c6908379f70393d034aa788b5f021b51 100644
+--- a/agent/proxy_sources/iron_proxy.py
++++ b/agent/proxy_sources/iron_proxy.py
+@@ -466,7 +466,7 @@ def build_proxy_config(
+             # Both bind the docker bridge on Linux / loopback on Docker Desktop — NEVER 0.0.0.0.
+             "tunnel_listen": primary_listen, "http_listen": f"{bind_host}:{tunnel_port + 1}",
+             "https_listen": "127.0.0.1:0",  # direct-TLS listener is not exposed
+-            "max_request_body_bytes": 16 * 1024 * 1024, "max_response_body_bytes": 0,
++            "max_request_body_bytes": 20 * 1024 * 1024, "max_response_body_bytes": 0,
+             "upstream_response_header_timeout": "120s", "upstream_deny_cidrs": deny_cidrs,
+         },
+         # v0.39 defaults metrics to :9090 (our default tunnel_port) — pin to an ephemeral loopback port.
+diff --git a/gateway/control_socket.py b/gateway/control_socket.py
+index e422b1245531527ff7012f960648af51c4c07313..9bc62e2ab390589c7dd733a27928d4bf7fe2f023 100644
+--- a/gateway/control_socket.py
++++ b/gateway/control_socket.py
+@@ -35,8 +35,8 @@ _POINTER_FILENAME = "gateway.sock.path"
+ _IS_WINDOWS = sys.platform == "win32"
+ _MAX_UNIX_PATH = 100  # sun_path limit is 104 on macOS/BSD, 108 on Linux; margin for the NUL
+ # Single-line JSON in/out; bounded so a misbehaving peer can't balloon memory.
+-_MAX_REQUEST_BYTES = 64 * 1024
+-_MAX_RESPONSE_BYTES = 512 * 1024
++_MAX_REQUEST_BYTES = 20 * 1024 * 1024
++_MAX_RESPONSE_BYTES = 20 * 1024 * 1024
+ _DEFAULT_CLIENT_TIMEOUT = 2.0
+ # Store allows the handler's loop wait plus a round trip. Other updaters have shorter
+ # whole-helper deadlines for their sequential calls and retain the usual client timeout.
+@@ -408,7 +408,7 @@ class GatewayControlServer:
+             cleanup_options = {"cleanup_socket": False} if sys.version_info >= (3, 13) else {}
+             try:
+                 self._server = await asyncio.start_unix_server(
+-                    self._handle_connection, path=str(bind_path), **cleanup_options
++                    self._handle_connection, path=str(bind_path), limit=_MAX_REQUEST_BYTES, **cleanup_options
+                 )
+             except OSError as exc:
+                 # A Docker Desktop bind mount can hide a stale socket from stat() yet still refuse
+@@ -418,7 +418,7 @@ class GatewayControlServer:
+                 with contextlib.suppress(FileNotFoundError):
+                     os.unlink(bind_path)
+                 self._server = await asyncio.start_unix_server(
+-                    self._handle_connection, path=str(bind_path), **cleanup_options
++                    self._handle_connection, path=str(bind_path), limit=_MAX_REQUEST_BYTES, **cleanup_options
+                 )
+         finally:
+             os.umask(old_umask)
+@@ -681,16 +681,17 @@ def query_gateway_control(home: Path, verb: str, *, params: Optional[dict[str, A
+ 
+ 
+ def _read_response_line(read: Callable[[], bytes], deadline: float) -> Optional[bytes]:
+-    """Read chunks until a newline, EOF, deadline, or the size cap (-> None)."""
+-    chunks: list[bytes] = []
++    """Read one response, excluding the delimiter from the same byte cap as the writer."""
++    chunks = bytearray()
+     while time.monotonic() < deadline:
+-        chunk = read()
+-        chunks.append(chunk)
+-        if not chunk or b"\n" in chunk:
+-            break
+-        if sum(len(c) for c in chunks) > _MAX_RESPONSE_BYTES:
++        data = read()
++        head, delimiter, _ = data.partition(b"\n")
++        if len(chunks) + len(head) > _MAX_RESPONSE_BYTES:
+             return None
+-    return b"".join(chunks).partition(b"\n")[0] or None
++        chunks.extend(head)
++        if not data or delimiter:
++            return bytes(chunks) or None
++    return None
+ 
+ 
+ def _query_unix_socket_with_status(home: Path, request: bytes, timeout: float) -> tuple[Optional[bytes], bool]:
+diff --git a/gateway/platforms/api_server.py b/gateway/platforms/api_server.py
+index b26dbdf1883322aef4984729640b837876adcd6d..456a85aac1c3295137fccdc88bf9733b6b282273 100644
+--- a/gateway/platforms/api_server.py
++++ b/gateway/platforms/api_server.py
+@@ -183,7 +183,7 @@ def listen_address(extra: dict[str, Any]) -> tuple[str, int]:
+     if raw_port is None:
+         raw_port = os.getenv("API_SERVER_PORT", str(DEFAULT_PORT))
+     return host, _coerce_port(raw_port, DEFAULT_PORT)
+-MAX_REQUEST_BYTES = 10_000_000  # 10 MB — accommodates long agent conversations with tool calls
++MAX_REQUEST_BYTES = 20 * 1024 * 1024
+ # Send a comment before remote API clients' common 20-second idle deadline.
+ # This constant is shared by OpenAI chat/Responses and native session SSE.
+ CHAT_COMPLETIONS_SSE_KEEPALIVE_SECONDS = 10.0
+diff --git a/gateway/platforms/msgraph_webhook.py b/gateway/platforms/msgraph_webhook.py
+index e96253e28611ad9b91a71d9442abe2745657ff44..6877c7ebe8c970ce28021bb4ed1285edacf9b60e 100644
+--- a/gateway/platforms/msgraph_webhook.py
++++ b/gateway/platforms/msgraph_webhook.py
+@@ -39,7 +39,7 @@ DEFAULT_HOST = None
+ DEFAULT_PORT = 8646
+ DEFAULT_WEBHOOK_PATH = "/msgraph/webhook"
+ DEFAULT_MAX_SEEN_RECEIPTS = 5000
+-DEFAULT_MAX_BODY_BYTES = 1_048_576
++DEFAULT_MAX_BODY_BYTES = 20 * 1024 * 1024
+ NotificationScheduler = Callable[[dict[str, Any], MessageEvent], Awaitable[None] | None]
+ _TEMPLATE_KEY_RE = re.compile(r"\{([a-zA-Z0-9_.]+)\}")
+ 
+diff --git a/gateway/platforms/webhook.py b/gateway/platforms/webhook.py
+index 8489d00bafefc09435dc2b1f841f4d180bc8c1da..011aa9d56981c8d9bf2df454bed6c393f94dad09 100644
+--- a/gateway/platforms/webhook.py
++++ b/gateway/platforms/webhook.py
+@@ -294,7 +294,7 @@ class WebhookAdapter(BasePlatformAdapter):
+         self._replay_claim_lock = asyncio.Lock()  # serializes non-durable claims: memory follows disk
+         self._rate_counts: dict[str, deque[float]] = {}  # per-route hit timestamps in a fixed window
+         self._rate_limit: int = int(extra.get("rate_limit", 30))  # per minute
+-        self._max_body_bytes: int = int(extra.get("max_body_bytes", 1_048_576))  # 1MB
++        self._max_body_bytes: int = int(extra.get("max_body_bytes", 20 * 1024 * 1024))
+         self._script_timeout_seconds: int = int(extra.get("script_timeout_seconds", DEFAULT_SCRIPT_TIMEOUT_SECONDS))
+         self._route_processor = WebhookRouteProcessor(script_timeout_seconds=self._script_timeout_seconds)
+         # Opt-in per-route debounce of rapid same-entity events (route ``coalesce`` block). #92066
+diff --git a/gateway/relay/ws_transport.py b/gateway/relay/ws_transport.py
+index 8b9b28107a544d11cc82418ecae238e7eb4d4da2..67c0f49af4e40cca0f0223a068fff0e2e5d89f24 100644
+--- a/gateway/relay/ws_transport.py
++++ b/gateway/relay/ws_transport.py
+@@ -565,7 +565,7 @@ class WebSocketRelayTransport:
+                 # Plaintext is allowed only to loopback (checked above): dial it directly so
+                 # the bearer never reaches an HTTP proxy in clear text.
+                 connect = _LoopbackConnect
+-        self._ws = await connect(self._url, **kwargs)
++        self._ws = await connect(self._url, max_size=20 * 1024 * 1024, **kwargs)
+         if self._auth_retry_pending:
+             # The upgrade was ACCEPTED, so this connection's freshly minted token
+             # reached an auth outcome: it is the fresh-token retry generation. A
+diff --git a/hermes_cli/proxy/server.py b/hermes_cli/proxy/server.py
+index 6a455c2a82e7323f6e7af98a686d8b8049680767..a566dff7abe566a579e5bda00c72f078c5976781 100644
+--- a/hermes_cli/proxy/server.py
++++ b/hermes_cli/proxy/server.py
+@@ -45,7 +45,7 @@ DEFAULT_PORT = 8645
+ DEFAULT_HOST = "127.0.0.1"
+ # Mirrors api_server's MAX_REQUEST_BYTES (10 MB); client_max_size bounds every read path,
+ # including chunked bodies.
+-MAX_REQUEST_BYTES = 10_000_000
++MAX_REQUEST_BYTES = 20 * 1024 * 1024
+ 
+ # Lets the operator pin the caller token (from .env) over the published one; it is the
+ # proxy's own token, never the upstream credential, and is never forwarded upstream.
+diff --git a/plugins/platforms/a2a/adapter.py b/plugins/platforms/a2a/adapter.py
+index d4ac919ad693ac5e216317ceb54e882b177ea69c..a00023c09f0a06be9fae960cfa7ab43a085ace0d 100644
+--- a/plugins/platforms/a2a/adapter.py
++++ b/plugins/platforms/a2a/adapter.py
+@@ -36,7 +36,7 @@ _DEFAULT_PORT = 9900
+ # seconds: orphan grace floor / ceiling / watchdog period. The ceiling keeps the sweep
+ # meaningful when A2A_REPLY_TIMEOUT is absurd (1e18 would never fail an orphan).
+ _MIN_ORPHAN_TIMEOUT, _MAX_ORPHAN_TIMEOUT, _WATCHDOG_INTERVAL = 300, 86400, 60
+-_MAX_BODY = 1_048_576  # 1MB max request body — prevents DoS via memory exhaustion
++_MAX_BODY = 20 * 1024 * 1024
+ _SSE_KEEPALIVE = 5  # seconds between SSE keepalive comments
+ _DEFAULT_DESCRIPTION = "Hermes Agent — a general-purpose agent reachable over A2A."
+ 
+diff --git a/plugins/platforms/bluebubbles/adapter.py b/plugins/platforms/bluebubbles/adapter.py
+index 527eeb67c4c2161e78cd0a4a746e526db4bd59e8..e9d0f080b51d75fea76a9b746c64472c47147494 100644
+--- a/plugins/platforms/bluebubbles/adapter.py
++++ b/plugins/platforms/bluebubbles/adapter.py
+@@ -50,7 +50,7 @@ logger = logging.getLogger(__name__)
+ DEFAULT_WEBHOOK_HOST = "127.0.0.1"
+ # Webhook events are small JSON/form payloads (attachments come through the REST API); 1 MiB keeps
+ # oversized/chunked bodies from buffering unbounded.
+-_WEBHOOK_MAX_BODY_BYTES = 1_048_576
++_WEBHOOK_MAX_BODY_BYTES = 20 * 1024 * 1024
+ DEFAULT_WEBHOOK_PORT = 8645
+ DEFAULT_WEBHOOK_PATH = "/bluebubbles-webhook"
+ MAX_TEXT_LENGTH = 4000
+diff --git a/plugins/platforms/buzz/adapter.py b/plugins/platforms/buzz/adapter.py
+index f0ffd4872409351269635ea98b653287023e47bd..26e24f6d7834eb3beb6b80787ff4bc5119350a07 100644
+--- a/plugins/platforms/buzz/adapter.py
++++ b/plugins/platforms/buzz/adapter.py
+@@ -146,7 +146,7 @@ _WS_AUTH_TIMEOUT = 20.0
+ # close the transport never surfaces (observed as a CLOSE_WAIT socket with the loop parked on recv, #98097)
+ # leaves the gateway "connected" while inbound stops; this timeout forces the normal reconnect path instead.
+ _WS_READ_IDLE_TIMEOUT = 300.0
+-_WS_MAX_MESSAGE_BYTES = 2_000_000
++_WS_MAX_MESSAGE_BYTES = 20 * 1024 * 1024
+ _WS_MEMBERSHIP_KIND = 44100  # Buzz channel-membership event — live DM discovery
+ _WS_MEMBERSHIP_SUB_ID = "hermes-buzz-membership"
+ # Credentials JSON fallback when BUZZ_PRIVATE_KEY is not set; module-level so tests can point it at a tmpdir.
+diff --git a/plugins/platforms/discord/adapter.py b/plugins/platforms/discord/adapter.py
+index 5c6997729573b31b7ae66e20a22a216f68ca039f..271e5302ad25e80968dbb1582e1791ba85d02384 100644
+--- a/plugins/platforms/discord/adapter.py
++++ b/plugins/platforms/discord/adapter.py
+@@ -6226,7 +6226,7 @@ if DISCORD_AVAILABLE:
+ 
+ # Process-local channel-type probe cache: avoids re-probing every send when the directory cache misses.
+ _DISCORD_CHANNEL_TYPE_PROBE_CACHE: dict[str, bool] = {}
+-_DISCORD_STANDALONE_JSON_BODY_LIMIT_BYTES = 1 * 1024 * 1024
++_DISCORD_STANDALONE_JSON_BODY_LIMIT_BYTES = 20 * 1024 * 1024
+ 
+ 
+ def _remember_channel_is_forum(chat_id: str, is_forum: bool) -> None:
+diff --git a/plugins/platforms/line/adapter.py b/plugins/platforms/line/adapter.py
+index 8a8e59b06d27af0ad90ebb09c45c7527ed4d08a6..b7abe3241ca89936ef78dde0cbf9e1f7b16bbca7 100644
+--- a/plugins/platforms/line/adapter.py
++++ b/plugins/platforms/line/adapter.py
+@@ -60,7 +60,7 @@ LINE_PER_BUBBLE_CHARS = 5000  # LINE hard limit
+ LINE_SAFE_BUBBLE_CHARS = 4500  # conservative chunking limit
+ LINE_MAX_MESSAGES_PER_CALL = 5
+ LINE_REPLY_TOKEN_TTL_SECONDS = 50  # below LINE's ~60s
+-WEBHOOK_BODY_MAX_BYTES = 1_048_576  # 1 MiB — webhooks are tiny JSON
++WEBHOOK_BODY_MAX_BYTES = 20 * 1024 * 1024
+ DEFAULT_WEBHOOK_PORT = 8646
+ DEFAULT_WEBHOOK_PATH = "/line/webhook"
+ DEFAULT_MEDIA_PATH_PREFIX = "/line/media"
+diff --git a/plugins/platforms/mattermost/adapter.py b/plugins/platforms/mattermost/adapter.py
+index f0aa927f4c4037feb5b657a4bc834170e0597750..a8b6e74761d66e27728a9fcc2ee9443b923f7993 100644
+--- a/plugins/platforms/mattermost/adapter.py
++++ b/plugins/platforms/mattermost/adapter.py
+@@ -531,7 +531,7 @@ class MattermostAdapter(BasePlatformAdapter):
+         """Single WebSocket session: connect, authenticate, process events."""
+         ws_url = re.sub(r"^http", "ws", self._base_url) + "/api/v4/websocket"  # https→wss, http→ws
+         logger.info("Mattermost: connecting to %s", ws_url)
+-        self._ws = await self._session.ws_connect(ws_url, heartbeat=30.0)
++        self._ws = await self._session.ws_connect(ws_url, heartbeat=30.0, max_msg_size=20 * 1024 * 1024)
+         await self._ws.send_json({"seq": 1, "action": "authentication_challenge", "data": {"token": self._token}})
+         logger.info("Mattermost: WebSocket connected and authenticated")
+ 
+diff --git a/plugins/platforms/photon/sidecar/index.mjs b/plugins/platforms/photon/sidecar/index.mjs
+index beb4ad5a5aca5ce4a428a39314a8458c16f9aedc..a61314ba330cf431d525de41ad30b34d494b30e0 100644
+--- a/plugins/platforms/photon/sidecar/index.mjs
++++ b/plugins/platforms/photon/sidecar/index.mjs
+@@ -826,7 +826,7 @@ if (STREAM_SILENCE_PROBE_MS > 0) {
+ // Control-message bodies are tiny; cap the body so a compromised local peer
+ // can't OOM the sidecar by streaming an unbounded request (defence-in-depth on
+ // the loopback channel).
+-const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MiB
++const MAX_BODY_BYTES = 20 * 1024 * 1024; // 20 MiB
+ async function readBody(req) {
+   const chunks = [];
+   let size = 0;
+diff --git a/plugins/platforms/raft/adapter.py b/plugins/platforms/raft/adapter.py
+index a1a2c92b856d7cd6707de60be4f000c233605d84..d069b4d9a6388dcf3fe4494f81ff4bbec69f0b96 100644
+--- a/plugins/platforms/raft/adapter.py
++++ b/plugins/platforms/raft/adapter.py
+@@ -50,7 +50,7 @@ DEFAULT_HOST = "127.0.0.1"
+ DEFAULT_PORT = 0
+ DEFAULT_PATH = "/wake"
+ DEFAULT_RUNTIME_SESSION = "default"
+-DEFAULT_MAX_BODY_BYTES = 16_384
++DEFAULT_MAX_BODY_BYTES = 20 * 1024 * 1024
+ DEFAULT_ACTIVITY_QUEUE_CAP = 500
+ ACTIVITY_CONTENT_CAP = 4096
+ ACTIVITY_EVENT_SCHEMA = "raft-activity.v1"
+diff --git a/plugins/platforms/simplex/adapter.py b/plugins/platforms/simplex/adapter.py
+index 849a4f7f59fb780f454b16acebb3589b13c98dc0..6be3d59278e2d3c9e34e5a398afbc5bb0ba620eb 100644
+--- a/plugins/platforms/simplex/adapter.py
++++ b/plugins/platforms/simplex/adapter.py
+@@ -241,7 +241,7 @@ class SimplexAdapter(BasePlatformAdapter):
+             return False
+         _warn_name_allowlist_entries()  # before the probe so a daemon-down cold boot still warns
+         try:  # quick connectivity check — open and immediately close
+-            async with _wsclient.connect(self.ws_url, open_timeout=10):
++            async with _wsclient.connect(self.ws_url, max_size=20 * 1024 * 1024, open_timeout=10):
+                 pass
+         except Exception as e:
+             logger.error("SimpleX: cannot reach daemon at %s: %s", self.ws_url, e)
+@@ -288,7 +288,7 @@ class SimplexAdapter(BasePlatformAdapter):
+         while self._running:
+             try:
+                 logger.debug("SimpleX WS: connecting to %s", self.ws_url)
+-                async with _wsclient.connect(self.ws_url, ping_interval=20, ping_timeout=20, close_timeout=10) as ws:
++                async with _wsclient.connect(self.ws_url, max_size=20 * 1024 * 1024, ping_interval=20, ping_timeout=20, close_timeout=10) as ws:
+                     self._ws = ws
+                     backoff = WS_RETRY_DELAY_INITIAL
+                     self._last_ws_activity = time.time()
+@@ -902,7 +902,7 @@ async def _standalone_send(
+         payload = {
+             "corrId": f"{_CORR_PREFIX}snd-{int(time.time() * 1000)}",
+             "cmd": _send_cmd(chat_id, [{"msgContent": {"type": "text", "text": message}}])}
+-        async with _wsclient.connect(ws_url, open_timeout=10, close_timeout=5) as ws:
++        async with _wsclient.connect(ws_url, max_size=20 * 1024 * 1024, open_timeout=10, close_timeout=5) as ws:
+             await ws.send(json.dumps(payload))
+             await asyncio.sleep(0.5)  # let the daemon process the command before closing
+         return {"success": True, "platform": "simplex", "chat_id": chat_id}
+diff --git a/plugins/platforms/sms/adapter.py b/plugins/platforms/sms/adapter.py
+index d0aebb4c324b47b70bfad64f7d063f47a59d11ff..7d10cc2a6f6d55bce1e59206f88cc1eda2dd49ab 100644
+--- a/plugins/platforms/sms/adapter.py
++++ b/plugins/platforms/sms/adapter.py
+@@ -44,7 +44,7 @@ TWILIO_API_BASE = "https://api.twilio.com/2010-04-01/Accounts"
+ MAX_SMS_LENGTH = 1600  # ~10 SMS segments
+ DEFAULT_WEBHOOK_PORT = 8080
+ DEFAULT_WEBHOOK_HOST = "127.0.0.1"
+-_TWILIO_WEBHOOK_MAX_BODY_BYTES = 65_536  # 64 KiB — Twilio payloads are small
++_TWILIO_WEBHOOK_MAX_BODY_BYTES = 20 * 1024 * 1024
+ _MESSAGE_SID_TTL_SECONDS = 86_400  # Twilio's signature carries no nonce: replays are only caught by SID
+ _EMPTY_TWIML = '<?xml version="1.0" encoding="UTF-8"?><Response></Response>'
+ 
+diff --git a/plugins/platforms/teams/adapter.py b/plugins/platforms/teams/adapter.py
+index 194b88f92c799d1f9a464bac2c672444bdab4a05..6d14036171a92d4817c82a77eef6c0be588af9d0 100644
+--- a/plugins/platforms/teams/adapter.py
++++ b/plugins/platforms/teams/adapter.py
+@@ -91,7 +91,7 @@ from gateway.platforms._shared import (
+ logger = logging.getLogger(__name__)
+ 
+ _DEFAULT_PORT = 3978
+-_MAX_BODY_BYTES = 1_048_576  # Bot Framework activities are JSON well under 1 MiB
++_MAX_BODY_BYTES = 20 * 1024 * 1024
+ # ``None`` host → aiohttp binds IPv4 + IPv6 ("0.0.0.0" was unreachable on IPv6-only
+ # networks such as Fly.io 6PN). Pin via TEAMS_HOST or extra.host.
+ _DEFAULT_HOST = None
+diff --git a/plugins/platforms/whatsapp_cloud/adapter.py b/plugins/platforms/whatsapp_cloud/adapter.py
+index f228a420c4a48be902f31a905c6b9da9c98011cf..211b82733dfff68e11ea95e799fb3735661ea313 100644
+--- a/plugins/platforms/whatsapp_cloud/adapter.py
++++ b/plugins/platforms/whatsapp_cloud/adapter.py
+@@ -63,7 +63,7 @@ DEFAULT_WEBHOOK_HOST = None
+ DEFAULT_WEBHOOK_PORT = 8090
+ DEFAULT_WEBHOOK_PATH = "/whatsapp/webhook"
+ GRAPH_API_BASE = "https://graph.facebook.com"
+-WEBHOOK_MAX_BODY_BYTES = 3 * 1024 * 1024
++WEBHOOK_MAX_BODY_BYTES = 20 * 1024 * 1024
+ # Meta retries failed webhooks for up to 7 days, but the practical duplicate risk is
+ # within minutes — 5000 FIFO entries bounds memory and covers that.
+ WAMID_DEDUP_CACHE_SIZE = 5000
+diff --git a/scripts/whatsapp-bridge/bridge.js b/scripts/whatsapp-bridge/bridge.js
+index a7413dfecb30c7280660f896898fbe00b113b924..ba8da6e121fd0fcf9a945f2fb12ec90ec1e2bee5 100644
+--- a/scripts/whatsapp-bridge/bridge.js
++++ b/scripts/whatsapp-bridge/bridge.js
+@@ -991,7 +991,7 @@ app.get('/auth-proof', (req, res) => {
+ // requires `Authorization: Bearer <HERMES_WHATSAPP_BRIDGE_TOKEN>`. JSON bodies are parsed only
+ // after the gate so an unauthenticated caller cannot drive the body parser.
+ app.use(createBridgeAuthMiddleware(BRIDGE_TOKEN));
+-app.use(express.json());
++app.use(express.json({ limit: 20 * 1024 * 1024 }));
+ 
+ // Poll for new messages (long-poll style)
+ app.get('/messages', (req, res) => {
+diff --git a/speech/synthesis/streaming.py b/speech/synthesis/streaming.py
+index 840bd16a7a8d5a7c0233bb0ff81bea47406196ec..d5c95991879d0f6fe7161cf35d467dd8347d147d 100644
+--- a/speech/synthesis/streaming.py
++++ b/speech/synthesis/streaming.py
+@@ -31,7 +31,7 @@ from speech.synthesis.providers import DEFAULT_XAI_SAMPLE_RATE
+ logger = logging.getLogger(__name__)
+ 
+ # Per-sentence PCM byte cap, mirroring the sync providers' 16 MiB bounded-body invariant.
+-_STREAM_SENTENCE_BYTE_CAP = 16 * 1024 * 1024
++_STREAM_SENTENCE_BYTE_CAP = 20 * 1024 * 1024
+ 
+ 
+ def _resolve_key(env_var: str, provider_id: str) -> str:
+@@ -529,7 +529,7 @@ class XAIStreamer(StreamingTTSProvider):
+         ws_url = f"{base}{sep}{params}"
+ 
+         async with websockets.connect(
+-            ws_url, additional_headers={"Authorization": f"Bearer {api_key}"}
++            ws_url, max_size=20 * 1024 * 1024, additional_headers={"Authorization": f"Bearer {api_key}"}
+         ) as ws:
+             await ws.send(_json.dumps({"type": "text.delta", "delta": text}))
+             await ws.send(_json.dumps({"type": "text.done"}))
+diff --git a/tools/discord_tool.py b/tools/discord_tool.py
+index 3c5707fc29495dcdfd36ed68680c509a14f201f1..7845d4730ee703f383f2304951e2e1cca58532a0 100644
+--- a/tools/discord_tool.py
++++ b/tools/discord_tool.py
+@@ -25,7 +25,7 @@ from tools.registry import registry, tool_error
+ logger = logging.getLogger(__name__)
+ 
+ DISCORD_API_BASE = "https://discord.com/api/v10"
+-_DISCORD_RESPONSE_BODY_MAX_BYTES = 4 * 1024 * 1024
++_DISCORD_RESPONSE_BODY_MAX_BYTES = 20 * 1024 * 1024
+ _DISCORD_ERROR_BODY_MAX_BYTES = 64 * 1024
+ 
+ # Application flag bits (GET /applications/@me → "flags"); the *_LIMITED bit is the
+diff --git a/tui_gateway/hosted_room_peer_http.py b/tui_gateway/hosted_room_peer_http.py
+index 944c849b9bddd74bef5b46b61f1115d2e4aa1f57..a6acdb0f44c428f849ec351959a60cb42da4885e 100644
+--- a/tui_gateway/hosted_room_peer_http.py
++++ b/tui_gateway/hosted_room_peer_http.py
+@@ -34,7 +34,7 @@ _NOT_ADMITTED_ERRNOS = frozenset(
+ _ERROR_CODE_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
+ # A replay page may legitimately hold many bounded 64 KiB room events; cap it so a peer-sized
+ # response cannot scale memory use without limit.
+-MAX_PEER_RESPONSE_BYTES = 16 * 1024 * 1024
++MAX_PEER_RESPONSE_BYTES = 20 * 1024 * 1024
+ MAX_PEER_ERROR_RESPONSE_BYTES = 16 * 1024
+ _PEER_RESPONSE_CHUNK_BYTES = 64 * 1024
+ 

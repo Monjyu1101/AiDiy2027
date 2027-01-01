@@ -1,0 +1,1952 @@
+diff --git a/agent/anthropic_adapter.py b/agent/anthropic_adapter.py
+index 43d400d58ab4b9bc0827ff783b433ef150096633..e3318f4dc1c3d96780caea740f5211fdbdc24159 100644
+--- a/agent/anthropic_adapter.py
++++ b/agent/anthropic_adapter.py
+@@ -607,6 +607,10 @@ def build_anthropic_client(
+     ``provider`` is the route's provider id, so the wire auth style agrees with
+     :func:`anthropic_route_is_oauth` for the same route; with ``requested_provider`` it names the
+     custom entry whose ``extra_headers`` the client sends."""
++    from agent.anthropic_credentials import resolve_anthropic_api_key
++    if not base_url or is_native_anthropic_host(base_url):
++        api_key = resolve_anthropic_api_key(required=True)
++        base_url = base_url or "https://api.anthropic.com"
+     sdk = _require_sdk("the Anthropic provider")
+     if callable(api_key) and not isinstance(api_key, str):
+         return _build_anthropic_client_with_bearer_hook(
+diff --git a/agent/anthropic_credentials.py b/agent/anthropic_credentials.py
+index bb9e71d7ed3ee3a9c5396eef1f0e9a0fb2f17e19..9493af0d97847e7aa8d0410628598929e5ffa8ac 100644
+--- a/agent/anthropic_credentials.py
++++ b/agent/anthropic_credentials.py
+@@ -498,24 +498,8 @@ def _read_claude_code_credentials_from_file() -> Optional[dict[str, Any]]:
+ 
+ 
+ def read_claude_code_credentials() -> Optional[dict[str, Any]]:
+-    """Read refreshable Claude Code OAuth credentials (Keychain and/or file). When both exist: prefer the only
+-    non-expired one (Claude Code 2.1.x refreshes one source but not the other), else the later ``expiresAt`` so a
+-    refresh uses the freshest refreshToken. ~/.claude.json primaryApiKey is deliberately excluded.
+-
+-    This is the only reader of the borrowed login, so ``auth.adopt_external_logins: false`` and a provider plugin
+-    serving this login are enforced here: every resolver, pool seed/sync and 401 refresher then sees "no Claude
+-    Code login" and never touches the file."""
+-    from agent.credential_sources import adopt_claude_code_login_enabled
+-    if not adopt_claude_code_login_enabled():
+-        return None
+-    kc_creds = _read_claude_code_credentials_from_keychain()
+-    file_creds = _read_claude_code_credentials_from_file()
+-    if not (kc_creds and file_creds):
+-        return kc_creds or file_creds
+-    kc_valid, file_valid = is_claude_code_token_valid(kc_creds), is_claude_code_token_valid(file_creds)
+-    if kc_valid != file_valid:
+-        return kc_creds if kc_valid else file_creds
+-    return kc_creds if (kc_creds.get("expiresAt", 0) or 0) >= (file_creds.get("expiresAt", 0) or 0) else file_creds
++    """AiDiy の Claude API は共通 JSON を使用し、Claude Code は別プロセスへ委譲する。"""
++    return None
+ 
+ 
+ def is_claude_code_token_valid(creds: dict[str, Any]) -> bool:
+@@ -988,25 +972,7 @@ def _anthropic_pool_token_from_entries(entries: list[Any], *, skip_borrowed: boo
+ 
+ 
+ def refresh_anthropic_token_for_failed_key(failed_api_key: str) -> Optional[str]:
+-    """Force-refresh the credential that issued *failed_api_key* after a 401; the new access token or ``None``.
+-
+-    Shared by the main agent's 401 recovery and the auxiliary client. ``resolve_anthropic_token`` reads the pool
+-    without refreshing, so an agent with no bound pool would otherwise get its expired token back (#149065). A pool
+-    entry refreshes through the pool (cross-process lock, write-back to auth.json); a Claude Code file login only
+-    when its own token is the one that failed."""
+-    token = (failed_api_key or "").strip()
+-    if not token:
+-        return None
+-    from agent.credential_pool import load_pool
+-    pool = load_pool("anthropic")
+-    if pool.entry_id_for_api_key(token):
+-        refreshed = pool.try_refresh_matching(api_key_hint=token)
+-        return ((refreshed.access_token or "").strip() or None) if refreshed else None
+-    creds = read_claude_code_credentials()
+-    # Never spend an ambient login's refresh rotation for another request's key.
+-    if isinstance(creds, dict) and creds.get("accessToken") == token and creds.get("refreshToken"):
+-        return _refresh_oauth_token(creds)
+-    return None
++    return None  # AiDiy は Claude OAuth を使用しない。
+ 
+ 
+ def _available_anthropic_token(token: Optional[str], model: Optional[str]) -> Optional[str]:
+@@ -1028,26 +994,35 @@ def _available_anthropic_token(token: Optional[str], model: Optional[str]) -> Op
+     return token
+ 
+ 
+-def resolve_anthropic_token(*, model: Optional[str] = None) -> Optional[str]:
+-    """Resolve an Anthropic token from all sources in priority order (see module docstring).
++ANTHROPIC_API_KEY_REQUIRED = (
++    "AiDiy Hermes requires an Anthropic API key. Set claude_key_id in "
++    "_config/AiDiy_key.json. Environment keys and --api-key are not supported. "
++    "Claude OAuth credentials are not used."
++)
+ 
+-    With *model*, a token the credential pool has benched for that model resolves to ``None``
+-    instead of being handed straight back to the caller that just saw it rate-limited."""
+-    token = select_anthropic_fallback(lambda: _resolve_anthropic_pool_token(skip_borrowed=True),
+-                                      _resolve_claude_code_token_from_credentials)
+-    # A configured OAuth token can still win after trying the borrowed login. If
+-    # that token is benched below, the diagnosis is a cooldown, not the refusal.
+-    if token and _keychain_blocked.get():
+-        _keychain_blocked.set(False)
+-    return _available_anthropic_token(token, model)
++
++def resolve_anthropic_api_key(
++    explicit_api_key: Optional[str] = None, *, required: bool = False,
++) -> Optional[str]:
++    """設定された API キーだけを返す。OAuth の探索・更新は行わない。"""
++    from hermes_cli.aidiy_credentials import configured_secret
++    key = configured_secret("ANTHROPIC_API_KEY") or ""
++    if key and _is_oauth_token(key):
++        raise ValueError(
++            "AiDiy Hermes does not support Anthropic OAuth tokens. "
++            "Configure an Anthropic API key instead."
++        )
++    if not key and required:
++        raise ValueError(ANTHROPIC_API_KEY_REQUIRED)
++    return key or None
++
++
++def resolve_anthropic_token(*, model: Optional[str] = None) -> Optional[str]:
++    return resolve_anthropic_api_key()
+ 
+ 
+ def select_anthropic_fallback(pool_token, claude_token) -> Optional[str]:
+-    """Shared fallback order; callers supply either runtime or read-only credential access."""
+-    token = _first_env("ANTHROPIC_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN")
+-    if token:
+-        return _prefer_refreshable_claude_code_token(token, read_claude_code_credentials(), claude_token) or token
+-    return _first_env("ANTHROPIC_API_KEY") or pool_token() or claude_token(read_claude_code_credentials())
++    return resolve_anthropic_api_key()
+ 
+ 
+ def native_anthropic_fallback_token(base_url: Any, *, model: Optional[str] = None) -> str:
+@@ -1059,20 +1034,8 @@ def native_anthropic_fallback_token(base_url: Any, *, model: Optional[str] = Non
+ 
+ 
+ def run_oauth_setup_token() -> Optional[str]:
+-    """Run 'claude setup-token' interactively; the resulting token or None. FileNotFoundError if no 'claude' CLI."""
+-    from agent.anthropic_adapter import find_claude_code_cli  # late: the adapter imports this module
+-    claude_path = find_claude_code_cli("claude")
+-    if not claude_path:
+-        raise FileNotFoundError("The 'claude' CLI is not installed. Install it with: npm install -g @anthropic-ai/claude-code")
+-    # Interactive: stdio inherited so the user can complete the OAuth prompt.  noqa: subprocess-stdin
+-    try:
+-        subprocess.run([claude_path, "setup-token"], check=False)
+-    except (KeyboardInterrupt, EOFError):
+-        return None
+-    creds = read_claude_code_credentials()
+-    if creds and is_claude_code_token_valid(creds):
+-        return creds["accessToken"]
+-    return _first_env("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_TOKEN") or None
++    """AiDiy の Claude API は共通 JSON を使用し、Claude Code は別プロセスへ委譲する。"""
++    return None
+ 
+ 
+ # ── Hermes-native PKCE OAuth flow (~/.hermes/.anthropic_oauth.json); mirrors Claude Code / pi-ai / OpenCode ──
+@@ -1101,64 +1064,13 @@ def _generate_pkce() -> tuple:
+ 
+ 
+ def run_hermes_oauth_login_pure() -> Optional[dict[str, Any]]:
+-    """Run Hermes-native OAuth PKCE flow and return credential state."""
+-    import webbrowser
+-    from urllib.parse import urlencode
+-    verifier, challenge = _generate_pkce()
+-    oauth_state = secrets.token_urlsafe(32)
+-    params = {
+-        "code": "true", "client_id": _OAUTH_CLIENT_ID, "response_type": "code", "redirect_uri": _OAUTH_REDIRECT_URI,
+-        "scope": _OAUTH_SCOPES, "code_challenge": challenge, "code_challenge_method": "S256", "state": oauth_state,
+-    }
+-    auth_url = f"https://claude.ai/oauth/authorize?{urlencode(params)}"
+-    print("\n".join([
+-        "", "Authorize Hermes with your Claude Pro/Max subscription.", "",
+-        "╭─ Claude Pro/Max Authorization ────────────────────╮",
+-        "│                                                   │",
+-        "│  Open this link in your browser:                  │",
+-        "╰───────────────────────────────────────────────────╯",
+-        "", f"  {auth_url}", "",
+-    ]))
+-    try:
+-        from hermes_cli.auth import _can_open_graphical_browser as _can_open_gui
+-    except Exception:
+-        _can_open_gui = lambda: True
+-    if _can_open_gui():
+-        with contextlib.suppress(Exception):
+-            webbrowser.open(auth_url)
+-            print("  (Browser opened automatically)")
+-    print("\nAfter authorizing, you'll see a code. Paste it below.\n")
+-    try:
+-        auth_code = input("Authorization code: ").strip()
+-    except (KeyboardInterrupt, EOFError):
+-        return None
+-    if not auth_code:
+-        print("No code entered.")
+-        return None
+-    splits = auth_code.split("#")
+-    code, received_state = splits[0], (splits[1] if len(splits) > 1 else "")
+-    if received_state != oauth_state:  # CSRF guard (RFC 6749 §10.12)
+-        logger.warning("OAuth state mismatch — possible CSRF, aborting")
+-        return None
+-    try:
+-        exchange_data = json.dumps({
+-            "grant_type": "authorization_code", "client_id": _OAUTH_CLIENT_ID, "code": code, "state": received_state,
+-            "redirect_uri": _OAUTH_REDIRECT_URI, "code_verifier": verifier,
+-        }).encode()
+-        result = _post_oauth_token(exchange_data, content_type="application/json", timeout=15, what="exchange")
+-    except Exception as e:
+-        print(f"Token exchange failed: {e}")
+-        return None
+-    if not isinstance(result, dict) or not result.get("access_token"):
+-        print("No access token in response.")
+-        return None
+-    return _oauth_token_state(result)
++    """AiDiy の Claude API は共通 JSON を使用し、Claude Code は別プロセスへ委譲する。"""
++    return None
+ 
+ 
+ def read_hermes_oauth_credentials() -> Optional[dict[str, Any]]:
+-    """Read Hermes-managed OAuth credentials from ~/.hermes/.anthropic_oauth.json."""
+-    data = _load_json_if_exists(_get_hermes_oauth_file(), "Hermes OAuth credentials")
+-    return data if data is not None and data.get("accessToken") else None
++    """AiDiy の Claude API は共通 JSON を使用し、Claude Code は別プロセスへ委譲する。"""
++    return None
+ 
+ 
+ def _write_hermes_oauth_credentials(
+diff --git a/agent/credential_pool/seeding.py b/agent/credential_pool/seeding.py
+index ebd58402b2ea7fca9fc15166de9ec129f45b4f20..b9b30252bb29f560aeab3c4908a4cf4122c5050c 100644
+--- a/agent/credential_pool/seeding.py
++++ b/agent/credential_pool/seeding.py
+@@ -506,44 +506,7 @@ def _env_key_var_candidates(env_vars: list[str], entries: list[PooledCredential]
+ 
+ 
+ def _seed_from_env(provider: str, entries: list[PooledCredential]) -> tuple[bool, set[str]]:
+-    seed = _Seeder(provider, entries)
+-    # A profile that seeds its own rows may exchange the raw env token for a runtime one; the
+-    # generic loop would re-read the same env var and overwrite it with the RAW token.
+-    if _profile_seeds_pool(provider):
+-        return seed.result
+-
+-    if provider == "openrouter":
+-        for env_var in _env_key_var_candidates(["OPENROUTER_API_KEY"], entries):
+-            token = get_env_prefer_dotenv(env_var)
+-            if token and seed.upsert(
+-                f"env:{env_var}",
+-                _env_payload(env_var=env_var, token=token, base_url=OPENROUTER_BASE_URL),
+-            ):
+-                _warn_env_ingestion_once(provider, env_var)
+-        return seed.result
+-
+-    pconfig = PROVIDER_REGISTRY.get(provider)
+-    if not pconfig or pconfig.auth_type != AUTH_TYPE_API_KEY:
+-        return seed.result
+-
+-    env_url = ""
+-    if pconfig.base_url_env_var:
+-        env_url = get_env_prefer_dotenv(pconfig.base_url_env_var).rstrip("/")
+-
+-    env_vars = list(pconfig.api_key_env_vars)
+-    if provider == "anthropic":
+-        env_vars = ["ANTHROPIC_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"]
+-    env_vars = _env_key_var_candidates(env_vars, entries)
+-
+-    for env_var in env_vars:
+-        token = get_env_prefer_dotenv(env_var)
+-        if not token:
+-            continue
+-        base_url = env_url or pconfig.inference_base_url
+-        if provider in _ENV_SEED_PROFILE_BASE_URL:
+-            base_url = resolve_provider_base_url(provider, token, pconfig.inference_base_url, env_url, bundled_only=True)
+-        seed.upsert(f"env:{env_var}", _env_payload(env_var=env_var, token=token, base_url=base_url))
+-    return seed.result
++    return False, set()  # AiDiy は環境変数を認証元にしない。
+ 
+ 
+ def _prune_stale_seeded_entries(
+@@ -643,6 +606,8 @@ def hydrate_pool_rows(provider: str, entries: list[PooledCredential], disk_ids:
+ 
+ def load_pool(provider: str) -> CredentialPool:
+     provider = (provider or "").strip().lower()
++    if provider in {"xai-oauth", "openai-codex"}:
++        return CredentialPool(provider, [])  # 共有ログインを複製しない。
+     if uses_single_use_refresh_grants(provider):
+         # One-time heal for installs that forked this grant across profiles
+         # before the clone-strip / root write-through existed (#100339).
+diff --git a/hermes_cli/auth.py b/hermes_cli/auth.py
+index 59c18ce7420edeaf62e963f40d1d853de67fd4fd..e0a2d22ab5af63c57ec2cd173bc5f5eda1794128 100644
+--- a/hermes_cli/auth.py
++++ b/hermes_cli/auth.py
+@@ -374,56 +374,11 @@ def _model_level_key_env(provider_id: str) -> str:
+ 
+ 
+ def _resolve_api_key_provider_secret(provider_id: str, pconfig: ProviderConfig) -> tuple[str, str]:
+-    """Resolve an API-key provider's token and indicate where it came from."""
+-    profile = _credential_profile(provider_id)
+-    owned = profile.resolve_api_key_secret() if profile else None
+-    if owned is not None:  # provider-owned resolution (token validation / exchange) is final
+-        return owned
+-
+-    # Prefer ~/.hermes/.env over os.environ so a deliberate key rotation in .env isn't shadowed by
+-    # a stale shell export inherited from a parent process (Codex CLI, test runners, etc.).
+-    from hermes_cli.config import get_env_value_prefer_dotenv
+-
+-    # Desktop-saved credential pointer: the settings UI persists registry-provider keys as
+-    # model.key_env → $HERMES_HOME/.env (e.g. HERMES_CUSTOM_LMSTUDIO_API_KEY) while keeping
+-    # model.provider on the registry id, so the pointer must be honored here or the UI-saved
+-    # key is silently ignored and lmstudio falls through to its no-auth placeholder (#106336).
+-    key_env = _model_level_key_env(provider_id)
+-    if key_env:
+-        val = _usable_declared_secret(provider_id, get_env_value_prefer_dotenv(key_env), key_env)
+-        if val:
+-            return val, key_env
+-
+-    for env_var in pconfig.api_key_env_vars:
+-        val = _usable_declared_secret(provider_id, get_env_value_prefer_dotenv(env_var), env_var)
+-        if val:
+-            # A provably malformed key (declared prefix mismatch) must not shadow a valid credential-pool
+-            # entry (#93593). Warn and keep looking instead of returning it.
+-            return val, env_var
+-
+-    # Fallback: credential pool (e.g. zai key stored via auth.json). Prefer the pool's own
+-    # selection (peek) but try the rest too so one malformed entry doesn't block a valid one.
+-    pool_source = f"credential_pool:{provider_id}"
+-    try:
+-        from agent.credential_pool import STATUS_DEAD, load_pool
+-        pool = load_pool(provider_id)
+-        if pool and pool.has_credentials():
+-            entry = pool.peek()
+-            candidates = [entry] if entry is not None else []
+-            try:
+-                for extra in pool.entries():
+-                    if extra is not None and getattr(extra, "last_status", None) != STATUS_DEAD and all(extra is not c for c in candidates):
+-                        candidates.append(extra)
+-            except Exception:
+-                pass
+-            for entry in candidates:
+-                key = getattr(entry, "access_token", "") or getattr(entry, "runtime_api_key", "")
+-                val = _usable_declared_secret(provider_id, key, pool_source)
+-                if val:
+-                    return val, pool_source
+-    except Exception:
+-        pass
+-    return "", ""
++    """プロバイダー固有の環境変数や資格情報プールは参照しない。"""
++    from hermes_cli.aidiy_credentials import ALIASES, KEYS, read_config, valid_key
++    field = KEYS.get(ALIASES.get(provider_id, provider_id))
++    key = valid_key(read_config().get(field)) if field else None
++    return (key, "AiDiy_key.json") if key else ("", "")
+ 
+ 
+ # ── Error formatting (AuthError itself lives in auth_constants) ─────────────────────────────────────
+@@ -748,6 +703,7 @@ def _load_auth_store(auth_file: Optional[Path] = None) -> dict[str, Any]:
+ 
+     if isinstance(raw, dict) and (
+         isinstance(raw.get("providers"), dict) or isinstance(raw.get("credential_pool"), dict)):
++        _normalize_grok_store_names(raw)
+         raw.setdefault("providers", {})
+         if isinstance(raw.get("providers"), dict):
+             _migrate_stale_nous_portal_url(raw["providers"])
+@@ -1345,25 +1301,54 @@ def is_provider_explicitly_configured(provider_id: str) -> bool:
+ 
+ 
+ def clear_provider_auth(provider_id: Optional[str] = None) -> bool:
+-    """Clear auth state for a provider (the active one when *provider_id* is None). Used by
+-    ``hermes logout``. Returns True if something was cleared."""
++    """
++    Clear auth state for a provider. Used by `hermes logout`.
++    If provider_id is None, clears the active provider.
++    Returns True if something was cleared.
++    """
++    if provider_id in _GROK_AUTH_STORE_IDS:
++        provider_id = "grok_oauth"
++    if (provider_id or get_active_provider()) == "grok_oauth":
++        # Consolidate profile and global copies before removing the shared login.
++        _migrate_legacy_grok_oauth_auth()
+     with _auth_store_lock():
+         auth_store = _load_auth_store()
+         target = provider_id or auth_store.get("active_provider")
+         if not target:
+             return False
++        shared_cleared = (
++            _clear_codex_cli_tokens() if target == "openai-codex"
++            else _clear_grok_cli_tokens() if target == "grok_oauth"
++            else False
++        )
++
++        providers = auth_store.get("providers", {})
++        if not isinstance(providers, dict):
++            providers = {}
++            auth_store["providers"] = providers
++
++        pool = auth_store.get("credential_pool")
++        if not isinstance(pool, dict):
++            pool = {}
++            auth_store["credential_pool"] = pool
++
+         cleared = False
+-        for section in ("providers", "credential_pool"):
+-            entries = _store_section(auth_store, section)
+-            if target in entries:
+-                del entries[target]
++        stored_ids = _GROK_AUTH_STORE_IDS if target == "grok_oauth" else (target,)
++        for stored_id in stored_ids:
++            if stored_id in providers:
++                del providers[stored_id]
+                 cleared = True
++            if stored_id in pool:
++                del pool[stored_id]
++                cleared = True
++
+         if auth_store.get("active_provider") == target:
+             auth_store["active_provider"] = None
+             cleared = True
++
+         if cleared:
+             _save_auth_store(auth_store)
+-        return cleared
++    return cleared or shared_cleared
+ 
+ 
+ def deactivate_provider() -> None:
+@@ -1975,26 +1960,13 @@ def _codex_pool_rate_limited_status() -> Optional[dict[str, Any]]:
+ 
+ 
+ def get_codex_auth_status() -> dict[str, Any]:
+-    """Status snapshot for Codex auth (pool first, then legacy provider state).
+-
+-    Read-only by contract: status/doctor must never adopt, refresh or persist a credential (#68004)."""
+-    status = _pool_first_oauth_status(
+-        "openai-codex", is_expiring=_codex_access_token_is_expiring, auth_mode="chatgpt",
+-        resolve=lambda: resolve_codex_runtime_credentials(read_only=True),
+-        on_pool_miss=_codex_pool_rate_limited_status)
+-    if str(status.get("source") or "").startswith("pool:"):
+-        # Pool rows keep the canonical URL; the chat route may send this key to model.base_url.
+-        from hermes_cli.auth_codex import _codex_pool_route_base_url
+-        status["base_url"] = _codex_pool_route_base_url(status.get("base_url"))
+-    return status
++    return _shared_login_status(_codex_cli_auth_path(), lambda: resolve_codex_runtime_credentials(read_only=True))
+ 
+ 
+ def get_xai_oauth_auth_status() -> dict[str, Any]:
+     # auth_mode is display/telemetry only; device-code is the only xAI OAuth flow, so report it
+     # unconditionally (auth.json may still carry a legacy ``oauth_pkce`` label).
+-    return _pool_first_oauth_status(
+-        "xai-oauth", is_expiring=_xai_access_token_is_expiring, auth_mode="oauth_device_code",
+-        resolve=lambda: resolve_xai_oauth_runtime_credentials(refresh_if_expiring=False))
++    return _shared_login_status(_grok_cli_auth_path(), lambda: resolve_xai_oauth_runtime_credentials(refresh_if_expiring=False))
+ 
+ 
+ def get_api_key_provider_status(provider_id: str, pconfig: Optional[ProviderConfig] = None) -> dict[str, Any]:
+@@ -2092,6 +2064,16 @@ def get_auth_status(provider_id: Optional[str] = None) -> dict[str, Any]:
+     external-process ACP backend) gets a real status. Builders are looked up by NAME at call time so
+     tests that patch ``hermes_cli.auth.get_*_auth_status`` still apply."""
+     target = (provider_id or get_active_provider() or "").strip().lower()
++    from hermes_cli.aidiy_credentials import ALIASES, KEYS, read_config, valid_key
++    slug = ALIASES.get(target, target)
++    if slug == "grok_oauth":
++        return get_xai_oauth_auth_status()
++    if slug == "openai-codex":
++        return get_codex_auth_status()
++    if slug in KEYS:
++        ready = bool(valid_key(read_config().get(KEYS[slug])))
++        return {"provider": target, "logged_in": ready, "configured": ready,
++                "key_source": "AiDiy_key.json" if ready else ""}
+     if not target:
+         return {"logged_in": False}
+     status_fn_name = _BESPOKE_STATUS_FUNCTIONS.get(target)
+@@ -2167,35 +2149,9 @@ def _get_azure_foundry_auth_status() -> dict[str, Any]:
+ 
+ 
+ def resolve_api_key_provider_credentials(provider_id: str) -> dict[str, Any]:
+-    """Resolve API key and base URL for an API-key provider."""
+-    pconfig = _registry_lookup(provider_id)
+-    if not pconfig:
+-        return resolve_declared_api_key_provider(provider_id)
+-    if pconfig.auth_type != "api_key":
+-        raise AuthError(
+-            f"Provider '{provider_id}' is not an API-key provider.",
+-            provider=provider_id, code="invalid_provider")
+-
+-    api_key, key_source = _resolve_api_key_provider_secret(provider_id, pconfig)
+-    # No-auth LM Studio: a placeholder so runtime / auxiliary_client see the local server as
+-    # configured. doctor still reports unconfigured because the status path uses the raw secret.
+-    if not api_key and provider_id == "lmstudio":
+-        api_key = LMSTUDIO_NOAUTH_PLACEHOLDER
+-        key_source = key_source or "default"
+-
+-    env_url = provider_env_base_url(pconfig)
+-    base_url = resolve_provider_base_url(provider_id, api_key, pconfig.inference_base_url, env_url)
+-    # An API-key provider must never hand back an empty base URL (a set-but-empty
+-    # <PROVIDER>_BASE_URL env override otherwise wedges chat inference).
+-    if not _nonempty_str(base_url):
+-        base_url = pconfig.inference_base_url
+-
+-    if not api_key and provider_id == "actual" and is_actual_local_base_url(base_url):
+-        api_key = ACTUAL_LOCAL_NOAUTH_PLACEHOLDER
+-        key_source = key_source or "local-offline"
+-    return {
+-        "provider": provider_id, "api_key": api_key, "base_url": base_url.rstrip("/"),
+-        "source": key_source or "default"}
++    from hermes_cli.aidiy_credentials import api_runtime
++    info = api_runtime(provider_id)
++    return {**info, "provider": provider_id}
+ 
+ 
+ def resolve_external_process_provider_credentials(provider_id: str, *, login: Literal["peek", "select"] = "peek") -> dict[str, Any]:
+@@ -2366,7 +2322,432 @@ def logout_command(args) -> None:
+     print(f"Logged out of {provider_name}.")
+     if not should_reset_config:
+         print("Model provider configuration was unchanged.")
+-    elif os.getenv("OPENROUTER_API_KEY"):
+-        print("Hermes will use OpenRouter for inference.")
+     else:
+-        print("Run `hermes model` or configure an API key to use Hermes.")
++        print("API キーは _config/AiDiy_key.json で管理します。")
++
++
++# AiDiy の共有ログイン。旧 Hermes 保存分からの取り込み後は CLI 側だけを更新する。
++from hermes_cli.auth_constants import XAI_OAUTH_ISSUER as GROK_OAUTH_ISSUER
++
++GROK_OAUTH_CLIENT_ID = XAI_OAUTH_CLIENT_ID
++_LEGACY_GROK_OAUTH_ID = "xai_oauth"
++_GROK_AUTH_STORE_IDS = ("grok_oauth", _LEGACY_GROK_OAUTH_ID, "xai-oauth")
++_login_grok_oauth = _login_xai_oauth
++resolve_grok_oauth_runtime_credentials = resolve_xai_oauth_runtime_credentials
++get_grok_oauth_auth_status = get_xai_oauth_auth_status
++
++
++def _shared_login_status(path: Path, resolve) -> dict[str, Any]:
++    try:
++        creds = resolve()
++        return {**creds, "logged_in": bool(creds.get("api_key")), "auth_store": str(path)}
++    except (AuthError, OSError) as exc:
++        return {"logged_in": False, "auth_store": str(path), "error": str(exc)}
++
++
++def _write_codex_cli_auth(payload: dict[str, Any], path: Path) -> None:
++    _save_private_json(path, payload, fsync_dir=True, indent=2)
++
++
++def _is_grok_api_key(entry: Any) -> bool:
++    return isinstance(entry, dict) and entry.get("auth_type") == "api_key" and not entry.get("refresh_token")
++
++
++def _normalize_grok_store_names(store: dict[str, Any]) -> None:
++    if store.get("active_provider") in (_LEGACY_GROK_OAUTH_ID, "xai-oauth"):
++        store["active_provider"] = "grok_oauth"
++    # API keys stay in Hermes. Make them visible even when there is no OAuth grant.
++    pool = store.get("credential_pool")
++    old_entries = pool.get(_LEGACY_GROK_OAUTH_ID) if isinstance(pool, dict) else None
++    if not isinstance(old_entries, list) or not isinstance(pool.get("grok_oauth", []), list):
++        return
++    api_keys = [entry for entry in old_entries if _is_grok_api_key(entry)]
++    if api_keys:
++        pool.setdefault("grok_oauth", []).extend(api_keys)
++        remaining = [entry for entry in old_entries if not _is_grok_api_key(entry)]
++        if remaining:
++            pool[_LEGACY_GROK_OAUTH_ID] = remaining
++        else:
++            del pool[_LEGACY_GROK_OAUTH_ID]
++
++
++def _codex_cli_auth_path() -> Path:
++    codex_home = os.getenv("CODEX_HOME", "").strip() or str(Path.home() / ".codex")
++    path = Path(codex_home).expanduser() / "auth.json"
++    if os.environ.get("PYTEST_CURRENT_TEST"):
++        real_path = (Path.home() / ".codex" / "auth.json").resolve(strict=False)
++        if path.resolve(strict=False) == real_path:
++            raise RuntimeError("Set CODEX_HOME to a temporary directory during Codex auth tests.")
++    return path
++
++
++def _load_codex_cli_auth() -> dict[str, Any]:
++    path = _codex_cli_auth_path()
++    if not path.is_file():
++        return {}
++    try:
++        payload = json.loads(path.read_text(encoding="utf-8-sig"))
++    except (OSError, ValueError) as exc:
++        raise AuthError(
++            "Codex auth.json could not be read. Check the Codex login store.",
++            provider="openai-codex", code="codex_auth_invalid_json", relogin_required=True,
++        ) from exc
++    if not isinstance(payload, dict):
++        raise AuthError(
++            "Codex auth.json must contain a JSON object.",
++            provider="openai-codex", code="codex_auth_invalid_shape", relogin_required=True,
++        )
++    return payload
++
++
++def _migrate_legacy_codex_auth() -> None:
++    """Move an old Hermes Codex login to Codex CLI, then remove stale copies."""
++    hermes_path = _auth_file_path()
++    if not hermes_path.is_file():
++        return
++    with _auth_store_lock():
++        store = _load_auth_store()
++        providers = store.get("providers")
++        pool = store.get("credential_pool")
++        state = providers.get("openai-codex") if isinstance(providers, dict) else None
++        legacy_tokens = state.get("tokens") if isinstance(state, dict) else None
++        if not isinstance(legacy_tokens, dict) or not legacy_tokens.get("refresh_token"):
++            entries = pool.get("openai-codex") if isinstance(pool, dict) else None
++            legacy = next((entry for entry in entries
++                           if isinstance(entry, dict) and entry.get("access_token")
++                           and entry.get("refresh_token")), None) if isinstance(entries, list) else None
++            legacy_tokens = {
++                "access_token": legacy["access_token"],
++                "refresh_token": legacy["refresh_token"],
++            } if legacy else None
++
++        canonical = _load_codex_cli_auth()
++        canonical_tokens = canonical.get("tokens")
++        if not (isinstance(canonical_tokens, dict) and canonical_tokens.get("access_token")
++                and canonical_tokens.get("refresh_token")):
++            if not isinstance(legacy_tokens, dict) or not legacy_tokens.get("access_token"):
++                return
++            _shared_save_codex_tokens(legacy_tokens)
++
++        changed = False
++        if isinstance(providers, dict) and "openai-codex" in providers:
++            providers.pop("openai-codex")
++            changed = True
++        if isinstance(pool, dict) and "openai-codex" in pool:
++            pool.pop("openai-codex")
++            changed = True
++        if changed:
++            _save_auth_store(store)
++
++
++def _shared_read_codex_tokens(*, _lock: bool = True) -> dict[str, Any]:
++    """Read Codex OAuth tokens from the Codex CLI auth store.
++
++    Returns dict with 'tokens' (access_token, refresh_token) and 'last_refresh'.
++    Raises AuthError if no Codex tokens are stored.
++    """
++    if _lock:
++        _migrate_legacy_codex_auth()
++        with _auth_store_lock(target_path=_codex_cli_auth_path()):
++            state = _load_codex_cli_auth()
++    else:
++        state = _load_codex_cli_auth()
++    if not state:
++        raise AuthError(
++            "No Codex credentials stored. Run `codex login` or `aidiy_hermes auth` to authenticate.",
++            provider="openai-codex",
++            code="codex_auth_missing",
++            relogin_required=True,
++        )
++    tokens = state.get("tokens")
++    if not isinstance(tokens, dict):
++        raise AuthError(
++            "Codex auth state is missing tokens. Run `aidiy_hermes auth` to re-authenticate.",
++            provider="openai-codex",
++            code="codex_auth_invalid_shape",
++            relogin_required=True,
++        )
++    access_token = tokens.get("access_token")
++    refresh_token = tokens.get("refresh_token")
++    if not isinstance(access_token, str) or not access_token.strip():
++        raise AuthError(
++            "Codex auth is missing access_token. Run `aidiy_hermes auth` to re-authenticate.",
++            provider="openai-codex",
++            code="codex_auth_missing_access_token",
++            relogin_required=True,
++        )
++    if not isinstance(refresh_token, str) or not refresh_token.strip():
++        raise AuthError(
++            "Codex auth is missing refresh_token. Run `aidiy_hermes auth` to re-authenticate.",
++            provider="openai-codex",
++            code="codex_auth_missing_refresh_token",
++            relogin_required=True,
++        )
++    return {
++        "tokens": tokens,
++        "last_refresh": state.get("last_refresh"),
++    }
++
++
++def _shared_save_codex_tokens(tokens: dict[str, str], last_refresh: str = None, label: str = None) -> None:
++    """Write Codex OAuth tokens to the shared Codex CLI auth.json atomically."""
++    del label  # Codex CLI does not store Hermes pool labels.
++    if last_refresh is None:
++        last_refresh = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
++    path = _codex_cli_auth_path()
++    with _auth_store_lock(target_path=path):
++        payload = _load_codex_cli_auth()
++        existing = payload.get("tokens")
++        merged = dict(existing) if isinstance(existing, dict) else {}
++        if tokens.get("access_token") != merged.get("access_token") and "id_token" in tokens:
++            merged.pop("account_id", None)
++        merged.update(tokens)
++        claims = _decode_jwt_claims(merged.get("id_token") or merged.get("access_token")) or {}
++        auth_claims = claims.get("https://api.openai.com/auth")
++        account_id = auth_claims.get("chatgpt_account_id") if isinstance(auth_claims, dict) else None
++        if isinstance(account_id, str) and account_id:
++            merged["account_id"] = account_id
++        if not merged.get("access_token") or not merged.get("refresh_token"):
++            raise AuthError(
++                "Codex login did not return both OAuth tokens.",
++                provider="openai-codex", code="codex_auth_invalid_shape", relogin_required=True,
++            )
++        payload["auth_mode"] = "chatgpt"
++        payload.setdefault("OPENAI_API_KEY", None)
++        payload["tokens"] = merged
++        payload["last_refresh"] = last_refresh
++        _write_codex_cli_auth(payload, path)
++
++
++def _clear_codex_cli_tokens() -> bool:
++    """Remove the shared OAuth login, including the Codex CLI login."""
++    path = _codex_cli_auth_path()
++    with _auth_store_lock(target_path=path):
++        payload = _load_codex_cli_auth()
++        if not payload.get("tokens"):
++            return False
++        payload.pop("tokens", None)
++        payload.pop("last_refresh", None)
++        if payload.get("auth_mode") == "chatgpt":
++            payload.pop("auth_mode", None)
++        _write_codex_cli_auth(payload, path)
++    return True
++
++
++def _grok_cli_auth_path() -> Path:
++    grok_home = os.getenv("GROK_HOME", "").strip() or str(Path.home() / ".grok")
++    path = Path(grok_home).expanduser() / "auth.json"
++    if os.environ.get("PYTEST_CURRENT_TEST"):
++        real_path = (Path.home() / ".grok" / "auth.json").resolve(strict=False)
++        if path.resolve(strict=False) == real_path:
++            raise RuntimeError("Set GROK_HOME to a temporary directory during Grok auth tests.")
++    return path
++
++
++@contextmanager
++def _grok_auth_store_lock(timeout_seconds: float = AUTH_LOCK_TIMEOUT_SECONDS):
++    path = _grok_cli_auth_path()
++    with _file_lock(
++        path.with_name(path.name + ".lock"),
++        _auth_lock_holder_for(path),
++        timeout_seconds,
++        "Timed out waiting for Grok auth store lock",
++    ):
++        yield
++
++
++def _grok_auth_entry_key() -> str:
++    return f"{GROK_OAUTH_ISSUER}::{GROK_OAUTH_CLIENT_ID}"
++
++
++def _load_grok_cli_auth() -> dict[str, Any]:
++    path = _grok_cli_auth_path()
++    if not path.is_file():
++        return {}
++    try:
++        payload = json.loads(path.read_text(encoding="utf-8-sig"))
++    except (OSError, ValueError) as exc:
++        raise AuthError(
++            "Grok auth.json could not be read. Check the Grok login store.",
++            provider="grok_oauth", code="grok_auth_invalid_json", relogin_required=True,
++        ) from exc
++    if not isinstance(payload, dict):
++        raise AuthError(
++            "Grok auth.json must contain a JSON object.",
++            provider="grok_oauth", code="grok_auth_invalid_shape", relogin_required=True,
++        )
++    return payload
++
++
++def _grok_token_expiry(access_token: str) -> Optional[str]:
++    claims = _decode_jwt_claims(access_token) or {}
++    exp = claims.get("exp")
++    if isinstance(exp, (int, float)):
++        return datetime.fromtimestamp(exp, timezone.utc).isoformat().replace("+00:00", "Z")
++    return None
++
++
++def _write_grok_cli_tokens(tokens: dict[str, Any]) -> None:
++    path = _grok_cli_auth_path()
++    with _grok_auth_store_lock():
++        payload = _load_grok_cli_auth()
++        entry = payload.get(_grok_auth_entry_key())
++        entry = dict(entry) if isinstance(entry, dict) else {}
++        access_token = str(tokens.get("access_token") or "").strip()
++        refresh_token = str(tokens.get("refresh_token") or "").strip()
++        if not access_token or not refresh_token:
++            raise AuthError(
++                "Grok login did not return both OAuth tokens.",
++                provider="grok_oauth", code="grok_auth_invalid_shape", relogin_required=True,
++            )
++        entry.update({
++            "key": access_token,
++            "refresh_token": refresh_token,
++            "auth_mode": "oidc",
++            "oidc_issuer": GROK_OAUTH_ISSUER,
++            "oidc_client_id": GROK_OAUTH_CLIENT_ID,
++        })
++        entry.setdefault("create_time", datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"))
++        expiry = _grok_token_expiry(access_token)
++        if expiry:
++            entry["expires_at"] = expiry
++        claims = _decode_jwt_claims(access_token) or {}
++        for claim, field in (("sub", "user_id"), ("principal_id", "principal_id"),
++                             ("principal_type", "principal_type"), ("team_id", "team_id")):
++            if isinstance(claims.get(claim), str) and claims[claim]:
++                entry[field] = claims[claim]
++        payload[_grok_auth_entry_key()] = entry
++        _write_codex_cli_auth(payload, path)
++
++
++def _clear_grok_cli_tokens() -> bool:
++    path = _grok_cli_auth_path()
++    with _grok_auth_store_lock():
++        payload = _load_grok_cli_auth()
++        if _grok_auth_entry_key() not in payload:
++            return False
++        del payload[_grok_auth_entry_key()]
++        _write_codex_cli_auth(payload, path)
++        return True
++
++
++def _stored_grok_token_pair(store: dict[str, Any]) -> Optional[dict[str, Any]]:
++    """Find a complete grant in this Hermes file, preferring the current ID."""
++    providers = store.get("providers")
++    pool = store.get("credential_pool")
++    for provider_id in _GROK_AUTH_STORE_IDS:
++        state = providers.get(provider_id) if isinstance(providers, dict) else None
++        candidates = [state.get("tokens")] if isinstance(state, dict) else []
++        entries = pool.get(provider_id) if isinstance(pool, dict) else None
++        if isinstance(entries, list):
++            candidates.extend(entries)
++        for entry in candidates:
++            if isinstance(entry, dict) and all(
++                str(entry.get(key) or "").strip() for key in ("access_token", "refresh_token")
++            ):
++                return entry
++    return None
++
++
++def _migrate_legacy_grok_oauth_auth() -> None:
++    """Import an old Hermes grant once, then remove Hermes token copies."""
++    paths = [_auth_file_path()]
++    global_path = _global_auth_file_path()
++    if global_path is not None and not (
++        os.environ.get("PYTEST_CURRENT_TEST")
++        and global_path.resolve(strict=False)
++        == (Path.home() / ".hermes" / "auth.json").resolve(strict=False)
++    ):
++        paths.append(global_path)
++    for path in paths:
++        if not path.is_file():
++            continue
++        with _auth_store_lock(target_path=path):
++            store = _load_auth_store(path)
++            with _grok_auth_store_lock():
++                canonical = _load_grok_cli_auth().get(_grok_auth_entry_key())
++                has_canonical = (
++                    isinstance(canonical, dict)
++                    and str(canonical.get("key") or "").strip()
++                    and str(canonical.get("refresh_token") or "").strip()
++                )
++                if not has_canonical:
++                    tokens = _stored_grok_token_pair(store)
++                    if tokens is None:
++                        continue
++                    _write_grok_cli_tokens(tokens)
++            changed = False
++            providers = store.get("providers")
++            pool = store.get("credential_pool")
++            for provider_id in _GROK_AUTH_STORE_IDS:
++                if isinstance(providers, dict) and provider_id in providers:
++                    del providers[provider_id]
++                    changed = True
++                entries = pool.get(provider_id) if isinstance(pool, dict) else None
++                if isinstance(entries, list):
++                    kept = [entry for entry in entries if _is_grok_api_key(entry)]
++                    if len(kept) != len(entries):
++                        if kept:
++                            pool[provider_id] = kept
++                        else:
++                            del pool[provider_id]
++                        changed = True
++            if changed:
++                _save_auth_store(store, target_path=path)
++
++
++def _read_grok_oauth_tokens(*, _lock: bool = True) -> dict[str, Any]:
++    if _lock:
++        _migrate_legacy_grok_oauth_auth()
++        with _grok_auth_store_lock():
++            entry = _load_grok_cli_auth().get(_grok_auth_entry_key())
++    else:
++        entry = _load_grok_cli_auth().get(_grok_auth_entry_key())
++    if not isinstance(entry, dict):
++        raise AuthError(
++            "No Grok OAuth credentials stored. Run `grok login` or select Grok OAuth in `aidiy_hermes model`.",
++            provider="grok_oauth",
++            code="grok_auth_missing",
++            relogin_required=True,
++        )
++    access_token = str(entry.get("key", "") or "").strip()
++    refresh_token = str(entry.get("refresh_token", "") or "").strip()
++    if not access_token:
++        raise AuthError(
++            "Grok OAuth state is missing access_token. Re-authenticate with `aidiy_hermes model`.",
++            provider="grok_oauth",
++            code="grok_auth_missing_access_token",
++            relogin_required=True,
++        )
++    if not refresh_token:
++        raise AuthError(
++            "Grok OAuth state is missing refresh_token. Re-authenticate with `aidiy_hermes model`.",
++            provider="grok_oauth",
++            code="grok_auth_missing_refresh_token",
++            relogin_required=True,
++        )
++    return {
++        "tokens": {"access_token": access_token, "refresh_token": refresh_token},
++        "last_refresh": entry.get("create_time"),
++        "discovery": {},
++        "redirect_uri": None,
++    }
++
++
++def _save_grok_oauth_tokens(
++    tokens: dict[str, Any],
++    *,
++    discovery: Optional[dict[str, Any]] = None,
++    redirect_uri: str = "",
++    last_refresh: Optional[str] = None,
++    auth_mode: str = "oauth_device_code",
++    set_active: bool = True,
++) -> None:
++    """Persist a Hermes login or refresh in Grok Build's shared store."""
++    del discovery, redirect_uri, last_refresh, auth_mode
++    _write_grok_cli_tokens(tokens)
++    if set_active:
++        with _auth_store_lock():
++            auth_store = _load_auth_store()
++            auth_store["active_provider"] = "grok_oauth"
++            _save_auth_store(auth_store)
+diff --git a/hermes_cli/auth_codex.py b/hermes_cli/auth_codex.py
+index da61dd08a787b10230040d2b2c19741afa922176..ac188d2ca462a386632e37a231da609bf7a4e014 100644
+--- a/hermes_cli/auth_codex.py
++++ b/hermes_cli/auth_codex.py
+@@ -144,25 +144,8 @@ def _load_auth_store_maybe_locked(lock: bool) -> dict[str, Any]:
+ 
+ 
+ def _read_codex_tokens(*, _lock: bool = True) -> dict[str, Any]:
+-    """Read Codex OAuth tokens from Hermes auth store (~/.hermes/auth.json)."""
+-    from hermes_cli.auth import _load_provider_state, _nonempty_str
+-    auth_store = _load_auth_store_maybe_locked(_lock)
+-    state = _load_provider_state(auth_store, "openai-codex")
+-    if not state:
+-        raise _codex_err(_NO_CREDENTIALS_MSG.format(relogin=_codex_relogin_command()),
+-                         "codex_auth_missing", relogin=True)
+-    tokens = state.get("tokens")
+-    if not isinstance(tokens, dict):
+-        raise _codex_err(
+-            f"Codex auth state is missing tokens. Run `{_codex_relogin_command()}` to re-authenticate.",
+-            "codex_auth_invalid_shape", relogin=True)
+-    if not _nonempty_str(tokens.get("access_token")):
+-        raise _codex_err(_MISSING_ACCESS_TOKEN_MSG.format(relogin=_codex_relogin_command()),
+-                         "codex_auth_missing_access_token", relogin=True)
+-    if not _nonempty_str(tokens.get("refresh_token")):
+-        raise _codex_err(_MISSING_REFRESH_TOKEN_MSG.format(relogin=_codex_relogin_command()),
+-                         "codex_auth_missing_refresh_token", relogin=True)
+-    return {"tokens": tokens, "last_refresh": state.get("last_refresh")}
++    from hermes_cli.auth import _shared_read_codex_tokens
++    return _shared_read_codex_tokens(_lock=_lock)
+ 
+ 
+ def _sync_codex_pool_entries(
+@@ -210,43 +193,8 @@ def _save_codex_tokens(
+     tokens: dict[str, str], last_refresh: str | None = None, label: str | None = None, *,
+     set_active: bool = True, write_through: bool = False,
+ ) -> None:
+-    """Save Codex OAuth tokens to the auth store the grant was resolved FROM.
+-
+-    Codex refresh tokens are single-use with rotation-family reuse detection. A profile without its
+-    own ``providers.openai-codex`` block reads root's grant via the fallback, so a refresh under that
+-    profile must rotate ROOT's chain — singleton AND ``credential_pool`` entries — or root keeps the
+-    consumed refresh token, the next process replays it and OpenAI revokes the whole family
+-    (#87503). Root-only write-back: a profile copy would shadow root and disable the write-through
+-    on the next refresh (#74339). Mirrors the xAI source-aware save.
+-
+-    Only a token REFRESH passes ``write_through=True``: a fresh login or import under a profile
+-    is the profile's own grant and must not overwrite the root account it was borrowing.
+-    ``set_active=False`` stores credentials for a side tool (image gen) without making Codex the
+-    active inference provider.
+-    """
+-    from hermes_cli.auth import (
+-        _auth_file_path, _load_auth_store, _provider_state_transaction, _same_path,
+-        _save_auth_store, _store_provider_state, _utc_now_z)
+-    if last_refresh is None:
+-        last_refresh = _utc_now_z()
+-    with _provider_state_transaction("openai-codex") as (auth_store, state, source_path):
+-        state = dict(state) if state else {}
+-        # Capture the previous singleton tokens BEFORE overwriting: the pool sync uses them to
+-        # tell legacy singleton-aliases (refresh) from independent ``auth add`` accounts (keep).
+-        previous_singleton_tokens = (
+-            state.get("tokens") if isinstance(state.get("tokens"), dict) else None)
+-        state.update(tokens=tokens, last_refresh=last_refresh, auth_mode="chatgpt")
+-        if label and str(label).strip():
+-            state["label"] = str(label).strip()
+-        target_store, target_path = auth_store, None
+-        if write_through and source_path is not None and not _same_path(source_path, _auth_file_path()):
+-            # Root-borrowed grant: the transaction already holds root's lock, so write the rotated
+-            # chain into ROOT's store (never set_active — a refresh is not a provider choice).
+-            target_store, target_path, set_active = _load_auth_store(source_path), source_path, False
+-        _store_provider_state(target_store, "openai-codex", state, set_active=set_active)
+-        _sync_codex_pool_entries(
+-            target_store, tokens, last_refresh, previous_singleton_tokens=previous_singleton_tokens)
+-        _save_auth_store(target_store, target_path=target_path)
++    from hermes_cli.auth import _shared_save_codex_tokens
++    _shared_save_codex_tokens(tokens, last_refresh, label)
+ 
+ 
+ def _recover_codex_tokens_from_cli(
+@@ -555,69 +503,24 @@ def refresh_codex_oauth_pure(
+ 
+ 
+ def _refresh_codex_auth_tokens(tokens: dict[str, str], timeout_seconds: float) -> dict[str, str]:
+-    """Refresh Codex access token using the refresh token.
+-
+-    The whole re-read -> endpoint POST -> write-back runs inside the SOURCE store's transaction:
+-    two profiles borrowing the same root grant otherwise both submit the same single-use refresh
+-    token (each holds only its own profile lock) and OpenAI revokes the family. A waiter that
+-    finds root already rotated by its peer adopts the stored pair instead of replaying the
+-    consumed token. Both locks wait out a full endpoint timeout so the waiter adopts, not times out.
+-    """
+-    from hermes_cli.auth import _provider_state_transaction, _save_codex_tokens, refresh_codex_oauth_pure
+-    lock_timeout = max(float(AUTH_LOCK_TIMEOUT_SECONDS), float(timeout_seconds) + 5.0)
+-    with _provider_state_transaction("openai-codex", lock_timeout) as (_store, state, _source):
+-        stored = (state or {}).get("tokens")
+-        stored = stored if isinstance(stored, dict) else {}
+-        stored_at, stored_rt = _stripped(stored.get("access_token")), _stripped(stored.get("refresh_token"))
+-        if stored_at and stored_rt and stored_rt != _stripped(tokens.get("refresh_token")):
+-            logger.info("Codex refresh token already rotated by a peer — adopting the stored pair.")
+-            return {**tokens, "access_token": stored_at, "refresh_token": stored_rt}
+-        try:
+-            refreshed = refresh_codex_oauth_pure(
+-                str(tokens.get("access_token", "") or ""), str(tokens.get("refresh_token", "") or ""),
+-                timeout_seconds=timeout_seconds)
+-        except AuthError as exc:
+-            # Self-heal cross-store rotation: refresh_tokens are single-use, so when the Codex CLI
+-            # (or another Hermes process) rotates the shared token this frozen copy fails with a
+-            # relogin-required error (invalid_grant / refresh_token_reused / 401). Adopt the
+-            # canonical fresh token from ~/.codex/auth.json before surfacing a hard 401. Transient
+-            # failures (429 quota) keep relogin_required=False — the stored token is still valid —
+-            # re-raise.
+-            if not getattr(exc, "relogin_required", False):
+-                raise
+-            imported = _recover_codex_tokens_from_cli(
+-                f"refresh_token rejected: {getattr(exc, 'code', None) or 'auth_error'}",
+-                observed_access_token=stored_at or None)
+-            if not imported:
+-                raise
+-            return imported
+-        updated_tokens = {
+-            **tokens, "access_token": refreshed["access_token"],
+-            "refresh_token": refreshed["refresh_token"]}
+-        # Nested transaction: the per-path lock is reentrant, and it re-reads under the held locks.
+-        _save_codex_tokens(updated_tokens, write_through=True)
+-    return updated_tokens
++    """共有ファイルのロック下で再読込し、別の CLI が更新済みなら再利用する。"""
++    from hermes_cli.auth import _auth_store_lock, _codex_cli_auth_path, refresh_codex_oauth_pure
++    with _auth_store_lock(timeout_seconds=timeout_seconds + 5.0, target_path=_codex_cli_auth_path()):
++        stored = _read_codex_tokens(_lock=False)["tokens"]
++        if stored["refresh_token"] != tokens.get("refresh_token"):
++            return stored
++        refreshed = refresh_codex_oauth_pure(stored["access_token"], stored["refresh_token"],
++                                             timeout_seconds=timeout_seconds)
++        updated = {**stored, **{key: value for key, value in refreshed.items()
++                                if key in ("access_token", "refresh_token", "id_token") and value}}
++        _save_codex_tokens(updated, refreshed.get("last_refresh"), set_active=False)
++        return updated
+ 
+ 
+ def _import_codex_cli_tokens() -> Optional[dict[str, str]]:
+-    """Read ~/.codex/auth.json (Codex CLI file) tokens if valid and not expired; never writes."""
+-    from hermes_cli.auth import _codex_access_token_is_expiring
+-    codex_home = os.getenv("CODEX_HOME", "").strip() or str(Path.home() / ".codex")
+-    auth_path = Path(codex_home).expanduser() / "auth.json"
+-    if not auth_path.is_file():
+-        return None
+     try:
+-        tokens = json.loads(auth_path.read_text(encoding="utf-8-sig")).get("tokens")
+-        if not (isinstance(tokens, dict) and tokens.get("access_token")
+-                and tokens.get("refresh_token")):
+-            return None
+-        # Importing stale tokens that can't be refreshed would leave the user with
+-        # "Login successful!" but no working credentials.
+-        if _codex_access_token_is_expiring(tokens["access_token"], 0):
+-            logger.debug("Codex CLI tokens at %s are expired — skipping import.", auth_path)
+-            return None
+-        return dict(tokens)
+-    except Exception:
++        return _read_codex_tokens()["tokens"]
++    except AuthError:
+         return None
+ 
+ 
+@@ -645,153 +548,22 @@ def resolve_codex_runtime_credentials(
+     *, force_refresh: bool = False, refresh_if_expiring: bool = True,
+     refresh_skew_seconds: int = CODEX_ACCESS_TOKEN_REFRESH_SKEW_SECONDS,
+     read_only: bool = False, expected_access_token: Optional[str] = None) -> dict[str, Any]:
+-    """Resolve runtime credentials from Hermes's own Codex token store.
+-
+-    ``read_only=True`` (status / doctor / pickers) reports the stored state as-is: no Codex CLI
+-    adoption, no token refresh, no auth-store write — and it wins over ``force_refresh``. A
+-    diagnostic that silently imports another program's rotating refresh token or spends one is a
+-    mutation the user never asked for (#68004).
+-
+-    Falls back to the credential pool when the singleton (``providers.openai-codex.tokens``) has no
+-    usable access_token but the pool (``credential_pool.openai-codex``) does.
+-
+-    This closes the divergence between the chat path (singleton-only via this function) and the auxiliary
+-    path (pool-first via ``auxiliary_client._resolve_codex_credential_and_base``). Without this fallback, a user whose tokens live only
+-    in the pool — for example after a manual pool seed, a partial re-auth, or pool-only restoration from a
+-    backup — gets a bare HTTP 401 ``Missing Authentication header`` from the wire instead of a usable
+-    credential. See issue #32992.
+-    """
+-    from hermes_cli.auth import (
+-        _auth_store_lock, _codex_access_token_is_expiring, _probe_codex_quota_restored,
+-        _read_codex_tokens)
+-    read_error: Optional[AuthError] = None
+-    data = None
+-    observed: Optional[str] = None
+-    try:
+-        if read_only:
+-            # A read-only report takes no store lock: ``_save_auth_store`` replaces auth.json
+-            # atomically, and materialising ``auth.lock`` is itself a write a diagnostic must not
+-            # make. No recovery follows a read-only read, so no observed token is needed.
+-            data = _read_codex_tokens(_lock=False)
+-        else:
+-            with _auth_store_lock():
+-                # Observe the singleton in the same locked snapshot the read validates, so recovery
+-                # can compare-and-swap against exactly the credential it is repairing (#73667).
+-                from hermes_cli.auth import _load_auth_store, _load_provider_state
+-                raw = (_load_provider_state(_load_auth_store(), "openai-codex") or {}).get("tokens")
+-                observed = raw.get("access_token") if isinstance(raw, dict) else None
+-                data = _read_codex_tokens(_lock=False)
+-    except AuthError as exc:
+-        read_error = exc
+-        if not read_only and exc.relogin_required and exc.code in {
+-            "codex_auth_missing_access_token", "codex_auth_missing_refresh_token",
+-            "codex_auth_invalid_shape"}:
+-            imported = _recover_codex_tokens_from_cli(
+-                str(exc.code or "auth_error"), observed_access_token=observed)
+-            if imported:
+-                data = {"tokens": imported, "last_refresh": imported.get("last_refresh")}
+-    def _pool_fallback(exclude_access_token: str = "") -> Optional[dict[str, Any]]:
+-        """The runtime result of a usable pool row, refreshed first when forced or expiring (never when
+-        read-only): a forced refresh must rotate the row, not resend its token, and an expiring survivor
+-        must not reach the wire expired. Reports the host the row routes to, not the ambient default: a
+-        pooled gateway key paired with chatgpt.com leaks to every consumer of this result (#121486).
+-        A row whose refresh fails is skipped for the next eligible one, each tried once: stopping at the
+-        first left a healthy later login unused while the caller swapped providers."""
+-        tried = {exclude_access_token} - {""}
+-        while True:
+-            pool_token, pool_base = _pool_codex_credential(exclude_access_tokens=tried)
+-            if not pool_token:
+-                return None
+-            if not read_only and (force_refresh or (
+-                    refresh_if_expiring and _codex_access_token_is_expiring(pool_token, refresh_skew_seconds))):
+-                from agent.credential_pool import load_pool
+-                tried.add(pool_token)
+-                refreshed = load_pool("openai-codex").try_refresh_matching(api_key_hint=pool_token)
+-                if refreshed is None or not refreshed.runtime_api_key:
+-                    continue
+-                pool_token = refreshed.runtime_api_key
+-            return _codex_runtime_result(pool_token, source="credential_pool", last_refresh=None,
+-                                         base_url=_codex_pool_route_base_url(pool_base))
+-
+-    if data is None:
+-        if (pooled := _pool_fallback()) is not None:
+-            return pooled
+-        pool_rate_limit = _codex_pool_rate_limit_status()
+-        if pool_rate_limit:
+-            # Before surfacing the persisted cooldown, ask the usage endpoint whether the quota
+-            # reset early (banked reset redeemed, plan upgraded): ``last_error_reset_at`` can be
+-            # days in the future while the account is already usable again. Never from a
+-            # read-only caller: the picker fingerprint resolves on every cache-only read.
+-            if not read_only and _probe_codex_pool_entry_quota_restored(pool_rate_limit):
+-                logger.info("Codex quota restored upstream — clearing stale pool cooldown(s).")
+-                clear_codex_pool_quota_cooldowns(
+-                    access_token=str(pool_rate_limit.get("access_token") or "").strip() or None,
+-                )
+-                if (pooled := _pool_fallback()) is not None:
+-                    return pooled
+-            reset_at = pool_rate_limit.get("reset_at")
+-            in_future = isinstance(reset_at, (int, float)) and reset_at > time.time()
+-            raise _codex_quota_exhausted_error(int(reset_at - time.time()) if in_future else None)
+-        if read_error is not None:
+-            raise read_error
+-        raise _codex_err(_NO_CREDENTIALS_MSG.format(relogin=_codex_relogin_command()),
+-                         "codex_auth_missing", relogin=True)
+-    tokens = dict(data["tokens"])
+-    access_token = _stripped(tokens.get("access_token"))
+-    # Setup mirrors its login into the pool. Falling through after selection must not
+-    # hand the caller the very bearer the quota check just rejected.
+-    if not read_only and not force_refresh:
+-        _check_codex_mirrored_probe(access_token)
+-    refresh_timeout_seconds = env_float("HERMES_CODEX_REFRESH_TIMEOUT_SECONDS", 20)
+-
+-    def _should_refresh(token: str) -> bool:
+-        if read_only:
+-            return False
+-        return bool(force_refresh) or (
+-            refresh_if_expiring and _codex_access_token_is_expiring(token, refresh_skew_seconds))
+-
+-    if _should_refresh(access_token):
+-        # Re-read under lock to avoid racing with other Hermes processes
+-        lock_timeout = max(float(AUTH_LOCK_TIMEOUT_SECONDS), refresh_timeout_seconds + 5.0)
+-        with _auth_store_lock(timeout_seconds=lock_timeout):
++    """共有ログインを使う。状態表示ではネットワーク更新を行わない。"""
++    from hermes_cli.auth import _auth_store_lock, _codex_cli_auth_path, _migrate_legacy_codex_auth
++    _migrate_legacy_codex_auth()
++    timeout = env_float("HERMES_CODEX_REFRESH_TIMEOUT_SECONDS", 20)
++    with _auth_store_lock(timeout_seconds=max(AUTH_LOCK_TIMEOUT_SECONDS, timeout + 5.0),
++                          target_path=_codex_cli_auth_path()):
++        data = _read_codex_tokens(_lock=False)
++        tokens = data["tokens"]
++        if expected_access_token and tokens["access_token"] != expected_access_token:
++            raise _codex_err("Codex account changed before refresh.", "account_changed", relogin=False)
++        if not read_only and (force_refresh or (refresh_if_expiring and
++                _codex_access_token_is_expiring(tokens["access_token"], refresh_skew_seconds))):
++            tokens = _refresh_codex_auth_tokens(tokens, timeout)
+             data = _read_codex_tokens(_lock=False)
+-            tokens = dict(data["tokens"])
+-            if expected_access_token and _stripped(tokens.get("access_token")) != _stripped(expected_access_token):
+-                raise _codex_err(
+-                    "Codex OAuth singleton changed before refresh; refusing cross-account swap.",
+-                    "account_changed", relogin=False,
+-                )
+-            if _should_refresh(_stripped(tokens.get("access_token"))):
+-                dead_access = _stripped(tokens.get("access_token"))
+-                grant = _refresh_grant_fingerprint(tokens.get("refresh_token"))
+-                # This process already saw the endpoint reject this exact refresh token: re-sending it
+-                # cannot succeed, so do what a rejection leads to without the POST (Codex CLI adoption,
+-                # then a healthy pool row). A new login writes a new refresh token, which misses the
+-                # memo; with neither available, retry as before so the rejection still surfaces.
+-                if grant in _TERMINALLY_REJECTED_CODEX_GRANTS and (
+-                        known := _resolve_rejected_grant(dead_access, _pool_fallback)) is not None:
+-                    return known
+-                try:
+-                    tokens = _refresh_codex_auth_tokens(tokens, refresh_timeout_seconds)
+-                except AuthError as exc:
+-                    if not getattr(exc, "relogin_required", False):
+-                        raise
+-                    _TERMINALLY_REJECTED_CODEX_GRANTS.add(grant)
+-                    # Terminal singleton refresh failure — CLI adoption already failed inside
+-                    # _refresh_codex_auth_tokens. Before the error propagates and the gateway
+-                    # swaps providers, try an eligible independent pool credential, skipping the
+-                    # row mirroring this dead singleton (its token is equally expired). The
+-                    # singleton itself is left for the next explicit login (#136151).
+-                    # A survivor whose refresh fails leaves none, so the singleton rejection propagates.
+-                    pooled = _pool_fallback(exclude_access_token=dead_access)
+-                    if pooled is None:
+-                        raise
+-                    logger.warning("Codex singleton token refresh failed (%s) — resolving a healthy "
+-                                   "credential_pool entry instead.", exc)
+-                    return pooled
+-            access_token = _stripped(tokens.get("access_token"))
+-    return _codex_runtime_result(
+-        access_token, source="hermes-auth-store", last_refresh=data.get("last_refresh"))
++        return _codex_runtime_result(tokens["access_token"], source="codex-cli",
++                                     base_url=DEFAULT_CODEX_BASE_URL, last_refresh=data.get("last_refresh"))
+ 
+ 
+ def _is_codex_rate_limit_shaped(code: Any, reason: Any, message: Any, failure_reason: Any = None) -> bool:
+@@ -1264,76 +1036,18 @@ def _pool_row_is_refreshable(entry: dict[str, Any]) -> bool:
+     return _nonempty_str(rt) and _refresh_grant_fingerprint(rt) not in _TERMINALLY_REJECTED_CODEX_GRANTS
+ 
+ def resolve_codex_catalog_credentials() -> tuple[str, str]:
+-    """``(access_token, base_url)`` for read-only model-catalog discovery; ``("", "")`` when none.
+-
+-    A usage-limit cooldown gates inference, not listing: the Codex ``/models`` endpoint still
+-    answers for an exhausted account, so the picker must not fall back to a stale or hardcoded
+-    catalog for the days a weekly limit can last. Never borrow another account's catalog when the
+-    runtime path will refresh and select an expired primary instead, and never pick dead or
+-    auth-failed exhausted rows ahead of valid quota-cooled ones. Every row is routed to its own
+-    host (#121486). Never refreshes or writes.
+-    """
+-    from hermes_cli import auth  # call-time lookup: the facade name callers and tests patch
+-    from hermes_cli.auth import _nonempty_str, read_credential_pool
+-
+-    primary: tuple[str, str] = ("", "")
+-    primary_source = ""
+     try:
+-        creds = auth.resolve_codex_runtime_credentials(read_only=True)
+-        primary = str(creds.get("api_key") or ""), str(creds.get("base_url") or "")
+-        primary_source = str(creds.get("source") or "")
+-        if primary[0] and not _codex_access_token_is_expiring(primary[0], 0):
+-            return primary
+-        # Runtime refreshes and selects a refreshable singleton, so never list another account's
+-        # gated models in its place.
+-        if primary[0] and primary_source == "hermes-auth-store" and _codex_singleton_is_refreshable():
+-            return primary
+-    except AuthError as exc:
+-        # A missing singleton is not fatal to discovery: its credential pool may still list.
+-        if exc.code != CODEX_RATE_LIMITED_CODE and not exc.relogin_required:
+-            return "", ""
+-
+-    now = time.time()
+-    non_cooling: list[dict[str, Any]] = []
+-    cooling: list[dict[str, Any]] = []
+-    try:
+-        entries = list(_codex_pool_dicts(read_credential_pool("openai-codex")))
+-        sole = sum(1 for e in entries if e.get("last_status") != "dead") <= 1
+-        for entry in entries:
+-            token = entry.get("access_token")
+-            if not _nonempty_str(token) or _pool_entry_is_unusable(entry, now, sole_credential=sole):
+-                continue
+-            (cooling if _pool_entry_in_cooldown(entry, now, sole_credential=sole) else non_cooling).append(entry)
+-    except Exception:
+-        logger.debug("Codex catalog pool lookup failed", exc_info=True)
+-
+-    # When the expired primary pool row can still refresh, direct runtime resolution refreshes
+-    # and selects it — so do not advertise another account's gated models in its place.
+-    if primary[0] and primary_source == "credential_pool" and any(
+-        _stripped(e.get("access_token")) == primary[0] and _pool_row_is_refreshable(e)
+-        for e in non_cooling
+-    ):
+-        return primary
+-    for entry in (*non_cooling, *cooling):
+-        token = _stripped(entry.get("access_token"))
+-        if not _codex_access_token_is_expiring(token, 0):
+-            return token, _codex_pool_route_base_url(_stripped(entry.get("base_url")))
+-    if primary[0]:
+-        return primary
+-    # Nothing live anywhere: an expired token is still the principal's state (its picker view is
+-    # the static fallback), which the cache fingerprint distinguishes from "no credentials".
+-    for entry in (*non_cooling, *cooling):
+-        token = _stripped(entry.get("access_token"))
+-        if token:
+-            return token, _codex_pool_route_base_url(_stripped(entry.get("base_url")))
+-    return "", ""
++        creds = resolve_codex_runtime_credentials(read_only=True)
++        return creds["api_key"], creds["base_url"]
++    except AuthError:
++        return "", ""
+ 
+ def _login_openai_codex(args, pconfig: ProviderConfig, *, force_new_login: bool = False) -> None:
+     """OpenAI Codex login: device code by default, browser PKCE when opted in (``--browser`` /
+-    ``auth.codex_login_flow``). Tokens stored in ~/.hermes/auth.json."""
++    ``auth.codex_login_flow``). Tokens shared with the Codex CLI."""
+     from hermes_cli.auth import (
+-        _codex_access_token_is_expiring, _import_codex_cli_tokens,
+-        _offer_existing_oauth_credentials, _print_login_success, _prompt_yes_no, _save_codex_tokens,
++        _codex_access_token_is_expiring,
++        _offer_existing_oauth_credentials, _print_login_success, _save_codex_tokens,
+         _update_config_for_provider, resolve_codex_runtime_credentials)
+     from hermes_cli.auth_codex_browser import codex_oauth_login
+     del pconfig  # kept for parity with other provider login helpers
+@@ -1344,22 +1058,7 @@ def _login_openai_codex(args, pconfig: ProviderConfig, *, force_new_login: bool
+             default_base_url=DEFAULT_CODEX_BASE_URL,
+             expired_notice="Existing Codex credentials are expired. Starting fresh login..."):
+             return
+-        cli_tokens = _import_codex_cli_tokens()
+-        if cli_tokens:
+-            print("Found existing Codex CLI credentials at ~/.codex/auth.json")
+-            print("Hermes will create its own session to avoid conflicts with Codex CLI / VS Code.")
+-            if _prompt_yes_no(
+-                "Import these credentials? (a separate login is recommended) [y/N]: ", default="n"):
+-                _save_codex_tokens(cli_tokens)
+-                config_path = _update_config_for_provider("openai-codex", _codex_base_url())
+-                print()
+-                print("Credentials imported. Note: if Codex CLI refreshes its token,")
+-                print("Hermes will keep working independently with its own session.")
+-                print(f"  Config updated: {config_path} (model.provider=openai-codex)")
+-                return
+-
+-    # Run a fresh OAuth flow — Hermes gets its own session (device code unless the user opted in
+-    # to the browser flow).
++
+     print()
+     creds = codex_oauth_login(args)
+     _save_codex_tokens(creds["tokens"], creds.get("last_refresh"))
+@@ -1491,7 +1190,7 @@ def _codex_exchange_authorization_code(
+     return tokens
+ 
+ 
+-def _codex_device_code_login() -> dict[str, Any]:
++def _codex_device_code_login(*, open_browser: bool = True) -> dict[str, Any]:
+     """Run the OpenAI device code login flow and return credentials dict."""
+     from hermes_cli.auth import _utc_now_z
+     issuer, client_id = "https://auth.openai.com", CODEX_OAUTH_CLIENT_ID
+@@ -1504,12 +1203,20 @@ def _codex_device_code_login() -> dict[str, Any]:
+     print(f"     \033[94m{issuer}/codex/device\033[0m\n")
+     print("  2. Enter this code:")
+     print(f"     \033[94m{user_code}\033[0m\n")
++    if open_browser and os.getenv("HERMES_NO_BROWSER", "").strip().lower() not in {"1", "yes", "true", "on"}:
++        from urllib.parse import urlencode
++        import webbrowser
++        device_url_with_code = f"{issuer}/codex/device?" + urlencode({"user_code": user_code})
++        try:
++            webbrowser.open(device_url_with_code)
++        except Exception:
++            logger.debug("Could not open browser for Codex login")
+     print("Waiting for sign-in... (press Ctrl+C to cancel)")
+     code_resp = _codex_poll_authorization_code(
+         issuer, device_auth_id=device_data["device_auth_id"], user_code=user_code,
+         poll_interval=device_data["interval"])
+     tokens = _codex_exchange_authorization_code(issuer, client_id, code_resp)
+-    # Return tokens for the caller to persist (never writes to ~/.codex/)
++    # The caller commits the completed login to the shared Codex store.
+     return {
+         "tokens": {
+             "access_token": tokens.get("access_token", ""),
+diff --git a/hermes_cli/auth_codex_browser.py b/hermes_cli/auth_codex_browser.py
+index 2915676292aec80dde5f52e087e9e78c9b31475d..5d75ff1707c0612a10f686b37519ea42b0255904 100644
+--- a/hermes_cli/auth_codex_browser.py
++++ b/hermes_cli/auth_codex_browser.py
+@@ -17,6 +17,7 @@ Derived from #97058 by @astraltrekkin, re-homed after the ``auth_codex.py`` spli
+ from __future__ import annotations
+ 
+ import hmac
++import os
+ import logging
+ import secrets
+ import webbrowser
+@@ -61,11 +62,13 @@ def _codex_login_flow(args: Any) -> str:
+ 
+ def codex_oauth_login(args: Any) -> dict[str, Any]:
+     """Run the Codex OAuth flow selected by *args*/config; port-busy browser attempts fall back."""
++    allow_browser = (not getattr(args, "no_browser", False)
++                     and os.getenv("HERMES_NO_BROWSER", "").strip().lower() not in {"1", "yes", "true", "on"})
+     from hermes_cli import auth as auth_mod  # late: ``hermes_cli.auth.<name>`` patches must intercept
+     if _codex_login_flow(args) == "browser":
+         try:
+             return _codex_browser_login(
+-                open_browser=not getattr(args, "no_browser", False),
++                open_browser=allow_browser,
+                 timeout_seconds=getattr(args, "timeout", None))
+         except AuthError as exc:
+             if exc.code != CODEX_BROWSER_PORT_BUSY_CODE:
+@@ -73,9 +76,9 @@ def codex_oauth_login(args: Any) -> dict[str, Any]:
+             print(_PORT_BUSY_NOTICE)
+             print()
+     print("Signing in to OpenAI Codex...")
+-    print("(Hermes creates its own session — won't affect Codex CLI or VS Code)")
++    print("(AiDiy Hermes shares this login with the Codex CLI)")
+     print()
+-    return auth_mod._codex_device_code_login()
++    return auth_mod._codex_device_code_login(open_browser=allow_browser)
+ 
+ 
+ def _codex_browser_authorize_url(*, redirect_uri: str, state: str, code_challenge: str) -> str:
+@@ -128,7 +131,7 @@ def _codex_browser_login(
+ 
+     print()
+     print("Signing in to OpenAI Codex (browser authorization)...")
+-    print("(Hermes creates its own session — won't affect Codex CLI or VS Code)")
++    print("(AiDiy Hermes shares this login with the Codex CLI)")
+     print()
+     print(f"Open this URL to authorize Hermes:\n  {auth_url}\n")
+     _print_loopback_ssh_hint(redirect_uri)
+diff --git a/hermes_cli/auth_commands.py b/hermes_cli/auth_commands.py
+index ef40783f5c94b00762e74026eb38c54b178a47c9..df6d9ae58d15444d03b085f4d22a04219dd7da90 100644
+--- a/hermes_cli/auth_commands.py
++++ b/hermes_cli/auth_commands.py
+@@ -5,6 +5,7 @@ from pm import install_hint
+ from hermes_cli.cli_output import line_input
+ 
+ import math
++import os
+ import sys
+ import time
+ from dataclasses import dataclass
+@@ -462,61 +463,56 @@ def _unsuppress_provider_sources(provider: str) -> None:
+ def _add_api_key_credential(args, provider: str, pool) -> PooledCredential:
+     # Through ``_ask``: a closed stdin or Ctrl-C/Ctrl-D at either prompt is "no answer", which
+     # ends on a clean exit with nothing saved, not a traceback.
+-    token = ((getattr(args, "api_key", None) or "").strip()
+-             or _ask("Paste your API key: ", masked_secret_prompt) or "")
+-    if not token:
+-        raise SystemExit("No API key provided.")
+-    default_label = f"api-key-{len(pool.entries()) + 1}"
+-    label = (getattr(args, "label", None) or "").strip()
+-    if not label and sys.stdin.isatty():
+-        label = _ask(f"Label (optional, default: {default_label}): ", line_input)
+-        if label is None:
+-            raise SystemExit("Cancelled; no credential added.")
+-    label = label or default_label
+-    entry = PooledCredential(
+-        provider=provider, id=uuid.uuid4().hex[:6], label=label, auth_type=AUTH_TYPE_API_KEY,
+-        priority=0, source=SOURCE_MANUAL, access_token=token, base_url=_provider_base_url(provider))
+-    entry = pool.add_entry(entry)
+-    print(f'Added {provider} credential #{len(pool.entries())}: "{label}"')
+-    return entry
++    raise SystemExit("API キーは _config/AiDiy_key.json に設定してください。")
+ 
+ 
+-def auth_add_command(args) -> None:
+-    provider = _typed_provider(getattr(args, "provider", ""))
+-    if dispatch_plugin_auth("add", args, provider):
+-        return
+-    configured_provider = _configured_provider_entry(provider)
+-    if not _is_known_provider(provider, configured_provider):
+-        raise _unknown_provider_exit(provider)
+-    if (error := plugin_missing_auth_handler_error(provider, "add")) is not None:
+-        raise error
+-    if configured_provider is not None:
+-        _migrate_legacy_custom_pool_key(provider, configured_provider["pool_key"])
++def _aidiy_auth_provider(args) -> str:
++    from hermes_cli.aidiy_credentials import ALIASES
++    name = str(getattr(args, "provider", "") or "").strip().lower()
++    return ALIASES.get(name, name)
+ 
+-    is_custom = provider.startswith(CUSTOM_POOL_PREFIX)
+-    requested_type = str(getattr(args, "auth_type", "") or "").strip().lower()
+-    if requested_type == "api-key":
+-        requested_type = AUTH_TYPE_API_KEY
+-    elif not requested_type:
+-        oauth_default = provider in _OAUTH_DEFAULT_PROVIDERS and not is_custom
+-        requested_type = AUTH_TYPE_OAUTH if oauth_default else AUTH_TYPE_API_KEY
+ 
+-    pool = load_pool(provider)
+-    if not is_custom:
+-        _unsuppress_provider_sources(provider)
+-
+-    wanted_priority = getattr(args, "priority", None)
++def auth_add_command(args) -> None:
++    """AiDiy では OAuth の保存先を共有 CLI に限定する。pool には複製しない。"""
++    provider = _aidiy_auth_provider(args)
++    if getattr(args, "api_key", None) is not None or getattr(args, "auth_type", None) in ("api-key", "api_key"):
++        raise SystemExit("API キーは _config/AiDiy_key.json に設定してください。")
++    if provider not in ("openai-codex", "grok_oauth"):
++        raise SystemExit("OAuth は openai-codex または grok_oauth を指定してください。"
++                         "API キーは _config/AiDiy_key.json で管理します。")
+     try:
+-        entry = _add_credential(args, provider, pool, requested_type)
+-    except auth_mod.AuthError as exc:
+-        # A denied / mismatched / timed-out OAuth login is a user-facing outcome, not a crash.
+-        raise SystemExit(f"Login failed: {auth_mod.format_auth_error(exc)}") from exc
+-    except CredentialNotSavedError as exc:
+-        raise SystemExit(str(exc)) from exc
+-    if wanted_priority is not None:
+-        placed_pool = load_pool(provider)
+-        moved = placed_pool.move_entry(entry.id, int(wanted_priority))
+-        _report_priority(provider, placed_pool, moved, int(wanted_priority), "Placed", "at")
++        if provider == "openai-codex":
++            creds = _codex_login(args)
++            auth_mod._save_codex_tokens(creds["tokens"], creds.get("last_refresh"))
++        else:
++            open_browser = (not getattr(args, "no_browser", False)
++                            and os.getenv("HERMES_NO_BROWSER", "").lower() not in {"1", "yes", "true", "on"}
++                            and not auth_mod._is_remote_session())
++            creds = auth_mod._xai_oauth_device_code_login(
++                timeout_seconds=getattr(args, "timeout", None) or 20.0, open_browser=open_browser)
++            auth_mod._save_grok_oauth_tokens(creds["tokens"], set_active=False)
++    except (auth_mod.AuthError, OSError, ValueError, KeyError) as exc:
++        raise SystemExit(f"{provider} の共有ログインに失敗しました。") from exc
++    print(f"{provider} の共有ログインを更新しました。")
++
++
++def _aidiy_auth_list(args) -> None:
++    from hermes_cli.aidiy_credentials import KEYS, read_config, valid_key
++    provider = _aidiy_auth_provider(args)
++    shared = {"openai-codex": auth_mod.get_codex_auth_status, "grok_oauth": auth_mod.get_grok_oauth_auth_status}
++    if provider and provider not in shared and provider not in KEYS:
++        raise SystemExit("対応する共有ログインまたは AiDiy の API 区分を指定してください。")
++    for name, check in shared.items():
++        if provider in ("", name):
++            state = "ログイン済み" if check().get("logged_in") else "未ログイン"
++            print(f"{name}  {state}")
++    if provider in shared:
++        return
++    config = read_config()
++    for name, field in KEYS.items():
++        if provider in ("", name):
++            state = "設定済み" if valid_key(config.get(field)) else "未設定"
++            print(f"{name}  {state}  (_config/AiDiy_key.json)")
+ 
+ 
+ def _add_credential(args, provider: str, pool, requested_type: str) -> PooledCredential:
+@@ -1102,8 +1098,24 @@ _AUTH_ACTIONS = {
+ 
+ 
+ def auth_command(args) -> None:
+-    handler = _AUTH_ACTIONS.get(getattr(args, "auth_action", ""))
+-    if handler is not None:
+-        handler(args)
+-    else:
+-        _interactive_auth()  # no subcommand
++    action = getattr(args, "auth_action", None) or "list"
++    provider = _aidiy_auth_provider(args)
++    if action in {"list", "status"}:
++        return _aidiy_auth_list(args)
++    if action == "add":
++        return auth_add_command(args)
++    if provider in {"openai-codex", "grok_oauth"}:
++        if action == "refresh":
++            resolve = (auth_mod.resolve_codex_runtime_credentials if provider == "openai-codex"
++                       else auth_mod.resolve_grok_oauth_runtime_credentials)
++            try:
++                resolve(force_refresh=True)
++            except (auth_mod.AuthError, OSError, ValueError) as exc:
++                raise SystemExit(f"{provider} の共有ログインを更新できません。") from exc
++            print(f"{provider} の共有ログインを更新しました。")
++            return
++        if action == "logout":
++            auth_mod.clear_provider_auth(provider)
++            print(f"{provider} の共有ログインからログアウトしました。")
++            return
++    raise SystemExit("API キーは _config/AiDiy_key.json で管理します。共有ログインの操作にはプロバイダーを指定してください。")
+diff --git a/hermes_cli/auth_xai.py b/hermes_cli/auth_xai.py
+index b49f531a8624ddf5a83c9c5898a4cddbf7eaa696..aecc7efb22662f025355e61b29884b516bc7c155 100644
+--- a/hermes_cli/auth_xai.py
++++ b/hermes_cli/auth_xai.py
+@@ -77,30 +77,8 @@ def _xai_oauth_state_has_usable_tokens(state: Optional[dict[str, Any]]) -> bool:
+ 
+ 
+ def _read_xai_oauth_tokens(*, _lock: bool = True) -> dict[str, Any]:
+-    from hermes_cli.auth import _load_global_auth_store
+-    state = _xai_oauth_state_from_store(_load_auth_store_maybe_locked(_lock))
+-    if not _xai_oauth_state_has_usable_tokens(state):
+-        global_state = _xai_oauth_state_from_store(_load_global_auth_store())
+-        if _xai_oauth_state_has_usable_tokens(global_state):
+-            state = global_state
+-    if not state:
+-        raise _xai_err(
+-            "No xAI OAuth credentials stored. Select xAI Grok OAuth (SuperGrok / Premium+) in `hermes model`.",
+-            "xai_auth_missing", relogin=True,
+-        )
+-    tokens = state.get("tokens")
+-    if not isinstance(tokens, dict):
+-        raise _xai_err(f"xAI OAuth state is missing tokens. {_RELOGIN}", "xai_auth_invalid_shape", relogin=True)
+-    access_token, refresh_token = _token_pair(tokens)
+-    for value, field in ((access_token, "access_token"), (refresh_token, "refresh_token")):
+-        if not value:
+-            raise _xai_err(
+-                f"xAI OAuth state is missing {field}. {_RELOGIN}", f"xai_auth_missing_{field}", relogin=True,
+-            )
+-    return {
+-        "tokens": tokens, "last_refresh": state.get("last_refresh"),
+-        "discovery": state.get("discovery") or {}, "redirect_uri": state.get("redirect_uri"),
+-    }
++    from hermes_cli.auth import _read_grok_oauth_tokens
++    return _read_grok_oauth_tokens(_lock=_lock)
+ 
+ 
+ def _write_through_xai_oauth_to_global_root(state: dict[str, Any]) -> None:
+@@ -135,33 +113,9 @@ def _save_xai_oauth_tokens(
+     last_refresh: Optional[str] = None, auth_mode: str = "oauth_device_code",
+     set_active: bool = True,
+ ) -> None:
+-    """Persist xAI OAuth tokens; *set_active* also promotes ``xai-oauth`` to ``active_provider``.
+-
+-    Pass ``set_active=False`` for side-tool bootstrap (TTS/setup, tools config, dashboard, refresh)
+-    so inference routing is unchanged.
+-    """
+-    from hermes_cli.auth import _auth_store_lock, _global_auth_file_path, _load_auth_store, _load_provider_state_with_source, _same_path, _save_auth_store, _store_provider_state, _utc_now_z, _write_through_xai_oauth_to_global_root
+-    if last_refresh is None:
+-        last_refresh = _utc_now_z()
+-    with _auth_store_lock():
+-        auth_store = _load_auth_store()
+-        # A profile lacking its own xai-oauth block reads root's grant via fallback; refreshing it
+-        # must write the rotated chain back to root or root keeps a revoked refresh token. Decide by
+-        # where the grant was resolved FROM (key presence lies: _store_provider_state creates it).
+-        state, source_path = _load_provider_state_with_source(auth_store, "xai-oauth")
+-        state = state if state is not None else {}
+-        state.update(tokens=tokens, last_refresh=last_refresh, auth_mode=auth_mode)
+-        if discovery:
+-            state["discovery"] = discovery
+-        if redirect_uri:
+-            state["redirect_uri"] = redirect_uri
+-        global_root = _global_auth_file_path()
+-        if source_path is not None and global_root is not None and _same_path(source_path, global_root):
+-            # Root-only write-back: a profile copy would shadow root and disable write-through.
+-            _write_through_xai_oauth_to_global_root(state)
+-        else:
+-            _store_provider_state(auth_store, "xai-oauth", state, set_active=set_active)
+-            _save_auth_store(auth_store)
++    from hermes_cli.auth import _save_grok_oauth_tokens
++    _save_grok_oauth_tokens(tokens, discovery=discovery, redirect_uri=redirect_uri,
++                            last_refresh=last_refresh, auth_mode=auth_mode, set_active=set_active)
+ 
+ 
+ def _xai_jwt_exp(access_token: Any) -> Optional[float]:
+@@ -524,14 +478,7 @@ def _quarantine_xai_oauth_tokens(exc: AuthError) -> None:
+ 
+ 
+ def _xai_oauth_inference_base_url() -> str:
+-    """Singleton/refresh inference URL, from the same profile-scoped, ``model.base_url``-aware source as
+-    pool rows so a token refresh never moves an active route (staging.x.ai, scoped escape hatch)."""
+-    from hermes_cli.runtime_provider import pool_row_route_override  # runtime_provider imports hermes_cli.auth
+-    try:
+-        return pool_row_route_override("xai-oauth", "") or DEFAULT_XAI_OAUTH_BASE_URL
+-    except Exception:
+-        logger.debug("xAI OAuth route override lookup failed; using the Grok proxy default", exc_info=True)
+-        return DEFAULT_XAI_OAUTH_BASE_URL
++    return DEFAULT_XAI_OAUTH_BASE_URL
+ 
+ 
+ def resolve_xai_oauth_runtime_credentials(
+@@ -539,7 +486,7 @@ def resolve_xai_oauth_runtime_credentials(
+     refresh_skew_seconds: Optional[int] = None,
+     expected_access_token: Optional[str] = None,
+ ) -> dict[str, Any]:
+-    from hermes_cli.auth import _auth_store_lock, _is_terminal_xai_oauth_refresh_error, _refresh_xai_oauth_tokens
++    from hermes_cli.auth import _grok_auth_store_lock, _refresh_xai_oauth_tokens
+ 
+     def _should_refresh(data: dict[str, Any]) -> bool:
+         access_token = _clean(data["tokens"].get("access_token"))
+@@ -555,7 +502,7 @@ def resolve_xai_oauth_runtime_credentials(
+     tokens = dict(data["tokens"])
+     refresh_timeout_seconds = env_float("HERMES_XAI_REFRESH_TIMEOUT_SECONDS", 20)
+     if _should_refresh(data):
+-        with _auth_store_lock(timeout_seconds=max(float(AUTH_LOCK_TIMEOUT_SECONDS), refresh_timeout_seconds + 5.0)):
++        with _grok_auth_store_lock(timeout_seconds=max(float(AUTH_LOCK_TIMEOUT_SECONDS), refresh_timeout_seconds + 5.0)):
+             # Re-read under the lock: a concurrent caller may already have rotated the grant.
+             data = _read_xai_oauth_tokens(_lock=False)
+             tokens = dict(data["tokens"])
+@@ -571,21 +518,15 @@ def resolve_xai_oauth_runtime_credentials(
+                 token_endpoint = _xai_resolve_token_endpoint(
+                     discovery.get("token_endpoint") if isinstance(discovery, dict) else None, refresh_timeout_seconds,
+                 )
+-                try:
+-                    tokens = _refresh_xai_oauth_tokens(
+-                        tokens, token_endpoint=token_endpoint, redirect_uri=_clean(data.get("redirect_uri")),
+-                        timeout_seconds=refresh_timeout_seconds,
+-                    )
+-                except AuthError as exc:
+-                    if _is_terminal_xai_oauth_refresh_error(exc):
+-                        _quarantine_xai_oauth_tokens(exc)
+-                    raise
+-
++                tokens = _refresh_xai_oauth_tokens(
++                    tokens, token_endpoint=token_endpoint, redirect_uri=_clean(data.get("redirect_uri")),
++                    timeout_seconds=refresh_timeout_seconds,
++                )
+     return {
+         "provider": "xai-oauth",
+         "base_url": _xai_oauth_inference_base_url(),
+         "api_key": _clean(tokens.get("access_token")),
+-        "source": "hermes-auth-store",
++        "source": "grok-cli",
+         "last_refresh": data.get("last_refresh"),
+         # Display only; auth.json may still carry a legacy ``oauth_pkce`` label.
+         "auth_mode": "oauth_device_code",
+@@ -607,12 +548,12 @@ def _login_xai_oauth(args, pconfig: ProviderConfig, *, force_new_login: bool = F
+ 
+     print()
+     print("Signing in to xAI Grok OAuth (SuperGrok / Premium+)...")
+-    print("(Hermes creates its own local OAuth session)")
++    print("(AiDiy Hermes shares the Grok CLI login)")
+     print()
+ 
+     timeout_seconds = float(getattr(args, "timeout", None) or 20.0)
+     open_browser = not getattr(args, "no_browser", False)
+-    if _is_remote_session():
++    if _is_remote_session() or os.getenv("HERMES_NO_BROWSER", "").strip().lower() in {"1", "yes", "true", "on"}:
+         open_browser = False
+ 
+     creds = _xai_oauth_device_code_login(timeout_seconds=timeout_seconds, open_browser=open_browser)
+@@ -717,33 +658,9 @@ def _dict_get(obj: Any, key: str) -> Any:
+ 
+ 
+ def has_xai_credentials() -> bool:
+-    """Cheap probe: True when xAI credentials are *likely* usable.
+-
+-    Deliberately avoids :func:`resolve_xai_http_credentials` (disk locks, OAuth network
+-    refresh) — hot-paint callers and ``WebSearchProvider.is_available()`` must not do network
+-    I/O. Checks, fast-to-slow: ``XAI_API_KEY``; ``providers.xai-oauth.tokens.access_token`` in
+-    ``auth.json``; any ``credential_pool.xai-oauth`` entry with an ``access_token`` (pool-only
+-    multi-account grants never write the providers singleton). Returns False on any exception
+-    so a corrupted auth store can't block other availability scans.
+-    """
+-    from agent.secret_scope import get_secret
+-
+-    if (get_secret("XAI_API_KEY", "") or "").strip():
+-        return True
+     try:
+-        from hermes_constants import get_hermes_home
+-        auth_path = get_hermes_home() / "auth.json"
+-        if not auth_path.exists():
+-            return False
+-        store = json.loads(auth_path.read_text(encoding="utf-8-sig"))
+-        tokens = _dict_get(_dict_get(_dict_get(store, "providers"), "xai-oauth"), "tokens")
+-        if str(_dict_get(tokens, "access_token") or "").strip():
+-            return True
+-        entries = _dict_get(_dict_get(store, "credential_pool"), "xai-oauth")
+-        return isinstance(entries, list) and any(
+-            isinstance(e, dict) and str(e.get("access_token", "") or "").strip() for e in entries
+-        )
+-    except Exception:
++        return bool(_read_xai_oauth_tokens(_lock=False)["tokens"]["access_token"])
++    except (AuthError, OSError):
+         return False
+ 
+ 
+diff --git a/hermes_cli/runtime_provider.py b/hermes_cli/runtime_provider.py
+index 52303a4a9d4903f64a5a7e6bb4def3808538d5b0..a785c9667a06605370fe06a731ea07c1e8d7d90d 100644
+--- a/hermes_cli/runtime_provider.py
++++ b/hermes_cli/runtime_provider.py
+@@ -1392,49 +1392,24 @@ def _openrouter_fallback(requested_provider, explicit_api_key, explicit_base_url
+ 
+ def resolve_runtime_provider(*, requested: Optional[str] = None, explicit_api_key: Optional[str] = None,
+                              explicit_base_url: Optional[str] = None, target_model: Optional[str] = None) -> dict[str, Any]:
+-    """Resolve runtime provider credentials for agent execution. Ladder (order is behavior — each
+-    rung returns or raises, else falls to the next):
+-      1. disabled-provider guard (``providers.<name>.enabled: false``)
+-      2. requested-name shortcuts: moa, anthropic@azure, azure-foundry, vertex
+-      3. named custom provider / llamacpp alias / bare-custom direct alias
+-      4. local-endpoint bypass (no explicit creds, config base_url at a non-cloud host)
+-      5. ``auth.resolve_provider`` → explicit --api-key/--base-url path
+-      6. credential pool (OpenRouter pool only without custom endpoint/override)
+-      7. OAuth specs (nous/codex/xai/qwen; "auto" swallows AuthError, logs, and stamps it on a
+-         keyless fallback as ``auth_error``) → minimax-oauth
+-         → external-process → anthropic env → bedrock → registry api_key providers
+-      8. OpenRouter / bare-custom fallback
+-      9. ``model.openai_runtime`` overlay (openai/openai-codex, named custom providers): rewrites the picked rung's
+-         api_mode to ``codex_app_server``; the rung's credential/endpoint is then not used
+-    target_model overrides model_cfg["default"] when computing provider-specific api_mode (e.g.
+-    OpenCode Zen/Go where different models route through different API surfaces)."""
++    """AiDiy の共通キーまたは共有ログインを使う。自動でプラグインやキーを補完しない。"""
++    from hermes_cli.aidiy_credentials import ALIASES, api_runtime
+     requested_provider = resolve_requested_provider(requested)
+-    from hermes_cli.left_core_migration import recover_for_provider
+-    recover_for_provider(requested_provider)  # a provider whose plugin left core: install it before resolving
+-    _raise_if_provider_disabled(requested_provider)
+-    # Same alias expansion the auxiliary client applies, so ``provider: openai`` means one thing on
+-    # every path (background review, curator, MoA slots, delegation) instead of "Unknown provider".
+-    # The pre-expansion name is what the codex_app_server overlay judges: ``openai`` is eligible,
+-    # the anonymous ``custom`` it expands to is not.
+-    requested_alias = requested_provider
+-    requested_provider, explicit_base_url = expand_direct_api_alias(requested_provider, explicit_base_url)
+-    _raise_if_local_alias_missing_endpoint(requested_provider, explicit_base_url)
+-    runtime = next(r for r in _ladder_rungs(requested_provider, explicit_api_key, explicit_base_url, target_model) if r)
+-    _raise_for_credentialless_bare_custom(requested_provider, runtime)
+-    # model.openai_runtime is applied ONCE, after the ladder: every rung (pool, OAuth store,
+-    # explicit --api-key/--base-url, env key) hardcodes the wire api_mode for openai/openai-codex,
+-    # so applying the opt-in inside one rung left the others on codex_responses (#115169).
+-    api_mode = _maybe_apply_codex_app_server_runtime(
+-        provider=runtime.get("provider", ""), api_mode=runtime.get("api_mode", ""), model_cfg=_get_model_config(),
+-        requested_provider=requested_alias)
+-    if api_mode != runtime.get("api_mode"):
+-        logger.info("model.openai_runtime=codex_app_server overrides the %s runtime (source=%s); its credential/endpoint "
+-                    "is not used — the app-server authenticates with its own login", runtime.get("provider"), runtime.get("source"))
+-    runtime["api_mode"] = api_mode
+-    from hermes_cli.runtime_provider_missing_key import raise_if_declared_key_missing
+-    raise_if_declared_key_missing(requested_provider, runtime, _get_model_config(), _FROZEN_RUNTIME_CONFIG.get(),
+-                                  explicit_api_key=explicit_api_key)
+-    return runtime
++    selected = ALIASES.get(requested_provider, requested_provider)
++    if selected in {"auto", ""}:
++        from hermes_cli.auth import get_codex_auth_status
++        if get_codex_auth_status().get("logged_in"):
++            selected = "openai-codex"
++    if selected in {"openai-codex", "grok_oauth"}:
++        creds = (resolve_codex_runtime_credentials() if selected == "openai-codex"
++                 else resolve_xai_oauth_runtime_credentials())
++        return {"provider": creds.get("provider", selected), "api_mode": "codex_responses",
++                "base_url": creds.get("base_url", "").rstrip("/"),
++                "api_key": creds.get("api_key", ""), "source": creds.get("source", "shared-login"),
++                "last_refresh": creds.get("last_refresh"), "requested_provider": requested_provider}
++    if selected in {"copilot-acp", "copilot"} and _is_external_process_provider(selected):
++        return _resolve_external_process_runtime(selected, requested_provider)
++    return api_runtime(selected, explicit_base_url, explicit_api_key)
+ 
+ 
+ def _raise_for_credentialless_bare_custom(requested_provider: str, runtime: dict[str, Any]) -> None:
+diff --git a/hermes_cli/subcommands/auth.py b/hermes_cli/subcommands/auth.py
+index 9659a9a37c59965185646d2059de12008b9b1342..b51dfe1929597de94952fd665ecc9c04efab3370 100644
+--- a/hermes_cli/subcommands/auth.py
++++ b/hermes_cli/subcommands/auth.py
+@@ -2,29 +2,19 @@
+ 
+ from __future__ import annotations
+ 
++import argparse
+ from typing import Callable
+ 
+ 
+ def build_auth_parser(subparsers, *, cmd_auth: Callable) -> None:
+     """Attach the ``auth`` subcommand to ``subparsers``."""
+-    auth_parser = subparsers.add_parser("auth", help="Manage pooled provider credentials")
++    auth_parser = subparsers.add_parser("auth", help="AiDiy の設定状況・共有ログインを管理")
+     auth_subparsers = auth_parser.add_subparsers(dest="auth_action")
+-    auth_add = auth_subparsers.add_parser("add", help="Add a pooled credential")
+-    auth_add.add_argument(
+-        "provider", help="Provider id (for example: anthropic, openai-codex, openrouter)")
+-    auth_add.add_argument(
+-        "--type", dest="auth_type", choices=["oauth", "api-key", "api_key"],
+-        help="Credential type to add")
+-    auth_add.add_argument("--label", help="Optional display label")
+-    auth_add.add_argument(
+-        "--priority", type=int,
+-        help="Place the new credential at this priority (0 = tried first under fill_first); "
+-             "appends last when omitted")
+-    auth_add.add_argument("--api-key", help="API key value (otherwise prompted securely)")
+-    auth_add.add_argument("--portal-url", help="Nous portal base URL")
+-    auth_add.add_argument("--inference-url", help="Nous inference base URL")
+-    auth_add.add_argument("--client-id", help="OAuth client id")
+-    auth_add.add_argument("--scope", help="OAuth scope override")
++    auth_add = auth_subparsers.add_parser("add", help="Codex / Grok CLI と共有する OAuth ログイン")
++    auth_add.add_argument("provider", help="openai-codex または grok_oauth")
++    auth_add.add_argument("--type", dest="auth_type", choices=["oauth"], help=argparse.SUPPRESS)
++    # 値を argparse の「未知の引数」エラーに含めない。
++    auth_add.add_argument("--api-key", help=argparse.SUPPRESS)
+     auth_add.add_argument(
+         "--no-browser", action="store_true", help="Do not auto-open a browser for OAuth login")
+     auth_add.add_argument(
+@@ -36,45 +26,12 @@ def build_auth_parser(subparsers, *, cmd_auth: Callable) -> None:
+         "--force-consent", action="store_true",
+         help="Force the OAuth consent prompt to issue a fresh refresh token")
+     auth_add.add_argument("--timeout", type=float, help="OAuth/network timeout in seconds")
+-    auth_add.add_argument(
+-        "--insecure", action="store_true", help="Disable TLS verification for OAuth login")
+-    auth_add.add_argument("--ca-bundle", help="Custom CA bundle for OAuth login")
+-    auth_list = auth_subparsers.add_parser("list", help="List pooled credentials")
+-    auth_list.add_argument("provider", nargs="?", help="Optional provider filter")
+-    auth_remove = auth_subparsers.add_parser(
+-        "remove", help="Remove a pooled credential by index, id, or label")
+-    auth_remove.add_argument("provider", help="Provider id")
+-    auth_remove.add_argument("target", help="Credential index, entry id, or exact label")
+-    auth_reset = auth_subparsers.add_parser(
+-        "reset", help="Clear exhaustion status for a provider's credentials (all, or one target)")
+-    auth_reset.add_argument("provider", help="Provider id")
+-    auth_reset.add_argument(
+-        "target", nargs="?",
+-        help="Optional credential index, entry id, or exact label; clears every credential when omitted")
+-    auth_priority = auth_subparsers.add_parser(
+-        "priority", help="Move a pooled credential to a priority (0 = tried first under fill_first)")
+-    auth_priority.add_argument("provider", help="Provider id")
+-    auth_priority.add_argument("target", help="Credential index, entry id, or exact label")
+-    auth_priority.add_argument("priority", type=int, help="New priority; others are renumbered")
+-    auth_refresh = auth_subparsers.add_parser(
+-        "refresh", help="Refresh a pooled OAuth credential's tokens and clear its cooldown")
+-    auth_refresh.add_argument("provider", help="Provider id")
+-    auth_refresh.add_argument(
+-        "target", nargs="?",
+-        help="Credential index, entry id, or exact label (required when the pool holds more than one)")
+-    auth_status = auth_subparsers.add_parser("status", help="Show auth status for a provider")
+-    auth_status.add_argument("provider", help="Provider id")
+-    auth_logout = auth_subparsers.add_parser(
+-        "logout", help="Log out a provider and clear stored auth state")
+-    auth_logout.add_argument("provider", help="Provider id")
+-    auth_logout.add_argument("--sub", help="Target account subject ID (for multi-account providers)")
+-    auth_disconnect = auth_subparsers.add_parser(
+-        "disconnect", help="Revoke provider account access and clear local credentials")
+-    auth_disconnect.add_argument("provider", help="Provider id")
+-    auth_disconnect.add_argument("--sub", help="Target account subject ID (for multi-account providers)")
+-    auth_upgrade = auth_subparsers.add_parser(
+-        "upgrade", help="Sign in with a Nous account, keeping your connectors")
+-    auth_upgrade.add_argument(
+-        "--no-browser", action="store_true", help="Do not auto-open a browser for sign-in")
+-    auth_upgrade.add_argument("--timeout", type=float, help="Network timeout in seconds")
++    auth_list = auth_subparsers.add_parser("list", help="共有ログインと API キーの設定状況を表示")
++    auth_list.add_argument("provider", nargs="?", help="プロバイダー名")
++    for action, description in [
++        ("status", "設定状況を表示"), ("refresh", "共有ログインを更新"),
++        ("logout", "共有ログインからログアウト（Codex / Grok CLI にも反映）"),
++    ]:
++        command = auth_subparsers.add_parser(action, help=description)
++        command.add_argument("provider", help="プロバイダー名")
+     auth_parser.set_defaults(func=cmd_auth)

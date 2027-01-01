@@ -15,7 +15,7 @@
 cli_main.py の process_command()
   → hermes_cli/commands.py の resolve_command(name)
     → COMMAND_REGISTRY から CommandDef を検索（正規名 + alias）
-  → 正規名で分岐処理
+  → AiDiy の /model や外部 CLI 委譲、hermes_cli/cli_commands_mixin.py 等の個別処理へ分岐
 ```
 
 `COMMAND_REGISTRY` は `CommandDef` dataclass のリストです。
@@ -30,7 +30,7 @@ cli_main.py の process_command()
 
 | 目的 | コマンド |
 |------|----------|
-| 会話を作り直す・履歴を確認する | `/new`、`/history` |
+| 会話を作り直す・履歴を確認する | `/new`、`/history`、`/title`、`/resume` |
 | モデル・設定を確認する | `/model`、`/config`、`/status` |
 | やり直し・分岐 | `/retry`、`/undo`、`/branch` |
 | ツール・スキル | `/tools`、`/toolsets`、`/skills` |

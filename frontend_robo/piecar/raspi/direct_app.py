@@ -14,7 +14,7 @@ def adjust(sensor, motion):
     # sensor は S距離cm,ライン5点#。取得できない値は -- と - で届く。
     # block は追加で禁止する方向（F/B/T/U/L/R）。pwm は上限で、増速や発進はできない。
     distance, lines = sensor[1:-1].split(",")
-    note = "ライン検出・ごく低速" if "1" in lines else ""
+    note = "ライン未取得・微速" if "-" in lines else "ライン検出・微速" if "1" in lines else ""
     if distance != "--" and 0 < float(distance) <= 2:
         note = "前方2cm以内"
     return {"block": "", "pwm": 100, "note": note}

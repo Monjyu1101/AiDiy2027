@@ -1,0 +1,116 @@
+diff --git a/LICENSE b/LICENSE
+index 84a048b9045e3c033b64f816af23a8cfde001e06..aec5ce50f4b1c7d6b0723fd3274698a78da9f530 100644
+--- a/LICENSE
++++ b/LICENSE
+@@ -1,5 +1,6 @@
+ MIT License
+
++Copyright (c) 2025 Mario Zechner
+ Copyright (c) 2026 Earendil Inc.
+
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+diff --git a/package-lock.json b/package-lock.json
+index 2b21f96fc3cbe93c405c3f35fe7c3ceb373d4202..1be2933bb3056c0ab2229c21608c7fa7731b6089 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -8085,6 +8085,7 @@
+ 			"license": "MIT",
+ 			"dependencies": {
+ 				"get-east-asian-width": "1.6.0",
++				"ignore": "7.0.8",
+ 				"marked": "18.0.11",
+ 				"marked-cjk-friendly": "0.1.2"
+ 			},
+diff --git a/package.json b/package.json
+index a99e95e83b9be70b219a9de5c3ebb30fbd2dba48..b99123a3830df99488a968ab1358ad53166c3adf 100644
+--- a/package.json
++++ b/package.json
+@@ -11,7 +11,7 @@
+ 	],
+ 	"scripts": {
+ 		"clean": "npm run clean --workspaces --if-present",
+-		"build": "node scripts/git-hooks.mjs && cd packages/telemetry && npm run build && cd ../schema && npm run build && cd ../chord && npm run build && cd ../tui && npm run build && cd ../codemode && npm run build && cd ../mcp && npm run build && cd ../ai && npm run build && cd ../durable && npm run build && cd ../env && npm run build && cd ../agent && npm run build && cd ../coding-agent && npm run build",
++		"build": "cd packages/telemetry && npm run build && cd ../schema && npm run build && cd ../chord && npm run build && cd ../tui && npm run build && cd ../codemode && npm run build && cd ../mcp && npm run build && cd ../ai && npm run build && cd ../durable && npm run build && cd ../env && npm run build && cd ../agent && npm run build && cd ../coding-agent && npm run build",
+ 		"build:offline": "cd packages/telemetry && npm run build && cd ../schema && npm run build && cd ../chord && npm run build && cd ../tui && npm run build && cd ../codemode && npm run build && cd ../mcp && npm run build && cd ../ai && npm run build:offline && cd ../durable && npm run build && cd ../env && npm run build && cd ../agent && npm run build && cd ../coding-agent && npm run build",
+ 		"build:native:darwin": "npm --prefix packages/tui run build:native:darwin",
+ 		"build:native:linux": "npm --prefix packages/tui run build:native:linux",
+@@ -56,8 +56,7 @@
+ 		"release:patch": "node scripts/release.mjs patch",
+ 		"release:minor": "node scripts/release.mjs minor",
+ 		"release:major": "node scripts/release.mjs major",
+-		"release:fix-links": "node scripts/release-notes.mjs fix-github-releases",
+-		"prepare": "node scripts/git-hooks.mjs"
++		"release:fix-links": "node scripts/release-notes.mjs fix-github-releases"
+ 	},
+ 	"devDependencies": {
+ 		"@biomejs/biome": "2.3.5",
+diff --git a/packages/coding-agent/install-lock/package-lock.json b/packages/coding-agent/install-lock/package-lock.json
+index b8b2672dd591546976b6e0c27bcbd6d0f6290d1f..a43229288b69e623dfb07a2943699280bf484ba8 100644
+--- a/packages/coding-agent/install-lock/package-lock.json
++++ b/packages/coding-agent/install-lock/package-lock.json
+@@ -525,6 +525,7 @@
+ 			"license": "MIT",
+ 			"dependencies": {
+ 				"get-east-asian-width": "1.6.0",
++				"ignore": "7.0.8",
+ 				"marked": "18.0.11",
+ 				"marked-cjk-friendly": "0.1.2"
+ 			},
+diff --git a/packages/durable/test-workers/vitest.config.ts b/packages/durable/test-workers/vitest.config.ts
+index 3575de4bd159d2b0ff0afe8d29bf587ed7860250..dba4f53127ef98bed8d9a0ee3cb94f4b68fc8d06 100644
+--- a/packages/durable/test-workers/vitest.config.ts
++++ b/packages/durable/test-workers/vitest.config.ts
+@@ -1,7 +1,7 @@
+ import { fileURLToPath } from "node:url";
+ import { cloudflareTest } from "@cloudflare/vitest-plugin";
+ import { defineConfig } from "vitest/config";
+-import { encodeRgba, initPhoton } from "../test/image-fixtures.ts";
++import { encodeRgba, initPhoton } from "./image-fixtures.ts";
+
+ const source = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+
+diff --git a/packages/tui/package.json b/packages/tui/package.json
+index 81163718c7c9b6605df9d4ebcdcd34579bf7723f..27e11916246662837357b3704fc74c2184ea91a5 100644
+--- a/packages/tui/package.json
++++ b/packages/tui/package.json
+@@ -53,6 +53,7 @@
+ 	"types": "./dist/index.d.ts",
+ 	"dependencies": {
+ 		"get-east-asian-width": "1.6.0",
++		"ignore": "7.0.8",
+ 		"marked": "18.0.11",
+ 		"marked-cjk-friendly": "0.1.2"
+ 	},
+diff --git a/scripts/local-package-install.test.mjs b/scripts/local-package-install.test.mjs
+index 196dc7796b4905cdc8c91c928d60b7b3ebd1ecfb..aaa62b12e9e075396252b7a67b37eacbef9b9c58 100644
+--- a/scripts/local-package-install.test.mjs
++++ b/scripts/local-package-install.test.mjs
+@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
+ import { parse } from "yaml";
+ import { installConsumer, smokeTestNpmConsumer, wireConsumer } from "./local-package-install.mjs";
+ import { produceArtifactSet } from "./package-artifacts.mjs";
++import { execNpmSync } from "./npm-command.mjs";
+
+ function writePackage(directory, manifest, files) {
+ 	mkdirSync(directory, { recursive: true });
+@@ -99,7 +100,7 @@ test("wires multiple direct packages without registry fallbacks", (t) => {
+ 		consumerDirectory,
+ 		packageNames: ["@pi-package-test/target", "@pi-package-test/second"],
+ 	});
+-	execFileSync("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: consumerDirectory, stdio: "pipe" });
++	execNpmSync(["install", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: consumerDirectory, stdio: "pipe" });
+
+ 	const manifest = JSON.parse(readFileSync(join(consumerDirectory, "package.json"), "utf8"));
+ 	assert.match(manifest.dependencies["@pi-package-test/target"], /^file:/);
+diff --git a/tsconfig.json b/tsconfig.json
+index fae58e755ab801fc64906cf6743d016a83469920..1df71b5ba30b382851423626d5d654531ad81f09 100644
+--- a/tsconfig.json
++++ b/tsconfig.json
+@@ -70,6 +70,6 @@
+ 			"@earendil-works/pi-agent-old/*": ["./packages/agent-old/src/*"]
+ 		}
+ 	},
+-	"include": ["scripts/model-catalog-protocol.ts", "scripts/model-catalog-protocol.test.ts", "packages/*/src/**/*", "packages/*/test/**/*", "packages/ai/catalog/**/*", "packages/durable/test-workers/**/*", "packages/coding-agent/examples/**/*", "packages/agent/examples/**/*"],
++	"include": ["aidiy/**/*.ts", "scripts/model-catalog-protocol.ts", "scripts/model-catalog-protocol.test.ts", "packages/*/src/**/*", "packages/*/test/**/*", "packages/ai/catalog/**/*", "packages/durable/test-workers/**/*", "packages/coding-agent/examples/**/*", "packages/agent/examples/**/*"],
+ 	"exclude": ["**/dist/**", "packages/coding-agent/examples/extensions/**", "packages/coding-agent/test/suite/regressions/8261-subagent-project-trust.test.ts", "packages/coding-agent/test/subagent-extension.test.ts"]
+ }

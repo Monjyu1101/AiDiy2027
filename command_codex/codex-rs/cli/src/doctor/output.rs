@@ -488,7 +488,12 @@ fn write_footer(out: &mut String, options: HumanOutputOptions) {
 }
 
 fn header_suffix(report: &DoctorReport) -> String {
-    let version = format!("v{}", report.codex_version);
+    // Label this AiDiy build only. A report from another version keeps its own identity.
+    let version = if report.codex_version == env!("CARGO_PKG_VERSION") {
+        codex_login::aidiy_settings::AIDIY_DISPLAY_VERSION.to_string()
+    } else {
+        format!("v{}", report.codex_version)
+    };
     report
         .checks
         .iter()
@@ -1891,6 +1896,14 @@ Run codex doctor without --summary for detailed diagnostics.
     #[test]
     fn redact_detail_preserves_missing_env_diagnostics() {
         for prefix in ["env var", "bearer token env var", "header env var"] {
+            // Assemble synthetic IDs at runtime to avoid credential-shaped source literals.
+            for key_prefix in ["AKIA", "ASIA"] {
+                let variable = format!("{key_prefix}{}", "X".repeat(16));
+                assert_eq!(
+                    redact_detail(&format!("demo-server: {prefix} {variable} is not set")),
+                    format!("demo-server: {prefix} <redacted> is not set")
+                );
+            }
             for (variable, expected) in [
                 ("DOCS_TOKEN", "DOCS_TOKEN"),
                 ("docs_token", "docs_token"),
@@ -1899,8 +1912,6 @@ Run codex doctor without --summary for detailed diagnostics.
                 ("sk-proj-SYNTHETIC_CREDENTIAL", "<redacted>"),
                 ("ghp_SYNTHETIC_CREDENTIAL", "<redacted>"),
                 ("github_pat_SYNTHETIC_CREDENTIAL", "<redacted>"),
-                ("AKIAABCDEFGHIJKLMNOP", "<redacted>"),
-                ("ASIAABCDEFGHIJKLMNOP", "<redacted>"),
                 ("eyJhbGciOiJIUzI1NiJ9.synthetic.signature", "<redacted>"),
             ] {
                 assert_eq!(

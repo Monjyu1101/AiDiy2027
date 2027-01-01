@@ -273,13 +273,13 @@ describe('<AppHeader />', () => {
 
   it('draws AiDiy with one-column letter spacing and keeps the Gemini chevron', async () => {
     const { lastFrame, waitUntilReady, unmount } = await renderWithProviders(
-      <AppHeader version="0.75.0+aidiy" />,
+      <AppHeader version="0.76.0 (2026.12.31) + AiDiy" />,
       { uiState: { terminalWidth: 120 } },
     );
     await waitUntilReady();
 
     const frame = lastFrame();
-    expect(frame).toContain('Gemini CLI v0.75.0+aidiy');
+    expect(frame).toContain('Gemini CLI 0.76.0 (2026.12.31) + AiDiy');
     for (const row of [
       ' ##    ###        ',
       '#  # # #  # # #  #',
@@ -297,7 +297,7 @@ describe('<AppHeader />', () => {
     'keeps the AiDiy logo and version on separate lines at %i columns',
     async (terminalWidth) => {
       const { lastFrame, waitUntilReady, unmount } = await renderWithProviders(
-        <AppHeader version="0.75.0+aidiy" showDetails={false} />,
+        <AppHeader version="0.76.0 (2026.12.31) + AiDiy" showDetails={false} />,
         { uiState: { terminalWidth } },
       );
       await waitUntilReady();
@@ -306,8 +306,9 @@ describe('<AppHeader />', () => {
       const lastChevronRow = lines.findIndex((line) =>
         line.includes('#  # # ###  # ##'),
       );
-      const versionRow = lines.findIndex((line) =>
-        line.includes('Gemini CLI v0.75.0+aidiy'),
+      const versionRow = lines.findIndex((line) => line.includes('Gemini CLI'));
+      expect(lines.slice(versionRow).join(' ').replace(/\s+/g, ' ')).toContain(
+        'Gemini CLI 0.76.0 (2026.12.31) + AiDiy',
       );
       expect(lastChevronRow).toBeGreaterThanOrEqual(0);
       expect(versionRow).toBeGreaterThan(lastChevronRow);
@@ -317,14 +318,16 @@ describe('<AppHeader />', () => {
 
   it('retains AiDiy and the chevron when the pixel logo cannot fit', async () => {
     const { lastFrame, waitUntilReady, unmount } = await renderWithProviders(
-      <AppHeader version="0.75.0+aidiy" showDetails={false} />,
+      <AppHeader version="0.76.0 (2026.12.31) + AiDiy" showDetails={false} />,
       { uiState: { terminalWidth: 26 } },
     );
     await waitUntilReady();
 
     const frame = lastFrame();
     expect(frame).toContain('AiDiy >');
-    expect(frame).toContain('Gemini CLI');
+    expect(frame.replace(/\s+/g, ' ')).toContain(
+      'Gemini CLI 0.76.0 (2026.12.31) + AiDiy',
+    );
     expect(frame).not.toMatch(/[#█]/);
     unmount();
   });

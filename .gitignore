@@ -243,7 +243,7 @@ command_pi/packages/ai/src/providers/data/
 !command_codex/codex-rs/http-client/tests/fixtures/*.pem
 !command_codex/codex-rs/vendor/bubblewrap/packaging/bubblewrap.spec
 !command_codex/codex-rs/windows-sandbox-rs/codex-windows-sandbox-setup.manifest
-!command_pi/apps/p2/plugins/logs/
+!command_pi/apps/roam-windows/Pi/app.manifest
 !command_pi/packages/env/
 !command_pi/packages/durable/src/env/
 !command_pi/packages/coding-agent/examples/extensions/doom-overlay/doom/build/

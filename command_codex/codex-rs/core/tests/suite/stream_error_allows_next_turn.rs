@@ -90,6 +90,7 @@ async fn continue_after_stream_error() {
         location: None,
         credential_file: None,
         include_internal_metadata: false,
+        aidiy_local_catalog: false,
     };
 
     let TestCodex { codex, .. } = test_codex()

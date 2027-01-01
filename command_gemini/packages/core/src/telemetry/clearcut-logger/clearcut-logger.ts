@@ -71,6 +71,7 @@ import {
 import { ASK_USER_TOOL_NAME } from '../../tools/tool-names.js';
 import { FixedDeque } from 'mnemonist';
 import { GIT_COMMIT_INFO, CLI_VERSION } from '../../generated/git-commit.js';
+import { aidiyClientVersion } from '../../utils/version.js';
 import {
   IDE_DEFINITIONS,
   detectIdeFromEnv,
@@ -432,7 +433,7 @@ export class ClearcutLogger {
       },
       {
         gemini_cli_key: EventMetadataKey.GEMINI_CLI_VERSION,
-        value: CLI_VERSION,
+        value: aidiyClientVersion(CLI_VERSION),
       },
       {
         gemini_cli_key: EventMetadataKey.GEMINI_CLI_GIT_COMMIT_HASH,

@@ -51,10 +51,11 @@ impl StartupDraftPump {
                     // Text may still follow a deferred newline, but a fresh Enter
                     // can confirm the visible draft once its paste window closes.
                     if started_at.elapsed() <= STARTUP_PASTE_NEWLINE_TIMEOUT
-                        && self
-                            .bottom_pane
-                            .composer_paste_deadline()
-                            .is_none_or(|deadline| Instant::now().into_std() <= deadline)
+                        && (self.submission_pending
+                            || self
+                                .bottom_pane
+                                .composer_paste_deadline()
+                                .is_none_or(|deadline| Instant::now().into_std() <= deadline))
                     {
                         newlines.push(if *code == KeyCode::Tab { '\t' } else { '\n' });
                         self.pending_paste_newline = Some((Instant::now(), newlines));
@@ -70,13 +71,21 @@ impl StartupDraftPump {
                     }
                     return Ok(());
                 }
-                TuiEvent::FocusLost | TuiEvent::Mouse(_) => {
+                // AiDiy: ConPTY reports key-up between Enter and the next pasted character.
+                // Keep the original lookahead deadline so key-up cannot extend a paste.
+                TuiEvent::Key(KeyEvent {
+                    kind: KeyEventKind::Release,
+                    ..
+                })
+                | TuiEvent::FocusLost
+                | TuiEvent::Mouse(_) => {
                     self.pending_paste_newline = Some((started_at, newlines));
                     return Ok(());
                 }
                 TuiEvent::Key(_) => false,
             };
             if continues_paste && started_at.elapsed() <= STARTUP_PASTE_NEWLINE_TIMEOUT {
+                self.cancel_submission();
                 self.bottom_pane.handle_paste(newlines);
                 // A following plain key confirms that the deferred Enter was part of a raw
                 // paste. Keep the next short line protected even if a redraw flushes it.
@@ -150,6 +159,23 @@ impl StartupDraftPump {
                         && !self.bottom_pane.composer_text().trim().is_empty()
                     {
                         self.submission_pending = true;
+                        // AiDiy: a redraw between ConPTY key records can outlast the short
+                        // burst interval. Preserve a recent plain Enter provisionally. Only
+                        // more text within the existing lookahead can turn it into a newline;
+                        // a lone Enter after an IME commit still confirms the draft.
+                        let now = Instant::now();
+                        if key.code == KeyCode::Enter
+                            && key.modifiers.is_empty()
+                            && self
+                                .bottom_pane
+                                .composer_paste_deadline()
+                                .is_some_and(|deadline| {
+                                    now.into_std().saturating_duration_since(deadline)
+                                        <= STARTUP_PASTE_NEWLINE_TIMEOUT
+                                })
+                        {
+                            self.pending_paste_newline = Some((now, "\n".to_string()));
+                        }
                         self.bottom_pane.set_footer_hint_override(Some(vec![
                             ("Waiting for startup".into(), String::new()),
                             ("esc".into(), "cancel".into()),

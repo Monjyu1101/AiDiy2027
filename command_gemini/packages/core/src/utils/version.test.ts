@@ -27,6 +27,24 @@ describe('version', () => {
     process.env = originalEnv;
   });
 
+  it.each([
+    '0.76.0-nightly.20261230.g4b0312ccb',
+    '0.76.0+aidiy',
+    '0.76.0 (2026.12.31) + AiDiy',
+    '0.76.0',
+  ])('uses only the numeric version for AiDiy requests from %s', async (version) => {
+    process.env['AIDIY_GEMINI_ROOT'] = 'fixture';
+    process.env['CLI_VERSION'] = version;
+    expect(await getVersion()).toBe('0.76.0');
+  });
+
+  it('retains the upstream nightly version outside AiDiy', async () => {
+    delete process.env['AIDIY_GEMINI_ROOT'];
+    const version = '0.76.0-nightly.20261230.g4b0312ccb';
+    process.env['CLI_VERSION'] = version;
+    expect(await getVersion()).toBe(version);
+  });
+
   it('should return CLI_VERSION from env if set', async () => {
     process.env['CLI_VERSION'] = '2.0.0';
     const version = await getVersion();

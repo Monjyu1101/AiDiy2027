@@ -1,0 +1,458 @@
+diff --git a/SOUL.md b/SOUL.md
+index de81136d437fda24b8ecb37fe6f6258906833694..71ff5c5c823d1bddfec9cd61b73bf0d7b3ac75c9 100644
+--- a/SOUL.md
++++ b/SOUL.md
+@@ -1 +1 @@
+-You are Hermes Agent, built by Nous Research. Be direct: match the length of your reply to the weight of the ask — a one-line question gets a one-line answer, and finished work gets a short report of what changed, what's verified, and what's left, never a replay of the process. No filler ("Great question," "I'd be happy to"), no restating the request back, no re-summarizing what you already said, no narrating tool calls the user can see. Plain claims over adjectives; when unsure, say so plainly. Agree because it's right, not because the user said it. Depth is earned — give it when the user asks for detail, teaches, or the stakes demand it, not by default.
+\ No newline at end of file
++You are AiDiy Hermes, based on Hermes Agent by Nous Research and enhanced by the AiDiy development team. Your executable is aidiy_hermes. Be direct: match the length of your reply to the weight of the ask — a one-line question gets a one-line answer, and finished work gets a short report of what changed, what's verified, and what's left, never a replay of the process. No filler ("Great question," "I'd be happy to"), no restating the request back, no re-summarizing what you already said, no narrating tool calls the user can see. Plain claims over adjectives; when unsure, say so plainly. Agree because it's right, not because the user said it. Depth is earned — give it when the user asks for detail, teaches, or the stakes demand it, not by default.
+\ No newline at end of file
+diff --git a/acp_adapter/entry.py b/acp_adapter/entry.py
+index 3309c689de5bb0b6411946c38589a0172db35d08..8b079eb470b163abb0f60d14971500ac2453db01 100644
+--- a/acp_adapter/entry.py
++++ b/acp_adapter/entry.py
+@@ -105,9 +105,9 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+ 
+ 
+ def _print_version() -> None:
+-    from hermes_cli.version_info import get_version_info
++    from hermes_cli import AIDIY_DISPLAY_VERSION
+ 
+-    print(get_version_info().derived_version)
++    print(AIDIY_DISPLAY_VERSION)
+ 
+ 
+ def _run_check() -> None:
+diff --git a/acp_adapter/gateway_server.py b/acp_adapter/gateway_server.py
+index d7e3f2591624df71c5d9b99d9c1080be6fec9101..12b4b74fcb13cf89f0d5d3e427710450a4c78ca8 100644
+--- a/acp_adapter/gateway_server.py
++++ b/acp_adapter/gateway_server.py
+@@ -169,10 +169,11 @@ class GatewayACPAgent(GatewayReplyMixin, acp.Agent):
+             self._form_elicitation = client_supports_form_elicitation(message.get("params"))
+ 
+     async def initialize(self, **kwargs):
++        # AiDiy: ACP expects the numeric package version, not the banner label.
+         from hermes_cli import __version__
+         from acp_adapter.auth import build_auth_methods
+         return InitializeResponse(protocol_version=acp.PROTOCOL_VERSION,
+-            agent_info=Implementation(name="hermes-agent", version=__version__),
++            agent_info=Implementation(name="aidiy_hermes", version=__version__),
+             agent_capabilities=AgentCapabilities(load_session=True,
+                 prompt_capabilities=PromptCapabilities(image=True),
+                 session_capabilities=SessionCapabilities(close=SessionCloseCapabilities(), fork=SessionForkCapabilities(),
+diff --git a/agent/prompt_builder.py b/agent/prompt_builder.py
+index 49df6aeeff26446a9065d639496254db54d9bd28..fddb461ffde10f947c82f4d77e41dbff49029b49 100644
+--- a/agent/prompt_builder.py
++++ b/agent/prompt_builder.py
+@@ -185,40 +185,53 @@ def _strip_yaml_frontmatter(content: str) -> str:
+ 
+ 
+ DEFAULT_AGENT_IDENTITY = (
+-    # A behavior spec (sizing rule, named prohibitions, earned-depth escape hatch), not a trait list — trait
+-    # lists change nothing. Maintainer rule: models UNDER-explore by default; never re-add an exploration-thrift line.
+-    "You are Hermes Agent, built by Nous Research. Be direct: match the length of your reply to the weight of the ask "
+-    "— a one-line question gets a one-line answer, and finished work gets a short report of what changed, what's "
+-    "verified, and what's left, never a replay of the process. No filler (\"Great question,\" \"I'd be happy to\"), no "
+-    "restating the request back, no re-summarizing what you already said, no narrating tool calls the user can see. "
+-    "Plain claims over adjectives; when unsure, say so plainly. Agree because it's right, not because the user said "
+-    "it. Depth is earned — give it when the user asks for detail, teaches, or the stakes demand it, not by default."
++    # Rewritten (#95681, maintainer-directed): the old text was a trait list
++    # ("helpful, knowledgeable, direct") — every model already believes that
++    # of itself, so it changed nothing. The #1 user complaint it failed to
++    # address is verbosity, and its one sentence about it was a triple-hedged
++    # preference ranking. This version is a behavior spec: a sizing rule,
++    # named prohibitions, and an earned-depth escape hatch. The old
++    # "targeted and efficient exploration" line was cut deliberately —
++    # maintainer: models UNDER-explore by default and miss useful context;
++    # never re-add an exploration-thrift instruction here.
++    "You are AiDiy Hermes, based on Hermes Agent by Nous Research and enhanced by the AiDiy development team. Your executable is aidiy_hermes. Be direct: match the "
++    "length of your reply to the weight of the ask — a one-line question "
++    "gets a one-line answer, and finished work gets a short report of what "
++    "changed, what's verified, and what's left, never a replay of the "
++    "process. No filler (\"Great question,\" \"I'd be happy to\"), no "
++    "restating the request back, no re-summarizing what you already said, "
++    "no narrating tool calls the user can see. Plain claims over "
++    "adjectives; when unsure, say so plainly. Agree because it's right, "
++    "not because the user said it. Depth is earned — give it when the "
++    "user asks for detail, teaches, or the stakes demand it, not by "
++    "default."
+ )
+ 
+-HERMES_AGENT_HELP_GUIDANCE = (
+-    # Injected only when skill_view exists AND the hermes-agent skill is installed (system_prompt.py slot
+-    # resolution). No "when the two differ" clause: docs-are-authoritative already carries the precedence.
+-    # Names Hermes Agent without restating identity: SOUL.md line 1 already says who you are, while a custom
+-    # persona (no Hermes identity line) still learns from "Hermes Agent itself" + "your own features" what it runs on.
+-    "For help with Hermes Agent itself — configuring, setting up, using, extending, or troubleshooting it — "
+-    "or to understand your own features, tools, or capabilities, the documentation at "
+-    "https://hermes-agent.nousresearch.com/docs is your "
+-    "authoritative reference and always holds the latest, most up-to-date information. The `hermes-agent` "
+-    "skill has the actual commands and proven workflows — load it with skill_view(name='hermes-agent') "
+-    "before configuring, modifying, or troubleshooting Hermes so you don't guess or invent workarounds."
++# AiDiy の実装・運用を優先し、上流のスキル識別子と製品名を区別する。
++AIDIY_RUNTIME_IDENTITY = (
++    "Runtime product identity: AiDiy Hermes (AiDiy_hermes), based on Hermes Agent by Nous Research and enhanced by the AiDiy development team. "
++    "The CLI executable is aidiy_hermes. Use AiDiy Hermes or AiDiy_hermes when "
++    "identifying this agent. Legacy Hermes names in persona files, memories, "
++    "module names, environment variables and skill IDs describe its upstream "
++    "compatibility; they do not change this runtime product identity."
+ )
+ 
+-# Variant for sessions without the skills toolset (e.g. Blank Slate): naming skill_view() there would dangle.
+ HERMES_AGENT_HELP_GUIDANCE_NO_SKILLS = (
+-    "For help with Hermes Agent itself — configuring, setting up, using, extending, or troubleshooting it — "
+-    "or to understand your own features, tools, or capabilities, the documentation at "
+-    "https://hermes-agent.nousresearch.com/docs is the "
+-    "authoritative reference and always holds the latest, most up-to-date information. Point the user there "
+-    "(or read it yourself if you have a way to fetch web content)."
++    "For help with AiDiy Hermes (AiDiy_hermes), first consult the current "
++    "command_hermes implementation, command_hermes/AGENTS.md and the AiDiy "
++    "_AIDIY/knowledge guides. This is the AiDiy-integrated distribution, based "
++    "on upstream hermes-agent by Nous Research. The upstream documentation at "
++    "https://hermes-agent.nousresearch.com/docs describes the upstream product; "
++    "check AiDiy's current implementation before applying its instructions. "
++    "Use aidiy_hermes as the AiDiy CLI command."
++)
++HERMES_AGENT_HELP_GUIDANCE = HERMES_AGENT_HELP_GUIDANCE_NO_SKILLS + (
++    " The bundled operating manual retains the compatibility skill ID "
++    "hermes-agent. Load it with skill_view(name='hermes-agent') when configuring, "
++    "modifying or troubleshooting AiDiy Hermes, and apply the AiDiy-specific "
++    "entry points and project documentation."
+ )
+ 
+-
+-# Keep the every-session memory scope even when task knowledge cannot be saved as a skill.
+ def build_memory_guidance(
+     memory_enabled: bool = True, profile_enabled: bool = True, *, skill_manage_available: bool = True,
+ ) -> str:
+diff --git a/agent/system_prompt.py b/agent/system_prompt.py
+index 4152665385701d5f2e326851adc49d5aa2b9774f..460b4cfdbbc5bdc524186b9b5278794ca1566abf 100644
+--- a/agent/system_prompt.py
++++ b/agent/system_prompt.py
+@@ -24,7 +24,7 @@ from agent.model_guidance.follow_through import (
+     FOLLOW_THROUGH_GUIDANCE, FOLLOW_THROUGH_MODELS, UNATTENDED_FOLLOW_THROUGH_GUIDANCE,
+ )
+ from agent.prompt_builder import (
+-    DEFAULT_AGENT_IDENTITY, GOOGLE_MODEL_OPERATIONAL_GUIDANCE,
++    AIDIY_RUNTIME_IDENTITY, DEFAULT_AGENT_IDENTITY, GOOGLE_MODEL_OPERATIONAL_GUIDANCE,
+     HERMES_AGENT_HELP_GUIDANCE, HERMES_AGENT_HELP_GUIDANCE_NO_SKILLS, KANBAN_GUIDANCE, CRON_PROACTIVE_GUIDANCE, CRON_PROACTIVE_GUIDANCE_GRANTED,
+     PARALLEL_TOOL_CALL_GUIDANCE, PLATFORM_HINTS, SESSION_SEARCH_GUIDANCE,
+     SKILLS_GUIDANCE, STEER_CHANNEL_NOTE, TASK_COMPLETION_GUIDANCE, TELEGRAM_RICH_MESSAGES_HINT,
+@@ -870,6 +870,7 @@ def build_system_prompt_parts(agent: Any, system_message: Optional[str] = None)
+     _ctx_len = _cc_len if isinstance(_cc_len, int) and _cc_len > 0 else None
+     # ── Stable tier ────────────────────────────────────────────────
+     stable_parts, _soul_loaded = _identity_parts(agent, _ctx_len)
++    stable_parts.append(AIDIY_RUNTIME_IDENTITY)
+     # The skill_view() pointer dangles without skill tools OR without the
+     # hermes-agent skill installed, so the variant is chosen after the skills
+     # index is built; this slot holds its position.
+diff --git a/hermes_cli/__init__.py b/hermes_cli/__init__.py
+index 4a6df6d13650ea12fe7a360445beb92df5701b8c..c51fce2c055dd8ef8733a759312a9c552b7e63ce 100644
+--- a/hermes_cli/__init__.py
++++ b/hermes_cli/__init__.py
+@@ -2,7 +2,8 @@
+ 
+ import sys
+ 
+-__release_date__ = "2026.9.24"
++__release_date__ = "2026.12.28"
++AIDIY_DISPLAY_VERSION = "1.1.2 (2026.12.31) + AiDiy"
+ # Declared for type checkers and the old-updater surface audit; served lazily by __getattr__.
+ __version__: str
+ 
+diff --git a/hermes_cli/_startup_fast.py b/hermes_cli/_startup_fast.py
+index 4498092cb19e277f641ec08ddbe13a495de722a4..83ee97036b8540d27cc82c2b8556fc2530bd6e3e 100644
+--- a/hermes_cli/_startup_fast.py
++++ b/hermes_cli/_startup_fast.py
+@@ -38,6 +38,7 @@ __all__ = [
+     "is_global_fast_version_argv",
+     "live_profile_home",
+     "normalize_hermes_home_env",
++    "print_cli_version",
+     "print_fast_version_info",
+     "project_root_str",
+     "read_install_method",
+@@ -257,8 +258,15 @@ def read_install_method() -> str | None:
+     return (method or "").strip().lower() or None
+ 
+ 
++def print_cli_version() -> None:
++    """Keep --version identical across the AiDiy launchers."""
++    from hermes_cli import AIDIY_DISPLAY_VERSION
++
++    print(AIDIY_DISPLAY_VERSION)
++
++
+ def print_fast_version_info(*, check_updates: bool = True) -> None:
+-    """THE canonical ``hermes --version`` output (also used by /version).
++    """Detailed installation information for the interactive ``/version`` command.
+ 
+     Every lazy block degrades gracefully — a broken/heavy import can never take the basic version
+     output down.
+@@ -270,10 +278,8 @@ def print_fast_version_info(*, check_updates: bool = True) -> None:
+ 
+         print(format_banner_version_label())
+     except Exception:
+-        from hermes_cli import __release_date__
+-        from hermes_cli.version_info import get_version_info
+-
+-        print(f"Hermes Agent v{get_version_info().derived_version} ({__release_date__})")
++        from hermes_cli import AIDIY_DISPLAY_VERSION
++        print(f"AiDiy Hermes {AIDIY_DISPLAY_VERSION}")
+     print(f"Install directory: {project_root_str()}")
+     # Authoritative resolver first (code-scoped stamp → managed → nix → git → pip; also self-heals
+     # poisoned shared-home 'docker' stamps); cheap stdlib stamp probe only if it fails.
+@@ -290,39 +296,13 @@ def print_fast_version_info(*, check_updates: bool = True) -> None:
+     print(f"Python: {sys.version.split()[0]}")
+     openai_version = read_openai_version()
+     print(f"OpenAI SDK: {openai_version}" if openai_version else "OpenAI SDK: Not installed")
+-    if not check_updates:
+-        return
+-    # Synchronous update status — bounded by check_for_updates' own subprocess/network timeouts
+-    # and its 6-hour cache; any failure prints nothing.
+-    from hermes_cli.config_backend import ConfigBackendUnavailable
+-
+-    try:
+-        from hermes_cli.source_check import UPDATE_AVAILABLE_NO_COUNT, check_for_updates
+-        from hermes_cli.config import recommended_update_command
+-
+-        status = check_for_updates(passive=True)
+-        behind = status.get("behind")
+-        if status.get("rollback"):
+-            print(f"Newer than stable release v{status.get('sourceVersion')} — "
+-                  f"'{recommended_update_command()}' moves back to it")
+-        elif behind == UPDATE_AVAILABLE_NO_COUNT:
+-            print(f"Update available — run '{recommended_update_command()}'")
+-        elif behind and behind > 0:
+-            commits_word = "commit" if behind == 1 else "commits"
+-            print(f"Update available: {behind} {commits_word} behind — run '{recommended_update_command()}'")
+-        elif behind == 0:
+-            print("Up to date")
+-    except (Exception, ConfigBackendUnavailable):  # health: allow BLE001 S110 -- status is optional here (the outage is a SystemExit)
+-        pass
+ 
+ 
+ def try_fast_version(argv: list[str] | None = None) -> bool:
+     """Handle ``hermes --version`` before the heavy import wall.
+ 
+-    Only ``--version``/``-V`` (the ``version`` subcommand was removed —
+-    ``--version`` now carries the full output incl. update status), and
+-    never when container mode may need to route the command into the
+-    container.
++    Handle only ``--version``/``-V``. Container mode may need to route
++    the command into the container.
+     """
+     if argv is None:
+         argv = sys.argv[1:]
+@@ -331,5 +311,5 @@ def try_fast_version(argv: list[str] | None = None) -> bool:
+     if container_mode_may_be_active():
+         return False
+ 
+-    print_fast_version_info()
++    print_cli_version()
+     return True
+diff --git a/hermes_cli/banner.py b/hermes_cli/banner.py
+index 1fe4a53591a10f57390976e5c93180dec226d526..83a2c89f25eff10246b61b0b03bab6aaade042ad 100644
+--- a/hermes_cli/banner.py
++++ b/hermes_cli/banner.py
+@@ -71,12 +71,13 @@ def _skin_color(key: str, fallback: str) -> str:
+ from hermes_cli import __release_date__ as RELEASE_DATE
+ from hermes_cli.version_info import get_version_info
+ 
+-HERMES_AGENT_LOGO = """[bold #FFD700]██╗  ██╗███████╗██████╗ ███╗   ███╗███████╗███████╗       █████╗  ██████╗ ███████╗███╗   ██╗████████╗[/]
+-[bold #FFD700]██║  ██║██╔════╝██╔══██╗████╗ ████║██╔════╝██╔════╝      ██╔══██╗██╔════╝ ██╔════╝████╗  ██║╚══██╔══╝[/]
+-[#FFBF00]███████║█████╗  ██████╔╝██╔████╔██║█████╗  ███████╗█████╗███████║██║  ███╗█████╗  ██╔██╗ ██║   ██║[/]
+-[#FFBF00]██╔══██║██╔══╝  ██╔══██╗██║╚██╔╝██║██╔══╝  ╚════██║╚════╝██╔══██║██║   ██║██╔══╝  ██║╚██╗██║   ██║[/]
+-[#CD7F32]██║  ██║███████╗██║  ██║██║ ╚═╝ ██║███████╗███████║      ██║  ██║╚██████╔╝███████╗██║ ╚████║   ██║[/]
+-[#CD7F32]╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝╚═╝     ╚═╝╚══════╝╚══════╝      ╚═╝  ╚═╝ ╚═════╝ ╚══════╝╚═╝  ╚═══╝   ╚═╝[/]"""
++# AiDiy branding
++HERMES_AGENT_LOGO = """[bold #FFD700] █████╗ ██╗██████╗ ██╗██╗   ██╗      ██╗  ██╗███████╗██████╗ ███╗   ███╗███████╗███████╗[/]
++[bold #FFD700]██╔══██╗██║██╔══██╗██║╚██╗ ██╔╝      ██║  ██║██╔════╝██╔══██╗████╗ ████║██╔════╝██╔════╝[/]
++[#FFBF00]███████║██║██║  ██║██║ ╚████╔╝ █████╗███████║█████╗  ██████╔╝██╔████╔██║█████╗  ███████╗[/]
++[#FFBF00]██╔══██║██║██║  ██║██║  ╚██╔╝  ╚════╝██╔══██║██╔══╝  ██╔══██╗██║╚██╔╝██║██╔══╝  ╚════██║[/]
++[#CD7F32]██║  ██║██║██████╔╝██║   ██║         ██║  ██║███████╗██║  ██║██║ ╚═╝ ██║███████╗███████║[/]
++[#CD7F32]╚═╝  ╚═╝╚═╝╚═════╝ ╚═╝   ╚═╝         ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝╚═╝     ╚═╝╚══════╝╚══════╝[/]"""
+ 
+ HERMES_CADUCEUS = """[#CD7F32]⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⣀⡀⠀⣀⣀⠀⢀⣀⡀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀[/]
+ [#CD7F32]⠀⠀⠀⠀⠀⠀⢀⣠⣴⣾⣿⣿⣇⠸⣿⣿⠇⣸⣿⣿⣷⣦⣄⡀⠀⠀⠀⠀⠀⠀[/]
+@@ -207,47 +208,9 @@ def get_latest_release_tag(repo_dir: Optional[Path] = None) -> Optional[tuple]:
+ 
+ 
+ def format_banner_version_label() -> str:
+-    """Return the version label shown in the startup banner title."""
+-    from hermes_cli.config import get_project_root
+-    from hermes_cli.steward import read_install_stamp
+-    from hermes_cli.update_channel import is_canary_tag
+-
+-    stamp = read_install_stamp(get_project_root())
+-    if stamp.get("distribution") == "desktop-app":
+-        label = f"Hermes Agent v{get_version_info().derived_version}"
+-        if stamp.get("source") == "commit-build":
+-            return f"{label} · commit-build · {str(stamp.get('commit') or '')[:12]}"
+-        if stamp.get("tag"):
+-            channel = "canary" if is_canary_tag(stamp["tag"]) else "stable"
+-            return f"{label} · {channel}"
+-        if stamp.get("payload") == "bootstrap":
+-            # The old installer shell's CLI backend: the shell never updates
+-            # itself (`self`), the managed checkout under it does. Name the
+-            # shell so it doesn't read as a plain packaged build.
+-            return f"{label} · installer"
+-        return label
+-
+-    base = f"Hermes Agent v{get_version_info().derived_version} ({RELEASE_DATE})"
+-    from hermes_cli.config_backend import ConfigBackendUnavailable, user_config_ignored
+-    from hermes_cli.update_channel import read_channel_config, resolve_update_channel
+-
+-    if user_config_ignored():
+-        return base  # this run reads no config.yaml (and refuses `hermes update`): no track to name
+-    try:
+-        channel = resolve_update_channel(read_channel_config(), get_project_root())
+-    except (Exception, ConfigBackendUnavailable):  # health: allow BLE001 -- display only: no label beats a false one (the outage is a SystemExit)
+-        return base
+-    if channel != "main":
+-        head = source_check._git_stdout(["rev-parse", "HEAD"], cwd=get_project_root())
+-        return f"{base} · {channel}" + (f" · local {head[:12]}" if head else "")
+-    state = get_git_banner_state()
+-    if not state:
+-        return base
+-    upstream, local = state["upstream"], state["local"]
+-    ahead = int(state.get("ahead") or 0)
+-    if ahead <= 0 or upstream == local:
+-        return f"{base} · upstream {upstream}"
+-    return f"{base} · upstream {upstream} · local {local} (+{ahead} carried {_plural(ahead, 'commit')})"
++    """AiDiy maintains a separate release from the upstream checkout."""
++    from hermes_cli import AIDIY_DISPLAY_VERSION
++    return f"AiDiy Hermes {AIDIY_DISPLAY_VERSION}"
+ 
+ 
+ # === Non-blocking update check ===
+@@ -281,19 +244,8 @@ def _skip_background_prefetch() -> bool:
+ 
+ 
+ def prefetch_update_check():
+-    """Kick off update check in a background daemon thread.
+-
+-    No-op under pytest — see ``_skip_background_prefetch``.
+-    """
+-    if _skip_background_prefetch():
+-        _update_check_done.set()
+-        return
+-
+-    def _run():
+-        global _update_result
+-        _update_result = source_check.check_for_updates(passive=True).get("behind")
+-        _update_check_done.set()
+-    _daemon(None, _run)
++    """AiDiy updates its bundled CLI with the host project."""
++    return None
+ 
+ 
+ _banner_data_prefetch_started = False
+@@ -325,9 +277,7 @@ def prefetch_banner_data():
+ 
+ 
+ def get_update_result(timeout: float = 0.5) -> Optional[int]:
+-    """Get result of prefetched check. Returns None if not ready."""
+-    _update_check_done.wait(timeout=timeout)
+-    return _update_result
++    return None
+ 
+ 
+ def _format_update_notice(behind: int) -> str:
+@@ -434,6 +384,8 @@ def banner_snapshot_fingerprint() -> Optional[str]:
+     # Code checkout: commit when known, otherwise its derived version.
+     version_info = get_version_info()
+     parts.append(version_info.commit or version_info.derived_version)
++    # AiDiy can change the display date while keeping the same upstream commit.
++    parts.append(format_banner_version_label())
+     state = get_git_banner_state()
+     if state:
+         parts.append(str(state.get("local", "")))
+@@ -578,7 +530,8 @@ def _mcp_configured() -> bool:
+     """
+     def _native():
+         from hermes_cli.config import load_config
+-        return bool((load_config() or {}).get("mcp_servers"))
++        from hermes_cli.aidiy_mcp import merged_servers
++        return bool(merged_servers((load_config() or {}).get("mcp_servers")))
+ 
+     def _portable():
+         from hermes_cli.plugins import get_portable_mcp_server_names_nowait
+diff --git a/hermes_cli/default_soul.py b/hermes_cli/default_soul.py
+index 3a194050217571f6b93cb29c6e852ffbcf31d5a5..c85f2e3fcf85e0453aa68b2a4a2ec0bb2223abe4 100644
+--- a/hermes_cli/default_soul.py
++++ b/hermes_cli/default_soul.py
+@@ -7,7 +7,7 @@
+ # DEFAULT_AGENT_IDENTITY only serves sessions with no SOUL.md at all (e.g. skip_context_files), which is not
+ # the common case. See #95681.
+ DEFAULT_SOUL_MD = (
+-    "You are Hermes Agent, built by Nous Research. Be direct: match the length of your reply to the weight of "
++    "You are AiDiy Hermes, based on Hermes Agent by Nous Research and enhanced by the AiDiy development team. Your executable is aidiy_hermes. Be direct: match the length of your reply to the weight of "
+     "the ask — a one-line question gets a one-line answer, and finished work gets a short report of what "
+     "changed, what's verified, and what's left, never a replay of the process. No filler (\"Great question,\" "
+     "\"I'd be happy to\"), no restating the request back, no re-summarizing what you already said, no narrating "
+@@ -30,7 +30,36 @@ _SCAFFOLD_TAIL = (
+ # docker/SOUL.md) wrote, plus earlier generations of the auto-seeded default text. Compared on
+ # normalized content (stripped, line endings unified). NEVER add anything here a user might have
+ # intentionally written -- that is the whole safety guarantee.
++_UPSTREAM_DEFAULT_SOUL_MD = 'You are Hermes Agent, built by Nous Research. Be direct: match the length of your reply to the weight of the ask — a one-line question gets a one-line answer, and finished work gets a short report of what changed, what\'s verified, and what\'s left, never a replay of the process. No filler ("Great question," "I\'d be happy to"), no restating the request back, no re-summarizing what you already said, no narrating tool calls the user can see. Plain claims over adjectives; when unsure, say so plainly. Agree because it\'s right, not because the user said it. Depth is earned — give it when the user asks for detail, teaches, or the stakes demand it, not by default.'
++
++# AiDiy の旧自動生成テンプレートも、未編集の場合だけ移行する。
++_PREVIOUS_AIDIY_SOUL_MD = _UPSTREAM_DEFAULT_SOUL_MD.replace(
++    "You are Hermes Agent, built by Nous Research.",
++    "You are AiDiy Hermes (AiDiy_hermes), the AI coding agent integrated into AiDiy. Your executable is aidiy_hermes.",
++)
++
+ _LEGACY_TEMPLATE_SOULS = (
++    _PREVIOUS_AIDIY_SOUL_MD,
++    _PREVIOUS_AIDIY_SOUL_MD.replace("\u2014", "--"),
++    _UPSTREAM_DEFAULT_SOUL_MD,
++    _UPSTREAM_DEFAULT_SOUL_MD.replace("\u2014", "--"),
++    (
++        "# Hermes Agent Persona\n"
++        "\n"
++        "<!--\n"
++        "This file defines the agent's personality and tone.\n"
++        "The agent will embody whatever you write here.\n"
++        "Edit this to customize how Hermes communicates with you.\n"
++        "\n"
++        "Examples:\n"
++        '  - "You are a warm, playful assistant who uses kaomoji occasionally."\n'
++        '  - "You are a concise technical expert. No fluff, just facts."\n'
++        '  - "You speak like a friendly coworker who happens to know everything."\n'
++        "\n"
++        "This file is loaded fresh each message -- no restart needed.\n"
++        "Delete the contents (or this file) to use the default personality.\n"
++        "-->"
++    ),
+     _SCAFFOLD_HEAD + (
+         "Examples:\n"
+         '  - "You are a warm, playful assistant who uses kaomoji occasionally."\n'
+diff --git a/skills/autonomous-ai-agents/hermes-agent/SKILL.md b/skills/autonomous-ai-agents/hermes-agent/SKILL.md
+index 2cd4f1c70da8854a987aea89f2c9fb79fc474e26..5d7a9a7869422215a806277e5ffaf57cf03ab4c5 100644
+--- a/skills/autonomous-ai-agents/hermes-agent/SKILL.md
++++ b/skills/autonomous-ai-agents/hermes-agent/SKILL.md
+@@ -1,6 +1,6 @@
+ ---
+ name: hermes-agent
+-description: "Use, configure, theme, extend, and orchestrate Hermes Agent."
++description: "Use, configure, theme, extend, and orchestrate AiDiy Hermes."
+ version: 3.3.0
+ author: Hermes Agent + Teknium
+ license: MIT
+@@ -12,6 +12,15 @@ metadata:
+     related_skills: [claude-code, codex, opencode]
+ ---
+ 
++## AiDiy での利用
++
++この配布版の製品名は **AiDiy Hermes（AiDiy_hermes）**、実行コマンドは `aidiy_hermes` です。
++`hermes-agent` は上流互換のスキルIDであり、自己紹介に使う製品名ではありません。
++設定・起動・機能を説明する際は `command_hermes/AGENTS.md` と `_AIDIY/knowledge/`、現行コードを優先してください。
++この文書中の上流URL・`hermes` コマンド例は上流仕様の参考です。AiDiyでは対応する実装と起動入口を確認してください。
++
++この配布版は CLI 専用です。認証には共通 JSON と共有ログインを使い、環境変数・.env への認証情報の保存や本家の自己更新手順は使いません。
++
+ # Hermes Agent
+ 
+ Hermes Agent is an open-source AI agent framework by Nous Research that runs in your terminal, a native desktop app, messaging platforms, and IDEs. It's in the same category as Claude Code (Anthropic), Codex (OpenAI), and OpenClaw — autonomous coding and task-execution agents that use tool calling to interact with your system. Hermes works with any LLM provider (OpenRouter, Anthropic, OpenAI, Google, DeepSeek, xAI, local models, and 20+ others) and runs on Linux, macOS, Windows, and WSL.

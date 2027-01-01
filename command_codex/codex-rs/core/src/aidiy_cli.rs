@@ -320,6 +320,9 @@ async fn run_child(
     send(
         tx,
         ResponseEvent::Completed {
+            // AiDiy: only a completed stream reaches here. No engine timing is reported.
+            interrupted: false,
+            engine_timing: None,
             response_id: response_id.to_string(),
             token_usage: None,
             usage_metadata: None,
@@ -376,6 +379,8 @@ mod tests {
                 assert!(matches!(
                     rx.try_recv().unwrap().unwrap(),
                     ResponseEvent::Completed {
+                        interrupted: false,
+                        engine_timing: None,
                         end_turn: Some(true),
                         ..
                     }

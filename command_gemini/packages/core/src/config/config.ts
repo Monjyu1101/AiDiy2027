@@ -784,6 +784,7 @@ export class Config implements McpContext, AgentLoopContext {
   private readonly acknowledgedAgentsService: AcknowledgedAgentsService;
   private skillManager!: SkillManager;
   private _sessionId: string;
+  private readonly rotatedSessionIds: string[] = [];
   private readonly clientName: string | undefined;
   private _clientVersion: string;
 
@@ -952,6 +953,7 @@ export class Config implements McpContext, AgentLoopContext {
   readonly fakeResponsesNonStrict?: string;
   readonly recordResponses?: string;
   private readonly disableYoloMode: boolean;
+  private readonly launchApprovalMode: ApprovalMode;
   private readonly disableAlwaysAllow: boolean;
   private readonly rawOutput: boolean;
   private readonly acceptRawOutputRisk: boolean;
@@ -1039,6 +1041,8 @@ export class Config implements McpContext, AgentLoopContext {
 
     this.targetDir = path.resolve(params.targetDir);
     this.folderTrust = params.folderTrust ?? false;
+    this.trustedFolder = params.trustedFolder;
+    this.disableYoloMode = params.disableYoloMode ?? false;
     this.workspaceContext = new WorkspaceContext(this.targetDir, []);
     this.pendingIncludeDirectories = params.includeDirectories ?? [];
     this.debugMode = params.debugMode;
@@ -1049,7 +1053,9 @@ export class Config implements McpContext, AgentLoopContext {
     const initialApprovalMode =
       params.approvalMode ??
       params.policyEngineConfig?.approvalMode ??
-      'default';
+      ApprovalMode.DEFAULT;
+    this.validateApprovalMode(initialApprovalMode);
+    this.launchApprovalMode = initialApprovalMode;
 
     this.sandboxManager = createSandboxManager(
       this.sandbox,
@@ -1283,7 +1289,6 @@ export class Config implements McpContext, AgentLoopContext {
     this.compressionThreshold = params.compressionThreshold;
     this.interactive = params.interactive ?? false;
     this.ptyInfo = params.ptyInfo ?? 'child_process';
-    this.trustedFolder = params.trustedFolder;
     this.directWebFetch = params.directWebFetch ?? false;
     this.useRipgrep = params.useRipgrep ?? true;
     this.useBackgroundColor = params.useBackgroundColor ?? true;
@@ -1353,14 +1358,10 @@ export class Config implements McpContext, AgentLoopContext {
       params.policyUpdateConfirmationRequest;
 
     this.disableAlwaysAllow = params.disableAlwaysAllow ?? false;
-    const engineApprovalMode =
-      params.approvalMode ??
-      params.policyEngineConfig?.approvalMode ??
-      ApprovalMode.DEFAULT;
     this.policyEngine = new PolicyEngine(
       {
         ...params.policyEngineConfig,
-        approvalMode: engineApprovalMode,
+        approvalMode: this.launchApprovalMode,
         disableAlwaysAllow: this.disableAlwaysAllow,
         sandboxManager: this.sandboxManager,
         isTrustedFolder: () => this.isTrustedFolder(),
@@ -1403,7 +1404,6 @@ export class Config implements McpContext, AgentLoopContext {
       params.maxAttempts ?? DEFAULT_MAX_ATTEMPTS,
       DEFAULT_MAX_ATTEMPTS,
     );
-    this.disableYoloMode = params.disableYoloMode ?? false;
     this.rawOutput = params.rawOutput ?? false;
     this.acceptRawOutputRisk = params.acceptRawOutputRisk ?? false;
 
@@ -1861,6 +1861,18 @@ export class Config implements McpContext, AgentLoopContext {
     return this.promptId;
   }
 
+  /**
+   * Returns all session IDs associated with this active session, including any
+   * prior IDs before model-fallback session rotation.
+   */
+  getAllSessionIds(): string[] {
+    const ids = new Set<string>(this.rotatedSessionIds);
+    if (this.promptId) {
+      ids.add(this.promptId);
+    }
+    return Array.from(ids);
+  }
+
   getWorktreeSettings(): WorktreeSettings | undefined {
     return this.worktreeSettings;
   }
@@ -1876,6 +1888,7 @@ export class Config implements McpContext, AgentLoopContext {
 
     this._sessionId = sessionId;
     this.promptId = sessionId;
+    this.rotatedSessionIds.length = 0;
     this.storage.setSessionId(sessionId);
     this.trackerService = undefined;
     this.fallbackOverrides.clear();
@@ -1906,6 +1919,9 @@ export class Config implements McpContext, AgentLoopContext {
   }
 
   rotateSessionId(sessionId: string): void {
+    if (this._sessionId && this._sessionId !== sessionId) {
+      this.rotatedSessionIds.push(this._sessionId);
+    }
     this._sessionId = sessionId;
     this.promptId = sessionId;
   }
@@ -2802,6 +2818,14 @@ export class Config implements McpContext, AgentLoopContext {
     return this.policyEngine.getApprovalMode();
   }
 
+  /**
+   * Returns the approval mode the session was initially launched with.
+   * This serves as the privilege ceiling for automated mode transitions.
+   */
+  getLaunchApprovalMode(): ApprovalMode {
+    return this.launchApprovalMode;
+  }
+
   isPlanMode(): boolean {
     return this.getApprovalMode() === ApprovalMode.PLAN;
   }
@@ -2841,16 +2865,24 @@ export class Config implements McpContext, AgentLoopContext {
     debugLogger.debug(`Workspace policies loaded from: ${policyDir}`);
   }
 
-  setApprovalMode(mode: ApprovalMode): void {
+  private validateApprovalMode(mode: ApprovalMode): void {
     if (
-      !this.isTrustedFolder() &&
       mode !== ApprovalMode.DEFAULT &&
-      mode !== ApprovalMode.PLAN
+      mode !== ApprovalMode.PLAN &&
+      !this.isTrustedFolder()
     ) {
       throw new Error(
         'Cannot enable privileged approval modes in an untrusted folder.',
       );
     }
+
+    if (mode === ApprovalMode.YOLO && this.disableYoloMode) {
+      throw new Error('Cannot enable YOLO mode because YOLO mode is disabled.');
+    }
+  }
+
+  setApprovalMode(mode: ApprovalMode): void {
+    this.validateApprovalMode(mode);
 
     const currentMode = this.getApprovalMode();
     if (currentMode !== mode) {

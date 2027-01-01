@@ -1,6 +1,6 @@
 # command_hermes の MCP 接続と切り分け
 
-> 文書: `command_hermes,backend_tools,MCP_SSE接続.md` | 実装: `command_hermes/tools/mcp_tool.py`, `command_hermes/cli_main.py`, `command_hermes/hermes_cli/tools_config.py`
+> 文書: `command_hermes,backend_tools,MCP_SSE接続.md` | 実装: `command_hermes/hermes_cli/aidiy_mcp.py`, `command_hermes/tools/mcp/transport.py`, `command_hermes/tools/mcp/manager.py`, `command_hermes/cli_main.py`, `command_hermes/hermes_cli/tools_config.py`
 
 ## このメモを使う場面
 
@@ -11,16 +11,18 @@ Hermes が **クライアントとして** backend_tools へ接続する手順�
 
 ## 設定と実装の入口
 
-1. `_load_aidiy_mcp_servers()` が `_config/AiDiy_mcp.json` の `mcpServers` を読む。URL のある設定を取り込み、未指定の `type` に `sse` を補う。
-2. `_load_mcp_config()` が Hermes の `config.yaml` と合流する。同名は Hermes 側の設定が優先する。`HERMES_SAFE_MODE` では空になる。
-3. `discover_mcp_tools()` → `register_mcp_servers()` → `_connect_server()` が接続し、`_register_server_tools()` が toolset に登録する。
+1. `hermes_cli/aidiy_mcp.py` の `_load_aidiy_mcp_servers()` が `_config/AiDiy_mcp.json` の `mcpServers` を読む。URL のある設定を取り込み、未指定の `type` に `sse` を補う。
+2. `tools/mcp/transport.py` の `_load_mcp_config()` から `merged_servers()` を呼び、同名の `config.yaml` 設定を優先する。共通設定には有効・無効やツール単位の上書きを反映する。読取専用・安全モード・`--ignore-user-config` のときは共通設定を読み込まない。
+3. `tools/mcp/manager.py` の `discover_mcp_tools()` → `register_mcp_servers()` → `_connect_server()` が接続し、`tools/mcp/handlers.py` の `_register_server_tools()` が登録する。遅延接続では一覧を先に表示する場合がある。
 4. `cli_main.py` の `main()` は toolset 解決前に discovery を呼ぶ。対話だけでなく単発要求・一覧表示にも必要であり、`cli.run()` 直前だけへ移さない。
+
+共通設定の複数の SSE が同じローカル HTTP 接続先（`127.0.0.1` または `::1` の同一ポート）を使う場合、`refused_local_servers()` が最初に TCP 接続を一度だけ確認します。接続を拒否された場合は各サーバーの失敗状態を記録し、個別の再試行による起動待ちを避けます。タイムアウト時は通常の接続処理を続けます。`backend_tools` の起動後は MCP の再読み込みまたは CLI の再起動で再接続できます。利用者独自の接続先・stdio・リモート URL はこの事前確認の対象外です。
 
 ## SSE と Streamable HTTP を混同しない
 
 現行 `MCPServerTask._is_http()` は URL の有無を判定し、`_run_http()` 内の **`transport == "sse"`** で SSE 分岐へ入ります。旧版の `_is_sse()` / `_run_sse()` メソッドは存在しません。
 
-一方、AiDiy 設定の loader は `type: sse` を補い、`get_mcp_status()` の表示も `type` を見ます。**表示が sse でも実際に SSE 分岐を通ったとは限りません。** 接続失敗時は loader の出力・同名上書き・`transport`・URL を照合します。秘密を含む headers / env はログへ出しません。
+現行実装では `merged_servers()` が `type: sse` かつ `transport` 未指定の URL に `transport: sse` を補います。接続と表示の両方で `transport` を照合してください。同名の上書きと URL も確認し、秘密を含む headers / env はログに出しません。
 
 SSE を明示する Hermes 側の設定例（`config.yaml`、必要な対象だけ）:
 
@@ -39,6 +41,7 @@ Windows PowerShell（Linux / macOS は `.venv/bin/python`）:
 
 ```powershell
 Set-Location command_hermes
+.venv\Scripts\python.exe -m unittest checks.test_mcp_roundtrip
 .venv\Scripts\python.exe cli_main.py --list-tools
 aidiy_hermes
 ```

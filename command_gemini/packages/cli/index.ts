@@ -180,7 +180,7 @@ async function run() {
           // the model argument before respawning on this exit code.
           const request = modelSwitch;
           await new Promise<void>((resolve, reject) => {
-            process.send!(request, (error) => {
+            process.send!(request, (error: Error | null) => {
               if (error) reject(error);
               else resolve();
             });

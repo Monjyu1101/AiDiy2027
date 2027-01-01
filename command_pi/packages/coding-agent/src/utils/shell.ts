@@ -120,7 +120,7 @@ function findGitBashOfGitOnPath(): string | null {
 	const result = spawnSync(git, ["var", "GIT_SHELL_PATH"], { encoding: "utf-8", timeout: 5000, windowsHide: true });
 	if (result.status !== 0) return null;
 	const gitShell = win32.normalize(result.stdout.trim());
-	if (!win32.isAbsolute(gitShell) || !gitShell.toLowerCase().endsWith(`\\${GIT_FOR_WINDOWS_SHELL_SUFFIX}`)) return null;
+	if (!gitShell.toLowerCase().endsWith(`\\${GIT_FOR_WINDOWS_SHELL_SUFFIX}`)) return null;
 	const bash = win32.join(gitShell.slice(0, -GIT_FOR_WINDOWS_SHELL_SUFFIX.length), "bin", "bash.exe");
 	return shellPathExists(bash) ? bash : null;
 }
@@ -193,6 +193,22 @@ export function getShellConfig(customShellPath?: string): ShellConfig {
 	}
 
 	return { shell: "sh", args: ["-c"] };
+}
+
+/**
+ * On Windows, wrap a shell lookup so it runs again only when the shell it found is gone; elsewhere return it
+ * unchanged. A Windows lookup may start `where.exe` and `git` synchronously (~100 to 250 ms); checking the found
+ * file is one access() call (~50 us), which also accepts Store (MSIX) app execution aliases such as
+ * `WindowsApps\Microsoft.PowerShell_8wekyb3d8bbwe\pwsh.exe`. A failed lookup throws and is not kept.
+ */
+export function cacheShellConfig(resolve: () => ShellConfig): () => ShellConfig {
+	// Unix lookups are already one access() call for /bin/bash; keep them exactly as they are.
+	if (process.platform !== "win32") return resolve;
+	let cached: ShellConfig | undefined;
+	return () => {
+		if (!cached || !shellPathExists(cached.shell)) cached = resolve();
+		return cached;
+	};
 }
 
 export const POWERSHELL_ARGS = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command"] as const;

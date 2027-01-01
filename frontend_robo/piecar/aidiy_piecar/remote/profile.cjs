@@ -4,8 +4,9 @@ const path = require("node:path");
 const os = require("node:os");
 const {isIPv4} = require("node:net");
 
-const root = path.join(os.homedir(), ".aidiy");
-const filename = "piecar.json";
+const project = path.resolve(__dirname, "../../../..");
+const credentials = path.join(os.homedir(), ".aidiy", "frontend_robo");
+const filename = "piecar_wifi.json";
 const defaults = {
   name: "AiDiy PieCar Wi-Fi", address: "172.31.250.1", port: 18473,
   certificate: "piecar-wifi-cert.pem", tokenFile: "piecar-wifi-token.txt",
@@ -17,7 +18,7 @@ async function readSettings(file) {
     settings = JSON.parse((await fs.readFile(file, "utf8")).replace(/^\uFEFF/, ""));
   } catch (error) {
     if (error.code === "ENOENT") return null;
-    throw Error("piecar.json を読み込めません。形式と読み取り権限を確認してください。");
+    throw Error(filename + " を読み込めません。形式と読み取り権限を確認してください。");
   }
   const {name, address, port = 18473, certificate, tokenFile} = settings ?? {};
   const oct = String(address).split(".").map(Number);
@@ -25,13 +26,13 @@ async function readSettings(file) {
       !isIPv4(address) || !(oct[0] === 10 || (oct[0] === 172 && oct[1] >= 16 && oct[1] <= 31) ||
       (oct[0] === 192 && oct[1] === 168)) || !Number.isInteger(port) || port < 1024 || port > 65535 ||
       ![certificate, tokenFile].every(value => typeof value === "string" && value.trim() && !value.includes("\0"))) {
-    throw Error("piecar.json の内容を確認してください。");
+    throw Error(filename + " の内容を確認してください。");
   }
   return {name, address, port, certificate, tokenFile};
 }
 
-async function ensureProfile(base = root) {
-  const dir = path.join(base, "frontend_robo");
+async function ensureProfile(base = project) {
+  const dir = path.join(base, "_AIDIY", "aidiy_piecar");
   const file = path.join(dir, filename);
   const existing = await readSettings(file);
   if (existing) return existing;
@@ -44,14 +45,14 @@ async function ensureProfile(base = root) {
       const other = await readSettings(file);
       if (other) return other;
     }
-    throw Error(".aidiy\\frontend_robo に接続設定を作成できません。書き込み権限を確認してください。");
+    throw Error("_AIDIY/aidiy_piecar に接続設定を作成できません。書き込み権限を確認してください。");
   }
   return {...defaults};
 }
 
-async function config(base = root) {
+// 接続先はプロジェクト単位。証明書とトークンの相対パスは操作 PC の認証情報フォルダを基準にする。
+async function config(base = project, dir = credentials) {
   const {name, address, port, certificate, tokenFile} = await ensureProfile(base);
-  const dir = path.join(base, "frontend_robo");
   const read = async file => {
     try { return await fs.readFile(path.resolve(dir, file)); }
     catch (error) {

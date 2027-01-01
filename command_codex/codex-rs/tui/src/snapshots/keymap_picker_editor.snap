@@ -11,7 +11,7 @@ expression: "render_picker(params, 120)"
 
   Type to search shortcuts
 
-› Editor         Insert Newline           ctrl-j, ctrl-m, enter, shift-enter, alt-enter
+› Editor         Insert Newline           ctrl-j, ctrl-m, enter, shift-enter, alt-enter, ctrl-enter
   Editor         Move Left                left, ctrl-b
   Editor         Move Right               right, ctrl-f
   Editor         Move Up                  up, ctrl-p

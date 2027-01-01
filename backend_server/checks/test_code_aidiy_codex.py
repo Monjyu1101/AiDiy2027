@@ -203,6 +203,43 @@ class CodexStdinTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIn(prompt, sent['stdin_text'])
 
 
+class CommandVersionTest(unittest.TestCase):
+    def test_code_agents_exposes_numeric_versions_for_bundled_commands(self):
+        with tempfile.TemporaryDirectory() as root, \
+                patch.dict(sys.modules, MODULES | {"AIコア.AIコード_cli": cli}), \
+                patch.object(cli, "CodeAI") as code_ai, patch.object(agents.subprocess, "run") as run:
+            target = agents.CodeAgents(root)
+            command = code_ai.return_value
+            command._コマンドパス取得.return_value = __file__
+            command._npmシム直接実行に解決.return_value = None
+            command._hermes直接実行コマンド.return_value = [__file__]
+            command._pi直接実行コマンド.return_value = [__file__]
+            command._gemini直接実行コマンド.return_value = [__file__]
+            run.return_value.stderr = b""
+            for name, numeric in (
+                    ("aidiy_hermes", "1.1.2"), ("aidiy_pi", "1.12.0"),
+                    ("aidiy_gemini", "0.76.0"), ("aidiy_codex", "0.180.0")):
+                with self.subTest(cli=name):
+                    run.return_value.stdout = f"{numeric} (2026.12.31) + AiDiy\n".encode()
+                    info = target._probe_ai_version(name, {})
+                    self.assertTrue(info["ok"])
+                    self.assertEqual(info["version"], numeric)
+                    target.version_info[name] = info
+                    self.assertEqual(target.get_config(root)["version_info"][name]["version"], numeric)
+                    self.assertIn(f"{name}({numeric})", target.get_description())
+            self.assertNotIn("2026.12.31", target.get_description())
+            run.return_value.stdout = b"codex-cli 0.177.3+aidiy\n"
+            self.assertEqual(target._probe_ai_version("aidiy_codex", {})["version"], "0.177.3")
+            self.assertEqual(target._probe_ai_version("codex_cli", {})["version"], "codex-cli 0.177.3+aidiy")
+            for old_banner in (b"AiDiy Hermes v1.1.2+aidiy", b"aidiy_hermes v1.1.2+aidiy"):
+                run.return_value.stdout = old_banner + b"\nInstall directory: test\n"
+                self.assertEqual(target._probe_ai_version("aidiy_hermes", {})["version"], "1.1.2")
+            run.return_value.stdout = b"Error: test failure\n"
+            error = target._probe_ai_version("aidiy_gemini", {})
+            self.assertFalse(error["ok"])
+            self.assertEqual(error["version"], "Error: test failure")
+
+
 class AiDiyCodexAvailabilityTest(unittest.TestCase):
     def test_uncompiled_binary_is_reported_unavailable_without_running(self):
         # 初期化（設定読込・バージョン確認）は行わず、確認処理だけを呼ぶ。

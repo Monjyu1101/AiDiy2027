@@ -21,6 +21,7 @@ AIコード.py (CodeAgent) を MCP ツールとして公開するラッパー。
 
 import json
 import os
+import re
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -32,6 +33,7 @@ from typing import Any, Optional
 # コールド起動（node / uv の初回立ち上げ）の実測値（warm で hermes ~5s）に
 # 余裕を持たせた値にしている。
 _VERSION_CHECK_TIMEOUT = 10
+_COMMAND_SERIES = ("aidiy_hermes", "aidiy_pi", "aidiy_gemini", "aidiy_codex")
 
 
 def _応答結果(応答):
@@ -152,7 +154,7 @@ class CodeAgents:
                 candidates.append(name)
         # 同梱エージェントは CODE_AI* の登録有無にかかわらず確認する。
         # aidiy_codex はビルド済み（~/.aidiy/bin/codex/aidiy_codex）のときだけ利用可になる。
-        for name in ("aidiy_hermes", "aidiy_pi", "aidiy_gemini", "aidiy_codex"):
+        for name in _COMMAND_SERIES:
             if name not in candidates:
                 candidates.append(name)
 
@@ -238,6 +240,15 @@ class CodeAgents:
                 lines = (stdout or stderr).splitlines()
                 first_line = lines[0].strip() if lines else ""
                 ok = bool(first_line) and not first_line.startswith("Error:")
+                if ok and ai_name in _COMMAND_SERIES:
+                    # HTTP / MCP の版欄には数値だけを返す。更新途中の旧ランチャーにも対応する。
+                    match = re.fullmatch(
+                        r"(?:codex-cli |AiDiy Hermes v|aidiy_hermes v)?([0-9]+\.[0-9]+\.[0-9]+)"
+                        r"(?: \([0-9]{4}\.[0-9]{2}\.[0-9]{2}\) \+ AiDiy|\+aidiy)",
+                        first_line,
+                    )
+                    if match:
+                        first_line = match[1]
                 info = {"ok": ok, "version": first_line, "cmd": cmd_path}
 
         except FileNotFoundError:

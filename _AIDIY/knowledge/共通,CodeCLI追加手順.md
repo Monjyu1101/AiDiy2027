@@ -14,6 +14,20 @@
 - `CODE_<CLI名>_MODEL` のようなキーは CLI 種別ごとのデフォルトや候補管理に使う。スロットキーと混同しない
 - Code AI パネルは現行 `code1`〜`code6`。新CLI追加だけならパネル数は増やさない
 
+## command シリーズの版番号
+
+- `aidiy_hermes`、`aidiy_pi`、`aidiy_gemini`、`aidiy_codex` の `--version` は `n.n.n (YYYY.MM.DD) + AiDiy` を1行で表示する。例は `0.180.0 (2026.12.31) + AiDiy`。日付は AiDiy 版の更新日で固定し、起動日やビルド日で変えない。対話画面の版番号にも同じ値を使う。
+- API で自分のクライアント版を通知するときは `n.n.n` だけを使う。User-Agent の製品名、OS、SDK 固有の版、プロトコルの版はそれぞれの規約に従う。依存管理には本家が配布する版を使う。
+- [Code Agents](../../backend_tools/tools_proc/code_agents.py) の HTTP / MCP が返す `version_info` の `version` とツール説明には、同梱4本の数値版を使う。これは導入済みの版で、Codex の送信用に指定した `client_version` とは独立している。チャットの準備完了メッセージは利用者向けの版を表示する。
+- 更新時は各 CLI の再移植手順に従い、表示関数、起動画面、送信用の版、修正サンプルの再現性を確認する。セットアップ後に AiDiy ルートで `python -B -X utf8 scripts/checks/check_command_versions.py --date 2026.12.31` を実行すると、4本のランチャーで `--version` と各パッケージの数値版・更新日を照合できる（Python 3.11 以降）。版ごとに更新日が異なる場合は `--date` を省く。
+
+| CLI | 表示用の定義 | 通信の版 |
+|---|---|---|
+| Hermes | `hermes_cli/__init__.py` の `AIDIY_DISPLAY_VERSION` と `install-stamp.json` | `__version__`（`baseVersion`）。ACP の初期化も同じ |
+| Pi | `packages/coding-agent/src/config.ts` の `DISPLAY_VERSION` | `VERSION`（パッケージの数値版） |
+| Gemini | `packages/cli/src/utils/aidiyDisplayVersion.ts` | AiDiy 起動時は `packages/core/src/utils/version.ts` で nightly 等の付記を除く |
+| Codex | `codex-rs/login/src/aidiy_settings.rs` の `AIDIY_DISPLAY_VERSION` | User-Agent とモデル一覧は `aidiy_codex_settings.json` の `client_version`。既存の有効な設定は保持する |
+
 ## Muse Code での確認
 
 実装の詳細は [`backend_server,muse_cli追加と実行パターン.md`](./backend_server,muse_cli追加と実行パターン.md) を参照する。

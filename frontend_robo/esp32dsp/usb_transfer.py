@@ -21,7 +21,8 @@ SKETCH = ROOT / "aidiy_esp32dsp/firmware/esp32dsp"
 BOOT_LOGO = SKETCH.parent / "assets/AiDiy_6464.rgb565"
 UI_FONT = SKETCH.parent / "assets/ui-font-v1.bin"
 FACE_MODEL = SKETCH.parent / "assets/facefinder.bin"
-BUILD = ROOT / ".esp32dsp/firmware"
+BUILD = Path.home() / ".aidiy/bin/esp32dsp"
+BUILD_MANIFEST = "esp32dsp.manifest.json"
 PACKAGE = ROOT / "3_プログラムガイド/esp32dsp-USB.zip"
 BACKUPS = Path.home() / ".aidiy/frontend_robo/esp32dsp/backups"
 BLOCK = 128 * 1024
@@ -156,16 +157,37 @@ def load_package(package=PACKAGE):
         raise Problem("転送ファイルの照合に失敗しました。") from exc
 
 
-def package_build(output=BUILD, package=PACKAGE):
-    # Arduino CLI の出力にはboot_app0.bin単体がないため、同じビルドの結合版から取得する。
+def firmware_parts(output, *, extract_boot_app=False):
+    # コンパイル直後は boot_app0.bin を結合版から取り出す。ZIP 作成時は全4領域を再照合する。
     merged = (output / "esp32dsp.ino.merged.bin").read_bytes()
     parts = []
     for address, name, limit in PARTS:
-        data = merged[address:address + limit] if name == "boot_app0.bin" else (output / name).read_bytes()
+        if extract_boot_app and name == "boot_app0.bin":
+            data = merged[address:address + limit]
+        else:
+            data = (output / name).read_bytes()
         if merged[address:address + len(data)] != data:
             raise Problem("結合版と個別ファイルの内容が異なります。")
         parts.append((address, data))
     verify_parts(parts)
+    return parts
+
+
+def firmware_manifest(parts):
+    return {"source": source_id(), "sha256": {name: digest(data) for (_, name, _), (_, data) in zip(PARTS, parts)}}
+
+
+def package_build(output=None, package=PACKAGE):
+    output = BUILD if output is None else output
+    # bin は配置元をまたいで共有する。別のソースで作成した成果物を現在の版として配布しない。
+    try:
+        saved = json.loads((output / BUILD_MANIFEST).read_text(encoding="utf-8"))
+        parts = firmware_parts(output)
+    except (OSError, ValueError) as exc:
+        raise Problem("ビルド結果を読み込めません。python _build.py --target esp32dsp を実行してください。") from exc
+    meta = firmware_manifest(parts)
+    if saved != meta:
+        raise Problem("ソースまたはビルド結果が変更されています。esp32dsp を再ビルドしてください。")
     font = json.loads((SKETCH.parent / "fonts.json").read_text(encoding="utf-8"))
     bitmap = (ROOT.parent / "fonts" / font["bitmap"]).read_bytes()
     if digest(bitmap) != font["sha256"]:
@@ -178,7 +200,6 @@ def package_build(output=BUILD, package=PACKAGE):
         check_image(parts[-1][1], bitmap)
     except ValueError as exc:
         raise Problem(str(exc)) from exc
-    meta = {"source": source_id(), "sha256": {name: digest(data) for (_, name, _), (_, data) in zip(PARTS, parts)}}
     with tempfile.TemporaryDirectory(dir=package.parent) as temp:
         archive = Path(temp) / package.name
         with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as z:

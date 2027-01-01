@@ -41,8 +41,8 @@
     <div class="row cameraTop">
       <h2 id="vehicle-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10l2-5a2 2 0 0 1 2-1h8a2 2 0 0 1 2 1l2 5M4 10h16l2 3v5H2v-5zM4 18v2h2v-2m12 0v2h2v-2M6 14h2m8 0h2"/></svg>車体状況</h2>
       <div class="media-options" role="group" aria-label="車体側の機能">
-        <label class="check-control wheel-option" title="オフでも操縦指令とセンサー連動は使えます。車体側でタイヤの駆動だけを止めます">
-          <input id="wheels-enabled" type="checkbox" checked>タイヤ
+        <label class="check-control wheel-option" title="オフでも操縦指令とセンサー連動は使えます。車体側で車輪の駆動だけを止めます">
+          <input id="wheels-enabled" type="checkbox" checked>車輪
         </label>
         <label class="check-control" title="車載カメラを接続時から使用します。接続中も切り替えられます">
           <input id="camera-enabled" type="checkbox" checked>カメラ
@@ -74,7 +74,7 @@
         <label title="カラーで受信（最大 160×100）"><input type="radio" name="bt-image" id="bt-color" value="color">カラー</label>
       </div>
       <div id="tracking-tools" role="group" aria-label="車載カメラの画像機能">
-        <button type="button" id="track" aria-pressed="false" disabled title="Wi-Fi 接続中に車体が検出した顔に枠を表示します">画像認識</button>
+        <span id="track" role="status" title="自律操縦で顔追従を実行している間だけ車体で顔を検出します">顔検出 オフ</span>
       </div>
       <label for="pc-device" id="pc-label" hidden>外部カメラ</label>
       <select id="pc-device" hidden><option value="">既定のカメラ</option></select>
@@ -131,9 +131,9 @@
         <dt><span title="車体の指令角度です。左が負、右が正です">センサ距離（<span id="sonar-angle">—</span>）</span>
           <button type="button" id="sonar-home" aria-label="センサーを正面の0度に戻す" title="正面に戻す" disabled>0°</button></dt>
         <dd>
-          <button type="button" id="sonar-left" aria-label="センサーを左に15度" title="左へ15°" disabled>←</button>
+          <button type="button" id="sonar-left" aria-label="センサーを左に10度" title="左へ10°" disabled>←</button>
           <span id="range">未取得</span>
-          <button type="button" id="sonar-right" aria-label="センサーを右に15度" title="右へ15°" disabled>→</button>
+          <button type="button" id="sonar-right" aria-label="センサーを右に10度" title="右へ10°" disabled>→</button>
         </dd>
       </div>
       <div title="左から右へ、1は黒、0は白、- は未取得"><dt>ライン（左→右）</dt><dd id="lines">-----</dd></div>
@@ -155,32 +155,34 @@
     <div class="row">
       <h2 id="pilot-title"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="2.5"/><path d="M2.5 11q3-1.6 7.5 0m4 0q4.5-1.6 7.5 0M12 14.5v7M3 14q6 0 6.5 7M21 14q-6 0-6.5 7"/></svg>自律操縦</h2>
       <label class="check-control" id="pilot-label">
-        <input type="checkbox" id="pilot" aria-labelledby="pilot-title pilot-label" disabled title="画像認識もオンになり、車体が動きます。顔へ約60 cmまで接近し、見失うと左右を探索して低速巡回します。ジェスチャー操作中は左右の指差しで距離計が向きを変え、2 秒で正面に戻ります。上で微速後退、下で微速前進です。後方センサーはありません。停止で解除します">
+        <input type="checkbox" id="pilot" aria-labelledby="pilot-title pilot-label" title="顔追従中だけ顔を検出します。顔へ約60 cmまで接近し、見失うと左右を探索して低速巡回します。ジェスチャー操作中は左右の指差しで距離計が向きを変え、2 秒で正面に戻ります。上で微速後退、下で微速前進です。後方センサーはありません。停止で解除します">
         有効にする
       </label>
       <label class="check-control" id="repeat-label" hidden title="実行中の指令、なければ次のテキスト指令を粘り強く続けます。音声もOpenAIへ送り、明確な操縦指令は一度だけ優先します。緊急時は停止ボタンかEsc。">
         <input type="checkbox" id="pilot-repeat" disabled>反復継続
       </label>
+      <button id="pilot-start" type="button" hidden>開始</button>
       <span id="pilot-state" class="state" role="status" hidden></span>
     </div>
     <div class="pilot-settings">
       <div class="image-options" role="group" aria-labelledby="image-mode-label">
         <span id="image-mode-label">画像解析</span>
         <label class="check-control" id="follow-label" title="顔の方向に車体を向け、距離を測りながら近づきます。顔を見失うと探索・巡回します">
-          <input type="checkbox" id="follow" checked>顔追従
+          <input type="checkbox" id="follow" disabled>顔追従
         </label>
         <label class="check-control" id="gesture-label" title="PCで指差しを解析します。左右で距離計を向け、上で微速後退、下で微速前進します">
-          <input type="checkbox" id="gesture" checked>ジェスチャー操作
+          <input type="checkbox" id="gesture" disabled>ジェスチャー操作
         </label>
       </div>
       <div class="audio-options" role="group" aria-labelledby="audio-mode-label">
         <span id="audio-mode-label">音声解析</span>
         <label class="check-control" title="AIへの音声入力を止めます。オウム返しとPC再生は切り替わりません">
-          <input type="radio" id="audio-off" name="audio-mode" value="オフ" checked>オフ
+          <input type="radio" id="audio-off" name="audio-mode" value="オフ">オフ
         </label>
         <label class="check-control" id="audio-autonomy-label" title="共有OAuthの利用可否を確認中です">
-          <input type="radio" id="audio-autonomy" name="audio-mode" value="AI自律" disabled>AI自律(OpenAI)
+          <input type="radio" id="audio-autonomy" name="audio-mode" value="AI自律" checked aria-describedby="audio-note">AI自律(OpenAI)
         </label>
+        <span id="audio-note" role="status"></span>
       </div>
     </div>
   </section>
@@ -241,9 +243,10 @@
       <label id="pilot-target" for="pilot-input">OpenAI</label>
     </div>
     <div class="pilot-text">
-      <input type="text" id="pilot-input" maxlength="200" autocomplete="off" spellcheck="false"
-        placeholder="右向いて ／ 速度設定を調べて" disabled>
-      <button type="button" id="pilot-send" disabled>送信</button>
+      <textarea id="pilot-input" rows="3" maxlength="200" autocomplete="off" spellcheck="false"
+        placeholder="好奇心旺盛で、活発でおしゃべりな猫のように振る舞って。車体も自由に操作して。" disabled></textarea>
+      <div class="pilot-submit"><button type="button" id="pilot-send" disabled>送信</button>
+        <span>改行<br>Shift+Enter</span></div>
     </div>
     <div class="pilot-feedback">
       <output id="pilot-answer" for="pilot-input" aria-live="polite" hidden></output>

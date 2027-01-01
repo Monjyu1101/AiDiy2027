@@ -2,12 +2,13 @@
 # -*- coding: utf-8 -*-
 # COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
 # Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE.
-"""次入力予測だけの Hermes 入口。通常の cli_main / upstream は変更しない。
+"""次入力予測用の Hermes 入口。権限制御は cli_main.py --read-only と共有する。
 
-モデルに許す操作は read_file / search_files だけ。schema の制限に加え、
+API モデルに許す操作は read_file / search_files だけ。schema の制限に加え、
 逐次・並列共通の実行境界でも許可名を検査する。これは OS sandbox ではなく、
 認証・診断ログ・キャッシュ等の通常のランタイム書込みまで禁止するものではない。
-この入口は専用 subprocess からのみ使用し、対話・resume・外部 CLI は扱わない。
+この入口からは単発実行し、対話・resume は扱わない。対応する外部 CLI は
+共通アダプターに read-only を渡す。API モデル経由の外部 CLI 起動は拒否する。
 """
 
 from __future__ import annotations
@@ -42,7 +43,7 @@ def _prepare_environment(workdir: str) -> None:
         raise ReadonlyUnavailable(UNAVAILABLE)
     path = path.resolve()
     os.chdir(path)
-    # bundled 0.21 の MCP / plugin discovery と config loader が読む環境変数。
+    # bundled Hermes の MCP / plugin discovery と config loader が読む環境変数。
     # cli_main は import 時に設定を読むので、必ず import より先に設定する。
     os.environ.update({
         "HERMES_SAFE_MODE": "1",
@@ -151,7 +152,7 @@ def _install_readonly_policy(cli, toolsets, executor, extraction, *, allow_cli=F
             enabled_toolsets=[READONLY_TOOLSET], disabled_toolsets=None,
             skip_context_files=True, skip_memory=True, skip_background_review=True,
             save_trajectories=False, checkpoints_enabled=False, fallback_model=[],
-            session_db=None,
+            session_db=None, persistence=None,
         )
         agent = original_factory(**kwargs)
         # 解決結果も fail closed。未知の native/CLI transport は許可しない。
@@ -173,7 +174,7 @@ def _install_readonly_policy(cli, toolsets, executor, extraction, *, allow_cli=F
         agent._skip_mcp_refresh = True
         # upstream の persistence-isolated fork と同じ抑止フラグ。
         agent._persist_disabled = True
-        agent._session_db = None
+        agent._session_db = agent.persistence = None
         agent._session_json_enabled = False
         # API 4xx 時の full-request debug dump は通常の履歴保存フラグとは別。
         # 予測本文を含む request snapshot もこの instance では保存しない。
@@ -187,9 +188,8 @@ def _install_readonly_policy(cli, toolsets, executor, extraction, *, allow_cli=F
                                             requested_model=requested_model, requested_effort=requested_effort):
             return True
         _reject_cli_provider(cli, provider, requested_model)
-        # CLI は constructor で store を用意するが、ここではまだ本文未投入。
-        # _init_agent は store を再作成し得るが、factory は使わず、最終 flush
-        # も agent._persist_disabled により短絡する。通常の起動時 DB 保守は別扱い。
+        # 読取専用では CLI とエージェントの両方で会話の保存先を開かない。
+        # 既存の CLI インスタンスが渡された場合も本文の投入前に参照を切る。
         instance._session_db = None
         return False
 
@@ -205,7 +205,7 @@ def _load_runtime():
         raise ReadonlyUnavailable(UNAVAILABLE)
     toolsets = importlib.import_module("toolsets")
     executor = importlib.import_module("agent.tool_executor")
-    extraction = importlib.import_module("tools.read_extract")
+    extraction = importlib.import_module("tools.builtin.files.extract")
     # upstream の agent と AiDiy の core を二重ロードさせない。
     alternate = sys.modules.setdefault("core.tool_executor", executor)
     if alternate is not executor:

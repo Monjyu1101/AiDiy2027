@@ -33,7 +33,7 @@ fn owned_startup_keeps_the_live_bottom_geometry() {
         insta::assert_snapshot!(
         "owned_startup_layout",
         format!("cursor={:?}\n{frame}", layout.cursor_pos(area))
-            .replace(crate::version::CODEX_CLI_VERSION, "<VERSION>")
+            .replace(crate::version::AIDIY_DISPLAY_VERSION, "<VERSION>")
     )
     });
 }
@@ -41,8 +41,9 @@ fn owned_startup_keeps_the_live_bottom_geometry() {
 #[test]
 fn new_startup_decoration_tracks_draft_and_session_action() {
     let mut pump = crate::startup_draft::tests::quiet_startup_test_pump();
+    // AiDiy: reserve the five logo rows in addition to the original animation area.
     let area = Rect::new(
-        /*x*/ 0, /*y*/ 0, /*width*/ 80, /*height*/ 32,
+        /*x*/ 0, /*y*/ 0, /*width*/ 80, /*height*/ 37,
     );
     let mut blossom_visible = Vec::new();
     for (draft, action, pending) in [
@@ -69,7 +70,7 @@ fn new_startup_decoration_tracks_draft_and_session_action() {
     }
     assert_eq!(
         blossom_visible,
-        [true, false, true, false, false, false, true]
+        [true, true, true, false, false, false, true]
     );
 }
 
@@ -111,6 +112,7 @@ async fn configured_welcome_opt_out_disables_blossom_and_clicks() -> anyhow::Res
             },
             Vec::new(),
             /*config_cwd*/ None,
+            std::future::ready(Ok(crate::motion::MotionMode::Animated)),
         )
         .await?;
         let mut pump = crate::startup_draft::tests::quiet_startup_test_pump();

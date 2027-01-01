@@ -1,0 +1,381 @@
+diff --git a/packages/ai/README.md b/packages/ai/README.md
+index 07bbfeeee4354c5d1266392e623aa65fe77e2648..8e4ba93aee839653bd94d30e908e55f5ba77f4c8 100644
+--- a/packages/ai/README.md
++++ b/packages/ai/README.md
+@@ -77,7 +77,7 @@ Unified LLM API with provider collections, automatic auth resolution, token and
+ - **Cerebras**
+ - **Cloudflare AI Gateway**
+ - **Cloudflare Workers AI**
+-- **xAI**
++- **Grok**
+ - **OpenRouter**
+ - **Vercel AI Gateway**
+ - **ZAI Coding Plan (Global)** (with separate China provider)
+@@ -244,7 +244,7 @@ Snippets in the rest of this README assume a `models` collection set up like thi
+
+ A **provider** is the runtime unit: it owns its model catalog, its auth (API key resolution, OAuth flows), and its stream behavior. A `Models` collection holds providers and routes every request to the provider that owns the model.
+
+-Providers internally share **API implementations** (the wire protocols): Anthropic models use `anthropic-messages`, OpenAI uses `openai-responses`, while xAI, Groq, Cerebras, OpenRouter, and most others share `openai-completions`. Mixed-API providers (GitHub Copilot, OpenCode Zen) dispatch per model.
++Providers internally share **API implementations** (the wire protocols): Anthropic models use `anthropic-messages`, OpenAI uses `openai-responses`, while Grok, Groq, Cerebras, OpenRouter, and most others share `openai-completions`. Mixed-API providers (GitHub Copilot, OpenCode Zen) dispatch per model.
+
+ ### Provider Factories
+
+@@ -507,7 +507,7 @@ Built-in providers resolve these env vars (Node.js; in browsers pass `apiKey` ex
+ | Cerebras | `CEREBRAS_API_KEY` |
+ | Cloudflare AI Gateway | `CLOUDFLARE_API_KEY` + `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_GATEWAY_ID` |
+ | Cloudflare Workers AI | `CLOUDFLARE_API_KEY` + `CLOUDFLARE_ACCOUNT_ID` |
+-| xAI | `XAI_API_KEY` |
++| Grok | `XAI_API_KEY` |
+ | Fireworks | `FIREWORKS_API_KEY` |
+ | Together AI | `TOGETHER_API_KEY` |
+ | Baseten | `BASETEN_API_KEY` |
+@@ -1094,7 +1094,7 @@ Many models support thinking/reasoning capabilities where they can show their in
+ const model = models.getModel('anthropic', 'claude-sonnet-4-5')!;
+ // or models.getModel('openai', 'gpt-5-mini');
+ // or models.getModel('google', 'gemini-2.5-flash');
+-// or models.getModel('xai', 'grok-4.7');
++// or models.getModel('grok', 'grok-4.7');
+
+ // Check if model supports reasoning
+ if (model.reasoning) {
+@@ -1521,7 +1521,7 @@ Importing an implementation module loads its SDK. The `./api/<id>.lazy` wrappers
+
+ ### OpenAI Compatibility Settings
+
+-The `openai-completions` API is implemented by many providers with minor differences. By default, the library auto-detects compatibility settings based on `baseUrl` for a small set of known OpenAI-compatible providers (Cerebras, xAI, Chutes, DeepSeek, NVIDIA NIM, Together AI, zAi, OpenCode, Cloudflare Workers AI, etc.). For custom proxies or unknown endpoints, you can override these settings via the `compat` field. For `openai-responses` models, the compat field supports Responses-specific flags.
++The `openai-completions` API is implemented by many providers with minor differences. By default, the library auto-detects compatibility settings based on `baseUrl` for a small set of known OpenAI-compatible providers (Cerebras, Grok, Chutes, DeepSeek, NVIDIA NIM, Together AI, zAi, OpenCode, Cloudflare Workers AI, etc.). For custom proxies or unknown endpoints, you can override these settings via the `compat` field. For `openai-responses` models, the compat field supports Responses-specific flags.
+
+ ```typescript
+ interface OpenAICompletionsCompat {
+diff --git a/packages/ai/catalog/providers/index.ts b/packages/ai/catalog/providers/index.ts
+index af8dd2ae64165efa70ab6cc051efbc44bd9ba0a2..61378eb8dd41b24b20c1488fbbb038b74e4e7584 100644
+--- a/packages/ai/catalog/providers/index.ts
++++ b/packages/ai/catalog/providers/index.ts
+@@ -38,7 +38,7 @@ import radius from "./radius.ts";
+ import together from "./together.ts";
+ import typesafe from "./typesafe.ts";
+ import vercelAiGateway from "./vercel-ai-gateway.ts";
+-import xai from "./xai.ts";
++import grok from "./grok.ts";
+ import xiaomi from "./xiaomi.ts";
+ import xiaomiTokenPlanAms from "./xiaomi-token-plan-ams.ts";
+ import xiaomiTokenPlanCn from "./xiaomi-token-plan-cn.ts";
+@@ -84,7 +84,7 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
+ 	together,
+ 	typesafe,
+ 	vercelAiGateway,
+-	xai,
++	grok,
+ 	xiaomiTokenPlanAms,
+ 	xiaomiTokenPlanCn,
+ 	xiaomiTokenPlanSgp,
+diff --git a/packages/ai/scripts/hydrate-model-catalog.ts b/packages/ai/scripts/hydrate-model-catalog.ts
+index 9fc70c981809831a8e36087ffb7c6d3e7c4906ee..edc12db2175369175f8c9ed5268193b9d9c37610 100644
+--- a/packages/ai/scripts/hydrate-model-catalog.ts
++++ b/packages/ai/scripts/hydrate-model-catalog.ts
+@@ -15,6 +15,9 @@ import {
+
+ type CatalogEntry = ModelCatalogEntry & Record<string, unknown>;
+
++/** AiDiy の provider ID → 公開カタログ（上流）の provider ID。 */
++const AIDIY_CATALOG_PROVIDER_ALIASES: Record<string, string> = { grok: "xai" };
++
+ function isRecord(value: unknown): value is Record<string, unknown> {
+ 	return typeof value === "object" && value !== null && !Array.isArray(value);
+ }
+@@ -45,7 +48,9 @@ export function hydrateModelCatalog(
+ 	const files: Record<string, string> = {};
+ 	const structure: ModelDataStructure = {};
+ 	for (const provider of readModelDataProviderIds(packageRoot)) {
+-		const models = catalog[provider];
++		// AiDiy: 公開カタログは上流の provider ID（例: xai）のまま。AiDiy 側の ID に読み替える。
++		const catalogProvider = AIDIY_CATALOG_PROVIDER_ALIASES[provider] ?? provider;
++		const models = catalog[provider] ?? catalog[catalogProvider];
+ 		if (models === undefined) throw new Error(`Model catalog is missing provider: ${provider}`);
+ 		if (!Array.isArray(models) || models.length === 0) {
+ 			throw new Error(`Model catalog has no typed model list for provider: ${provider}`);
+@@ -53,7 +58,7 @@ export function hydrateModelCatalog(
+ 		const entries: CatalogEntry[] = [];
+ 		for (const model of models) {
+ 			if (!isCatalogEntry(model)) throw new Error(`Model catalog has an invalid entry for provider ${provider}`);
+-			entries.push(model);
++			entries.push(model.provider === catalogProvider ? { ...model, provider } : model);
+ 		}
+ 		const grouped = groupProviderModelData(provider, entries);
+ 		structure[provider] = grouped.structure;
+diff --git a/packages/ai/src/api/openai-completions.ts b/packages/ai/src/api/openai-completions.ts
+index 5fc0076487c37b90c70762807d4b3f9ffbd62a47..21086863da095562cc86a3a5080d427d9a3fdc71 100644
+--- a/packages/ai/src/api/openai-completions.ts
++++ b/packages/ai/src/api/openai-completions.ts
+@@ -1557,7 +1557,7 @@ function detectCompat(model: Model<"openai-completions">): ResolvedOpenAIComplet
+ 	const isNonStandard =
+ 		isNvidia ||
+ 		isCerebras ||
+-		provider === "xai" ||
++		provider === "grok" ||
+ 		baseUrl.includes("api.x.ai") ||
+ 		isTogether ||
+ 		baseUrl.includes("chutes.ai") ||
+@@ -1580,7 +1580,7 @@ function detectCompat(model: Model<"openai-completions">): ResolvedOpenAIComplet
+ 		isAntLing ||
+ 		isZai;
+
+-	const isGrok = provider === "xai" || baseUrl.includes("api.x.ai");
++	const isGrok = provider === "grok" || baseUrl.includes("api.x.ai");
+ 	// The developer role is OpenAI's. Other hosts' chat templates often reject it (#10741),
+ 	// and every host accepts system, so only OpenAI's own API gets developer by default.
+ 	const isOpenAI = provider === "openai" || baseUrl.includes("api.openai.com");
+diff --git a/packages/ai/src/api/openai-responses.ts b/packages/ai/src/api/openai-responses.ts
+index b9b50bea2047e97fbe28ea5b971f931b49ac1e8a..6988b37c734fabef9ecd5f314dc1f04668b74f88 100644
+--- a/packages/ai/src/api/openai-responses.ts
++++ b/packages/ai/src/api/openai-responses.ts
+@@ -402,7 +402,7 @@ function buildParams(
+ 				effort: (model.thinkingLevelMap?.off ?? "none") as NonNullable<typeof params.reasoning>["effort"],
+ 			};
+ 		}
+-		if (model.provider === "xai") params.include = ["reasoning.encrypted_content"];
++		if (model.provider === "grok" || model.provider === "grok_oauth") params.include = ["reasoning.encrypted_content"];
+ 	}
+
+ 	// Last so model and request sampling parameters override named request fields.
+diff --git a/packages/ai/src/auth/oauth/load.ts b/packages/ai/src/auth/oauth/load.ts
+index bee044708dede0e7f15a5808a9270795900beeb2..03b05d45011c6d98eb90c1bf39fda4fe10b9098a 100644
+--- a/packages/ai/src/auth/oauth/load.ts
++++ b/packages/ai/src/auth/oauth/load.ts
+@@ -25,7 +25,7 @@ type OAuthFlowLoaders = {
+ 	openrouter: () => OAuthAuth | Promise<OAuthAuth>;
+ 	kimiCoding: () => OAuthAuth | Promise<OAuthAuth>;
+ 	meta: () => OAuthAuth | Promise<OAuthAuth>;
+-	xai: () => OAuthAuth | Promise<OAuthAuth>;
++	grok: () => OAuthAuth | Promise<OAuthAuth>;
+ 	radius: (options: RadiusOAuthOptions) => OAuthAuth | Promise<OAuthAuth>;
+ };
+
+@@ -80,9 +80,9 @@ export const loadMetaOAuth = async (): Promise<OAuthAuth> => {
+ 	return ((await importOAuthModule("./meta.ts")) as { metaOAuth: OAuthAuth }).metaOAuth;
+ };
+
+-export const loadXaiOAuth = async (): Promise<OAuthAuth> => {
+-	if (bundledLoaders) return bundledLoaders.xai();
+-	return ((await importOAuthModule("./xai.ts")) as { xaiOAuth: OAuthAuth }).xaiOAuth;
++export const loadGrokOAuth = async (): Promise<OAuthAuth> => {
++	if (bundledLoaders) return bundledLoaders.grok();
++	return ((await importOAuthModule("./grok.ts")) as { grokOAuth: OAuthAuth }).grokOAuth;
+ };
+
+ export const loadRadiusOAuth = async (options: RadiusOAuthOptions): Promise<OAuthAuth> => {
+diff --git a/packages/ai/src/bun-oauth.ts b/packages/ai/src/bun-oauth.ts
+index 951dc8c18f107610609619ee9348ca83818b4604..1bddb1fa28541ee7eaa68b502e2261df1bde3358 100644
+--- a/packages/ai/src/bun-oauth.ts
++++ b/packages/ai/src/bun-oauth.ts
+@@ -8,7 +8,7 @@ import { openaiChatGPTOAuth } from "./auth/oauth/openai-chatgpt.ts";
+ import { openaiCodexOAuth } from "./auth/oauth/openai-codex.ts";
+ import { openRouterOAuth } from "./auth/oauth/openrouter.ts";
+ import { createRadiusOAuth } from "./auth/oauth/radius.ts";
+-import { xaiOAuth } from "./auth/oauth/xai.ts";
++import { grokOAuth } from "./auth/oauth/grok.ts";
+
+ /** Register OAuth flows statically embedded in the standalone Bun binary. */
+ export function registerBunOAuthFlows(): void {
+@@ -21,7 +21,7 @@ export function registerBunOAuthFlows(): void {
+ 		openrouter: () => openRouterOAuth,
+ 		kimiCoding: () => kimiCodingOAuth,
+ 		meta: () => metaOAuth,
+-		xai: () => xaiOAuth,
++		grok: () => grokOAuth,
+ 		radius: createRadiusOAuth,
+ 	});
+ }
+diff --git a/packages/ai/src/env-api-keys.ts b/packages/ai/src/env-api-keys.ts
+index 72a521c4508c009b7174ab0cf6c4c6f59cd54a1f..ddb17fd4ae73924d57d718e67c7611c52c1c5f5c 100644
+--- a/packages/ai/src/env-api-keys.ts
++++ b/packages/ai/src/env-api-keys.ts
+@@ -96,7 +96,7 @@ function getApiKeyEnvVars(provider: string): readonly string[] | undefined {
+ 		"google-vertex": "GOOGLE_CLOUD_API_KEY",
+ 		groq: "GROQ_API_KEY",
+ 		cerebras: "CEREBRAS_API_KEY",
+-		xai: "XAI_API_KEY",
++		grok: "XAI_API_KEY",
+ 		typesafe: "TYPESAFE_API_KEY",
+ 		radius: "RADIUS_API_KEY",
+ 		openrouter: "OPENROUTER_API_KEY",
+diff --git a/packages/ai/src/lazy-oauth.ts b/packages/ai/src/lazy-oauth.ts
+index 38f2e1d19b60830d2cf9f7da37397118fc631f6e..95045293cc739acc0b9d100521210fabe573b2c4 100644
+--- a/packages/ai/src/lazy-oauth.ts
++++ b/packages/ai/src/lazy-oauth.ts
+@@ -19,7 +19,7 @@ export function registerLazyOAuthFlows(): void {
+ 		openrouter: async () => (await import("./auth/oauth/openrouter.ts")).openRouterOAuth,
+ 		kimiCoding: async () => (await import("./auth/oauth/kimi-coding.ts")).kimiCodingOAuth,
+ 		meta: async () => (await import("./auth/oauth/meta.ts")).metaOAuth,
+-		xai: async () => (await import("./auth/oauth/xai.ts")).xaiOAuth,
++		grok: async () => (await import("./auth/oauth/grok.ts")).grokOAuth,
+ 		radius: async (options) => (await import("./auth/oauth/radius.ts")).createRadiusOAuth(options),
+ 	});
+ }
+diff --git a/packages/ai/src/models.generated.ts b/packages/ai/src/models.generated.ts
+index afb110ba62e2b6cc8a29dbaf70aba73135d03574..6b906f6f11f751fb3f2a975aa6c2b0a7388522f2 100644
+--- a/packages/ai/src/models.generated.ts
++++ b/packages/ai/src/models.generated.ts
+@@ -38,7 +38,7 @@ import { RADIUS_CLASSIFIER_MODELS, RADIUS_IMAGE_MODELS, RADIUS_MODELS } from "./
+ import { TOGETHER_CLASSIFIER_MODELS, TOGETHER_IMAGE_MODELS, TOGETHER_MODELS } from "./providers/together.models.ts";
+ import { TYPESAFE_CLASSIFIER_MODELS, TYPESAFE_IMAGE_MODELS, TYPESAFE_MODELS } from "./providers/typesafe.models.ts";
+ import { VERCEL_AI_GATEWAY_CLASSIFIER_MODELS, VERCEL_AI_GATEWAY_IMAGE_MODELS, VERCEL_AI_GATEWAY_MODELS } from "./providers/vercel-ai-gateway.models.ts";
+-import { XAI_CLASSIFIER_MODELS, XAI_IMAGE_MODELS, XAI_MODELS } from "./providers/xai.models.ts";
++import { GROK_CLASSIFIER_MODELS, GROK_IMAGE_MODELS, GROK_MODELS } from "./providers/grok.models.ts";
+ import { XIAOMI_CLASSIFIER_MODELS, XIAOMI_IMAGE_MODELS, XIAOMI_MODELS } from "./providers/xiaomi.models.ts";
+ import { XIAOMI_TOKEN_PLAN_AMS_CLASSIFIER_MODELS, XIAOMI_TOKEN_PLAN_AMS_IMAGE_MODELS, XIAOMI_TOKEN_PLAN_AMS_MODELS } from "./providers/xiaomi-token-plan-ams.models.ts";
+ import { XIAOMI_TOKEN_PLAN_CN_CLASSIFIER_MODELS, XIAOMI_TOKEN_PLAN_CN_IMAGE_MODELS, XIAOMI_TOKEN_PLAN_CN_MODELS } from "./providers/xiaomi-token-plan-cn.models.ts";
+@@ -84,7 +84,7 @@ export const MODELS: {
+ 	readonly "together": typeof TOGETHER_MODELS;
+ 	readonly "typesafe": typeof TYPESAFE_MODELS;
+ 	readonly "vercel-ai-gateway": typeof VERCEL_AI_GATEWAY_MODELS;
+-	readonly "xai": typeof XAI_MODELS;
++	readonly "grok": typeof GROK_MODELS;
+ 	readonly "xiaomi": typeof XIAOMI_MODELS;
+ 	readonly "xiaomi-token-plan-ams": typeof XIAOMI_TOKEN_PLAN_AMS_MODELS;
+ 	readonly "xiaomi-token-plan-cn": typeof XIAOMI_TOKEN_PLAN_CN_MODELS;
+@@ -129,7 +129,7 @@ export const MODELS: {
+ 	"together": TOGETHER_MODELS,
+ 	"typesafe": TYPESAFE_MODELS,
+ 	"vercel-ai-gateway": VERCEL_AI_GATEWAY_MODELS,
+-	"xai": XAI_MODELS,
++	"grok": GROK_MODELS,
+ 	"xiaomi": XIAOMI_MODELS,
+ 	"xiaomi-token-plan-ams": XIAOMI_TOKEN_PLAN_AMS_MODELS,
+ 	"xiaomi-token-plan-cn": XIAOMI_TOKEN_PLAN_CN_MODELS,
+@@ -176,7 +176,7 @@ export const IMAGE_MODELS: {
+ 	readonly "together": typeof TOGETHER_IMAGE_MODELS;
+ 	readonly "typesafe": typeof TYPESAFE_IMAGE_MODELS;
+ 	readonly "vercel-ai-gateway": typeof VERCEL_AI_GATEWAY_IMAGE_MODELS;
+-	readonly "xai": typeof XAI_IMAGE_MODELS;
++	readonly "grok": typeof GROK_IMAGE_MODELS;
+ 	readonly "xiaomi": typeof XIAOMI_IMAGE_MODELS;
+ 	readonly "xiaomi-token-plan-ams": typeof XIAOMI_TOKEN_PLAN_AMS_IMAGE_MODELS;
+ 	readonly "xiaomi-token-plan-cn": typeof XIAOMI_TOKEN_PLAN_CN_IMAGE_MODELS;
+@@ -221,7 +221,7 @@ export const IMAGE_MODELS: {
+ 	"together": TOGETHER_IMAGE_MODELS,
+ 	"typesafe": TYPESAFE_IMAGE_MODELS,
+ 	"vercel-ai-gateway": VERCEL_AI_GATEWAY_IMAGE_MODELS,
+-	"xai": XAI_IMAGE_MODELS,
++	"grok": GROK_IMAGE_MODELS,
+ 	"xiaomi": XIAOMI_IMAGE_MODELS,
+ 	"xiaomi-token-plan-ams": XIAOMI_TOKEN_PLAN_AMS_IMAGE_MODELS,
+ 	"xiaomi-token-plan-cn": XIAOMI_TOKEN_PLAN_CN_IMAGE_MODELS,
+@@ -268,7 +268,7 @@ export const CLASSIFIER_MODELS: {
+ 	readonly "together": typeof TOGETHER_CLASSIFIER_MODELS;
+ 	readonly "typesafe": typeof TYPESAFE_CLASSIFIER_MODELS;
+ 	readonly "vercel-ai-gateway": typeof VERCEL_AI_GATEWAY_CLASSIFIER_MODELS;
+-	readonly "xai": typeof XAI_CLASSIFIER_MODELS;
++	readonly "grok": typeof GROK_CLASSIFIER_MODELS;
+ 	readonly "xiaomi": typeof XIAOMI_CLASSIFIER_MODELS;
+ 	readonly "xiaomi-token-plan-ams": typeof XIAOMI_TOKEN_PLAN_AMS_CLASSIFIER_MODELS;
+ 	readonly "xiaomi-token-plan-cn": typeof XIAOMI_TOKEN_PLAN_CN_CLASSIFIER_MODELS;
+@@ -313,7 +313,7 @@ export const CLASSIFIER_MODELS: {
+ 	"together": TOGETHER_CLASSIFIER_MODELS,
+ 	"typesafe": TYPESAFE_CLASSIFIER_MODELS,
+ 	"vercel-ai-gateway": VERCEL_AI_GATEWAY_CLASSIFIER_MODELS,
+-	"xai": XAI_CLASSIFIER_MODELS,
++	"grok": GROK_CLASSIFIER_MODELS,
+ 	"xiaomi": XIAOMI_CLASSIFIER_MODELS,
+ 	"xiaomi-token-plan-ams": XIAOMI_TOKEN_PLAN_AMS_CLASSIFIER_MODELS,
+ 	"xiaomi-token-plan-cn": XIAOMI_TOKEN_PLAN_CN_CLASSIFIER_MODELS,
+diff --git a/packages/ai/src/providers/all.ts b/packages/ai/src/providers/all.ts
+index f3356809e589719b57daeb0c408e0ff72e88873c..a94ba742bc76d46c51b4d0594722aa2d646b02b1 100644
+--- a/packages/ai/src/providers/all.ts
++++ b/packages/ai/src/providers/all.ts
+@@ -38,7 +38,7 @@ import { radiusProvider } from "./radius.ts";
+ import { togetherProvider } from "./together.ts";
+ import { typesafeProvider } from "./typesafe.ts";
+ import { vercelAIGatewayProvider } from "./vercel-ai-gateway.ts";
+-import { xaiProvider } from "./xai.ts";
++import { grokProvider } from "./grok.ts";
+ import { xiaomiProvider } from "./xiaomi.ts";
+ import { xiaomiTokenPlanAmsProvider } from "./xiaomi-token-plan-ams.ts";
+ import { xiaomiTokenPlanCnProvider } from "./xiaomi-token-plan-cn.ts";
+@@ -170,7 +170,7 @@ export function builtinProviders(): Provider[] {
+ 		togetherProvider(),
+ 		typesafeProvider(),
+ 		vercelAIGatewayProvider(),
+-		xaiProvider(),
++		grokProvider(),
+ 		xiaomiProvider(),
+ 		xiaomiTokenPlanAmsProvider(),
+ 		xiaomiTokenPlanCnProvider(),
+diff --git a/packages/ai/src/types.ts b/packages/ai/src/types.ts
+index 279f0f81e3d20eccd2ef4dbe4d26a1c692b6a628..cfa39a06612301f0f571ff909b0420bf41d6cff8 100644
+--- a/packages/ai/src/types.ts
++++ b/packages/ai/src/types.ts
+@@ -107,7 +107,7 @@ export type KnownProvider =
+ 	| "nvidia"
+ 	| "deepseek"
+ 	| "github-copilot"
+-	| "xai"
++	| "grok"
+ 	| "groq"
+ 	| "cerebras"
+ 	| "openrouter"
+diff --git a/packages/ai/src/utils/overflow.ts b/packages/ai/src/utils/overflow.ts
+index 84ff139ba71356fec2b914cae2bf229721477fe6..fd746a9b2daf8a98bcf5b8cdbbbe3c8d70010c6c 100644
+--- a/packages/ai/src/utils/overflow.ts
++++ b/packages/ai/src/utils/overflow.ts
+@@ -15,7 +15,7 @@ import type { AssistantMessage } from "../types.ts";
+  * - LiteLLM pre-call check: "litellm.ContextWindowExceededError: ... Context Window exceeded for given call."
+  * - OpenAI-compatible: "Input length (265330) exceeds model's maximum context length (262144)."
+  * - Google: "The input token count (1196265) exceeds the maximum number of tokens allowed (1048575)"
+- * - xAI: "This model's maximum prompt length is 131072 but the request contains 537812 tokens"
++ * - Grok: "This model's maximum prompt length is 131072 but the request contains 537812 tokens"
+  * - Groq: "Please reduce the length of the messages or completion"
+  * - OpenRouter: "This endpoint's maximum context length is X tokens. However, you requested about Y tokens"
+  * - OpenRouter/Poolside: "Input length X exceeds the maximum allowed input length of Y tokens."
+@@ -38,6 +38,7 @@ import type { AssistantMessage } from "../types.ts";
+  * - Ollama: Some deployments truncate silently, others return errors like "prompt too long; exceeded max context length by X tokens"
+  */
+ const OVERFLOW_PATTERNS = [
++	/decoded body exceeds \d+ bytes/i, // OpenCode Go request byte-size limit (HTTP 400).
+ 	/prompt (?:is )?too long/i, // Anthropic and z.ai token overflow
+ 	/prompt exceeds max length/i, // z.ai CN endpoint token overflow
+ 	/(?<![a-z0-9_])request_too_large(?![a-z0-9_])/i, // Anthropic request byte-size error code, not a longer identifier
+@@ -47,7 +48,7 @@ const OVERFLOW_PATTERNS = [
+ 	/exceeds (?:the )?(?:model'?s )?maximum context length(?: of [\d,]+ tokens?|\s*\([\d,]+\))/i, // OpenAI-compatible proxies (LiteLLM)
+ 	/context window exceeded/i, // LiteLLM pre-call check (ContextWindowExceededError)
+ 	/input token count.*exceeds the maximum/i, // Google (Gemini)
+-	/maximum prompt length is \d+/i, // xAI (Grok)
++	/maximum prompt length is \d+/i, // Grok
+ 	/reduce the length of the messages/i, // Groq
+ 	/maximum context length is \d+ tokens/i, // OpenRouter (most backends)
+ 	/exceeds (?:the )?maximum allowed input length of [\d,]+ tokens?/i, // OpenRouter/Poolside
+@@ -104,7 +105,7 @@ const NON_OVERFLOW_PATTERNS = [
+  * - Anthropic: "prompt is too long: X tokens > Y maximum" or "request_too_large"
+  * - OpenAI (Completions & Responses): "exceeds the context window", "exceeds the model's maximum context length of X tokens", or "exceeds model's maximum context length (X)"
+  * - Google Gemini: "input token count exceeds the maximum"
+- * - xAI (Grok): "maximum prompt length is X but request contains Y"
++ * - Grok: "maximum prompt length is X but request contains Y"
+  * - Groq: "reduce the length of the messages"
+  * - GitHub Copilot: HTTP 413 "failed to parse request" (request byte-size overflow)
+  * - Cerebras: 400/413 status code (no body)
+diff --git a/packages/coding-agent/docs/providers.md b/packages/coding-agent/docs/providers.md
+index 2b94e1872b463c44ef91906c8433c17ca8c5b5e3..3c38564eaf9e8b7835095b1bd4eaf4a47672a659 100644
+--- a/packages/coding-agent/docs/providers.md
++++ b/packages/coding-agent/docs/providers.md
+@@ -42,7 +42,7 @@ This table covers providers with a single primary API-key variable. Providers th
+ | Mistral | `MISTRAL_API_KEY` |
+ | Groq | `GROQ_API_KEY` |
+ | Cerebras | `CEREBRAS_API_KEY` |
+-| xAI | `XAI_API_KEY` |
++| Grok | `XAI_API_KEY` |
+ | OpenRouter | `OPENROUTER_API_KEY` |
+ | Vercel AI Gateway | `AI_GATEWAY_API_KEY` |
+ | ZAI Coding Plan (Global) | `ZAI_API_KEY` |
+diff --git a/scripts/build-coding-agent-bundle.mjs b/scripts/build-coding-agent-bundle.mjs
+index cf5580c2bef503026c3eccebc2f6acfa54a00902..5a721de40b5443bd9a80d2b6b21c33dcbb78f405 100644
+--- a/scripts/build-coding-agent-bundle.mjs
++++ b/scripts/build-coding-agent-bundle.mjs
+@@ -190,7 +190,7 @@ const lazyEntryPoints = {
+ 	"openai-codex": join(aiDistDir, "auth", "oauth", "openai-codex.js"),
+ 	openrouter: join(aiDistDir, "auth", "oauth", "openrouter.js"),
+ 	radius: join(aiDistDir, "auth", "oauth", "radius.js"),
+-	xai: join(aiDistDir, "auth", "oauth", "xai.js"),
++	grok: join(aiDistDir, "auth", "oauth", "grok.js"),
+ };
+
+ // Every OAuth flow loaded through importOAuthModule() must have a lazy entry,

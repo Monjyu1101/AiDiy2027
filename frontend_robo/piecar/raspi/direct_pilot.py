@@ -28,10 +28,9 @@ def fields(**properties):
 
 OUTPUT = fields(稼働=dict(type="boolean"), 表示=dict(type="string", minLength=1, maxLength=32))
 SPEC = {
-    INPUT: dict(kind="set", summary="表示を確認した画像の顔追従・ジェスチャー操作の選択、指差し、操縦上限を掲示します。",
+    INPUT: dict(kind="set", summary="表示を確認した画像番号、指差し、操縦上限を掲示します。解析の選択はリモコン設定を参照します。",
                 conditions="同じ接続で登録・起動済みの自律操縦に、新しい車載映像の観測を一度だけ渡します。",
                 params=fields(映像番号={"type": "integer", "minimum": 1, "maximum": 0xffffffff, "x-unit": "枚"},
-                              顔追従=dict(type="boolean"), ジェスチャー操作=dict(type="boolean"),
                               指差し=dict(type="string", enum=list(SIGNS)),
                               推力上限={"type": "number", "minimum": .01, "maximum": .30, "x-unit": "1"}),
                 returns=OUTPUT, uses=["操縦観測"]),
@@ -155,12 +154,33 @@ class Pilot(Target):
         self.owner.changed(NAME, "updated")
         self._resume()
 
+    def settings_changed(self, settings):
+        # 観測より先に変更が届いた時点で、変更前の指示と連続判定を破棄する。
+        if self.running:
+            self._brake()
+            self.epoch += 1
+            self.intent = None
+            self.options = None
+            self.first = True
+            self.up_count = self.neutral = 0
+            if self.serial != settings["切替番号"]:
+                self.pause("画像解析の切替・停止")
+        self.frames.clear()
+
     def remember(self, number, captured, meta):
         if not meta:
             self.abort("トラッキング終了・停止")
             self.frames.clear()
             return
         serial, state, x, y, w, h, _ = struct.unpack(">I6H", meta)
+        settings = self.owner.board.read_values("リモコン")
+        if (serial != settings["切替番号"] or not settings["自律操縦"] or settings["音声解析"] != "オフ"
+                or (state == 4) == settings["画像認識"]):
+            self.abort("画像解析の設定不一致・停止")
+            self.frames.clear()
+            return
+        if state == 4:  # 指差しのみ。顔を検出していない画像に座標はない。
+            state = 0
         box = dict(x=x/10000, y=y/10000, w=w/10000, h=h/10000) if state == 1 else None
         self.frames[number] = captured, serial, state, box
         if self.running:
@@ -232,8 +252,8 @@ class Pilot(Target):
     def _sensors(self, front):
         s = self.session
         reading = s.read_sensors()
-        if reading.lines != "00000":
-            raise Fault("PRECONDITION", "ラインを確認してください")
+        if not reading.valid_lines:
+            raise Fault("PRECONDITION", "床面センサーの形式が不正です")
         if front and (s.control.sonar.angle != 0 or s.control.sonar.moving
                       or not reading.valid_distance or reading.distance < 25
                       or reading.age_ms is None or not 0 <= reading.age_ms <= 500):
@@ -291,7 +311,8 @@ class Pilot(Target):
         if serial != self.serial:
             self.abort("トラッキング切替・停止")
             return self.status()
-        options = params["顔追従"], params["ジェスチャー操作"]
+        settings = self.owner.board.read_values("リモコン")
+        options = settings["顔追従"], settings["ジェスチャー操作"]
         if options != self.options:
             # 前の選択で処理中の観測・動作・連続判定を次の選択へ引き継がない。
             self._brake()
@@ -299,7 +320,7 @@ class Pilot(Target):
             self.epoch += 1
             self.first = True
             self.up_count = self.neutral = 0
-        if not params["ジェスチャー操作"]:
+        if not settings["ジェスチャー操作"]:
             params = dict(params, 指差し="未取得")
         if params["指差し"] not in ("なし", "未取得") and self.pulse and self.pulse[2] != params["指差し"]:
             self._brake()
@@ -336,8 +357,11 @@ class Pilot(Target):
                 self.label = "操縦連動・正面復帰待ち"
                 return
             board = data["掲示板"]
-            board["車載カメラ"] = dict(映像番号=number, 顔=face if params["顔追従"] else None,
-                                       顔追従=params["顔追従"], ジェスチャー操作=params["ジェスチャー操作"],
+            settings = board["リモコン"]
+            if not settings["自律操縦"] or settings["音声解析"] != "オフ" or settings["切替番号"] != self.serial:
+                return self.abort("画像解析の設定変更・停止")
+            board["車載カメラ"] = dict(映像番号=number, 顔=face if settings["画像認識"] else None,
+                                       顔追従=settings["顔追従"], ジェスチャー操作=settings["ジェスチャー操作"],
                                        指差し=params["指差し"])
             now, power = s.clock(), params["推力上限"]
             self._sign(params["指差し"], now)
@@ -371,9 +395,9 @@ class Pilot(Target):
                     front = board["前方距離計"]
                     if (front["角度"] != 0 or front["角度変更中"] or front["距離"] is None
                             or front["近接"] or front["経過時間"] is None or front["経過時間"] > 500
-                            or front["距離"] < 25 or board["床面センサー"]["ライン"] != [0]*5
+                            or front["距離"] < 25
                             or p["左輪推力"] + p["右輪推力"] > 0 and min(reading.distance, front["距離"]) <= 65):
-                        raise Fault("PRECONDITION", "操縦時の距離とラインを確認してください")
+                        raise Fault("PRECONDITION", "操縦時の距離を確認してください")
 
             self.issuing = True
             try:

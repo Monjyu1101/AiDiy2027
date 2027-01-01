@@ -24,10 +24,8 @@ use wiremock::matchers::path;
 
 #[tokio::test]
 async fn harness_startup_requests_statsig_evaluations() -> Result<()> {
-    if option_env!("CODEX_BUNDLED_STATSIG_CLIENT_KEY").is_none_or(str::is_empty) {
-        eprintln!(
-            "Skipping Statsig launch coverage. Set CODEX_BUNDLED_STATSIG_CLIENT_KEY at build time."
-        );
+    if codex_features::BUNDLED_STATSIG_CLIENT_KEY.is_none_or(str::is_empty) {
+        eprintln!("Skipping Statsig launch coverage. AiDiy does not bundle a Statsig client key.");
         return Ok(());
     }
     let binary = cargo_bin("codex")?;

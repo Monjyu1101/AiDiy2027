@@ -93,6 +93,7 @@ async fn network_only_selects_checks_without_database_or_mcp_scans() -> Result<(
         .output()?;
     let report: Value = serde_json::from_slice(&output.stdout)?;
     assert!(output.status.success(), "{report:#}");
+    assert_eq!(report["codexVersion"], env!("CARGO_PKG_VERSION"));
     let checks = report["checks"].as_object().unwrap();
     assert_eq!(
         checks.keys().map(String::as_str).collect::<Vec<_>>(),
@@ -221,6 +222,10 @@ async fn network_only_human_output() -> Result<()> {
         .output()?;
     let stdout = String::from_utf8(output.stdout)?;
     assert!(output.status.success(), "{stdout}");
+    let stdout = stdout.replace(
+        codex_login::aidiy_settings::AIDIY_DISPLAY_VERSION,
+        "<VERSION>",
+    );
     insta::with_settings!({prepend_module_to_snapshot => false}, {
         insta::assert_snapshot!("network_only_human_output", stdout)
     });
@@ -246,6 +251,10 @@ async fn network_only_config_failure_human_output() -> Result<()> {
     let file_row = Regex::new(r"(?m)^(      file +).+[\\/]config\.toml$")?;
     assert!(file_row.is_match(&stdout), "{stdout}");
     let stdout = file_row.replace_all(&stdout, "${1}<CODEX_HOME>/config.toml");
+    let stdout = stdout.replace(
+        codex_login::aidiy_settings::AIDIY_DISPLAY_VERSION,
+        "<VERSION>",
+    );
     insta::with_settings!({prepend_module_to_snapshot => false}, {
         insta::assert_snapshot!("network_only_config_failure_human_output", stdout)
     });

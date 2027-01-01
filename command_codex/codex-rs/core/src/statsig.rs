@@ -48,7 +48,7 @@ impl Config {
         if !self.features.enabled(Feature::StatsigGates) {
             return None;
         }
-        option_env!("CODEX_BUNDLED_STATSIG_CLIENT_KEY")
+        codex_features::BUNDLED_STATSIG_CLIENT_KEY
             .filter(|key| !key.is_empty())
             .map(str::to_owned)
     }

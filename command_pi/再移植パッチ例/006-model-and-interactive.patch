@@ -1,0 +1,699 @@
+diff --git a/packages/coding-agent/src/cli/list-models.ts b/packages/coding-agent/src/cli/list-models.ts
+index e7cba3e35b5146640d0a395bda75f71dedbbfe3f..1ccc46c5065e4401ec129a272244e17567cbf53f 100644
+--- a/packages/coding-agent/src/cli/list-models.ts
++++ b/packages/coding-agent/src/cli/list-models.ts
+@@ -4,6 +4,7 @@
+
+ import type { Api, Model } from "@earendil-works/pi-ai";
+ import { fuzzyFilter } from "@earendil-works/pi-tui";
++import { sortAidiyModels } from "../core/aidiy-model-order.ts";
+ import { formatNoModelsAvailableMessage } from "../core/auth-guidance.ts";
+ import type { ModelRuntime } from "../core/model-runtime.ts";
+
+@@ -52,10 +53,7 @@ export async function listModels(
+ 		return;
+ 	}
+
+-	// Sort by provider, then by the provider's rank, then by model id
+-	filteredModels.sort(
+-		(a, b) => a.provider.localeCompare(b.provider) || (a.rank ?? 0) - (b.rank ?? 0) || a.id.localeCompare(b.id),
+-	);
++	filteredModels = sortAidiyModels(filteredModels);
+
+ 	// Calculate column widths
+ 	const rows = filteredModels.map((m) => ({
+diff --git a/packages/coding-agent/src/core/model-resolver.ts b/packages/coding-agent/src/core/model-resolver.ts
+index 91c19207252d0d611eadd9117804b71d12149721..8e2b09670a6787fec3ef551de4b5734913fa874f 100644
+--- a/packages/coding-agent/src/core/model-resolver.ts
++++ b/packages/coding-agent/src/core/model-resolver.ts
+@@ -17,22 +17,22 @@ import type { ModelRuntime } from "./model-runtime.ts";
+
+ /** Default chat model IDs for providers with built-in chat models. */
+ export const defaultModelPerProvider: Partial<Record<KnownProvider, string>> = {
+-	"amazon-bedrock": "us.anthropic.claude-opus-5-5",
++	"amazon-bedrock": "us.anthropic.claude-opus-5-6",
+ 	"ant-ling": "Ling-3.1-flash",
+-	anthropic: "claude-opus-5-5",
++	anthropic: "claude-opus-5-6",
+ 	openai: "gpt-6.2-sol",
+ 	azure: "gpt-6.2-sol",
+ 	"openai-codex": "gpt-6.2-sol",
+ 	radius: "deepseek-v4.1-flash",
+ 	nvidia: "nvidia/nemotron-3.5-super-vl-120b-a12b",
+ 	deepseek: "deepseek-v4-pro",
+-	google: "gemini-4-argon",
+-	"google-vertex": "gemini-4-argon",
++	google: "gemini-4-carbon",
++	"google-vertex": "gemini-4-carbon",
+ 	"google-ai-ultra": "gemini-helium",
+-	"github-copilot": "gpt-6.1-sol",
++	"github-copilot": "gpt-6.2-sol",
+ 	openrouter: "moonshotai/kimi-k2.7-code",
+ 	"vercel-ai-gateway": "zai/glm-5.3",
+-	xai: "grok-4.7",
++	grok: "grok-4.7",
+ 	groq: "openai/gpt-oss-120b",
+ 	cerebras: "gpt-oss-120b",
+ 	zai: "glm-5.3",
+diff --git a/packages/coding-agent/src/modes/interactive/components/first-time-setup.ts b/packages/coding-agent/src/modes/interactive/components/first-time-setup.ts
+index 2afa8e6223886b26266c0390e7287fe4522a1dc9..bf0c1c1d1ead4266880f8bcfe9916afd46e95584 100644
+--- a/packages/coding-agent/src/modes/interactive/components/first-time-setup.ts
++++ b/packages/coding-agent/src/modes/interactive/components/first-time-setup.ts
+@@ -3,7 +3,7 @@ import { APP_NAME } from "../../../config.ts";
+ import { theme } from "../theme/theme.ts";
+ import { DynamicBorder } from "./dynamic-border.ts";
+ import { keyHint, rawKeyHint } from "./keybinding-hints.ts";
+-import { piLogoLines, piWordmark, supportsPiLogo } from "./pi-logo.ts";
++import { aidiyPiSetupLogoLines, aidiyPiWordmark, supportsPiLogo } from "./pi-logo.ts";
+
+ export interface FirstTimeSetupResult {
+ 	shareAnalytics: boolean;
+@@ -43,7 +43,7 @@ export class FirstTimeSetupComponent extends Container {
+ 		this.clear();
+ 		this.addChild(new DynamicBorder());
+ 		this.addChild(new Spacer(1));
+-		const logo = supportsPiLogo() ? piLogoLines().join("\n") : piWordmark();
++		const logo = supportsPiLogo() ? aidiyPiSetupLogoLines().join("\n") : aidiyPiWordmark();
+ 		this.addChild(new Text(logo, 1, 0));
+ 		this.addChild(new Spacer(1));
+ 		this.addChild(
+diff --git a/packages/coding-agent/src/modes/interactive/components/footer.ts b/packages/coding-agent/src/modes/interactive/components/footer.ts
+index 881833eb7cfeb7c89fc9ee852f7be1d88fe891ef..18cc9f990bd8dd73aa90f51b4b4e3a159851b899 100644
+--- a/packages/coding-agent/src/modes/interactive/components/footer.ts
++++ b/packages/coding-agent/src/modes/interactive/components/footer.ts
+@@ -45,6 +45,13 @@ export function formatCwdForFooter(cwd: string, home: string | undefined): strin
+ 	return relativeToHome === "" ? "~" : `~${sep}${relativeToHome}`;
+ }
+
++/** Keep the provider visible even when only one provider is available. */
++export function formatModelForFooter(model: { provider: string; id: string } | undefined): string {
++	if (!model) return "no-model";
++	const prefix = model.provider ? `${model.provider}/` : "";
++	return model.id.startsWith(prefix) ? model.id : `${prefix}${model.id}`;
++}
++
+ interface SessionStats {
+ 	session: AgentSession;
+ 	sessionId: string;
+@@ -213,7 +220,7 @@ export class FooterComponent implements Component {
+ 		let statsLeft = statsParts.join(" ");
+
+ 		// Add model name on the right side, plus thinking level if model supports it
+-		const modelName = state.model?.id || "no-model";
++		const modelName = formatModelForFooter(state.model);
+
+ 		let statsLeftWidth = visibleWidth(statsLeft);
+
+@@ -227,27 +234,16 @@ export class FooterComponent implements Component {
+ 		const minPadding = 2;
+
+ 		// Add thinking level indicator if model supports reasoning
+-		let rightSideWithoutProvider = modelName;
++		let rightSide = modelName;
+ 		if (state.model?.reasoning) {
+ 			const thinkingLevel = state.thinkingLevel || "off";
+-			rightSideWithoutProvider =
+-				thinkingLevel === "off" ? `${modelName} • thinking off` : `${modelName} • ${thinkingLevel}`;
++			rightSide = thinkingLevel === "off" ? `${modelName} • thinking off` : `${modelName} • ${thinkingLevel}`;
+ 		}
+ 		// A virtual model routes each request; show where the latest response went.
+ 		const routed = this.session.routedModel;
+ 		if (routed) {
+ 			const level = routed.thinkingLevel ? ` • ${routed.thinkingLevel}` : "";
+-			rightSideWithoutProvider += ` → ${routed.model.id}${level}`;
+-		}
+-
+-		// Prepend the provider in parentheses if there are multiple providers and there's enough room
+-		let rightSide = rightSideWithoutProvider;
+-		if (this.footerData.getAvailableProviderCount() > 1 && state.model) {
+-			rightSide = `(${state.model!.provider}) ${rightSideWithoutProvider}`;
+-			if (statsLeftWidth + minPadding + visibleWidth(rightSide) > width) {
+-				// Too wide, fall back
+-				rightSide = rightSideWithoutProvider;
+-			}
++			rightSide += ` → ${formatModelForFooter(routed.model)}${level}`;
+ 		}
+
+ 		const rightSideWidth = visibleWidth(rightSide);
+diff --git a/packages/coding-agent/src/modes/interactive/components/model-selector.ts b/packages/coding-agent/src/modes/interactive/components/model-selector.ts
+index d23313f3226fa261ee0b8267a2cc40a73686eb70..df1730f731e074a56650259904ebdfc765faea52 100644
+--- a/packages/coding-agent/src/modes/interactive/components/model-selector.ts
++++ b/packages/coding-agent/src/modes/interactive/components/model-selector.ts
+@@ -8,8 +8,10 @@ import {
+ 	Input,
+ 	Spacer,
+ 	Text,
++	TruncatedText,
+ 	type TUI,
+ } from "@earendil-works/pi-tui";
++import { sortAidiyModels } from "../../../core/aidiy-model-order.ts";
+ import type { ModelRuntime } from "../../../core/model-runtime.ts";
+ import { refreshModelCatalogs } from "../model-catalog-refresh.ts";
+ import { getDistinctModelName, getModelSearchPenalty, getModelSelectorSearchText } from "../model-search.ts";
+@@ -173,11 +175,13 @@ export class ModelSelectorComponent extends Container implements Focusable {
+ 			const refreshed = this.modelRuntime.getModel(scoped.model.provider, scoped.model.id);
+ 			return refreshed ? { ...scoped, model: refreshed } : scoped;
+ 		});
+-		this.scopedModelItems = this.scopedModels.map((scoped) => ({
+-			provider: scoped.model.provider,
+-			id: scoped.model.id,
+-			model: scoped.model,
+-		}));
++		this.scopedModelItems = this.sortModels(
++			this.scopedModels.map((scoped) => ({
++				provider: scoped.model.provider,
++				id: scoped.model.id,
++				model: scoped.model,
++			})),
++		);
+ 		this.activeModels = this.scope === "scoped" ? this.scopedModelItems : this.allModels;
+ 		this.filteredModels = this.activeModels;
+ 		const currentIndex = this.filteredModels.findIndex((item) => modelsAreEqual(this.currentModel, item.model));
+@@ -235,20 +239,7 @@ export class ModelSelectorComponent extends Container implements Focusable {
+ 	}
+
+ 	private sortModels(models: ModelItem[]): ModelItem[] {
+-		const sorted = [...models];
+-		// Sort: current model first, default model second, then by provider.
+-		sorted.sort((a, b) => {
+-			const aIsCurrent = modelsAreEqual(this.currentModel, a.model);
+-			const bIsCurrent = modelsAreEqual(this.currentModel, b.model);
+-			if (aIsCurrent && !bIsCurrent) return -1;
+-			if (!aIsCurrent && bIsCurrent) return 1;
+-			const aIsDefault = this.isDefaultModel(a.model);
+-			const bIsDefault = this.isDefaultModel(b.model);
+-			if (aIsDefault && !bIsDefault) return -1;
+-			if (!aIsDefault && bIsDefault) return 1;
+-			return a.provider.localeCompare(b.provider);
+-		});
+-		return sorted;
++		return sortAidiyModels(models);
+ 	}
+
+ 	private getScopeText(): string {
+@@ -338,14 +329,14 @@ export class ModelSelectorComponent extends Container implements Focusable {
+
+ 			const cursor = isSelected ? theme.fg("accent", "→ ") : "  ";
+ 			const currentMarker = isCurrent ? theme.fg("accent", "✓ ") : "  ";
+-			const modelText = isSelected ? theme.fg("accent", item.id) : item.id;
+-			const name = getDistinctModelName({ id: item.id, name: item.model.name });
++			const modelLabel = `${item.provider}/${item.id}`;
++			const modelText = isSelected ? theme.fg("accent", modelLabel) : modelLabel;
++			const name = getDistinctModelName(item.model);
+ 			const nameText = name ? theme.fg("muted", ` (${name})`) : "";
+ 			const labelText = item.model.label ? theme.fg("muted", ` · ${item.model.label}`) : "";
+-			const providerBadge = theme.fg("muted", `[${item.provider}]`);
+-			const line = `${cursor}${currentMarker}${modelText}${nameText}${labelText} ${providerBadge}${defaultBadge}`;
++			const line = `${cursor}${currentMarker}${modelText}${nameText}${labelText}${defaultBadge}`;
+
+-			this.listContainer.addChild(new Text(line, 0, 0));
++			this.listContainer.addChild(new TruncatedText(line.replace(/[\r\n]+/g, " "), 0, 0));
+ 		}
+
+ 		// Add scroll indicator if needed
+@@ -363,10 +354,6 @@ export class ModelSelectorComponent extends Container implements Focusable {
+ 			}
+ 		} else if (this.filteredModels.length === 0) {
+ 			this.listContainer.addChild(new Text(theme.fg("muted", "  No matching models"), 0, 0));
+-		} else {
+-			const selected = this.filteredModels[this.selectedIndex];
+-			this.listContainer.addChild(new Spacer(1));
+-			this.listContainer.addChild(new Text(theme.fg("muted", `  Model Name: ${selected.model.name}`), 0, 0));
+ 		}
+ 		if (this.refreshStatusMessage) {
+ 			this.listContainer.addChild(new Spacer(1));
+diff --git a/packages/coding-agent/src/modes/interactive/components/pi-logo.ts b/packages/coding-agent/src/modes/interactive/components/pi-logo.ts
+index cd606a17eb0471e5e1e1d0b8d082ba2c5d32b4d0..f1012f564f6b4340be53782f217ae22992a0b268 100644
+--- a/packages/coding-agent/src/modes/interactive/components/pi-logo.ts
++++ b/packages/coding-agent/src/modes/interactive/components/pi-logo.ts
+@@ -1,4 +1,4 @@
+-import { backgroundAnsi, foregroundAnsi, isAppleTerminalSession, rgbColor } from "@earendil-works/pi-tui";
++import { backgroundAnsi, foregroundAnsi, isAppleTerminalSession, rgbColor, visibleWidth } from "@earendil-works/pi-tui";
+ import { theme } from "../theme/theme.ts";
+
+ const CORAL = rgbColor(228, 138, 122);
+@@ -38,3 +38,96 @@ export function piWordmark(): string {
+ 	const mode = theme.getColorMode();
+ 	return `${foregroundAnsi(CORAL, mode)}P${RESET}${foregroundAnsi(YELLOW, mode)}i${RESET}`;
+ }
++
++// ---------------------------------------------------------------------------
++// AiDiy-Pi logo (AiDiy customization)
++//
++// "AiDiy-" drawn in the same 4-pixel-tall half-block style as the pi logo, followed by the
++// original pi logo. AiDiy uses Hermes gold; y bends left within the same height:
++//
++//   .a. a aa. a a.a .. ccc.
++//   a.a . a.a . a.a .. b.c.
++//   aaa a a.a a .aa gg bb.y
++//   a.a a aa. a aa. .. b..y
++//
++// a = gold, b = blue, y = yellow, c = coral, g = gray, . = empty.
++// ---------------------------------------------------------------------------
++const GOLD = rgbColor(255, 215, 0); // AiDiy: Hermesと同じ黄金色 #FFD700
++const GRAY = rgbColor(140, 140, 140);
++const AIDIY_PI_COLORS: Record<string, typeof CORAL> = { a: GOLD, b: BLUE, y: YELLOW, c: CORAL, g: GRAY };
++const AIDIY_PREFIX_GLYPHS = [
++	[".a.", "a.a", "aaa", "a.a"], // A
++	["a", ".", "a", "a"], // i
++	["aa.", "a.a", "a.a", "aa."], // D
++	["a", ".", "a", "a"], // i
++	["a.a", "a.a", ".aa", "aa."], // AiDiy: Codexと同じ小文字風のy（高さは維持）
++	["..", "..", "gg", ".."], // -
++];
++const PI_GLYPH = ["ccc.", "b.c.", "bb.y", "b..y"];
++
++/** Pixel rows of the AiDiy-Pi logo, glyphs separated by one empty column. */
++const AIDIY_PI_PIXELS: string[] = [0, 1, 2, 3].map((row) =>
++	[...AIDIY_PREFIX_GLYPHS, PI_GLYPH].map((glyph) => glyph[row]!).join("."),
++);
++
++/** Columns before the pi mark inside the AiDiy-Pi logo (where the original pi logo starts). */
++export const AIDIY_PI_LOGO_PI_OFFSET = AIDIY_PREFIX_GLYPHS.reduce((width, glyph) => width + glyph[0]!.length + 1, 0);
++
++/** Renders one text line from two pixel rows with half blocks. */
++function renderHalfBlockLine(upper: string, lower: string): string {
++	const mode = theme.getColorMode();
++	let line = "";
++	for (let column = 0; column < upper.length; column++) {
++		const top = AIDIY_PI_COLORS[upper[column]!];
++		const bottom = AIDIY_PI_COLORS[lower[column]!];
++		if (!top && !bottom) line += " ";
++		else if (top && !bottom) line += `${foregroundAnsi(top, mode)}▀${RESET}`;
++		else if (!top && bottom) line += `${foregroundAnsi(bottom, mode)}▄${RESET}`;
++		else if (top === bottom) line += `${foregroundAnsi(top!, mode)}█${RESET}`;
++		else line += `${foregroundAnsi(top!, mode)}${backgroundAnsi(bottom!, mode)}▀${RESET}`;
++	}
++	return line;
++}
++
++/** The AiDiy-Pi header logo: 2 lines tall, gold AiDiy prefix and original Pi colors. */
++export function aidiyPiLogoLines(): [string, string] {
++	return [
++		renderHalfBlockLine(AIDIY_PI_PIXELS[0]!, AIDIY_PI_PIXELS[1]!),
++		renderHalfBlockLine(AIDIY_PI_PIXELS[2]!, AIDIY_PI_PIXELS[3]!),
++	];
++}
++
++/** Large monochrome AiDiy-Pi logo for first-time setup; a narrow i stays one column wide. */
++export function aidiyPiSetupLogoLines(): string[] {
++	const glyphs = [...AIDIY_PREFIX_GLYPHS, PI_GLYPH];
++	return [0, 1, 2, 3].map((row) =>
++		glyphs
++			.map((glyph) => {
++				const scale = glyph[0]!.length === 1 ? 1 : 2;
++				return [...glyph[row]!].map((pixel) => (pixel === "." ? " " : "█").repeat(scale)).join("");
++			})
++			.join("  ")
++			.trimEnd(),
++	);
++}
++
++/** Text fallback for the AiDiy-Pi logo. */
++export function aidiyPiWordmark(): string {
++	const mode = theme.getColorMode();
++	const gold = foregroundAnsi(GOLD, mode);
++	return `${gold}AiDiy${RESET}${foregroundAnsi(GRAY, mode)}-${RESET}${piWordmark()}`;
++}
++
++/** Keep the two rows of the logo together as the terminal resizes. Width excludes header padding. */
++export function aidiyPiHeader(version: string, hints: string, width: number, showLogo: boolean): string {
++	const label = theme.fg("dim", version);
++	const wrapped = width < visibleWidth(version) ? theme.fg("dim", version.replace(" + ", "\n+ ")) : label;
++	if (showLogo && width >= AIDIY_PI_LOGO_PI_OFFSET + 4) {
++		const [top, bottom] = aidiyPiLogoLines();
++		if (visibleWidth(top) + 1 + visibleWidth(version) <= width) return `${top} ${label}\n${bottom} ${hints}`;
++		return `${top}\n${bottom}\n${wrapped}\n${hints}`;
++	}
++	const name = aidiyPiWordmark();
++	const separator = visibleWidth(name) + 1 + visibleWidth(version) <= width ? " " : "\n";
++	return `${name}${separator}${wrapped}\n${hints}`;
++}
+diff --git a/packages/coding-agent/src/modes/interactive/components/scoped-models-selector.ts b/packages/coding-agent/src/modes/interactive/components/scoped-models-selector.ts
+index 02e1ca20f68ae368512fcc787f71a9f1a0e97ad9..ba30888a202d7b6e88021a799c03bc4e13626de6 100644
+--- a/packages/coding-agent/src/modes/interactive/components/scoped-models-selector.ts
++++ b/packages/coding-agent/src/modes/interactive/components/scoped-models-selector.ts
+@@ -10,6 +10,7 @@ import {
+ 	matchesKey,
+ 	Spacer,
+ 	Text,
++	TruncatedText,
+ } from "@earendil-works/pi-tui";
+ import { getDistinctModelName, getModelSearchPenalty, getModelSearchText } from "../model-search.ts";
+ import { theme } from "../theme/theme.ts";
+@@ -260,9 +261,7 @@ export class ScopedModelsSelectorComponent extends Container implements Focusabl
+ 			const labelText = item.model?.label ? theme.fg("muted", ` · ${item.model.label}`) : "";
+ 			const providerBadge = theme.fg("muted", item.model ? ` [${item.model.provider}]` : " [unavailable]");
+ 			const status = item.model && item.enabled ? theme.fg("accent", "✓ ") : "  ";
+-			this.listContainer.addChild(
+-				new Text(`${prefix}${status}${modelText}${nameText}${labelText}${providerBadge}`, 0, 0),
+-			);
++			this.listContainer.addChild(new TruncatedText(`${prefix}${status}${modelText}${providerBadge}${nameText}${labelText}`.replace(/[\r\n]+/g, " "), 0, 0));
+ 		}
+
+ 		// Add scroll indicator if needed
+@@ -272,17 +271,6 @@ export class ScopedModelsSelectorComponent extends Container implements Focusabl
+ 			);
+ 		}
+
+-		if (this.filteredItems.length > 0) {
+-			const selected = this.filteredItems[this.selectedIndex];
+-			this.listContainer.addChild(new Spacer(1));
+-			this.listContainer.addChild(
+-				new Text(
+-					theme.fg("muted", `  ${selected.model ? `Model Name: ${selected.model.name}` : "Model unavailable"}`),
+-					0,
+-					0,
+-				),
+-			);
+-		}
+ 	}
+
+ 	handleInput(data: string): void {
+diff --git a/packages/coding-agent/src/modes/interactive/components/thinking-selector.ts b/packages/coding-agent/src/modes/interactive/components/thinking-selector.ts
+index e32fecba2c2a663ab320098485cc8899b3ca5ebe..ee570ecee595be03db15868733da28e5b0401269 100644
+--- a/packages/coding-agent/src/modes/interactive/components/thinking-selector.ts
++++ b/packages/coding-agent/src/modes/interactive/components/thinking-selector.ts
+@@ -59,6 +59,7 @@ export class ThinkingSelectorComponent extends Container implements Focusable {
+ 		onCancel: () => void,
+ 		onSelectAsDefault?: (level: ThinkingLevel) => void,
+ 		defaultThinkingLevel?: ThinkingLevel,
++		cliEffort = false,
+ 	) {
+ 		super();
+ 		this.onSelect = onSelect;
+@@ -68,14 +69,15 @@ export class ThinkingSelectorComponent extends Container implements Focusable {
+ 		this.allItems = availableLevels.map((level) => ({
+ 			value: level,
+ 			label: `${level === currentLevel ? "✓ " : "  "}${level}`,
+-			description:
+-				level === defaultThinkingLevel ? `${LEVEL_DESCRIPTIONS[level]} · default` : LEVEL_DESCRIPTIONS[level],
++			description: cliEffort
++				? level === "off" ? "CLI default (no effort override)" : undefined
++				: level === defaultThinkingLevel ? `${LEVEL_DESCRIPTIONS[level]} · default` : LEVEL_DESCRIPTIONS[level],
+ 		}));
+
+ 		// Add top border
+ 		this.addChild(new DynamicBorder());
+ 		this.addChild(new Spacer(1));
+-		this.addChild(new Text("Thinking Level", 0, 0));
++		this.addChild(new Text(cliEffort ? "CLI Effort" : "Thinking Level", 0, 0));
+ 		this.addChild(new Spacer(1));
+ 		this.addChild(new Text(`${keyDisplayText("app.thinking.cycle")} cycles thinking levels in-session`, 0, 0));
+ 		this.addChild(new Spacer(1));
+@@ -94,7 +96,7 @@ export class ThinkingSelectorComponent extends Container implements Focusable {
+ 			new Text(
+ 				theme.fg(
+ 					"dim",
+-					`  ${keyDisplayText("tui.select.confirm")} to select · ${keyDisplayText("app.thinking.save")} to set as default · ${keyDisplayText("tui.select.cancel")} to cancel`,
++					`  ${keyDisplayText("tui.select.confirm")} to select · ${onSelectAsDefault ? `${keyDisplayText("app.thinking.save")} to set as default · ` : ""}${keyDisplayText("tui.select.cancel")} to cancel`,
+ 				),
+ 				0,
+ 				0,
+diff --git a/packages/coding-agent/src/modes/interactive/interactive-mode.ts b/packages/coding-agent/src/modes/interactive/interactive-mode.ts
+index 170cf99de53adfac0df2fabf003ca13d2db0d9b3..880e6f575221482fea894fb407c5b8af39412508 100644
+--- a/packages/coding-agent/src/modes/interactive/interactive-mode.ts
++++ b/packages/coding-agent/src/modes/interactive/interactive-mode.ts
+@@ -61,6 +61,7 @@ import {
+ 	APP_NAME,
+ 	APP_TITLE,
+ 	CONFIG_DIR_NAME,
++	DISPLAY_VERSION,
+ 	detectInstallChange,
+ 	getAgentDir,
+ 	getAuthPath,
+@@ -129,6 +130,9 @@ import {
+ 	sessionEntryToContextMessages,
+ 	type UsageEntry,
+ } from "../../core/session-manager.ts";
++import { aidiyAuthPolicyEnabled, aidiyResumeArgs } from "../../core/aidiy-auth-policy.ts";
++import { getProviderLoginHelp } from "../../core/auth-guidance.ts";
++import { supportsAidiyNativeEffort } from "../../core/aidiy-effort-routes.ts";
+ import type { FullscreenExitOutput, TuiMode } from "../../core/settings-manager.ts";
+ import { BUILTIN_SLASH_COMMANDS } from "../../core/slash-commands.ts";
+ import { getSourcePackageKey, type SourceInfo } from "../../core/source-info.ts";
+@@ -148,7 +152,6 @@ import { getCwdRelativePath, pathsEqual, resolveLinkUrl, resolvePath, shortenHom
+ import { killTrackedDetachedChildren } from "../../utils/shell.ts";
+ import { loadAllHighlightLanguages } from "../../utils/syntax-highlight.ts";
+ import { stripBom } from "../../utils/text.ts";
+-import { ensureTool, type ToolStatus } from "../../utils/tools-manager.ts";
+ import { checkForNewPiVersion, type LatestPiRelease } from "../../utils/version-check.ts";
+ import { reportBug } from "./bug-report.ts";
+ import { createChatViewport } from "./chat-viewport.ts";
+@@ -167,7 +170,7 @@ import { playArmin3d, playPiLogo3d, playRadius3d } from "./components/easter-egg
+ import { ExtensionEditorComponent } from "./components/extension-editor.ts";
+ import { ExtensionInputComponent } from "./components/extension-input.ts";
+ import { ExtensionSelectorComponent } from "./components/extension-selector.ts";
+-import { FooterComponent, formatTokens } from "./components/footer.ts";
++import { FooterComponent, formatModelForFooter, formatTokens } from "./components/footer.ts";
+ import { formatKeyText, keyDisplayText, keyHint, keyText, rawKeyHint } from "./components/keybinding-hints.ts";
+ import { LoginDialogComponent } from "./components/login-dialog.ts";
+ import { createMarkdownTransform } from "./components/markdown-transform.ts";
+@@ -180,7 +183,11 @@ import {
+ 	formatAuthSelectorProviderType,
+ 	OAuthSelectorComponent,
+ } from "./components/oauth-selector.ts";
+-import { piLogoLines, piWordmark, supportsPiLogo } from "./components/pi-logo.ts";
++import {
++	AIDIY_PI_LOGO_PI_OFFSET,
++	aidiyPiHeader,
++	supportsPiLogo,
++} from "./components/pi-logo.ts";
+ import { createLoginMenuSelector } from "./components/radius-login-selector.ts";
+ import { ScopedModelsSelectorComponent } from "./components/scoped-models-selector.ts";
+ import { SessionSelectorComponent } from "./components/session-selector.ts";
+@@ -274,13 +281,30 @@ class ExpandableText extends ThemedText implements Expandable {
+ 	}
+ }
+
+-/** The built-in header. Clicking its logo (the first two lines, after one column of padding) plays an easter egg. */
++/**
++ * The built-in header. Clicking the pi mark of its AiDiy-Pi logo (the first two lines, after one column of padding
++ * and the "AiDiy-" prefix) plays an easter egg.
++ */
+ class BuiltInHeader extends ExpandableText {
++	contentWidth = 0;
++
++	override render(width: number): readonly string[] {
++		// The header has one column of padding on each side. Rebuild the title after a resize.
++		if (this.contentWidth !== width - 2) {
++			this.contentWidth = width - 2;
++			this.invalidate();
++		}
++		return super.render(width);
++	}
++
+ 	onLogoClick: ((column: number, row: number) => void) | undefined;
+
+ 	handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
+-		if (event.type !== "click" || event.y > 1 || event.x < 1 || event.x > 4 || !this.onLogoClick) return undefined;
+-		this.onLogoClick(event.screenX - event.x + 1, event.screenY - event.y);
++		if (this.contentWidth < AIDIY_PI_LOGO_PI_OFFSET + 4) return undefined;
++		const first = 1 + AIDIY_PI_LOGO_PI_OFFSET;
++		if (event.type !== "click" || event.y > 1 || event.x < first || event.x > first + 3 || !this.onLogoClick)
++			return undefined;
++		this.onLogoClick(event.screenX - event.x + first, event.screenY - event.y);
+ 		return { handled: true };
+ 	}
+ }
+@@ -373,7 +397,7 @@ function getResumeArgs(sessionManager: SessionManager): string[] | undefined {
+ 	const sessionFile = sessionManager.getSessionFile();
+ 	if (!sessionFile || !fs.existsSync(sessionFile)) return undefined;
+
+-	const args = [APP_NAME];
++	const args = aidiyResumeArgs() ?? [APP_NAME];
+ 	if (!usesDefaultAgentDir()) {
+ 		args.push("--agent-dir", resolvePath(getAgentDir()));
+ 	}
+@@ -598,7 +622,6 @@ export class InteractiveMode {
+ 	private editorComponentFactory: EditorFactory | undefined;
+ 	private autocompleteProvider: AutocompleteProvider | undefined;
+ 	private autocompleteProviderWrappers: AutocompleteProviderFactory[] = [];
+-	private fdPath: string | undefined;
+ 	private editorContainer: Container;
+ 	private activeSelectorToken?: object;
+ 	private activeSelectorDispose?: () => void;
+@@ -634,7 +657,6 @@ export class InteractiveMode {
+ 	private lastStatusSpacer: Spacer | undefined = undefined;
+ 	private lastStatusText: ThemedText | undefined = undefined;
+ 	private lastStatusMessage = "";
+-	private managedToolStatusStarted = false;
+
+ 	// Streaming message tracking
+ 	private streamingComponent: AssistantMessageComponent | undefined = undefined;
+@@ -878,11 +900,13 @@ export class InteractiveMode {
+
+ 	private createBaseAutocompleteProvider(): AutocompleteProvider {
+ 		// Define commands for autocomplete
+-		const slashCommands: SlashCommand[] = BUILTIN_SLASH_COMMANDS.map((command) => ({
+-			name: command.name,
+-			description: command.description,
+-			...(command.argumentHint && { argumentHint: command.argumentHint }),
+-		}));
++		const slashCommands: SlashCommand[] = BUILTIN_SLASH_COMMANDS
++			.filter(({ name }) => !aidiyAuthPolicyEnabled() || (name !== "login" && name !== "logout"))
++			.map((command) => ({
++				name: command.name,
++				description: command.description,
++				...(command.argumentHint && { argumentHint: command.argumentHint }),
++			}));
+
+ 		const modelCommand = slashCommands.find((command) => command.name === "model");
+ 		if (modelCommand) {
+@@ -968,7 +992,6 @@ export class InteractiveMode {
+ 		return new CombinedAutocompleteProvider(
+ 			[...slashCommands, ...templateCommands, ...extensionCommands, ...skillCommandList],
+ 			this.sessionManager.getCwd(),
+-			this.fdPath,
+ 		);
+ 	}
+
+@@ -1181,15 +1204,10 @@ export class InteractiveMode {
+ 		// Add header with keybindings from config (unless silenced)
+ 		if (this.shouldShowStartupHeader()) {
+ 			const showDetails = this.shouldShowStartupDetails();
+-			// Built on demand so the header follows theme changes. The logo's first line carries the version,
+-			// its second line the first line of key hints. Terminals that cannot render the logo get a
+-			// "Pi vX" line instead, with the key hints below it.
++			// ThemedText builds the title lazily at the current content width.
+ 			const showLogo = supportsPiLogo();
+-			const withLogo = (hints: string) => {
+-				if (!showLogo) return `${piWordmark()} ${theme.fg("dim", `v${this.version}`)}\n${hints}`;
+-				const [top, bottom] = piLogoLines();
+-				return `${top} ${theme.fg("dim", `v${this.version}`)}\n${bottom} ${hints}`;
+-			};
++			const withLogo = (hints: string): string =>
++				aidiyPiHeader(DISPLAY_VERSION, hints, header.contentWidth, showLogo);
+
+ 			// Build startup instructions using keybinding hint helpers
+ 			const hint = (keybinding: AppKeybinding, description: string) => keyHint(keybinding, description);
+@@ -1256,16 +1274,7 @@ export class InteractiveMode {
+ 		if (this.renderer.mode === "fullscreen") this.showFullscreenModelScopeNotice();
+ 		this.ui.requestRender();
+
+-		// Ensure fd and rg are available after mounting the TUI (downloads if missing, adds to PATH via getBinDir)
+-		// so slow downloads do not make startup appear frozen.
+-		// Both are needed: fd for autocomplete, rg for grep tool and bash commands.
+-		const [fdPath] = await Promise.all([
+-			ensureTool("fd", (status) => this.showManagedToolStatus(status)),
+-			ensureTool("rg", (status) => this.showManagedToolStatus(status)),
+-		]);
+-		this.fdPath = fdPath;
+-
+-		// Enable the remaining input handlers only after managed-tool setup completes.
++		// Node.js search is available immediately; no executable setup is needed.
+ 		this.setupKeyHandlers();
+ 		this.setupEditorSubmitHandler();
+ 		this.ui.requestRender();
+@@ -3542,6 +3551,11 @@ export class InteractiveMode {
+ 				this.editor.setText("");
+ 				return;
+ 			}
++			if (aidiyAuthPolicyEnabled() && /^\/(?:login|logout)(?:\s|$)/u.test(text)) {
++				this.editor.setText("");
++				this.showWarning(getProviderLoginHelp());
++				return;
++			}
+ 			if (text === "/login" || text.startsWith("/login ")) {
+ 				const providerRef = text.startsWith("/login ") ? text.slice(7).trim() : undefined;
+ 				this.editor.setText("");
+@@ -4082,19 +4096,6 @@ export class InteractiveMode {
+ 		return textBlocks.map((c) => (c as { text: string }).text).join("");
+ 	}
+
+-	/** Show a managed-tool status update in the chat. */
+-	private showManagedToolStatus(status: ToolStatus): void {
+-		if (!this.managedToolStatusStarted) {
+-			this.chatContainer.addChild(new Spacer(1));
+-			this.managedToolStatusStarted = true;
+-		}
+-		const message = status.type === "warning" ? `Warning: ${status.message}` : status.message;
+-		const color = status.type === "warning" ? "warning" : "dim";
+-		this.chatContainer.addChild(new ThemedText(() => theme.fg(color, message), 1, 0));
+-		this.lastStatusSpacer = undefined;
+-		this.lastStatusText = undefined;
+-		this.ui.requestRender();
+-	}
+
+ 	/**
+ 	 * Show a status message in the chat.
+@@ -4851,7 +4852,7 @@ export class InteractiveMode {
+ 			return;
+ 		}
+
+-		// Alt+Enter queues a follow-up message (waits until agent finishes)
++		// Ctrl+Q queues a follow-up message (waits until agent finishes)
+ 		// This handles extension commands (execute immediately), prompt template expansion, and queueing
+ 		if (this.session.isStreaming) {
+ 			this.editor.addToHistory?.(text);
+@@ -5549,6 +5550,7 @@ export class InteractiveMode {
+ 	}
+
+ 	private showThinkingSelector(): void {
++		const cliEffort = this.session.model?.api === `aidiy-${this.session.model?.provider}`;
+ 		this.showSelector((done) => {
+ 			const selectLevel = (level: ThinkingLevel, persist: boolean) => {
+ 				this.selectThinkingLevel(level, persist);
+@@ -5562,8 +5564,9 @@ export class InteractiveMode {
+ 					done();
+ 					this.ui.requestRender();
+ 				},
+-				(level) => selectLevel(level, true),
+-				this.settingsManager.getDefaultThinkingLevel() ?? DEFAULT_THINKING_LEVEL,
++				cliEffort ? undefined : (level) => selectLevel(level, true),
++				cliEffort ? undefined : this.settingsManager.getDefaultThinkingLevel() ?? DEFAULT_THINKING_LEVEL,
++				cliEffort,
+ 			);
+ 			return { component: selector, focus: selector };
+ 		});
+@@ -5581,8 +5584,11 @@ export class InteractiveMode {
+ 				await this.session.setModel(model, { persist: false });
+ 				this.footer.invalidate();
+ 				this.updateEditorBorderColor();
+-				this.showStatus(`Model: ${model.id}`);
++				this.showStatus(`Model: ${formatModelForFooter(model)}`);
+ 				void this.maybeWarnAboutAnthropicSubscriptionAuth(model);
++				if (model.reasoning && supportsAidiyNativeEffort(model.provider, model.api)) {
++					this.showThinkingSelector();
++				}
+ 			} catch (error) {
+ 				this.showError(error instanceof Error ? error.message : String(error));
+ 			}
+@@ -5726,8 +5732,15 @@ export class InteractiveMode {
+ 					this.footer.invalidate();
+ 					this.updateEditorBorderColor();
+ 					done();
+-					this.showStatus(persist ? `Default model: ${model.provider}/${model.id}` : `Model: ${model.id}`);
++					this.showStatus(persist ? `Default model: ${formatModelForFooter(model)}` : `Model: ${formatModelForFooter(model)}`);
+ 					void this.maybeWarnAboutAnthropicSubscriptionAuth(model);
++					if (
++						model.reasoning &&
++						(model.api === `aidiy-${model.provider}` ||
++							supportsAidiyNativeEffort(model.provider, model.api))
++					) {
++						this.showThinkingSelector();
++					}
+ 				} catch (error) {
+ 					done();
+ 					this.showError(error instanceof Error ? error.message : String(error));
+diff --git a/packages/coding-agent/src/modes/interactive/model-search.ts b/packages/coding-agent/src/modes/interactive/model-search.ts
+index dcaea5c281030b358829cda9281a88442e1d5918..e2b5065cedd94557273cd492d4305673aa5c940b 100644
+--- a/packages/coding-agent/src/modes/interactive/model-search.ts
++++ b/packages/coding-agent/src/modes/interactive/model-search.ts
+@@ -38,9 +38,15 @@ const splitModelLabel = (value: string): string[] =>
+  * restate the ID with different casing, separators, or a dropped namespace/version suffix
+  * ("Claude Sonnet 4.5 (EU)" for "eu.anthropic.claude-sonnet-4-5-20250929-v1:0") return undefined.
+  */
+-export function getDistinctModelName(item: { id: string; name?: string }): string | undefined {
++export function getDistinctModelName(item: { id: string; provider?: string; name?: string }): string | undefined {
+ 	const name = item.name?.trim();
+ 	if (!name) return undefined;
++	const key = (value: string) => value.trim().toLowerCase();
++	const repeatsModel = (value: string) =>
++		key(value) === key(item.id) || (item.provider !== undefined && key(value) === key(`${item.provider}/${item.id}`));
++	if (repeatsModel(name)) return undefined;
++	const datedLabel = /^(yyyy\/mm\/dd|\d{4}\/\d{2}\/\d{2})\s*[-–—]\s*([\s\S]+)$/i.exec(name);
++	if (datedLabel && repeatsModel(datedLabel[2]!)) return datedLabel[1];
+ 	const idWords = splitModelLabel(item.id);
+ 	const idTokens = new Set(idWords);
+ 	const compactId = idWords.join("");

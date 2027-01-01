@@ -94,6 +94,7 @@
   <pre><code>python _setup.py --target esp32dsp
 python _build.py --target esp32dsp
 python esp32dsp/usb_transfer.py package</code></pre>
+  <p>ビルド結果は <code>~/.aidiy/bin/esp32dsp/</code> に保存します。配布用ZIPの作成時は、ソースと成果物を照合します。クリーンアップ後もビルド結果と配布用ZIPは残ります。</p>
   <p>転送対象はブートローダー（0x1000）、パーティション表（0x8000）、起動情報（0xE000）、アプリ（0x10000）です。転送対象外の領域は消去しません。</p>
   <p>ZIPの <code>licenses/</code> に、Arduino-ESP32、NimBLE-Arduino、TFT_eSPI、JPEGDEC、picoと3書体のライセンス・告知を同梱しています。</p>
 </details>

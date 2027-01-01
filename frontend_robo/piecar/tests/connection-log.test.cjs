@@ -28,13 +28,15 @@ test("反復の停止理由を通信断と照合でき、本文や添付を残�
   trace.pilot("反復継続",{有効:true,受信本文:"private"});
   trace.pilot("反復開始");
   trace.pilot("反復依頼",{操作:"前進",画像:"private"});
+  trace.pilot("反復依頼",{操作:"停止",画像:"private"});
   trace.pilot("反復依頼",{操作:"private"});
   trace.pilot("反復待機",{理由:"private"});
   trace.pilot("反復待機",{理由:"切断"});
   trace.end("制御の応答なし・停止");
   trace.pilot("反復開始");
   const rows=await read();
-  assert.deepEqual(rows.slice(3).map(r=>r.イベント),["反復継続","反復開始","反復依頼","反復待機","反復待機","通信切断"]);
+  assert.deepEqual(rows.slice(3).map(r=>r.イベント),["反復継続","反復開始","反復依頼","反復依頼","反復待機","反復待機","通信切断"]);
+  assert.equal(rows[6].操作,"停止");
   assert.equal(rows.at(-3).理由,"詳細不明");
   assert.equal(rows.at(-2).理由,"切断");
   assert.equal(rows.at(-1).直前確認,"映像表示");
@@ -50,7 +52,7 @@ test("音声解析・AI判定・動作応答は時系列と成否だけを残し
   trace.pilot("音声再生結果",{番号:6,種別:"AI自律",完了:true,音声ms:800,ファイル:"private"});
   trace.pilot("判定",{操作:"右回転",入力方法:"テキスト",推論レベル:"persistent",所要ms:920,画像添付:true,履歴あり:false,画像:"private"});
   trace.pilot("操作結果",{操作:"右回転",確認済み:true,結果:"private"});
-  trace.pilot("車体応答",{方向:"停止",自由文:"private"});
+  trace.pilot("車体応答",{方向:"右回転",車輪有効:false,左輪:5,右輪:-5,自由文:"private"});
   trace.pilot("音声解析開始",{番号:"private",送信先:"OpenAI"});
   trace.pilot("判定",{操作:"private",入力方法:"音声"});
   trace.pilot("音声再生結果",{番号:7,種別:"private",完了:true});
@@ -63,8 +65,24 @@ test("音声解析・AI判定・動作応答は時系列と成否だけを残し
   assert.equal(rows[3].画像添付,true);
   assert.equal(rows[3].推論レベル,"persistent");
   assert.equal(rows[4].確認済み,true);
-  assert.equal(rows[5].方向,"停止");
+  assert.equal(rows[5].方向,"右回転");
+  assert.equal(rows[5].車輪有効,false);
+  assert.deepEqual([rows[5].左輪出力率,rows[5].右輪出力率],[5,-5]);
   assert.equal(rows[6].直前確認,"制御接続");
+});
+
+test("マイク割込は番号と音声の長さ・送信後の経過だけを記録する",async t=>{
+  const {log,read}=await fixture(t);
+  const trace=log.start("Wi-Fi");
+  trace.step("制御接続");
+  trace.pilot("音声割込",{番号:2,音声番号:1,音声ms:3000,送信後ms:650,本文:"private",PCM:"private"});
+  trace.pilot("音声割込",{番号:3,音声番号:2,音声ms:"private",送信後ms:-1});
+  trace.pilot("音声割込",{番号:4,音声番号:0});
+  trace.pilot("音声割込",{番号:0,音声番号:3});
+  trace.end();
+  const rows=(await read()).filter(r=>r.イベント==="音声割込");
+  assert.deepEqual(rows.map(r=>[r.発話番号,r.音声番号,r.音声ms,r.送信後ms]),[[2,1,3000,650],[3,2,undefined,undefined]]);
+  assert.doesNotMatch(JSON.stringify(rows),/private/);
 });
 
 test("途中の音声と合成は送信先・種別・成否だけを記録し、現在の指令も読み上げも残さない",async t=>{

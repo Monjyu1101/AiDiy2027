@@ -1,7 +1,7 @@
 # Design System: Stripe
 
 
-> **AiDiy Hermes — Implementation Notes**
+> **Hermes Agent — Implementation Notes**
 >
 > The original site uses proprietary fonts. For self-contained HTML output, use these CDN substitutes:
 > - **Primary:** `Source Sans 3` | **Mono:** `Source Code Pro`
@@ -11,7 +11,7 @@
 > <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@300;400;500;600&family=Source+Code+Pro:wght@400;500;700&display=swap" rel="stylesheet">
 > ```
 > Use `write_file` to create HTML, serve via `generative-widgets` skill (cloudflared tunnel).
-> Verify visual accuracy with `browser_vision` after generating.
+> Verify visual accuracy with `browser_exec` (`capture_screenshot()`) after generating.
 
 ## 1. Visual Theme & Atmosphere
 

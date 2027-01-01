@@ -2255,10 +2255,15 @@ describe('Settings Loading and Merging', () => {
 
       const settings = loadSettings(MOCK_WORKSPACE_DIR);
       expect(settings.workspace.readOnly).toBe(true);
+      expect(settings.getSnapshot().isTrusted).toBe(false);
 
       settings.setTrusted(true);
       expect(settings.workspace.readOnly).toBe(false);
       expect(settings.workspace.settings).toEqual(workspaceSettingsContent);
+      expect(settings.getSnapshot().isTrusted).toBe(true);
+      expect(settings.getSnapshot().workspace.settings).toEqual(
+        workspaceSettingsContent,
+      );
 
       settings.setValue(SettingScope.Workspace, 'mcpServers', {
         ...workspaceSettingsContent.mcpServers,
@@ -3597,6 +3602,46 @@ describe('Settings Loading and Merging', () => {
         'Failed to save settings: Write failed',
         error,
       );
+    });
+  });
+
+  describe('AiDiy session authentication', () => {
+    it('keeps the chosen route when IDE trust and admin settings change', () => {
+      const saved = { selectedType: AuthType.LOGIN_WITH_GOOGLE };
+      const settings = createMockSettings({
+        isTrusted: false,
+        security: { auth: saved },
+      });
+      settings.setAiDiyAuthType(AuthType.GATEWAY);
+      settings.setTrusted(true);
+      expect(settings.merged.security.auth.selectedType).toBe(AuthType.GATEWAY);
+      expect(settings.getSnapshot().merged.security.auth.selectedType).toBe(
+        AuthType.GATEWAY,
+      );
+      settings.setRemoteAdminSettings({ strictModeDisabled: false });
+      expect(settings.merged.admin.secureModeEnabled).toBe(true);
+      expect(settings.merged.security.auth.selectedType).toBe(AuthType.GATEWAY);
+      settings.setTrusted(false);
+      expect(settings.merged.security.auth.selectedType).toBe(AuthType.GATEWAY);
+      expect(settings.user.settings.security?.auth?.selectedType).toBe(
+        AuthType.LOGIN_WITH_GOOGLE,
+      );
+    });
+
+    it.each([
+      { enforcedType: AuthType.LOGIN_WITH_GOOGLE },
+      { useExternal: true },
+    ])('rejects incompatible auth settings on trust change: %o', (auth) => {
+      const settings = createMockSettings({
+        isTrusted: false,
+        workspace: {
+          path: MOCK_WORKSPACE_SETTINGS_PATH,
+          settings: { security: { auth } },
+          originalSettings: { security: { auth } },
+        },
+      });
+      settings.setAiDiyAuthType(AuthType.USE_GEMINI);
+      expect(() => settings.setTrusted(true)).toThrow(/認証設定/);
     });
   });
 

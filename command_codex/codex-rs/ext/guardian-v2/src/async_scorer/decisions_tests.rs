@@ -116,7 +116,7 @@ fn current_key(credential: DecisionsCredential) -> Result<String, DecisionsError
 }
 
 #[tokio::test]
-async fn decisions_key_lookup_honors_override_or_reloaded_login() {
+async fn aidiy_decisions_uses_only_the_active_openai_login() {
     let home = tempfile::tempdir().unwrap();
     let manager = codex_login::AuthManager::from_auth_for_testing_with_home(
         codex_login::CodexAuth::from_api_key("old-account-key"),
@@ -134,58 +134,28 @@ async fn decisions_key_lookup_honors_override_or_reloaded_login() {
     let pinned = select_api_key("openai", /*base_url*/ None, Some(&context), &harness);
     context.runtime_auth = None;
     let live = select_api_key("openai", /*base_url*/ None, Some(&context), &harness);
-    codex_login::login_with_api_key(
-        home.path(),
-        "synthetic-key",
-        codex_login::AuthCredentialsStoreMode::File,
-        codex_login::AuthKeyringBackendKind::default(),
-    )
-    .unwrap();
+    // AiDiy: keep all credentials in the fixture. A different provider,
+    // a custom gateway and a logged-out session must never inherit the key.
+    let pinned = pinned.unwrap();
+    let live = live.unwrap();
+    for credential in [&live, &pinned] {
+        let auth = credential.resolve(credential.source_generation()).unwrap();
+        assert!(auth.api_key() == Some("old-account-key"));
+    }
+    assert!(decisions_api_key("other", /*base_url*/ None, &manager).is_err());
+    assert!(decisions_api_key("openai", Some("https://gateway.example/v1"), &manager).is_err());
     manager.reload().await;
-    let default = live.and_then(current_key);
-    let custom_url = decisions_api_key("openai", Some("https://gateway.example/v1"), &manager);
-    let expected = match std::env::var("CODEX_GUARDIAN_DECISIONS_API_KEY") {
-        Ok(key) => (Ok(key.clone()), Ok(key)),
-        Err(std::env::VarError::NotPresent) => {
-            let pinned = pinned.unwrap();
-            assert!(pinned.resolve(pinned.source_generation()).is_none());
-            (Ok("synthetic-key".into()), Err(DecisionsError::Credentials))
-        }
-        Err(std::env::VarError::NotUnicode(_)) => (
-            Err(DecisionsError::Credentials),
-            Err(DecisionsError::Credentials),
-        ),
-    };
-    // Never print credentials on assertion failure.
-    assert!(
-        (default, custom_url) == expected,
-        "the Guardian override must win, or only the default provider may use the reloaded key"
-    );
+    assert!(pinned.resolve(pinned.source_generation()).is_none());
+    assert!(live.resolve(live.source_generation()).is_none());
 }
 
 #[test]
-fn decisions_prefers_cached_api_key_over_openai_env() -> anyhow::Result<()> {
-    // Bazel runs tests in a shared process. Set keys only in a child so other tests cannot see them.
-    if std::env::var_os("CODEX_GUARDIAN_DECISIONS_TEST_CHILD").is_none() {
-        let output = std::process::Command::new(std::env::current_exe()?)
-            .args(["--exact", std::thread::current().name().unwrap()])
-            .env("CODEX_GUARDIAN_DECISIONS_TEST_CHILD", "1")
-            .env_remove("CODEX_GUARDIAN_DECISIONS_API_KEY")
-            .env("OPENAI_API_KEY", "synthetic-env-key")
-            .output()?;
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        assert!(
-            output.status.success() && stdout.contains("1 passed"),
-            "{stdout}{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        return Ok(());
-    }
+fn aidiy_decisions_validates_cached_api_key() {
     let auth_key = "synthetic-auth-key";
     let cached = AuthManager::from_auth_for_testing(CodexAuth::from_api_key(auth_key));
     assert!(
         decisions_api_key("openai", /*base_url*/ None, &cached) == Ok(auth_key.into()),
-        "cached API-key auth must take priority over OPENAI_API_KEY"
+        "the default provider may use a valid active API key"
     );
     for auth_key in [
         "sk-proj-fedramp-synthetic",
@@ -198,34 +168,16 @@ fn decisions_prefers_cached_api_key_over_openai_env() -> anyhow::Result<()> {
             Err(DecisionsError::Credentials)
         ));
     }
-    Ok(())
 }
 
 #[test]
-fn decisions_falls_back_to_openai_env_key() -> anyhow::Result<()> {
-    let env_key = "synthetic-env-key";
-    if std::env::var_os("CODEX_GUARDIAN_DECISIONS_TEST_CHILD").is_none() {
-        let output = std::process::Command::new(std::env::current_exe()?)
-            .args(["--exact", std::thread::current().name().unwrap()])
-            .env("CODEX_GUARDIAN_DECISIONS_TEST_CHILD", "1")
-            .env_remove("CODEX_GUARDIAN_DECISIONS_API_KEY")
-            .env("OPENAI_API_KEY", env_key)
-            .output()?;
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        assert!(
-            output.status.success() && stdout.contains("1 passed"),
-            "{stdout}{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        return Ok(());
-    }
+fn aidiy_decisions_never_falls_back_from_chatgpt_to_an_api_key() {
     let chatgpt =
         AuthManager::from_auth_for_testing(CodexAuth::create_dummy_chatgpt_auth_for_testing());
-    assert!(
-        decisions_api_key("openai", /*base_url*/ None, &chatgpt) == Ok(env_key.into()),
-        "use OPENAI_API_KEY when neither a Guardian key nor a cached API key is available"
-    );
-    Ok(())
+    assert!(matches!(
+        decisions_api_key("openai", /*base_url*/ None, &chatgpt),
+        Err(DecisionsError::Credentials)
+    ));
 }
 
 #[tokio::test]
@@ -328,13 +280,13 @@ async fn http_contract_and_untrusted_response_validation() {
 async fn decisions_admits_newest_request_by_cancelling_oldest() {
     core_test_support::skip_if_no_network!();
     let home = tempfile::tempdir().unwrap();
-    let initial = CodexAuth::from_api_key("old-key");
+    let initial = CodexAuth::from_api_key("queued-key");
     let manager = AuthManager::from_auth_for_testing_with_home(initial, home.path().into());
     let server = MockServer::start().await;
     Mock::given(method("POST"))
-        .and(header("authorization", "Bearer replacement-key"))
+        .and(header("authorization", "Bearer queued-key"))
         .respond_with(ResponseTemplate::new(/*s*/ 403))
-        .expect((MAX_CONCURRENT_REQUESTS - 1) as u64)
+        .expect(MAX_CONCURRENT_REQUESTS as u64)
         .mount(&server)
         .await;
     let sampler = Arc::new(
@@ -364,33 +316,32 @@ async fn decisions_admits_newest_request_by_cancelling_oldest() {
         .await
         .unwrap();
     let oldest = sampler.start_conversation_comparison(&input);
-    let stale = sampler.start_conversation_comparison(&input);
-    let store = codex_login::AuthCredentialsStoreMode::File;
-    let keyring = codex_login::AuthKeyringBackendKind::default();
-    let login = |key| codex_login::login_with_api_key(home.path(), key, store, keyring).unwrap();
-    login("replacement-key");
-    manager.reload().await;
-    let mut remaining = (2..MAX_CONCURRENT_REQUESTS)
+    let remaining = (0..MAX_CONCURRENT_REQUESTS)
         .map(|_| sampler.start_conversation_comparison(&input))
         .collect::<Vec<_>>();
-    remaining.push(sampler.start_conversation_comparison(&input));
     assert!(oldest.finish().await.unwrap_err().is_cancelled());
     assert!(server.received_requests().await.unwrap().is_empty());
     drop(permits);
-    let rejected = Err(DecisionsError::Credentials);
-    assert_eq!(stale.finish().await.unwrap().0, rejected);
     for task in remaining {
         assert_eq!(
             task.finish().await.unwrap().0,
             Err(DecisionsError::Http(403))
         );
     }
-    let compare = || sampler.start_conversation_comparison(&input);
-    login(" sk-proj-fedramp-synthetic");
+    // AiDiy: invalidate a queued credential without reading a real key
+    // from the common configuration or persisting a test login.
+    let permits = sampler
+        .slots
+        .acquire_many(MAX_CONCURRENT_REQUESTS as u32)
+        .await
+        .unwrap();
+    let stale = sampler.start_conversation_comparison(&input);
     manager.reload().await;
-    assert_eq!(compare().finish().await.unwrap().0, rejected);
-    manager.logout().await.unwrap();
-    assert_eq!(compare().finish().await.unwrap().0, rejected);
+    drop(permits);
+    let rejected = Err(DecisionsError::Credentials);
+    assert_eq!(stale.finish().await.unwrap().0, rejected);
+    let next = sampler.start_conversation_comparison(&input);
+    assert_eq!(next.finish().await.unwrap().0, rejected);
 }
 
 #[test]
@@ -783,7 +734,6 @@ async fn decisions_preserves_platform_wif_credentials() -> anyhow::Result<()> {
                 "OPENAI_IDENTITY_TOKEN_FILE",
                 Some(identity.path().to_str().expect("test path is UTF-8")),
             ),
-            ("CODEX_GUARDIAN_DECISIONS_API_KEY", None),
         ],
     )
     .await?;

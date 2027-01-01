@@ -209,7 +209,7 @@ async function findGitBashOfGitOnPath(): Promise<string | null> {
 	const result = await runCommand(git, ["var", "GIT_SHELL_PATH"], 5000);
 	if (result.status !== 0) return null;
 	const gitShell = win32.normalize(result.stdout.trim());
-	if (!win32.isAbsolute(gitShell) || !gitShell.toLowerCase().endsWith(`\\${GIT_FOR_WINDOWS_SHELL_SUFFIX}`)) return null;
+	if (!gitShell.toLowerCase().endsWith(`\\${GIT_FOR_WINDOWS_SHELL_SUFFIX}`)) return null;
 	const bash = win32.join(gitShell.slice(0, -GIT_FOR_WINDOWS_SHELL_SUFFIX.length), "bin", "bash.exe");
 	return (await pathExists(bash)) ? bash : null;
 }
@@ -748,6 +748,9 @@ export class NodeExecutionEnv implements ExecutionEnv {
 		return await new Promise((resolvePromise) => {
 			let settled = false;
 			let timedOut = false;
+			// How long after spawn() returned the process exited, and the same as the deadline saw it (unset if it still ran then).
+			let exitedAfterMs: number | undefined;
+			let exitedBeforeDeadlineAfterMs: number | undefined;
 			let callbackError: ExecutionError | undefined;
 			let spillError: ExecutionError | undefined;
 			let child: ReturnType<typeof spawn> | undefined;
@@ -853,6 +856,7 @@ export class NodeExecutionEnv implements ExecutionEnv {
 				});
 			};
 
+			let startedAt: number;
 			try {
 				child = spawn(program, args, {
 					cwd,
@@ -865,6 +869,9 @@ export class NodeExecutionEnv implements ExecutionEnv {
 					stdio: [stdinCommand === undefined ? "ignore" : "pipe", "pipe", "pipe"],
 					windowsHide: true,
 				});
+				// The process runs once spawn() returns: its run time and the deadline count from here, not from after the
+				// setup below, and not the work of spawn() itself.
+				startedAt = performance.now();
 				if (child.pid) this.activeChildPids.add(child.pid);
 				if (stdinCommand !== undefined) {
 					child.stdin?.on("error", () => {});
@@ -879,10 +886,17 @@ export class NodeExecutionEnv implements ExecutionEnv {
 			timeoutId =
 				timeoutMs === undefined
 					? undefined
-					: setTimeout(() => {
-							timedOut = true;
-							onAbort();
-						}, timeoutMs);
+					: setTimeout(
+							() => {
+								timedOut = true;
+								exitedBeforeDeadlineAfterMs = exitedAfterMs;
+								onAbort();
+							},
+							timeoutMs - (performance.now() - startedAt),
+						);
+			child.once("exit", () => {
+				exitedAfterMs = performance.now() - startedAt;
+			});
 
 			if (signal) {
 				if (signal.aborted) onAbort();
@@ -926,6 +940,10 @@ export class NodeExecutionEnv implements ExecutionEnv {
 						settle(err(callbackError));
 						return;
 					}
+					// A process killed by a signal (e.g. OOM killer) has no exit code; map it
+					// to the conventional 128 + signal number so callers do not mistake it
+					// for a successful exit.
+					const exitCode = code ?? (exitSignal ? 128 + (osConstants.signals[exitSignal] ?? 0) : 1);
 					const interrupted = timedOut
 						? new ExecutionError("timeout", `timeout:${options?.timeout}`)
 						: signal?.aborted
@@ -933,6 +951,9 @@ export class NodeExecutionEnv implements ExecutionEnv {
 							: undefined;
 					if (interrupted !== undefined) {
 						if (spillPath !== undefined) interrupted.spillPath = spillPath;
+						if (timedOut && exitedBeforeDeadlineAfterMs !== undefined) {
+							interrupted.exited = { exitCode, afterMs: exitedBeforeDeadlineAfterMs };
+						}
 						settle(err(interrupted));
 						return;
 					}
@@ -940,10 +961,6 @@ export class NodeExecutionEnv implements ExecutionEnv {
 						settle(err(spillError));
 						return;
 					}
-					// A process killed by a signal (e.g. OOM killer) has no exit code; map it
-					// to the conventional 128 + signal number so callers do not mistake it
-					// for a successful exit.
-					const exitCode = code ?? (exitSignal ? 128 + (osConstants.signals[exitSignal] ?? 0) : 1);
 					settle(ok({ exitCode, ...(spillPath === undefined ? {} : { spillPath }) }));
 				},
 				(error: Error) => settle(err(new ExecutionError("spawn_error", error.message, error))),
@@ -1131,6 +1148,38 @@ export class NodeExecutionEnv implements ExecutionEnv {
 			return err(toFileError(error, resolved));
 		} finally {
 			await file?.close().catch(() => undefined);
+		}
+	}
+
+	async flushDir(path: string, context: Context): Promise<Result<void, FileError>> {
+		const resolved = resolvePath(this.cwd, path);
+		const signal = context.abortSignal;
+		const aborted = abortResult<void>(signal, resolved);
+		if (aborted) return aborted;
+		let directory: Awaited<ReturnType<typeof openFile>> | undefined;
+		try {
+			if (process.platform === "win32") {
+				// Windows flushes a handle only with write access, and opens a file that way too: check the kind first.
+				if (!(await stat(resolved)).isDirectory()) {
+					return err(new FileError("not_directory", "Not a directory", resolved));
+				}
+				directory = await openFile(resolved, "r+");
+				// Again on the handle: the path may have changed since.
+				if (!(await directory.stat()).isDirectory()) {
+					return err(new FileError("not_directory", "Not a directory", resolved));
+				}
+			} else {
+				// POSIX opens a directory read-only only. O_DIRECTORY refuses anything else at the open itself: without it
+				// a FIFO would block the open until a writer came.
+				directory = await openFile(resolved, constants.O_RDONLY | constants.O_DIRECTORY);
+			}
+			await directory.sync();
+			const afterSyncAbort = abortResult<void>(signal, resolved);
+			return afterSyncAbort ?? ok(undefined);
+		} catch (error) {
+			return err(toFileError(error, resolved));
+		} finally {
+			await directory?.close().catch(() => undefined);
 		}
 	}
 

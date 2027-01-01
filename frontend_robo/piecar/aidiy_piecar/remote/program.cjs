@@ -127,20 +127,24 @@ function runtimeSource(name,source) {
   if(!name.endsWith(".py") || /copyright|SPDX-|licen[cs]e|著作権|利用条件/i.test(source)) return source;
   const lines=source.split("\n");
   let runner=false;
+  const indents=new Map();
   for(const [i,s] of lines.entries()) {
     if(runner) {runner=s!=='""".encode("utf-8")'; continue;}
     if(s==='RUNNER = """' && ["direct_modules.py","direct_pilot.py"].includes(name)) {
       runner=true; continue;
     }
     if(s.endsWith("\\") || /'''|"""/.test(s) && !/^ *"""[^"\\]*""" *$/.test(s)) return source;
-    if(i<2) continue;
-    if(/^ *# [^!]/.test(s)) lines[i]="";
-    else {
+    if(/^ *[\t\f]/.test(s)) return source;
+    if(i>=2 && /^ *# [^!]/.test(s)) lines[i]="";
+    else if(i>=2) {
       const pos=s.indexOf("  # ");
       if(pos>=0 && s.length>pos+4 && s[pos+4]!=="!" && !/['"\\#]/.test(s.slice(0,pos)))
         lines[i]=s.slice(0,pos).replace(/ +$/,"");
     }
+    if(lines[i].startsWith(" ")) indents.set(i,/^ +/.exec(lines[i])[0].length);
   }
+  const widths=new Map([...new Set(indents.values())].sort((a,b)=>a-b).map((w,i)=>[w,i+1]));
+  for(const [i,w] of indents) lines[i]=" ".repeat(widths.get(w))+lines[i].slice(w);
   return runner ? source : lines.join("\n");
 }
 

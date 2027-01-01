@@ -322,6 +322,7 @@ mod tests {
             location: None,
             credential_file: None,
             include_internal_metadata: false,
+            aidiy_local_catalog: false,
         }
     }
 }

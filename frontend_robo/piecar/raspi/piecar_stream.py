@@ -329,9 +329,14 @@ def _usb_status(devices):
 
 async def report_usb_audio(session, devices):
     # amixer 非搭載、未接続でも他の機能を継続する。カードごとに一度だけ問い合わせる。
-    for device, event, fields in await asyncio.to_thread(_usb_status, devices):
+    ident = session.id
+    rows = await asyncio.to_thread(_usb_status, devices)
+    if ident != session.id:
+        return
+    for device, event, fields in rows:
         muted = fields.get("全ミュート") or fields.get("最大音量％") == 0
         session.history.event(device, event, level=logging.WARNING if muted else logging.INFO, **fields)
+    session.playback_gain = PlaybackGain.reconnect(getattr(session, "playback_gain", None), rows, session.clock())
 
 
 def _q5_output(device, expected):
@@ -426,20 +431,26 @@ class MicrophoneGate:
         self.remaining = 0
         self.frames = 0
         self.excluded = False
+        self.interrupting = False
 
-    def feed(self, pcm, *, playback=False):
+    def feed(self, pcm, *, playback=False, interruptible=False):
         """True はしきい値以上、False は継続期間、None は送信休止。"""
         if len(pcm) != PCM_BYTES:
             raise ValueError("invalid microphone frame")
         if not self.remaining:
             self.frames = 0
             self.excluded = False
-        self.excluded |= playback
+            self.interrupting = False
         self.peak = peak = _pcm_peak(pcm)
         # 未測定分を 0 で埋めない。変動する環境音の上側を見て、単発の外れ値を除く。
         levels = sorted(self.levels)
         self.floor = levels[(len(levels) - 1) * 9 // 10] if levels else 0
         self.boundary = self.floor + self.threshold
+        # スピーカーの回り込みを引いた後、最初のしきい値以上のフレームから
+        # 人の発話として扱う。同じ発話の末尾まで、停止直後の余韻による除外を掛けない。
+        if not self.remaining and playback and interruptible and peak >= self.boundary:
+            self.interrupting = True
+        self.excluded |= playback and not self.interrupting
         # 継続中も声の切れ目で学習する。全区間がしきい値以上の定常音に変わった場合も
         # WAV の上限を超えたら再測定する。スピーカーの音や減衰させた音は学習しない。
         if not playback and (peak < self.boundary or self.frames >= (MAX_WAV - 44) // PCM_BYTES):
@@ -466,6 +477,210 @@ def suppress_echo(pcm, level):
     amount = round(level * 1.5 * 32768)
     return array("h", (max(0, v - amount) if v >= 0 else min(0, v + amount)
                        for v in array("h", pcm))).tobytes()
+
+
+class EchoTiming:
+    """再生波形と入力の遅れが安定したときだけ、語間の弱い音を拾えるようにする。"""
+
+    # 16 kHz の波形を 4 サンプルずつまとめ、増減の向きだけを比較する。
+    # 40 ms ごとに 160 ビット。マイクの波形は保持せず、反転と入力の飽和にも対応。
+    size = PCM_BYTES // 8
+    mask = (1 << size) - 1
+
+    def __init__(self, wav):
+        self.wav = wav
+        self.matches = deque(maxlen=7)
+        self.scores = deque(maxlen=4)
+        self.sample_at = self.combined = None
+        self.using_combined = False
+        self.combined_gaps = 0
+        self.bits = self.end = self.width = self.gaps = self.delay = 0
+
+    def reset_input(self):
+        self.matches.clear()
+        self.scores.clear()
+        self.sample_at = self.combined = None
+        self.using_combined = False
+
+    @staticmethod
+    def signs(pcm):
+        values = array("h", pcm)
+        bits = previous = 0
+        for i in range(0, len(values), 4):
+            value = sum(values[i:i + 4])
+            bits = (bits << 1) | (value > previous)
+            previous = value
+        return bits
+
+    def append(self, index, pcm):
+        if index * FRAME_MS != self.end:
+            self.bits = self.width = 0
+            self.reset_input()
+        self.end = (index + 1) * FRAME_MS
+        self.width = min(6 * self.size, self.width + self.size)
+        self.bits = ((self.bits << self.size) | self.signs(pcm.ljust(PCM_BYTES, b"\0"))) & ((1 << self.width) - 1)
+
+    def combine(self, scores, at):
+        # 一区間では弱い一致でも、同じ遅れ（0.25ms単位）と極性で4回続くか調べる。
+        # 入力音は保持しない。各回60%以上、合計65%以上、離れた候補があれば不採用。
+        self.scores.append((at, scores))
+        if len(self.scores) < 4 or at - self.scores[0][0] > 200:
+            return
+        candidates = []
+        for lag, sign in scores.items():
+            values = [row.get(lag, 0) for _, row in self.scores]
+            score = abs(sum(values))
+            if score >= 4 * self.size * 15 // 100 and all(v * sign > 0 for v in values):
+                candidates.append((score, lag))
+        if candidates:
+            offsets = [lag for _, lag in candidates]
+            if max(offsets) - min(offsets) > 4 * 4:
+                self.combined = None
+            else:
+                self.combined = at, (max(candidates)[1] + 2) // 4
+
+    def estimate(self, pcm, at):
+        self.using_combined = False
+        if not 0 <= self.end - at <= FRAME_MS:
+            self.reset_input()
+            return None
+        # arecord は毎回640サンプル。USB の受け渡しが半フレーム以内で揺れても、
+        # 連続した入力は40msごとの録音位置で照合する。欠落・中断後は推定をやり直す。
+        if self.sample_at is not None:
+            expected = self.sample_at + FRAME_MS
+            if abs(at - expected) < FRAME_MS // 2:
+                at = expected
+            else:
+                self.reset_input()
+        self.sample_at = at
+        ahead = (self.end - at) * 4
+        # 160 ビットの 70％ 以上が一致し、600 ms 以内に同じ遅れが 3 回あるときだけ使う。
+        if self.bits and _pcm_peak(pcm) > 4000:
+            pattern = self.signs(pcm)
+            if self.size // 3 < pattern.bit_count() < self.size * 2 // 3:
+                # 差のビットが半数なら無相関。符号を残したまま絶対値で反転も照合する。
+                half, weak, strong = self.size // 2, self.size // 10, self.size // 5
+                bits, mask = self.bits, self.mask
+                best, offset = 0, 0
+                scores = {}
+                for i in range(max(0, ahead), self.width - self.size + 1):
+                    score = half - ((bits >> i & mask) ^ pattern).bit_count()
+                    match = abs(score)
+                    if match >= weak:
+                        scores[i - ahead] = score
+                        if match > best:
+                            best, offset = match, i
+                if best >= strong:
+                    self.matches.append((at, (offset - ahead + 2) // 4))
+                self.combine(scores, at)
+        recent = [d for t, d in self.matches if 0 <= at - t <= 600]
+        if len(recent) >= 3:
+            center = sorted(recent)[len(recent) // 2]
+            if all(abs(d - center) <= 8 for d in recent[-3:]):
+                self.delay = center
+                return center
+        # 補助推定は200ms限り。直近の強い一致と食い違うときは通常の補正を維持する。
+        if self.combined and 0 <= at - self.combined[0] <= 200:
+            center = self.combined[1]
+            if all(abs(d - center) <= 8 for t, d in self.matches if 0 <= at - t <= 200):
+                self.using_combined = True
+                self.delay = center
+                return center
+        return None
+
+    def suppress(self, pcm, reference, at):
+        # 通常は直近 200 ms を含む安全側の補正。遅れが分からない場合も従来どおり。
+        delay = self.estimate(pcm, at)
+        if reference <= .01 or delay is None:
+            return suppress_echo(pcm, reference)
+        start = self.sample_at - delay - FRAME_MS
+        if start < 0:
+            return suppress_echo(pcm, reference)
+        # 語間の 10 ms ごとに、USB の時刻の揺れと残響を見込んだ範囲を確認。
+        # 波形の小さい箇所だけ、実際の振幅に合わせて差し引く量を制限する。
+        result = bytearray()
+        per_ms = PCM_BYTES // FRAME_MS
+        for offset in range(0, FRAME_MS, 10):
+            t = start + offset
+            window = self.wav[44 + max(0, t - 20) * per_ms:44 + (t + 22) * per_ms]
+            peak = _pcm_peak(window) if window else 0
+            # 端子からの回り込みは小さな波形でも大きい。原音が十分静かな部分だけに絞る。
+            level = min(reference, peak * 16 / 32768) if peak <= 768 else reference
+            if level < reference:
+                self.gaps += 10
+                if self.using_combined:
+                    self.combined_gaps += 10
+            result.extend(suppress_echo(pcm[offset * per_ms:(offset + 10) * per_ms], level))
+        return bytes(result)
+
+
+class PlaybackGain:
+    """同時に聞き取るときだけ、車載マイクの飽和に合わせて次の受信 WAV を調整する。"""
+
+    # USB 機器側の入力補正で再び飽和することがある。音量を下げ続けない。
+    steps = (100, 70, 50)
+
+    def __init__(self):
+        self.step = self.low = 0
+        self.profile = self.completed_at = None
+        self.begin(False)
+
+    @classmethod
+    def reconnect(cls, previous, rows, now):
+        # 短い通信断で毎回最大音量に戻さない。音声、途中の集計、遅延推定は引き継がない。
+        gain = cls()
+        ports = {}
+        for name, _, info in rows:
+            if info.get("USB識別子") != Q5_USB_ID or info.get("全ミュート") or info.get("ミュート数"):
+                return gain
+            low, high = info.get("最小音量％"), info.get("最大音量％")
+            if not low or not high:
+                return gain
+            ports[name] = (info["カード番号"], info["PCM番号"], low, high)
+        if set(ports) != {"スピーカー", "マイク"} or ports["スピーカー"][0] != ports["マイク"][0]:
+            return gain
+        gain.profile = ports
+        if (previous and previous.profile == ports and previous.completed_at is not None
+                and 0 <= now - previous.completed_at <= 180):
+            gain.step, gain.low = previous.step, previous.low
+            gain.completed_at = previous.completed_at
+        return gain
+
+    def begin(self, enabled):
+        self.enabled = enabled
+        self.frames = self.clipped = self.clipped_samples = self.peak = 0
+        self.percent = self.steps[self.step] if enabled else 100
+        return self.percent
+
+    def observe(self, raw, reference, pcm=None):
+        if self.enabled and reference > .01:
+            self.frames += 1
+            if raw >= 32767:
+                self.clipped += 1
+                # 1点だけ上限に触れた区間と連続した飽和を分ける。波形は保持しない。
+                if pcm is not None:
+                    self.clipped_samples += sum(abs(x) >= 32767 for x in array("h", pcm))
+            self.peak = max(self.peak, raw)
+
+    def finish(self, now=None):
+        # 全文を再生できた場合だけ。発話途中の音量変更、単発の物音による調整を避ける。
+        if not self.enabled or self.frames < 10:
+            return
+        self.completed_at = now
+        self.low = self.low + 1 if self.peak < 12000 else 0
+        if self.clipped >= 3:
+            self.step = min(len(self.steps) - 1, self.step + 1)
+        elif self.low >= 3:
+            self.step = max(0, self.step - 1)
+            self.low = 0
+
+
+def _playback_data(data, percent):
+    # ALSA の設定には触れない。ヘッダー、長さ、速度と受信した元データを保つ。
+    if percent != 100:
+        samples = array("h", data[44:])
+        data = data[:44] + array("h", (round(v * percent / 100) for v in samples)).tobytes()
+    return data, _pcm_peak(memoryview(data)[44:])
 
 
 async def microphone_frames(device):
@@ -626,12 +841,14 @@ class VehicleAudio:
         self.reconfigure = asyncio.Event()
         self.sequence = self.last_request = 0
         self.output_mic_peak = None
+        self.gain = getattr(session, "playback_gain", None) or PlaybackGain()
         self.retry_reported = False
         self.quiet_until = 0.
         self.motion_muted = False
         self.resume_at = None
-        self.levels = deque(maxlen=4)
-        self.mic_frame = self.wav = None
+        # 現在の区間と、再生・録音の USB バッファ（各 80 ms）＋入力 1 区間分の遅れ。
+        self.levels = deque(maxlen=2 + 160 // FRAME_MS)
+        self.mic_frame = self.wav = self.echo_timing = None
         self.echo = self.local_playing = self.mic_ready = self.echo_failed = False
         self.clip = None
 
@@ -787,19 +1004,31 @@ class VehicleAudio:
     def _output_bars(self, now):
         if self.output is None:
             return [0] * 128
-        pos = int((now - self.started_at) * 1000 / FRAME_MS)
-        if not self.levels or self.levels[-1][0] != pos:
-            offset = 44 + pos * PCM_BYTES
-            bars = spectrum(self.wav[offset:offset + PCM_BYTES], playback=True)
-            self.levels.append((pos, bars, speaker_level(bars)))
+        pos = max(0, int((now - self.started_at) * 1000 / FRAME_MS))
+        # 駆動中の入力休止や処理の遅れで読み飛ばした区間も、直近分だけ補う。
+        first = max(0, pos - self.levels.maxlen + 1, self.levels[-1][0] + 1 if self.levels else 0)
+        for index in range(first, pos + 1):
+            offset = 44 + index * PCM_BYTES
+            pcm = self.wav[offset:offset + PCM_BYTES]
+            bars = spectrum(pcm, playback=True)
+            # ゲインを下げても Q5+ のマイク入力は上限に達する。回り込みの
+            # 判定は元の WAV を使い、グラフには実際に再生した振幅を渡す。
+            reference = bars
+            if self.echo_timing is not None:
+                if self.echo_timing.wav is not self.wav:
+                    pcm = self.echo_timing.wav[offset:offset + PCM_BYTES]
+                    reference = spectrum(pcm, playback=True)
+                self.echo_timing.append(index, pcm)
+            # 表示用の FFT は 40 ms の末尾 16 ms。窓外の強い音も補正に含める。
+            peak = _pcm_peak(pcm) / 32768 if pcm else 0.
+            self.levels.append((index, bars, max(speaker_level(reference), peak)))
         return self.levels[-1][1]
 
     def _output_level(self):
         if self.output is None:
             return 0.
         self._output_bars(self.session.clock())
-        # USB のバッファとマイクまでの遅れを考慮し、直前の 120 ms も含める。
-        return max(level for pos, _, level in self.levels if self.levels[-1][0] - pos <= 3)
+        return max(level for _, _, level in self.levels)
 
     async def _capture(self):
         while self.listening:
@@ -826,6 +1055,8 @@ class VehicleAudio:
                         now = self.session.clock()
                         # USB は読み続けて駆動音を捨てる。表示・環境音の学習・送信に混ぜない。
                         if (self.voice and self.voice.speaking()) or not self._motion_quiet(now):
+                            if self.echo_timing is not None:
+                                self.echo_timing.reset_input()
                             if gate.remaining:
                                 # 発話終了ではなく入力中断。待機中は確定済みの返答を取り消さない。
                                 gate.remaining = 0
@@ -837,12 +1068,33 @@ class VehicleAudio:
                             continue
                         playback = self.playing or now < self.quiet_until
                         first = not gate.remaining
-                        filtered = suppress_echo(pcm, self._output_level())
-                        loud = gate.feed(filtered, playback=playback)
-                        blocked = gate.excluded
+                        reference = self._output_level()
+                        # 飽和の多いゲイン調整中は、語間も全区間の補正を維持する。
+                        if (self.echo_timing is not None and self.output is not None
+                                and self.gain.percent == PlaybackGain.steps[-1]):
+                            filtered = self.echo_timing.suppress(pcm, reference, round((now - self.started_at) * 1000))
+                        else:
+                            filtered = suppress_echo(pcm, reference)
+                        # 受信 WAV の割り込みは PC の認識完了や通信の往復を待たない。
+                        # 駆動直後の途切れた入力や、スピーカー試験、再生終了後の余韻は対象外。
+                        interruptible = (not interrupted and self.playing and self.playback is self.remote_playback
+                                         and self.last_request > 0 and not self.local_playing and self.connected
+                                         and not self.playback.cancelling() and self.pending is not None)
+                        loud = gate.feed(filtered, playback=playback, interruptible=interruptible)
                         raw = gate.peak if filtered is pcm else _pcm_peak(pcm)
+                        if first and gate.interrupting:
+                            self.stop()
+                            # PC の送信時刻と分けて、受信待ち・準備中の中止を再生途中と区別する。
+                            timing = {"要求後ms": round((now - self.requested_at) * 1000)}
+                            if self.output is not None:
+                                timing["再生開始後ms"] = round((now - self.started_at) * 1000)
+                            self.session.history.event("マイク", "音声割込", 発話番号=self.sequence + 1,
+                                                       要求番号=self.last_request, 入力ピーク=raw, 抑制後ピーク=gate.peak,
+                                                       判定値=round(gate.boundary), 補正量=raw - gate.peak, **timing)
+                        blocked = gate.excluded
                         if self.output is not None:
                             self.output_mic_peak = max(self.output_mic_peak or 0, raw)
+                            self.gain.observe(raw, reference, pcm)
                         peak, filtered_peak = max(peak, raw), max(filtered_peak, gate.peak)
                         frames_read += 1
                         loud_frames += int(loud is True)
@@ -920,6 +1172,7 @@ class VehicleAudio:
             return False
         self.clip = None
         self.last_request = number
+        self.requested_at = self.session.clock()
         self.pending = asyncio.get_running_loop().create_future()
         self.remote_playback = self.playback = asyncio.create_task(self._play(self.pending))
         return True
@@ -955,13 +1208,32 @@ class VehicleAudio:
             if (await asyncio.to_thread(usb_audio_devices)).get("スピーカー") != device:
                 raise OSError("USB speaker unavailable")
             check_wav(data)
-            info.update(音声ms=round((len(data) - 44) * 500 / AUDIO_RATE),
-                        出力ピーク=await asyncio.to_thread(_pcm_peak, memoryview(data)[44:]))
+            duplex = (pending is not None and self.connected and self.mic_ready
+                      and "マイク" in self.devices and "マイク" not in self.session.suspended)
+            gain = self.gain.begin(duplex)
+            self.echo_timing = EchoTiming(data) if duplex else None
+            data, peak = await asyncio.to_thread(_playback_data, data, gain)
+            info.update(音声ms=round((len(data) - 44) * 500 / AUDIO_RATE), 出力ピーク=peak)
+            if duplex:
+                info["再生ゲイン％"] = gain
             self.wav = data
             self.output_mic_peak = None
             started_at = self.session.clock()
             history.event("スピーカー", "再生要求", **info)
-            await play_wav(device, data, self._started)
+            try:
+                await play_wav(device, data, self._started)
+            finally:
+                # 割り込み時にも診断値を残す。ゲイン変更の判断には正常終了した再生だけを使う。
+                if duplex:
+                    info["飽和ms"] = self.gain.clipped * FRAME_MS
+                    info["飽和サンプル数"] = self.gain.clipped_samples
+                    info["ゲイン判定ms"] = self.gain.frames * FRAME_MS
+                    info["語間補正ms"] = self.echo_timing.gaps
+                    info["連続照合補正ms"] = self.echo_timing.combined_gaps
+                    if self.echo_timing.delay:
+                        info["回り込み遅延ms"] = self.echo_timing.delay
+            if duplex and self.connected and "マイク" not in self.session.suspended:
+                self.gain.finish(self.session.clock())
             if greeting:
                 self.greeted = True
             done = {"試験音声": "試験再生完了", "挨拶": "挨拶再生完了",
@@ -980,7 +1252,7 @@ class VehicleAudio:
         finally:
             self.output = None
             self.local_playing = False
-            self.wav = None
+            self.wav = self.echo_timing = None
             self.levels.clear()
             self.pending = None
             self.quiet_until = self.session.clock() + .4

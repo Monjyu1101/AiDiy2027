@@ -15,6 +15,7 @@ import type {
   CommandExecutionResponse,
 } from './types.js';
 import process from 'node:process';
+import { aidiyDisplayVersion } from '../../utils/aidiyDisplayVersion.js';
 
 export class AboutCommand implements Command {
   readonly name = 'about';
@@ -34,7 +35,7 @@ export class AboutCommand implements Command {
       })`;
     }
     const modelVersion = context.agentContext.config.getModel() || 'Unknown';
-    const cliVersion = await getVersion();
+    const cliVersion = aidiyDisplayVersion(await getVersion());
     const selectedAuthType =
       context.settings.merged?.security?.auth?.selectedType ?? '';
     const gcpProject =

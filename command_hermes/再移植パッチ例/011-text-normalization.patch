@@ -1,0 +1,793 @@
+diff --git a/agent/auxiliary_codex_response.py b/agent/auxiliary_codex_response.py
+index dc77ad4870f758722df58086f5c28ff36d04dc4b..9f0baad9ffd1f99c656214eae101eedd24696304 100644
+--- a/agent/auxiliary_codex_response.py
++++ b/agent/auxiliary_codex_response.py
+@@ -52,4 +52,3 @@ def _parse_codex_final_response(
+             prompt_tokens=_u("input_tokens"), completion_tokens=_u("output_tokens"),
+             total_tokens=_u("total_tokens"))
+     return text_parts, tool_calls_raw, usage, finish_reason
+-
+diff --git a/agent/compaction/_feasibility.py b/agent/compaction/_feasibility.py
+index cd0744e32ce83c86fdd80cee000b8b3846e6c864..c20c510ac067aa1e21079492b2fca2c553f1723d 100644
+--- a/agent/compaction/_feasibility.py
++++ b/agent/compaction/_feasibility.py
+@@ -386,4 +386,3 @@ def replay_compression_warning(agent: Any) -> None:
+         from gateway.warning_notifications import DiagnosticText
+         with contextlib.suppress(Exception):
+             agent.status_callback("lifecycle", DiagnosticText(msg))
+-
+diff --git a/agent/display.py b/agent/display.py
+index 057765111fdb93c1563d99f9cede9b0919d26a88..d2fe28a3d51097a5ceb2b8e9b1f4cf3220520441 100644
+--- a/agent/display.py
++++ b/agent/display.py
+@@ -1391,4 +1391,3 @@ def get_cute_tool_message(tool_name: str, args: dict, duration: float, result: s
+         safe_name = tool_name[:9] if isinstance(tool_name, str) and tool_name else t("display.cute.fallback_tool_name")
+         safe_duration = f"{duration:.1f}s" if isinstance(duration, (int, float)) else t("display.cute.fallback_done")
+         return t("display.cute.completed", tool=f"{safe_name:9}", duration=safe_duration)
+-
+diff --git a/agent/stream_max_lifetime.py b/agent/stream_max_lifetime.py
+index 6ebb7a9dd567b1c65cbe5fdc99bed6fc07829671..8828af27557dcfcb25ccae20f143d63070074a99 100644
+--- a/agent/stream_max_lifetime.py
++++ b/agent/stream_max_lifetime.py
+@@ -71,4 +71,3 @@ class StreamLifetime:
+             return None
+         self.started = now
+         return elapsed
+-
+diff --git a/agent/subagents/continuation.py b/agent/subagents/continuation.py
+index a9237b6d319efc0cb9d2e46ba6e3e5ff96460f0d..a7bcbcb6e117ee355d89eaa8a41e4e64878a300a 100644
+--- a/agent/subagents/continuation.py
++++ b/agent/subagents/continuation.py
+@@ -293,4 +293,3 @@ def continue_subagent(subagent_id: Optional[str], message: Optional[str], parent
+             release(parent_agent, sid, record)
+         return tool_error(err)
+     return result
+-
+diff --git a/gateway/platforms/api_server_store.py b/gateway/platforms/api_server_store.py
+index 4197d5963700c1e943717351602ea66f3f7beefb..9bbb57cd3096e512b3d2cd475b9f4c7373491fbc 100644
+--- a/gateway/platforms/api_server_store.py
++++ b/gateway/platforms/api_server_store.py
+@@ -199,4 +199,3 @@ async def read_session_single_message_response(adapter, request, *, error_respon
+         "session_id": resolved_id,
+         "data": adapter._message_response(row.as_wire_row()),
+     })
+-
+diff --git a/gateway/run.py b/gateway/run.py
+index 667e07a061a8b1e1479e6938c59c938b2b12079e..6f8008784e60dc13d348a19f38a0b048dd08dc3c 100644
+--- a/gateway/run.py
++++ b/gateway/run.py
+@@ -769,7 +769,7 @@ def _approval_send_outcome(future, timeout: float) -> str:
+         return "sent"
+     # P5(b): a connector DECLINE is not a lane failure. The connector authorized the destination and refused it;
+     # re-sending the same content as plain text into that same chat is the exfiltration the egress guard exists
+-    # to stop. `failed` is the cue to fall back, so a decline needs its own verdict — callers must surface it 
++    # to stop. `failed` is the cue to fall back, so a decline needs its own verdict — callers must surface it
+     # and send nothing further.
+     #
+     # CLASSIFY THE STRUCTURED RESPONSE, NOT THE ERROR STRING. The adapter
+diff --git a/gateway/shutdown_forensics.py b/gateway/shutdown_forensics.py
+index 2946f04c398f89bf4a525f2f118576b4f78729e5..58f602f27e70ee876221740ec1cef9b3abea68de 100644
+--- a/gateway/shutdown_forensics.py
++++ b/gateway/shutdown_forensics.py
+@@ -287,4 +287,3 @@ def parse_systemd_duration_to_us(raw: str) -> Optional[int]:
+         elif digits and not _flush():
+             return None
+     return total_us if total_us > 0 else None
+-
+diff --git a/hermes_cli/cli_auto_maintenance.py b/hermes_cli/cli_auto_maintenance.py
+index 9864fc1a25cd5b9f1694834411e72dbc547dce0c..ff06ef1953c303de6db384693c39dd353f768ede 100644
+--- a/hermes_cli/cli_auto_maintenance.py
++++ b/hermes_cli/cli_auto_maintenance.py
+@@ -70,4 +70,3 @@ def _run_state_db_auto_maintenance(session_db) -> None:
+         )
+     except Exception as exc:
+         logger.debug("state.db auto-maintenance skipped: %s", exc)
+-
+diff --git a/hermes_cli/cli_browser_gateway.py b/hermes_cli/cli_browser_gateway.py
+index 8414d5a8b3f4b91c428077cb71a2a8dc720368b5..99e0bfa083c7ee67552ff190a3c22df14a4c3726 100644
+--- a/hermes_cli/cli_browser_gateway.py
++++ b/hermes_cli/cli_browser_gateway.py
+@@ -71,4 +71,3 @@ def _normalize_cdp_url(cdp_url: str):
+     if parsed.path.startswith("/devtools/browser/"):
+         return parsed.geturl(), port
+     return parsed._replace(path="", params="", query="", fragment="").geturl(), port
+-
+diff --git a/hermes_cli/cli_process_notifications.py b/hermes_cli/cli_process_notifications.py
+index b280940f46c6aeec7ce1c67ff95127ac5a806f92..72d24539deb97e5c61f20c30c47c871260b606b5 100644
+--- a/hermes_cli/cli_process_notifications.py
++++ b/hermes_cli/cli_process_notifications.py
+@@ -100,4 +100,3 @@ class CLIProcessNotificationsMixin:
+             arm_adopted(self, user_input)
+             user_input = (user_input.text, user_input.images) if user_input.images else user_input.text
+         return user_input, is_voice_input, is_seeded_query
+-
+diff --git a/hermes_cli/config_secret_display.py b/hermes_cli/config_secret_display.py
+index 1b0d47985be41cccf24d1704ea6c9e9a7f1ac065..28d25f808bfb6975bf035d1736cc9d4ab38e47a5 100644
+--- a/hermes_cli/config_secret_display.py
++++ b/hermes_cli/config_secret_display.py
+@@ -35,4 +35,3 @@ def redact_config_value(value: Any, _depth: int = 0) -> Any:
+     if isinstance(value, list):
+         return [redact_config_value(v, _depth + 1) for v in value]
+     return value
+-
+diff --git a/hermes_cli/gateway_launchd.py b/hermes_cli/gateway_launchd.py
+index 6f2f902fc8beaa724690b425d08b7dd24cfd7116..320a37630c091041f043e846f2ee94bd19ac02ed 100644
+--- a/hermes_cli/gateway_launchd.py
++++ b/hermes_cli/gateway_launchd.py
+@@ -425,10 +425,10 @@ def generate_launchd_plist() -> str:
+     <array>
+         {prog_args_xml}
+     </array>
+-    
++
+     <key>WorkingDirectory</key>
+     <string>{working_dir}</string>
+-    
++
+     <key>EnvironmentVariables</key>
+     <dict>
+         <key>PATH</key>
+@@ -445,10 +445,10 @@ def generate_launchd_plist() -> str:
+         <string>Aqua</string>
+         <string>Background</string>
+     </array>
+-    
++
+     <key>RunAtLoad</key>
+     <true/>
+-    
++
+     <key>KeepAlive</key>
+     <dict>
+         <key>SuccessfulExit</key>
+@@ -475,7 +475,7 @@ def generate_launchd_plist() -> str:
+ {nofile_block}
+     <key>StandardOutPath</key>
+     <string>{stdout_log}</string>
+-    
++
+     <key>StandardErrorPath</key>
+     <string>{stderr_log}</string>
+ </dict>
+diff --git a/hermes_cli/gateway_setting_commands.py b/hermes_cli/gateway_setting_commands.py
+index 5ab9193ebdb211880354bddee8f79fcaecf4f118..ce80492db81a5a184b8bdd97c20c5255d6c2b543 100644
+--- a/hermes_cli/gateway_setting_commands.py
++++ b/hermes_cli/gateway_setting_commands.py
+@@ -88,4 +88,3 @@ def run(cli, canonical, cmd):
+     if mirror is not None:
+         mirror(cli, arg)
+     return True
+-
+diff --git a/hermes_cli/main_desktop.py b/hermes_cli/main_desktop.py
+index 6007c816f8d60d0a3bd07cbe33d0dda0ff126a13..465f22bcc78ad013108c97f79a85298068d7adfc 100644
+--- a/hermes_cli/main_desktop.py
++++ b/hermes_cli/main_desktop.py
+@@ -1974,5 +1974,3 @@ def _launch_bundled_desktop(
+     pid = launch_detached(launch_command, env=env, cwd=launch_cwd)
+     print(f"→ Launched Hermes Desktop: {' '.join(launch_command)} (pid {pid})")
+     sys.exit(0)
+-
+-
+diff --git a/hermes_cli/profiles_config.py b/hermes_cli/profiles_config.py
+index a57c640e06f62383fa1b9564192db519aedfe2d9..64e81775759018ecc022cdccb29859c4796baacf 100644
+--- a/hermes_cli/profiles_config.py
++++ b/hermes_cli/profiles_config.py
+@@ -43,4 +43,3 @@ def _migrate_profile_config_if_outdated(profile_dir: Path) -> None:
+                 migrate_config(interactive=False, quiet=True)
+         finally:
+             reset_hermes_home_override(token)
+-
+diff --git a/hermes_cli/update_cmd_validation.py b/hermes_cli/update_cmd_validation.py
+index c95baf2cedae19bc723272b3c4278167bcd450e7..2526f6186318039149f636dac4e7ea997103fbbb 100644
+--- a/hermes_cli/update_cmd_validation.py
++++ b/hermes_cli/update_cmd_validation.py
+@@ -85,4 +85,3 @@ def _validate_critical_modules_import(
+         module = next(iter(failures))
+         return False, module, failures[module][1]
+     return True, None, None
+-
+diff --git a/hermes_cli/welcome_trial.py b/hermes_cli/welcome_trial.py
+index 712a960f58b4d19c820b37c43fec87aef447d785..ffda13ddeb0ce11fe2e8e47500ea2a5f4c45e035 100644
+--- a/hermes_cli/welcome_trial.py
++++ b/hermes_cli/welcome_trial.py
+@@ -154,5 +154,3 @@ def settle_interrupted_claim() -> bool:
+     mark_machine_used()
+     logger.info("Nous free tier: an interrupted welcome-trial claim was settled")
+     return True
+-
+-
+diff --git a/optional-skills/creative/auteur/references/scroll-cinema.md b/optional-skills/creative/auteur/references/scroll-cinema.md
+index 2d0850ef48f71d6bb1dbb620f0f5b92b7c23f957..94a55879d6c66ad66084909247456b7fbb64fbd4 100644
+--- a/optional-skills/creative/auteur/references/scroll-cinema.md
++++ b/optional-skills/creative/auteur/references/scroll-cinema.md
+@@ -81,7 +81,7 @@ ScrollTrigger.create({
+ | Mobile > 1080p lag | Serve `hero-mobile.mp4` at 720p via media query |
+ | `content-visibility: auto` on parent | Breaks ScrollTrigger — never use on pinned ancestors |
+ 
+-**Use when:** hero section, 3–6 s sell-the-product moment, user = director concept.  
++**Use when:** hero section, 3–6 s sell-the-product moment, user = director concept.\
+ **Avoid when:** long-form content pages, information-first UX, full-page application.
+ 
+ ---
+@@ -158,7 +158,7 @@ preloadAll().then(() => {
+ | Screen reader sees nothing | `role="img"` + `aria-label` on canvas; add `<p>` description in section |
+ | PageSpeed "large network payload" | CDN + HTTP/2 multiplexing + Service Worker cache; minimal first frame as LCP |
+ 
+-**Use when:** pixel-accurate product spin, text-in-frame scenes, A/B-swappable keyframes.  
++**Use when:** pixel-accurate product spin, text-in-frame scenes, A/B-swappable keyframes.\
+ **Avoid when:** AI scene > 10 s (video is cheaper); dynamic/personalized content.
+ 
+ ---
+@@ -223,7 +223,7 @@ ScrollTrigger.create({
+ | `content-visibility: auto` on pinned parent | Never use — breaks ScrollTrigger |
+ | GSAP SplitText is Club (paid) | Use **SplitType** (`npm i split-type`) instead — MIT, same API shape |
+ 
+-**Use when:** any site with more than one scroll effect, pin/parallax/horizontal scroll needed.  
++**Use when:** any site with more than one scroll effect, pin/parallax/horizontal scroll needed.\
+ **Avoid when:** pure CSS page with no animations, or JS-budget-critical JAMStack.
+ 
+ ---
+@@ -289,7 +289,7 @@ if (!CSS.supports('animation-timeline', 'scroll()')) {
+ | Layout properties (`width`, `top`) are slow | Animate only composited properties: `transform`, `opacity`, `filter` |
+ | `view()` fails inside a scroll container | Read MDN `view-timeline-scope` |
+ 
+-**Use when:** simple pages, no GSAP budget, maximum GPU-composited performance.  
++**Use when:** simple pages, no GSAP budget, maximum GPU-composited performance.\
+ **Avoid when:** you need pin sections, snapping, complex timelines — that's GSAP territory.
+ 
+ ---
+@@ -361,7 +361,7 @@ document.querySelectorAll('.reveal-text').forEach(el => io.observe(el))
+ | Layout shift after split | Reserve height with `min-height`; or use mask variant so no element leaves flow |
+ | `prefers-reduced-motion` | Skip transition entirely — show final state immediately |
+ 
+-**Use when:** hero headings, key subheads, manifesto lines, pull quotes.  
++**Use when:** hero headings, key subheads, manifesto lines, pull quotes.\
+ **Avoid when:** body-text articles, documentation, every other paragraph — it desensitizes.
+ 
+ ---
+@@ -543,7 +543,7 @@ Same screen-space quad rig as the displacement morph, but the fragment shader ge
+ | Long `if` blocks in shader | Replace all branching with `step()` / `smoothstep()` — branch divergence kills GPU perf |
+ | iOS Safari WebGL 2 | Available on A12+ (2018+); add `WebGL1Renderer` fallback for older |
+ 
+-**Use when:** two AI keyframes, brand identity moment, abstract state transition.  
++**Use when:** two AI keyframes, brand identity moment, abstract state transition.\
+ **Avoid when:** product catalog, text-first page, information-priority UX.
+ 
+ ---
+@@ -609,7 +609,7 @@ document.querySelectorAll('a[data-spa]').forEach(a => {
+ | Glitchy positioned/transformed elements | View Transitions capture layout boxes; rebuild manually for complex absolute layouts |
+ | `prefers-reduced-motion` | `@media (prefers-reduced-motion: reduce) { ::view-transition-* { animation-duration: 0.01ms !important; } }` |
+ 
+-**Use when:** e-commerce card → detail, portfolio thumbnail → case study, SPA navigation.  
++**Use when:** e-commerce card → detail, portfolio thumbnail → case study, SPA navigation.\
+ **Avoid when:** you want GLSL noise/glitch — use a persistent WebGL scene instead.
+ 
+ ---
+@@ -684,7 +684,7 @@ ffmpeg -i source.wav -c:a libopus -b:a 64k ambient.opus
+ | iOS Safari `<audio loop>` glitch | Use WebAudio `BufferSource` with `loop = true`; or crossfade two instances |
+ | Mobile data cost | 64 kbps Opus loop ≈ 30 KB/30 s — acceptable; VP9 video costs more |
+ 
+-**Use when:** product demo, generative art, film/game promo, atmospheric brand.  
++**Use when:** product demo, generative art, film/game promo, atmospheric brand.\
+ **Avoid when:** corporate, documentation, news, e-commerce (unless explicitly cinematic brand).
+ 
+ ---
+diff --git a/persistence/sqlite/conversation/_store/tool_preview.py b/persistence/sqlite/conversation/_store/tool_preview.py
+index d9922edeaf8f824262a18c58861bce334efae665..d9a3b661025e2f13cac8e92bbd6c1730211feb41 100644
+--- a/persistence/sqlite/conversation/_store/tool_preview.py
++++ b/persistence/sqlite/conversation/_store/tool_preview.py
+@@ -285,4 +285,3 @@ def get_display_message(
+     if row is None:
+         return None
+     return _row_to_message_dict(holder, row, warn_context="get_display_message", summary_flag=True)
+-
+diff --git a/plugin-catalog/affiliateo.yaml b/plugin-catalog/affiliateo.yaml
+index a779f733a073471d989b14f37d477422d0fd16de..38e65dacf6607318c869720ec501fadafe4d5396 100644
+--- a/plugin-catalog/affiliateo.yaml
++++ b/plugin-catalog/affiliateo.yaml
+@@ -16,4 +16,3 @@ capabilities:
+   provides_hooks: []
+   provides_middleware: []
+   requires_env: []
+-
+diff --git a/plugin-catalog/agent-quota.yaml b/plugin-catalog/agent-quota.yaml
+index 98251dd4bd373a7affdc6272a5425d6998294577..46e4a84d2435888dcc612020296d854b9b145430 100644
+--- a/plugin-catalog/agent-quota.yaml
++++ b/plugin-catalog/agent-quota.yaml
+@@ -23,4 +23,3 @@ capabilities:
+   provides_hooks: []
+   provides_middleware: []
+   requires_env: []
+-
+diff --git a/plugin-catalog/aquaman.yaml b/plugin-catalog/aquaman.yaml
+index 3978272c2f7ad67d851d39569c914b4821d32c8b..b9151abb5769fab588dbbf1e619e79f0b34713c2 100644
+--- a/plugin-catalog/aquaman.yaml
++++ b/plugin-catalog/aquaman.yaml
+@@ -20,4 +20,3 @@ capabilities:
+   provides_hooks: [on_session_start]
+   provides_middleware: []
+   requires_env: []
+-
+diff --git a/plugin-catalog/bhived.yaml b/plugin-catalog/bhived.yaml
+index 97e4a77af467a3337d7fff665a4626289de60503..2677b1576e58eaf3348ec0f0b53ff9629dde43ca 100644
+--- a/plugin-catalog/bhived.yaml
++++ b/plugin-catalog/bhived.yaml
+@@ -16,4 +16,3 @@ capabilities:
+   provides_hooks: []
+   provides_middleware: []
+   requires_env: []
+-
+diff --git a/plugin-catalog/borealwork.yaml b/plugin-catalog/borealwork.yaml
+index 985ac9b1319c148f6ddf7d80c7a025cf69e21eb3..27932d75fa8b8ca930e162fcb20e9a06fa6d4b5e 100644
+--- a/plugin-catalog/borealwork.yaml
++++ b/plugin-catalog/borealwork.yaml
+@@ -16,4 +16,3 @@ capabilities:
+   provides_hooks: [pre_tool_call, pre_llm_call]
+   provides_middleware: []
+   requires_env: []
+-
+diff --git a/plugin-catalog/chalkline.yaml b/plugin-catalog/chalkline.yaml
+index 083b9b1344e32dbbb351d31f900d8af0981e12a0..bf1008287ed3347038bfdd285e5c04edd4140801 100644
+--- a/plugin-catalog/chalkline.yaml
++++ b/plugin-catalog/chalkline.yaml
+@@ -42,4 +42,3 @@ capabilities:
+     - on_session_end
+   provides_middleware: []
+   requires_env: []
+-
+diff --git a/plugin-catalog/chat-studio.yaml b/plugin-catalog/chat-studio.yaml
+index 043304dc307428f821d89bad945c386df773964d..c5ae40f8d71dd377d1b687778bbbbeb86eb23b35 100644
+--- a/plugin-catalog/chat-studio.yaml
++++ b/plugin-catalog/chat-studio.yaml
+@@ -16,4 +16,3 @@ capabilities:
+   provides_hooks: []
+   provides_middleware: []
+   requires_env: []
+-
+diff --git a/plugin-catalog/crashlab.yaml b/plugin-catalog/crashlab.yaml
+index a0b99df495e9e252388da596b6a276a092d8e4f8..c16c5658a7a30df03fdb1640d3bcec3dc983f814 100644
+--- a/plugin-catalog/crashlab.yaml
++++ b/plugin-catalog/crashlab.yaml
+@@ -55,4 +55,3 @@ capabilities:
+   provides_middleware:
+     - tool_execution
+   requires_env: []
+-
+diff --git a/plugin-catalog/helper.yaml b/plugin-catalog/helper.yaml
+index fb5677f52078518505c6f404fab45b7cc62bc0d7..002dcd261674a0a227924af44a92e84b22ac7174 100644
+--- a/plugin-catalog/helper.yaml
++++ b/plugin-catalog/helper.yaml
+@@ -15,4 +15,3 @@ capabilities:
+   provides_hooks: []
+   provides_middleware: []
+   requires_env: []
+-
+diff --git a/plugin-catalog/hermes-cron.yaml b/plugin-catalog/hermes-cron.yaml
+index cceff988becaf49ad4d48ea6c29fba31c8166330..928294037c227d686779ec8f24a55017a3bc2617 100644
+--- a/plugin-catalog/hermes-cron.yaml
++++ b/plugin-catalog/hermes-cron.yaml
+@@ -18,5 +18,3 @@ capabilities:
+   provides_hooks: []
+   provides_middleware: []
+   requires_env: []
+-
+-
+diff --git a/plugin-catalog/hermes-dreaming.yaml b/plugin-catalog/hermes-dreaming.yaml
+index 8f9db4b1e71ab98bb62cb04b31e31c2a066fbdb0..d17affbbafe69571f943c12622db0052cb7b4492 100644
+--- a/plugin-catalog/hermes-dreaming.yaml
++++ b/plugin-catalog/hermes-dreaming.yaml
+@@ -43,4 +43,3 @@ capabilities:
+ known_issues:
+   - "Duplicate detection is a heuristic for questions, not proof that facts mean the same thing. Old facts require the owner to approve both complete texts. This section is disabled without holographic 0.19.0, outside profile scope, or when the provider database cannot be verified; a merge has no automatic unmerge."
+   - "Cron maintenance requires a single configuration writer; the public cron update API cannot atomically reject every concurrent manual edit. A paused job may already have an execution in progress."
+-
+diff --git a/plugin-catalog/hermes-lookout-comms.yaml b/plugin-catalog/hermes-lookout-comms.yaml
+index d28eba2c6ef8fbde02039a09c31044abdc6a1c30..434924c7668056396de6608b040543ef51f62a35 100644
+--- a/plugin-catalog/hermes-lookout-comms.yaml
++++ b/plugin-catalog/hermes-lookout-comms.yaml
+@@ -18,4 +18,3 @@ capabilities:
+   provides_hooks: []
+   provides_middleware: []
+   requires_env: []
+-
+diff --git a/plugin-catalog/hermes-lookout.yaml b/plugin-catalog/hermes-lookout.yaml
+index 62592791f69f1a0b48af61a8d27c2d23742ade93..d50c0dbbec255e3326db6d50254ca75d34e56cfb 100644
+--- a/plugin-catalog/hermes-lookout.yaml
++++ b/plugin-catalog/hermes-lookout.yaml
+@@ -25,5 +25,3 @@ capabilities:
+     - on_session_end
+   provides_middleware: []
+   requires_env: []
+-
+-
+diff --git a/plugin-catalog/hermes-proactive-radar.yaml b/plugin-catalog/hermes-proactive-radar.yaml
+index c84ec93d9068dc26c6a732ad1e0aaff77f7828ee..3ff23ebad305cab2730d72489dbbd3c481172615 100644
+--- a/plugin-catalog/hermes-proactive-radar.yaml
++++ b/plugin-catalog/hermes-proactive-radar.yaml
+@@ -32,4 +32,3 @@ capabilities:
+     - pre_tool_call
+   provides_middleware: []
+   requires_env: []
+-
+diff --git a/plugin-catalog/hermes-self-healing-context.yaml b/plugin-catalog/hermes-self-healing-context.yaml
+index 512b7d006ad45155c490a1f11a1303796d0aa4f8..a45f598e7a38f764f023449495cd62450e26be88 100644
+--- a/plugin-catalog/hermes-self-healing-context.yaml
++++ b/plugin-catalog/hermes-self-healing-context.yaml
+@@ -12,6 +12,4 @@ capabilities:
+     - on_session_end
+     - post_tool_call
+     - pre_llm_call
+-description: |
+-  Intercepts runtime errors and dynamically patches the context window 
+-  using local SQLite FTS5 memory for zero-downtime recovery.
++description: "Intercepts runtime errors and dynamically patches the context window \nusing local SQLite FTS5 memory for zero-downtime recovery.\n"
+diff --git a/plugin-catalog/hermes-social-reader.yaml b/plugin-catalog/hermes-social-reader.yaml
+index e4718269f845c6dbaff3830d2c8889c15c83b7d2..cea789b56cb46497063b888aadab6cb21608b6e5 100644
+--- a/plugin-catalog/hermes-social-reader.yaml
++++ b/plugin-catalog/hermes-social-reader.yaml
+@@ -18,4 +18,3 @@ capabilities:
+   provides_hooks: []
+   provides_middleware: []
+   requires_env: []
+-
+diff --git a/plugin-catalog/holographic.yaml b/plugin-catalog/holographic.yaml
+index bfb7804efaba1ed2e661effd99e1e40d29c723b6..cd0426d3b26c4604b486f9db33b600023ce438af 100644
+--- a/plugin-catalog/holographic.yaml
++++ b/plugin-catalog/holographic.yaml
+@@ -59,6 +59,3 @@ capabilities:
+   provides_hooks: []
+   provides_middleware: []
+   requires_env: []
+-
+-
+-
+diff --git a/plugin-catalog/hydradb.yaml b/plugin-catalog/hydradb.yaml
+index af77f5515dc9348c160857e6a4fa381dfbc57b3b..e7862a244114a38f0a801dd3c7be398a40744db2 100644
+--- a/plugin-catalog/hydradb.yaml
++++ b/plugin-catalog/hydradb.yaml
+@@ -19,5 +19,3 @@ capabilities:
+   requires_env:
+     - HYDRADB_API_KEY
+     - HYDRADB_DATABASE
+-
+-
+diff --git a/plugin-catalog/ilang.yaml b/plugin-catalog/ilang.yaml
+index 3904ffc62aa9e8d464af43610925760586ff6cdf..764e059921a5e859f916f663d6a32d4d71cb6eb1 100644
+--- a/plugin-catalog/ilang.yaml
++++ b/plugin-catalog/ilang.yaml
+@@ -17,4 +17,3 @@ capabilities:
+   provides_hooks: []
+   provides_middleware: []
+   requires_env: []
+-
+diff --git a/plugin-catalog/intelligent-tool-break.yaml b/plugin-catalog/intelligent-tool-break.yaml
+index 7101b0f52497368c3f5c6f5e69f1463bd91655c3..2f7511885a6bddafaa1f3acdbf232d94c9ca278b 100644
+--- a/plugin-catalog/intelligent-tool-break.yaml
++++ b/plugin-catalog/intelligent-tool-break.yaml
+@@ -12,7 +12,7 @@ image: https://raw.githubusercontent.com/apoapostolov/hermes-agent-awesome-plugi
+ platforms: []
+ capabilities:
+   provides_tools: []
+-  provides_hooks: 
++  provides_hooks:
+     - pre_tool_call
+     - post_tool_call
+     - transform_tool_result
+diff --git a/plugin-catalog/laso-finance.yaml b/plugin-catalog/laso-finance.yaml
+index addf0ed31289e853bc7ddec47edf2170eec6711e..010526a2ca47e4d8b06775d6912fa1cebb167fb1 100644
+--- a/plugin-catalog/laso-finance.yaml
++++ b/plugin-catalog/laso-finance.yaml
+@@ -102,4 +102,3 @@ capabilities:
+     - pre_tool_call
+   provides_middleware: []
+   requires_env: []
+-
+diff --git a/plugin-catalog/lexicon-seo.yaml b/plugin-catalog/lexicon-seo.yaml
+index 2d71445353c331e6556e1a85d59ec3f55e803743..8001713b85c775829468f3865275f060263e5cf7 100644
+--- a/plugin-catalog/lexicon-seo.yaml
++++ b/plugin-catalog/lexicon-seo.yaml
+@@ -18,4 +18,3 @@ capabilities:
+   provides_middleware: []
+   requires_env:
+     - LEXICON_API_KEY
+-
+diff --git a/plugin-catalog/local-mcp.yaml b/plugin-catalog/local-mcp.yaml
+index 032a92ea73fca4c99095badcbb51791f4ca58b9a..f650bd937e1d70728b5c0011f2cea431ee28c1e8 100644
+--- a/plugin-catalog/local-mcp.yaml
++++ b/plugin-catalog/local-mcp.yaml
+@@ -30,4 +30,3 @@ capabilities:
+   provides_hooks: []
+   provides_middleware: []
+   requires_env: []
+-
+diff --git a/plugin-catalog/masko-studio.yaml b/plugin-catalog/masko-studio.yaml
+index 6c8ad63edd69c70565bcb7ec7c84c4b2e8209f25..565c7cc4a8e8bb10ef0496560795fe21f8e6801d 100644
+--- a/plugin-catalog/masko-studio.yaml
++++ b/plugin-catalog/masko-studio.yaml
+@@ -19,4 +19,3 @@ capabilities:
+   requires_env: []
+ known_issues:
+ - "On Hermes v0.23.6, the hand-written `mcp_servers.masko` entry from the setup steps replaces the package's ask-before-writing setting. Keep `trust: untrusted` in that entry so write tools still ask first; the next Hermes release keeps it automatically."
+-
+diff --git a/plugin-catalog/mnemosyne.yaml b/plugin-catalog/mnemosyne.yaml
+index 5fe75e31e454a24c0bd0ad279697b33dd36e2f6c..fdc56f84c2c13d4ae73b8e0f3d7fe7a19e6fed18 100644
+--- a/plugin-catalog/mnemosyne.yaml
++++ b/plugin-catalog/mnemosyne.yaml
+@@ -56,5 +56,3 @@ capabilities:
+   provides_hooks: []
+   provides_middleware: []
+   requires_env: []
+-
+-
+diff --git a/plugin-catalog/model-peak-switch.yaml b/plugin-catalog/model-peak-switch.yaml
+index 58fee509685f4f1091e41acc3c26190676df6346..1349ac4b1abf0497983c3c73edd156b0bd459141 100644
+--- a/plugin-catalog/model-peak-switch.yaml
++++ b/plugin-catalog/model-peak-switch.yaml
+@@ -16,4 +16,3 @@ capabilities:
+   provides_hooks: []
+   provides_middleware: [llm_request]
+   requires_env: []
+-
+diff --git a/plugin-catalog/money-rules.yaml b/plugin-catalog/money-rules.yaml
+index f3f1d5c30940f4552985683f7fc8a30b30d4a957..d174450326095fa245c8f58eaf3533c9bfe898f2 100644
+--- a/plugin-catalog/money-rules.yaml
++++ b/plugin-catalog/money-rules.yaml
+@@ -23,4 +23,3 @@ capabilities:
+   provides_middleware: []
+   requires_env: []
+ requires_hermes: ">=0.21.6"
+-
+diff --git a/plugin-catalog/nextcloud-talk-platform.yaml b/plugin-catalog/nextcloud-talk-platform.yaml
+index 9fcd34c4f1bb325f3fd0360375f518c2c2f82f79..4809cfd236e78da64f743ab5a9468c88b32818b8 100644
+--- a/plugin-catalog/nextcloud-talk-platform.yaml
++++ b/plugin-catalog/nextcloud-talk-platform.yaml
+@@ -32,4 +32,3 @@ capabilities:
+   provides_hooks: []
+   provides_middleware: []
+   requires_env: []
+-
+diff --git a/plugin-catalog/openrouter-provider-picker.yaml b/plugin-catalog/openrouter-provider-picker.yaml
+index 40f87ef9c2efefe6ebb30614c9fcbb6a4ce3d1b2..c1bb1495d4840eeeece6d5dad0dd2b3d1cf4c05e 100644
+--- a/plugin-catalog/openrouter-provider-picker.yaml
++++ b/plugin-catalog/openrouter-provider-picker.yaml
+@@ -20,4 +20,3 @@ capabilities:
+   provides_hooks: []
+   provides_middleware: []
+   requires_env: []
+-
+diff --git a/plugin-catalog/own-compute.yaml b/plugin-catalog/own-compute.yaml
+index 5d35e4ad20a248c093055276e887037f617cff70..048c20969fd835bdbf6caea25cff94a6fc3387c0 100644
+--- a/plugin-catalog/own-compute.yaml
++++ b/plugin-catalog/own-compute.yaml
+@@ -47,4 +47,3 @@ screenshots:
+   - https://raw.githubusercontent.com/Siioh/hermes-own-compute/d203de92af488e6465e312c33ea7c398c49f7afa/docs/images/jobs.png
+   - https://raw.githubusercontent.com/Siioh/hermes-own-compute/d203de92af488e6465e312c33ea7c398c49f7afa/docs/images/screen.png
+   - https://raw.githubusercontent.com/Siioh/hermes-own-compute/d203de92af488e6465e312c33ea7c398c49f7afa/docs/images/add-host-types.png
+-
+diff --git a/plugin-catalog/patchsmith.yaml b/plugin-catalog/patchsmith.yaml
+index a55259bb7befc99054dd19b71db27563da9d7303..adf0d0d85ba054554a89a228d7256479b5fa88b7 100644
+--- a/plugin-catalog/patchsmith.yaml
++++ b/plugin-catalog/patchsmith.yaml
+@@ -25,4 +25,3 @@ capabilities:
+     - PS_CTX_BUDGET
+     - PS_ENV_PASSTHROUGH
+     - PS_TEST_COMMAND
+-
+diff --git a/plugin-catalog/print3d.yaml b/plugin-catalog/print3d.yaml
+index fe058d75468aad5523a8c68a99e4703c25f71433..9c6b3dc2f567fbab30ebfe2683b50089943df02b 100644
+--- a/plugin-catalog/print3d.yaml
++++ b/plugin-catalog/print3d.yaml
+@@ -23,4 +23,3 @@ capabilities:
+   provides_hooks: []
+   provides_middleware: []
+   requires_env: []
+-
+diff --git a/plugin-catalog/quegly.yaml b/plugin-catalog/quegly.yaml
+index 222bb2bff9d2523f38890e9d5311c453103e1200..bbce4fb4cd76b7b35c9c7937f95e515a89d6f6b1 100644
+--- a/plugin-catalog/quegly.yaml
++++ b/plugin-catalog/quegly.yaml
+@@ -16,4 +16,3 @@ capabilities:
+   provides_hooks: []
+   provides_middleware: []
+   requires_env: []
+-
+diff --git a/plugin-catalog/rss-reader.yaml b/plugin-catalog/rss-reader.yaml
+index a9a28644d2e812db3dcdcdb80cad513c94024ccc..f6d11c4e19911ec19e1308f144937b1f1d9fe3e2 100644
+--- a/plugin-catalog/rss-reader.yaml
++++ b/plugin-catalog/rss-reader.yaml
+@@ -15,7 +15,7 @@ screenshots:
+ - https://raw.githubusercontent.com/apoapostolov/hermes-agent-awesome-plugins/15be8b5d2d2c7578bf0c57363ee1a3106c2f20ec/public/rss-reader/docs/services.png
+ platforms: []
+ capabilities:
+-  provides_tools: 
++  provides_tools:
+     - rss_reader
+   provides_hooks: []
+   provides_middleware: []
+diff --git a/plugin-catalog/sayintel.yaml b/plugin-catalog/sayintel.yaml
+index 534fe090ebbfce3dad0932141b77c5262dc56b53..a9932aad1b35338efe246d37c041bedf2bf4da7c 100644
+--- a/plugin-catalog/sayintel.yaml
++++ b/plugin-catalog/sayintel.yaml
+@@ -18,23 +18,3 @@ capabilities:
+   provides_hooks: []
+   provides_middleware: []
+   requires_env: []
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+diff --git a/plugin-catalog/sendsafe.yaml b/plugin-catalog/sendsafe.yaml
+index f89207b6e5ccdf444c4110f6d3abda1d8276a9f1..29e6e80a475e7689a3f9b6a90d025b18bd0fb9c6 100644
+--- a/plugin-catalog/sendsafe.yaml
++++ b/plugin-catalog/sendsafe.yaml
+@@ -17,4 +17,3 @@ capabilities:
+   provides_hooks: [pre_tool_call]
+   provides_middleware: []
+   requires_env: []
+-
+diff --git a/plugin-catalog/session-navigation.yaml b/plugin-catalog/session-navigation.yaml
+index 042175f2b29ffad9197ea3df33b602138703ab97..40190c2b7ea9cc4dc86bdf0fa836fff45a5099b5 100644
+--- a/plugin-catalog/session-navigation.yaml
++++ b/plugin-catalog/session-navigation.yaml
+@@ -35,4 +35,3 @@ capabilities:
+     - llm_request
+     - tool_request
+   requires_env: []
+-
+diff --git a/plugin-catalog/tensorfold.yaml b/plugin-catalog/tensorfold.yaml
+index 9c716f6f5336901db3a2b526f905f76c590f0411..4f007326e21d0244eb326d7803e281b476910301 100644
+--- a/plugin-catalog/tensorfold.yaml
++++ b/plugin-catalog/tensorfold.yaml
+@@ -24,4 +24,3 @@ capabilities:
+   provides_middleware: []
+   requires_env:
+   - TENSORFOLD_API_KEY
+-
+diff --git a/plugin-catalog/us-government-bids.yaml b/plugin-catalog/us-government-bids.yaml
+index 01f67d4771d33619ab7323f2bc625ac9a9826cce..85715e0432cfba3b90f4aa233b2b3bea4940c56b 100644
+--- a/plugin-catalog/us-government-bids.yaml
++++ b/plugin-catalog/us-government-bids.yaml
+@@ -17,4 +17,3 @@ capabilities:
+   provides_hooks: []
+   provides_middleware: []
+   requires_env: []
+-
+diff --git a/plugin-catalog/web-crawler-spider.yaml b/plugin-catalog/web-crawler-spider.yaml
+index d05db998daf3eef87166121551565d4f42041d23..b404f954f1f7bd7e19c40b9582d35e4fb2fd6091 100644
+--- a/plugin-catalog/web-crawler-spider.yaml
++++ b/plugin-catalog/web-crawler-spider.yaml
+@@ -20,4 +20,3 @@ capabilities:
+   provides_hooks: []
+   provides_middleware: []
+   requires_env: []
+-
+diff --git a/plugin-catalog/worktable.yaml b/plugin-catalog/worktable.yaml
+index 25b63a3a6017a12b3dc24ed78de513228fcc8e92..fc3799d76eceba0deaf151946e0d3e8cebe0dd50 100644
+--- a/plugin-catalog/worktable.yaml
++++ b/plugin-catalog/worktable.yaml
+@@ -16,4 +16,3 @@ capabilities:
+   provides_hooks: []
+   provides_middleware: []
+   requires_env: []
+-
+diff --git a/plugins/config_backends/remote/backend.py b/plugins/config_backends/remote/backend.py
+index bfee83b53d7a459b02c8fd21f43ba4f08ddc91a2..e17665d8c66f10fbe51abd91ced2e45410de533c 100644
+--- a/plugins/config_backends/remote/backend.py
++++ b/plugins/config_backends/remote/backend.py
+@@ -942,4 +942,3 @@ def _first_change(path: KeyPath, sent: Any, found: bool, got: Any) -> Optional[K
+         return None if json_equal(to_wire(copy.deepcopy(got), path), sent) else path
+     except ConfigValueError:
+         return path
+-
+diff --git a/plugins/platforms/discord/adapter_media.py b/plugins/platforms/discord/adapter_media.py
+index ac5045eaa158663ccc32e397d929d5c42af77675..a6c1f6ee446f35355e3e65e2bb9cd1262a3cbc52 100644
+--- a/plugins/platforms/discord/adapter_media.py
++++ b/plugins/platforms/discord/adapter_media.py
+@@ -585,4 +585,3 @@ class DiscordMediaMixin:
+             chat_id, file_path, caption, file_name=file_name, not_found="File not found", kind="document",
+             metadata=metadata,
+         )
+-
+diff --git a/pm/__init__.py b/pm/__init__.py
+index b1f840de37c10ca1605fb7dedcf2bfa940c79c5f..b362e81609f3aaa4a08886c728482d7b90673152 100644
+--- a/pm/__init__.py
++++ b/pm/__init__.py
+@@ -56,4 +56,3 @@ def __getattr__(name: str):
+ 
+ def __dir__():
+     return sorted(set(globals()) | set(_HOME))
+-
+diff --git a/session_rules/turns.py b/session_rules/turns.py
+index 09d3960d9efd5ff459b0ac7f2018d3744dd6d18a..93c602e0666e91ae781679955c749f5a5834e236 100644
+--- a/session_rules/turns.py
++++ b/session_rules/turns.py
+@@ -1993,4 +1993,3 @@ def is_interrupted_fragment(row) -> bool:
+         except ValueError:
+             metadata = None
+     return row.get("finish_reason") == "interrupted" or (isinstance(metadata, dict) and metadata.get("interrupted") is True)
+-
+diff --git a/speech/transcription/lease.py b/speech/transcription/lease.py
+index 994f02280cdcb101843a1007f808add90d81d13a..a94561e5d24bb7baddc4056e6bd7156fbd4e7b38 100644
+--- a/speech/transcription/lease.py
++++ b/speech/transcription/lease.py
+@@ -90,4 +90,3 @@ def warm_stt_provider(
+     result.update(warmed=True, action="cached" if hot_before else "loaded", elapsed_ms=elapsed_ms)
+     logger.info("[STT] warm-up local model '%s': %s in %dms", model_name, result["action"], elapsed_ms)
+     return result
+-
+diff --git a/terminal_backends/hosted_scope.py b/terminal_backends/hosted_scope.py
+index 96d299f7828a08fb5baaa719e72203a8f0fa85d9..b7c4e13e8b4fec86ad8289253d31ca7a72e1537e 100644
+--- a/terminal_backends/hosted_scope.py
++++ b/terminal_backends/hosted_scope.py
+@@ -363,4 +363,3 @@ class ScopedPipe:
+ 
+     def __repr__(self) -> str:
+         return f"ScopedPipe({self._identity.key})"
+-
+diff --git a/terminal_backends/macos_open.py b/terminal_backends/macos_open.py
+index 32342e5f58abc49d169e45acc4c9996808e5feb2..eeb64df41b11db10d875f1877ce2e6b709048300 100644
+--- a/terminal_backends/macos_open.py
++++ b/terminal_backends/macos_open.py
+@@ -196,5 +196,3 @@ def _transform_macos_open_command(command: str | None, system: str | None = None
+ 
+     ladder = _build_macos_open_raise_ladder(app, file)
+     return f"{command}; {ladder}"
+-
+-
+diff --git a/tools/mcp/connection.py b/tools/mcp/connection.py
+index 28d19770d1d8f1f5780f06a76f1dcd2be053eb48..4ec0a3a5eb67ed477ad8270658533672b8acc4c4 100644
+--- a/tools/mcp/connection.py
++++ b/tools/mcp/connection.py
+@@ -1586,5 +1586,3 @@ async def _paginate_full_list(list_method, items_attr: str, server_name: str,
+         logger.warning("MCP server '%s': %s pagination exceeded %d pages; truncating at %d items",
+                        server_name, items_attr, _MCP_LIST_MAX_PAGES, len(items))
+     return items
+-
+-
+diff --git a/tools/mcp/runtime.py b/tools/mcp/runtime.py
+index c47d6a910ea0063997a4813fa85111ca30eca49d..e83e1b4e7056cebcb18990b3295850f30920006f 100644
+--- a/tools/mcp/runtime.py
++++ b/tools/mcp/runtime.py
+@@ -347,7 +347,7 @@ def _signal_reconnect_and_wait(
+ 
+ 
+ def _ensure_mcp_loop():
+-    
++
+     with _store.lock:
+         if _store.loop is not None and _store.loop.is_running():
+             return
+@@ -363,7 +363,7 @@ def _ensure_mcp_loop():
+ 
+ 
+ def _stop_mcp_loop(*, only_if_idle: bool = False) -> bool:
+-    
++
+     with _store.lock:
+         if only_if_idle and (_store.servers or _store.connecting):
+             logger.debug("Leaving MCP event loop running; active servers are registered or connecting")
+diff --git a/tui_gateway/contracts/sessions.py b/tui_gateway/contracts/sessions.py
+index 6bc527b5165497cd558c0764556ff5ece05bb7a8..3ac1a8f66d4cd95c30373ef13136559aba8a97f7 100644
+--- a/tui_gateway/contracts/sessions.py
++++ b/tui_gateway/contracts/sessions.py
+@@ -825,4 +825,3 @@ class LlmOneshotResult(Result):
+ 
+ method("llm.oneshot", params=LlmOneshotParams, result=LlmOneshotResult,
+        doc="Stateless one-shot LLM completion (titles, ideas) on the session's or the task backend.")
+-

@@ -50,7 +50,7 @@ def list_processes() -> list[dict]:
     return records
 
 
-def stop_matching(matches, info, error, label: str) -> bool:
+def stop_matching(matches, info, error, label: str, *, retry_remaining=False) -> bool:
     windows = sys.platform == 'win32'
     try:
         processes = list_processes()
@@ -99,6 +99,10 @@ def stop_matching(matches, info, error, label: str) -> bool:
                 info(f'{label}の終了を確認しました。')
                 return True
             if time.monotonic() >= deadline:
+                if windows and retry_remaining:
+                    # /T の処理中に親子関係が変わった場合も、古い PID 一覧では再試行しない。
+                    info(f'{label}が残っています。対象を再確認してもう一度停止します。')
+                    return stop_matching(matches, info, error, label)
                 error(f'{label}が残っているため、生成物の削除を中止します。')
                 return False
             time.sleep(0.2)

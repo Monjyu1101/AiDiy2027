@@ -59,13 +59,13 @@ const RoboVehicleBT=(()=>{
     if(temp!==undefined && (+temp < -40 || +temp>125)) return null;
     const data={type:"sample",distance,lines};
     if(field!=="---") {
-      // PieCar の操縦連動は L45 / R45、移動中は ~~~。手動指定の角度と区別する。
+      // PieCar の操縦連動は L30 / R30、移動中は ~~~。手動指定の角度と区別する。
       const linked=/^[LR~]/.test(field);
       if(linked && points!==5) return null;
       const 角度=/^[LR]/.test(field) ? Number(field.slice(1))*(field[0]==="L" ? -1 : 1) :
         /^[+-]/.test(field) ? Number(field) : null;
       if(linked && 角度===0) return null;
-      if(角度===null ? distance!=="--" : Math.abs(角度)>45) return null;
+      if(角度===null ? distance!=="--" : Math.abs(角度)>(points===5 ? 30 : 45)) return null;
       data.sonar={角度,角度変更中:field==="***" || field==="~~~",近接:!!alert};
       if(linked) data.sonar.操縦連動=true;
     } else if(alert) return null;

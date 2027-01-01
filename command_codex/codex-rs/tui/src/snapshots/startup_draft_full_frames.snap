@@ -5,7 +5,7 @@ expression: "snapshots.join(\"\\n---\\n\")"
 ---
 empty (48 columns):
 
-  >_ AiDiy CODEX (v<VERSION>)
+  >_ AiDiy CODEX <VERSION>
       █    ██            ██  █  ██  ███ █ █
      █ █ █ █ █ █ █ █    █   █ █ █ █ █   █ █
      ███   █ █   █ █ ██ █   █ █ █ █ ██   █
@@ -20,7 +20,7 @@ empty (48 columns):
 ---
 configured (48 columns):
 
-  >_ AiDiy CODEX (v<VERSION>)
+  >_ AiDiy CODEX <VERSION>
       █    ██            ██  █  ██  ███ █ █
      █ █ █ █ █ █ █ █    █   █ █ █ █ █   █ █
      ███   █ █   █ █ ██ █   █ █ █ █ ██   █
@@ -35,7 +35,7 @@ configured (48 columns):
 ---
 resuming (48 columns):
 
-  >_ AiDiy CODEX (v<VERSION>)
+  >_ AiDiy CODEX <VERSION>
       █    ██            ██  █  ██  ███ █ █
      █ █ █ █ █ █ █ █    █   █ █ █ █ █   █ █
      ███   █ █   █ █ ██ █   █ █ █ █ ██   █
@@ -50,7 +50,7 @@ resuming (48 columns):
 ---
 forking (48 columns):
 
-  >_ AiDiy CODEX (v<VERSION>)
+  >_ AiDiy CODEX <VERSION>
       █    ██            ██  █  ██  ███ █ █
      █ █ █ █ █ █ █ █    █   █ █ █ █ █   █ █
      ███   █ █   █ █ ██ █   █ █ █ █ ██   █
@@ -64,7 +64,7 @@ forking (48 columns):
 ---
 multiline (48 columns):
 
-  >_ AiDiy CODEX (v<VERSION>)
+  >_ AiDiy CODEX <VERSION>
       █    ██            ██  █  ██  ███ █ █
      █ █ █ █ █ █ █ █    █   █ █ █ █ █   █ █
      ███   █ █   █ █ ██ █   █ █ █ █ ██   █
@@ -79,7 +79,10 @@ multiline (48 columns):
 ---
 narrow (18 columns):
 
-  >_ AiDiy CODEX …
+  >_ AiDiy CODEX
+  0.180.0
+  (2026.12.31)
+  + AiDiy
      loading
 
 

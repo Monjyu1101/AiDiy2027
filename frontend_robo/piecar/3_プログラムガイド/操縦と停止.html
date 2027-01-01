@@ -94,7 +94,7 @@
         <tr><th scope="row">前方 20 cm 以内</th><td>操縦中でも左右の比を保って推力を最大 0.05 に抑え、停止まで増速しません。</td></tr>
         <tr><th scope="row">前方 2 cm 以内</th><td>全方向で最大 0.05 です。後方の距離は測っていません。</td></tr>
         <tr><th scope="row">距離が未取得</th><td>直近 5 回とも欠測なら推力を最大 0.05 に抑えます。</td></tr>
-        <tr><th scope="row">ラインが未取得</th><td>未取得の点があると操縦を停止します。</td></tr>
+        <tr><th scope="row">ラインが未取得</th><td>1 点でも未取得なら、操作は有効のまま推力を最大 0.05 に抑えます。</td></tr>
       </tbody>
     </table>
     <div role="note">センサーは接触や転落を確実に防ぐ装置ではありません。実車用 SD では、車両ブート時に少し車輪が動きます。この起動確認にはセンサーの判定を使いません。</div>
@@ -154,7 +154,8 @@
 
     function update() {
       const lines = points.join("");
-      const slow = unknown.checked || distance.valueAsNumber <= 20 || lines.includes("1");
+      const reason = unknown.checked ? "距離が未取得" : distance.valueAsNumber <= 20 ? "前方 20 cm 以内" :
+        lines.includes("1") ? "ラインに黒を検出" : lines.includes("-") ? "ラインに未取得の点あり" : "";
       distance.disabled = unknown.checked;
       get("value").textContent = unknown.checked ? "未取得" : distance.valueAsNumber.toFixed(1) + " cm";
       points.forEach((value, i) => {
@@ -164,11 +165,9 @@
         button.setAttribute("aria-label", button.firstChild.data + " " + value + "　" + colors[value]);
       });
       get("reading").textContent = lines;
-      const missing = lines.includes("-");
-      get("result").classList.toggle("blocked", slow || missing);
-      get("reason").textContent = missing ? "ラインに未取得の点があるため停止します。" :
-        slow ? (unknown.checked ? "距離が未取得" : distance.valueAsNumber <= 20 ? "前方 20 cm 以内" : "ラインに黒を検出") + "のため、推力を最大 0.05 に抑えます。" :
-        "距離とラインによる減速・停止条件には該当しません。";
+      get("result").classList.toggle("blocked", !!reason);
+      get("reason").textContent = reason ? reason + "。操作は有効で、微速（推力 0.05 以下）になります。" :
+        "距離とラインによる微速制限はありません。";
     }
     distance.oninput = unknown.onchange = update;
     get("black").onclick = () => { points.fill("1"); update(); };

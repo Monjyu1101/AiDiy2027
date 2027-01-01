@@ -1,0 +1,137 @@
+diff --git a/packages/coding-agent/src/core/auth-guidance.ts b/packages/coding-agent/src/core/auth-guidance.ts
+index 9782cdaffa30bf598f11fd662ea024119d972346..9b5246d50109a5eb5e015a4c91fe418d573b7456 100644
+--- a/packages/coding-agent/src/core/auth-guidance.ts
++++ b/packages/coding-agent/src/core/auth-guidance.ts
+@@ -1,9 +1,13 @@
+ import { join } from "node:path";
+ import { getDocsPath } from "../config.ts";
++import { aidiyAuthPolicyEnabled } from "./aidiy-auth-policy.ts";
+
+ const UNKNOWN_PROVIDER = "unknown";
+
+ export function getProviderLoginHelp(): string {
++	if (aidiyAuthPolicyEnabled()) {
++		return "Diag のモデル一覧、_config/AiDiy_key.json または Codex / Grok CLI の共有ログインを確認してください。";
++	}
+ 	return [
+ 		"Use /login to log into a provider via OAuth or API key. See:",
+ 		`  ${join(getDocsPath(), "providers.md")}`,
+diff --git a/packages/coding-agent/src/core/model-runtime.ts b/packages/coding-agent/src/core/model-runtime.ts
+index e8d94515e1492394b05e2748de82bc6c2b7e4fa9..c03096026b56e74bfd649f3b29ebafb136800457 100644
+--- a/packages/coding-agent/src/core/model-runtime.ts
++++ b/packages/coding-agent/src/core/model-runtime.ts
+@@ -85,6 +85,8 @@ import {
+ } from "./provider-composer.ts";
+ import { withPersonalizedCatalog, withRemoteCatalog } from "./remote-catalog-provider.ts";
+ import { RuntimeCredentials } from "./runtime-credentials.ts";
++import { aidiyAuthPolicyEnabled } from "./aidiy-auth-policy.ts";
++import { getProviderLoginHelp } from "./auth-guidance.ts";
+ import {
+ 	createVirtualModel,
+ 	findLatestResponse,
+@@ -219,9 +221,12 @@ export class ModelRuntime implements Models {
+ 	}
+
+ 	static async create(options: CreateModelRuntimeOptions = {}): Promise<ModelRuntime> {
+-		const credentials = new RuntimeCredentials(options.credentials ?? DefaultAuthStorage.create(options.authPath));
++		// AiDiy の共有ログインと設定は各プロバイダが解決する。Pi 独自の保存資格情報は読まない。
++		const credentials = new RuntimeCredentials(
++			aidiyAuthPolicyEnabled() ? DefaultAuthStorage.inMemory() : (options.credentials ?? DefaultAuthStorage.create(options.authPath)),
++		);
+ 		const modelsPath =
+-			options.modelsPath === null ? undefined : (options.modelsPath ?? join(getAgentDir(), "models.json"));
++			aidiyAuthPolicyEnabled() || options.modelsPath === null ? undefined : (options.modelsPath ?? join(getAgentDir(), "models.json"));
+ 		const config = await ModelConfig.load(modelsPath);
+ 		const modelsStore =
+ 			options.modelsStore ??
+@@ -313,6 +318,13 @@ export class ModelRuntime implements Models {
+
+ 	/** The provider without virtual models, or undefined when nothing defines it. */
+ 	private composeProvider(providerId: string): Provider | undefined {
++		// AiDiy: Diag 経路の認証を models.json・環境変数・保存 API キーで上書きしない。
++		if (aidiyAuthPolicyEnabled()) {
++			const native = this.nativeExtensionProviders.get(providerId);
++			if (native) return native;
++			const cli = this.extensionProviders.get(providerId);
++			if (!cli || cli.baseUrl !== "local://aidiy-cli" || cli.apiKey !== "local-cli") return undefined;
++		}
+ 		const base = this.nativeExtensionProviders.get(providerId) ?? this.builtins.get(providerId);
+ 		const extension = this.extensionProviders.get(providerId);
+ 		if (!this.config.getProvider(providerId) && !extension) {
+@@ -578,10 +590,11 @@ export class ModelRuntime implements Models {
+ 		overrides: ModelRuntimeAuthOverrides = {},
+ 	): Promise<AuthResult | undefined> {
+ 		// Auth resolution refreshes an expiring OAuth token, so it stops with the runtime.
+-		const resolutionOverrides = { ...overrides, signal: this.withLifetime(overrides.signal) };
++		const signal = this.withLifetime(overrides.signal);
++		const resolutionOverrides = aidiyAuthPolicyEnabled() ? { signal } : { ...overrides, signal };
+ 		if (typeof providerOrModel === "string") return this.models.getAuth(providerOrModel, resolutionOverrides);
+ 		const resolution = await this.models.getAuth(providerOrModel, resolutionOverrides);
+-		if (!resolution) return undefined;
++		if (!resolution || aidiyAuthPolicyEnabled()) return resolution;
+ 		const configuredHeaders = resolveConfiguredModelHeaders(
+ 			providerOrModel,
+ 			this.config.getProvider(providerOrModel.provider),
+@@ -598,6 +611,8 @@ export class ModelRuntime implements Models {
+ 	}
+
+ 	private enqueueCredentialOperation<T>(providerId: string, signal: AbortSignal, task: () => Promise<T>): Promise<T> {
++		// AiDiy は共有ログインと共通設定を参照し、Pi 単独の資格情報は作成・変更しない。
++		if (aidiyAuthPolicyEnabled()) return Promise.reject(new Error(getProviderLoginHelp()));
+ 		const previous = this.credentialOperations.get(providerId) ?? Promise.resolve();
+ 		let markStarted: (() => void) | undefined;
+ 		const started = new Promise<void>((resolve) => {
+@@ -744,7 +759,7 @@ export class ModelRuntime implements Models {
+ 			model: requestModel,
+ 			options: {
+ 				...providerOptions,
+-				apiKey: providerOptions.apiKey ?? resolution.auth.apiKey,
++				apiKey: aidiyAuthPolicyEnabled() ? resolution.auth.apiKey : providerOptions.apiKey ?? resolution.auth.apiKey,
+ 				headers,
+ 				env,
+ 			} as Omit<TOptions, "transformHeaders"> & ProviderRequestOptions<TModel>,
+diff --git a/packages/coding-agent/src/core/sdk.ts b/packages/coding-agent/src/core/sdk.ts
+index 185bcb95ed2ccdf9deeea755d42f90831e11e0fb..ebbf5600c547b45c2698b521f1b6d0f68fb00d92 100644
+--- a/packages/coding-agent/src/core/sdk.ts
++++ b/packages/coding-agent/src/core/sdk.ts
+@@ -4,6 +4,7 @@ import type { ModelsSimpleStreamOptions } from "@earendil-works/pi-ai";
+ import { clampThinkingLevel, type Message, type Model, streamSimple } from "@earendil-works/pi-ai/compat";
+ import { getAgentDir } from "../config.ts";
+ import { resolvePath } from "../utils/paths.ts";
++import { protectAiDiyPayload } from "./aidiy-security.ts";
+ import { AgentSession, markRuntimeStreamFunction } from "./agent-session.ts";
+ import { formatNoModelsAvailableMessage } from "./auth-guidance.ts";
+ import { handleBillingResponse } from "./billing.ts";
+@@ -404,6 +405,11 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
+ 		convertToLlm: convertToLlmWithBlockImages,
+ 		streamFn: async (model, context, options) => {
+ 			const requestOptions = buildRequestOptions(options);
++			const previousPayload = requestOptions.onPayload;
++			requestOptions.onPayload = async (payload, requestModel) => {
++				const transformed = await previousPayload?.(payload, requestModel);
++				return protectAiDiyPayload(transformed ?? payload, cwd);
++			};
+ 			// Compaction and summaries use their own routing ids; only session requests
+ 			// replace the cache entry, so warming restarts from them. Keep warming while
+ 			// the current transcript still extends the request's prefix. Agent state may
+diff --git a/packages/coding-agent/src/migrations.ts b/packages/coding-agent/src/migrations.ts
+index 3f02ba6596f1828bd59c79462e8a5cf2647589e9..f90845223140bba7a72d557728137e86f06a11a7 100644
+--- a/packages/coding-agent/src/migrations.ts
++++ b/packages/coding-agent/src/migrations.ts
+@@ -6,6 +6,7 @@ import chalk from "chalk";
+ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "fs";
+ import { dirname, join } from "path";
+ import { CONFIG_DIR_NAME, getAgentDir, getBinDir } from "./config.ts";
++import { aidiyAuthPolicyEnabled } from "./core/aidiy-auth-policy.ts";
+ import { migrateKeybindingsConfig } from "./core/keybindings.ts";
+ import { stripBom } from "./utils/text.ts";
+
+@@ -306,7 +307,7 @@ export function runMigrations(cwd: string): {
+ 	migratedAuthProviders: string[];
+ 	deprecationWarnings: string[];
+ } {
+-	const migratedAuthProviders = migrateAuthToAuthJson();
++	const migratedAuthProviders = aidiyAuthPolicyEnabled() ? [] : migrateAuthToAuthJson();
+ 	migrateSessionsFromAgentRoot();
+ 	migrateToolsToBin();
+ 	migrateKeybindingsConfigFile();

@@ -78,20 +78,39 @@ fn aidiy_section_model(section: &str, name: &str) -> String {
     name.to_string()
 }
 
+/// AiDiy: identify a qualified route without reading credentials or creating a provider.
+pub fn aidiy_model_provider_id(model: &str) -> Option<&str> {
+    if crate::split_aidiy_cli_model(model).is_some() {
+        return Some(crate::AIDIY_CLI_PROVIDER);
+    }
+    let (section, _) = split_aidiy_model(model)?;
+    Some(if section == AIDIY_OPENAI_OAUTH_SECTION {
+        crate::OPENAI_PROVIDER_ID
+    } else {
+        section
+    })
+}
+
+/// These routes exist only when a qualified model is resolved, never in the global catalog.
+pub fn is_aidiy_internal_provider(id: &str) -> bool {
+    id == crate::AIDIY_CLI_PROVIDER || AIDIY_SECTIONS.contains(&id)
+}
+
 /// `<区分>/<モデル名>` の区分の接続先（内部用。ID は区分名）。openai_oauth・区分なしは None。
 pub fn aidiy_model_provider(model: &str) -> Option<(String, ModelProviderInfo)> {
+    let section = aidiy_model_provider_id(model)?;
     // AiDiy: CLI は core のローカル委譲経路で処理する。OpenAI ログインを要求しない。
-    if crate::split_aidiy_cli_model(model).is_some() {
-        let provider = serde_json::from_value(json!({
+    if section == crate::AIDIY_CLI_PROVIDER {
+        let mut provider: ModelProviderInfo = serde_json::from_value(json!({
             "name": "AiDiy CLI", "base_url": "http://127.0.0.1:1/aidiy-cli",
             "wire_api": "chat", "requires_openai_auth": false,
             "supports_websockets": false
         }))
         .ok()?;
+        provider.aidiy_local_catalog = true;
         return Some((crate::AIDIY_CLI_PROVIDER.to_string(), provider));
     }
-    let (section, _) = split_aidiy_model(model)?;
-    if section == AIDIY_OPENAI_OAUTH_SECTION {
+    if section == crate::OPENAI_PROVIDER_ID {
         return None;
     }
     section_provider(section, &load_key_config()).map(|provider| (section.to_string(), provider))
@@ -127,8 +146,36 @@ fn strip_cloud_suffix(model: &str) -> String {
     model.to_string()
 }
 
+fn required_key_field(section: &str) -> Option<&'static str> {
+    match section {
+        "openai_chat" => Some("openai_key_id"),
+        "claude_chat" => Some("claude_key_id"),
+        "google_chat" => Some("google_key_id"),
+        "freeai_chat" => Some("freeai_key_id"),
+        "openrt_chat" | "openrt_free" => Some("openrt_key_id"),
+        _ => None,
+    }
+}
+
+impl ModelProviderInfo {
+    /// カタログや設定はキーなしでも参照できる。送信時は解決済みの接続先を検査する。
+    pub fn aidiy_missing_key(&self, model: &str) -> Option<&'static str> {
+        let (section, _) = split_aidiy_model(model)?;
+        let field = required_key_field(section)?;
+        let configured = if section == "claude_chat" {
+            self.http_headers
+                .as_ref()
+                .is_some_and(|headers| headers.contains_key("x-api-key"))
+        } else {
+            self.experimental_bearer_token.is_some()
+        };
+        (!configured).then_some(field)
+    }
+}
+
 /// 区分の接続先（Hermes / Pi と同じ接続方法）。
 fn section_provider(section: &str, config: &Value) -> Option<ModelProviderInfo> {
+    let key = required_key_field(section).and_then(|field| valid_key(config, field));
     let mut value = match section {
         "openai_chat" => json!({
             "name": "OpenAI API (AiDiy)",
@@ -136,7 +183,7 @@ fn section_provider(section: &str, config: &Value) -> Option<ModelProviderInfo> 
             "requires_openai_auth": false,
             "base_url": "https://api.openai.com/v1",
             "wire_api": "responses",
-            "experimental_bearer_token": valid_key(config, "openai_key_id"),
+            "experimental_bearer_token": key,
         }),
         // Pi / Hermes と同じ Grok の共有ログイン（~/.grok/auth.json）からトークンを取る（Rust 実装）。
         // Grok の Responses API は Codex のツール（namespace / custom）を受け付けないため、
@@ -149,7 +196,7 @@ fn section_provider(section: &str, config: &Value) -> Option<ModelProviderInfo> 
         }),
         "claude_chat" => {
             let mut headers = json!({"anthropic-version": ANTHROPIC_VERSION});
-            if let Some(key) = valid_key(config, "claude_key_id") {
+            if let Some(key) = key {
                 headers["x-api-key"] = json!(key);
             }
             json!({"name": "Claude (AiDiy)", "base_url": "https://api.anthropic.com/v1", "wire_api": "anthropic", "http_headers": headers})
@@ -158,13 +205,13 @@ fn section_provider(section: &str, config: &Value) -> Option<ModelProviderInfo> 
             "name": if section == "freeai_chat" { "FreeAI Gemini (AiDiy)" } else { "Google Gemini (AiDiy)" },
             "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
             "wire_api": "chat",
-            "experimental_bearer_token": valid_key(config, if section == "freeai_chat" { "freeai_key_id" } else { "google_key_id" }),
+            "experimental_bearer_token": key,
         }),
         "openrt_chat" | "openrt_free" => json!({
             "name": if section == "openrt_free" { "OpenRouter Free (AiDiy)" } else { "OpenRouter (AiDiy)" },
             "base_url": "https://openrouter.ai/api/v1",
             "wire_api": "chat",
-            "experimental_bearer_token": valid_key(config, "openrt_key_id"),
+            "experimental_bearer_token": key,
             // Hermes と同じ OpenRouter の利用元表示（認証には使わない）。
             "http_headers": {"HTTP-Referer": OPENROUTER_REFERER, "X-Title": OPENROUTER_TITLE},
         }),
@@ -191,11 +238,13 @@ fn section_provider(section: &str, config: &Value) -> Option<ModelProviderInfo> 
         }),
         _ => return None,
     };
-    // キーが無い場合は付けずに送り、プロバイダの認証エラーをそのまま返す。
+    // 空の認証項目は省き、aidiy_missing_key で未設定と判定できるようにする。
     if let Some(object) = value.as_object_mut() {
         object.retain(|_, value| !value.is_null());
     }
-    serde_json::from_value::<ModelProviderInfo>(value).ok()
+    let mut provider: ModelProviderInfo = serde_json::from_value(value).ok()?;
+    provider.aidiy_local_catalog = true;
+    Some(provider)
 }
 
 /// AiDiy の場所。実行ファイルの隣の aidiy_codex_settings.json の `aidiy_root`。
@@ -239,6 +288,75 @@ mod tests {
 
     fn provider(section: &str, config: &Value) -> ModelProviderInfo {
         section_provider(section, config).expect("provider")
+    }
+
+    #[test]
+    fn aidiy_saved_routes_require_a_valid_qualified_model() {
+        for id in AIDIY_SECTIONS {
+            assert!(is_aidiy_internal_provider(id));
+            assert_eq!(
+                aidiy_model_provider_id(&format!("{id}/vendor/foo")),
+                Some(*id)
+            );
+        }
+        assert!(is_aidiy_internal_provider("aidiy_cli"));
+        assert_eq!(
+            aidiy_model_provider_id("copilot_cli/foo"),
+            Some("aidiy_cli")
+        );
+        assert_eq!(aidiy_model_provider_id("openai_oauth/foo"), Some("openai"));
+        for id in ["openai", "openai_oauth", "copilot_cli", "custom"] {
+            assert!(!is_aidiy_internal_provider(id));
+        }
+        for invalid in [
+            "foo",
+            "custom/foo",
+            "local_chat/",
+            "copilot_cli/",
+            "aidiy_cli/foo",
+        ] {
+            assert_eq!(aidiy_model_provider_id(invalid), None);
+        }
+    }
+
+    #[test]
+    fn aidiy_internal_catalog_is_local_and_cannot_be_configured_by_name() {
+        for section in AIDIY_SECTIONS {
+            let internal = provider(section, &json!({}));
+            assert!(internal.aidiy_local_catalog, "{section}");
+            let mut serialized = serde_json::to_value(internal).unwrap();
+            assert!(serialized.get("aidiy_local_catalog").is_none());
+            serialized["aidiy_local_catalog"] = json!(true);
+            let configured: ModelProviderInfo = serde_json::from_value(serialized).unwrap();
+            assert!(!configured.aidiy_local_catalog);
+        }
+        let (_, cli) = aidiy_model_provider("copilot_cli/test").unwrap();
+        assert!(cli.aidiy_local_catalog);
+        assert!(aidiy_model_provider("openai_oauth/test").is_none());
+    }
+
+    #[test]
+    fn aidiy_required_keys_are_checked_only_for_api_sections() {
+        for (section, field) in [
+            ("openai_chat", "openai_key_id"),
+            ("claude_chat", "claude_key_id"),
+            ("google_chat", "google_key_id"),
+            ("freeai_chat", "freeai_key_id"),
+            ("openrt_chat", "openrt_key_id"),
+            ("openrt_free", "openrt_key_id"),
+        ] {
+            let model = format!("{section}/fixture");
+            for placeholder in ["", "  ", "< your key >"] {
+                let api = provider(section, &json!({(field): placeholder}));
+                assert_eq!(api.aidiy_missing_key(&model), Some(field));
+            }
+            let api = provider(section, &json!({(field): "fixture-only"}));
+            assert_eq!(api.aidiy_missing_key(&model), None);
+        }
+        for section in ["local_chat", "ollama_chat", "grok_oauth"] {
+            let api = provider(section, &json!({}));
+            assert_eq!(api.aidiy_missing_key(&format!("{section}/fixture")), None);
+        }
     }
 
     #[test]

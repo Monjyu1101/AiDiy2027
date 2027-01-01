@@ -606,7 +606,8 @@ async fn status_modal_selects_and_copies_fields_through_an_active_turn() {
     chat.dispatch_command(SlashCommand::Status);
     let render = |chat: &ChatWidget, width| {
         normalize_snapshot_paths(
-            render_bottom_popup(chat, width).replace(crate::version::CODEX_CLI_VERSION, "VERSION"),
+            render_bottom_popup(chat, width)
+                .replace(crate::version::AIDIY_DISPLAY_VERSION, "VERSION"),
         )
     };
     let open = render(&chat, 80);
@@ -702,6 +703,30 @@ async fn status_modal_selects_and_copies_fields_through_an_active_turn() {
 }
 
 #[tokio::test]
+async fn aidiy_status_modal_keeps_the_full_version_when_resized() {
+    let (mut chat, _events, _ops) = make_chatwidget_manual(Some("gpt-5.5")).await;
+    chat.dispatch_command(SlashCommand::Status);
+    for width in (16..=80).rev().chain([80]) {
+        let rendered = render_bottom_popup(&chat, width);
+        // The heading takes at most four rows. Token usage below it also contains a plus sign.
+        let heading = rendered.lines().take(4).collect::<Vec<_>>();
+        let text = heading
+            .iter()
+            .flat_map(|line| line.split_whitespace())
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(
+            text.contains(crate::version::AIDIY_DISPLAY_VERSION),
+            "width {width}: {rendered}"
+        );
+        assert!(
+            heading.iter().any(|line| line.ends_with("+ AiDiy")),
+            "width {width}: {rendered}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn status_modal_fits_the_tallest_tab_and_scrolls_only_in_a_short_pane() {
     let (mut chat, mut events, _ops) = make_chatwidget_manual(Some("gpt-5.5")).await;
     chat.config.cwd = test_path_buf("/tmp/project").abs();
@@ -732,7 +757,7 @@ async fn status_modal_fits_the_tallest_tab_and_scrolls_only_in_a_short_pane() {
     assert_chatwidget_snapshot!(
         "status_modal_scrolled_narrow",
         format!("Overview\n{overview}\n\nSession\n{tall}\n\nShort, top\n{top}\n\nPage down\n{middle}\n\nEnd\n{bottom}")
-            .replace(crate::version::CODEX_CLI_VERSION, "VERSION")
+            .replace(crate::version::AIDIY_DISPLAY_VERSION, "VERSION")
     );
     assert!(render_bottom_popup(&chat, /*width*/ 80).contains("› Collaboration mode"));
     assert_eq!(short(&chat), bottom);

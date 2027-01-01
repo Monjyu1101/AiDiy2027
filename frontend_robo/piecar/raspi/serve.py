@@ -32,6 +32,7 @@ from piecar_history import History, WIFI_EVENTS
 from direct_program import Application, ERRORS, Programs, Worker, factory_source
 from direct_methods import TIMING, create_robot
 from direct_modules import Devices
+from piecar_devices import state_board
 from robo_protocol import MAX_LINE, PROTOCOL, VERSION, Fault, decode, encode
 
 MAX_FRAME = 262144
@@ -58,6 +59,7 @@ class Session:
         self.changed = asyncio.Event()
         self.displayed = asyncio.Event()
         self.video_output = asyncio.Lock()
+        self.faces = None
         self.session_ready = asyncio.Event()
         self.suspended = set()
         self.sent = deque(maxlen=32)
@@ -69,6 +71,9 @@ class Session:
         connected = getattr(self, "id", None) is not None
         self.session_ready.clear()
         self.video_attached = False
+        if self.faces:
+            self.faces.configure(dict(self.faces.settings, 自律操縦=False))
+            self.faces = None
         self.suspended.clear()
         self.eyes = None
         self.id = self.peer = None
@@ -463,6 +468,8 @@ def handler(session, token, report=None, open_programs=None, *, one_session=Fals
                     await report_usb_audio(session, devices)
                     if devices and session.id == ident:
                         session.audio = VehicleAudio(session, devices)
+                if "face" in welcome:
+                    session.faces = VideoFaces(state_board(session.clock, session.audio.devices if session.audio else (), remote=True))
                 if open_programs:
                     try:
                         async with asyncio.timeout(18):
@@ -555,10 +562,11 @@ def handler(session, token, report=None, open_programs=None, *, one_session=Fals
                 if report:
                     report("video authenticated")
                 ident_video = session.id
-                faces = None
-                if hello.get("face") == FACE_FORMAT:
-                    faces = VideoFaces()
-                    face_reader = asyncio.create_task(faces.receive(reader, writer, session.history))
+                faces = session.faces
+                if faces and hello.get("face") != FACE_FORMAT:
+                    raise ValueError("video capability mismatch")
+                if faces:
+                    face_reader = asyncio.create_task(faces.receive(reader, writer))
                 num = 0
                 sent = False
                 while session.id == ident_video and not reader.at_eof() and not writer.is_closing():

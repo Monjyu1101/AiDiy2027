@@ -570,28 +570,34 @@ class Both(Fixture, unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(rx.action)
         self.assertEqual(self.motor.motion, (0, 0))
 
+    async def _send_after(self, value, after=0):
+        # 実時間で進む定期観測の途中で模擬時計を進めると、測定中の掲示板だけが
+        # 期限切れになる。観測の境界で進め、応答待ちの前にロックを解放する。
+        async with self.rx.modules.sampling:
+            self.now += after
+        self.rx.input(value, {})
+        await self.rx.pending
+        return self.rx.frames[-1]
+
     async def test_bluetooth_curves_use_shared_drive_and_slow_while_running(self):
         rx, s = self.rx, self.s
         self.sample = Reading(40., "00000")
         await connect(rx)
         for cmd, full, slow in [(b"F,30,60#", (60, 30), (5, 2.5)), (b"F,60,30#", (30, 60), (2.5, 5))]:
-            self.now += .2
-            rx.input(cmd, {})
-            await rx.pending
+            self.assertEqual(await self._send_after(cmd, .2), b"OK#")
             self.assertEqual(s.control.wheel_outputs, full)
             self.sample = Reading(20., "00000")
             s.tick()
             self.assertEqual(s.control.wheel_outputs, slow)
             self.sample = Reading(40., "00000")
-            rx.input(b"KEEP#", {})
-            await rx.pending
+            self.assertEqual(await self._send_after(b"KEEP#"), b"OK#")
             self.assertEqual(s.control.wheel_outputs, slow)
-            rx.input(b"STOP#", {})
+            self.assertEqual(await self._send_after(b"STOP#"), b"OK#")
             self.assertEqual(self.motor.motion, (0, 0))
             for _ in range(5):
-                self.now += .5
-                rx.input(b"PING#", {})
-                await rx.pending
+                response = await self._send_after(b"PING#", .5)
+                self.assertTrue(response.startswith(b"S,"), response)
+            self.assertEqual(response, b"S,40.00,00000,+00#")
             self.assertEqual(s.control.sonar.angle, 0)
 
     async def test_bt_turn_follow_and_cancel_without_restarting_wheels(self):
@@ -599,15 +605,11 @@ class Both(Fixture, unittest.IsolatedAsyncioTestCase):
         self.sample = Reading(40., "00000", 10)
         await connect(rx)
 
-        async def send(value, after=0):
-            self.now += after
-            rx.input(value, {})
-            await rx.pending
-            return rx.frames[-1]
+        send = self._send_after
 
-        for msg, angle in ((b"L,30#", b"L45"), (b"R,30#", b"R45"),
-                           (b"SL,30#", b"L45"), (b"SR,30#", b"R45"),
-                           (b"F,75,20#", b"L33"), (b"F,25,45#", b"R20")):
+        for msg, angle in ((b"L,30#", b"L30"), (b"R,30#", b"R30"),
+                           (b"SL,30#", b"L30"), (b"SR,30#", b"R30"),
+                           (b"F,75,20#", b"L22"), (b"F,25,45#", b"R13")):
             with self.subTest(command=msg):
                 self.assertEqual(await send(msg, .2), b"OK#")
                 self.assertEqual(await send(b"PING#", .1), b"S,--,00000,~~~#")
@@ -646,7 +648,7 @@ class Both(Fixture, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await call(b"J+00#"), b"OK#")
         self.now += .46
         self.assertEqual(await call(b"PING#"), b"S,17.15,00000,+00#")
-        self.assertEqual(await call(b"J-45#"), b"OK#")
+        self.assertEqual(await call(b"J-30#"), b"OK#")
         rx.disconnect()
         self.assertFalse(s.control.sonar.moving)
         self.assertEqual(self.motor.motion, (0, 0))

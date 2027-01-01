@@ -327,6 +327,7 @@ scripts/run_regression_check.js
 scripts/seed-test-inbox.js
 scripts/send_gemini_request.sh
 scripts/sync_project_dry_run.js
+scripts/tests/chained-e2e-workflow.test.js
 tools/caretaker-agent/Dockerfile
 tools/caretaker-agent/cloudrun/egress-service/.dockerignore
 tools/caretaker-agent/cloudrun/egress-service/Dockerfile

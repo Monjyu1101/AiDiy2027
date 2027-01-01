@@ -1,6 +1,18 @@
+diff --git a/README.md b/README.md
+index 22cd5a1..b62a907 100644
+--- a/README.md
++++ b/README.md
+@@ -1,5 +1,7 @@
+ # Gemini CLI
+
++> **AiDiy 版:** `aidiy_gemini --version` は `0.76.0 (2026.12.31) + AiDiy` と表示します。[上流の 2026-12-30 nightly](https://github.com/google-gemini/gemini-cli/releases/tag/v0.76.0-nightly.20261230.g4b0312ccb) が土台です。AiDiy での起動・モデル・認証は [AiDiy の運用ガイド](../_AIDIY/knowledge/command_gemini,AiDiy連携.md) を参照してください。以下は上流 Gemini CLI の説明です。
++
+ [![Gemini CLI CI](https://github.com/google-gemini/gemini-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/google-gemini/gemini-cli/actions/workflows/ci.yml)
+ [![Gemini CLI E2E (Chained)](https://github.com/google-gemini/gemini-cli/actions/workflows/chained_e2e.yml/badge.svg)](https://github.com/google-gemini/gemini-cli/actions/workflows/chained_e2e.yml)
+ [![Version](https://img.shields.io/npm/v/@google/gemini-cli)](https://www.npmjs.com/package/@google/gemini-cli)
 diff --git a/docs/CONTRIBUTING.md b/docs/CONTRIBUTING.md
 deleted file mode 120000
-index 44fcc634..00000000
+index 44fcc63..0000000
 --- a/docs/CONTRIBUTING.md
 +++ /dev/null
 @@ -1 +0,0 @@
@@ -8,10 +20,10 @@ index 44fcc634..00000000
 \ No newline at end of file
 diff --git a/docs/CONTRIBUTING.md b/docs/CONTRIBUTING.md
 new file mode 100644
-index 00000000..de43641f
+index 0000000..2adb23d
 --- /dev/null
 +++ b/docs/CONTRIBUTING.md
-@@ -0,0 +1,571 @@
+@@ -0,0 +1,573 @@
 +# How to contribute
 +
 +We would love to accept your patches and contributions to this project. This
@@ -445,8 +457,9 @@ index 00000000..de43641f
 +`restrictive-{open,proxied}`, and `strict-{open,proxied}` (see below for proxied
 +networking). You can also switch to a custom profile
 +`SEATBELT_PROFILE=<profile>` if you also create a file
-+`.gemini/sandbox-macos-<profile>.sb` under your project settings directory
-+`.gemini`.
++`sandbox-macos-<profile>.sb` under your user settings directory `~/.gemini` or
++under your project settings directory `.gemini`. A project-level profile loads
++only when the folder is trusted.
 +
 +#### Container-based sandboxing (all platforms)
 +
@@ -469,7 +482,8 @@ index 00000000..de43641f
 +for your projects by creating the files `.gemini/sandbox.Dockerfile` and/or
 +`.gemini/sandbox.bashrc` under your project settings directory (`.gemini`) and
 +running `gemini` with `BUILD_SANDBOX=1` to trigger building of your custom
-+sandbox.
++sandbox. The sandbox sources `.gemini/sandbox.bashrc` only when the folder is
++trusted.
 +
 +#### Proxied networking
 +
@@ -583,29 +597,53 @@ index 00000000..de43641f
 +- Reach out to the maintainers.
 +
 +We appreciate your contributions to making Gemini CLI documentation better!
-diff --git a/packages/cli/src/config/config.ts b/packages/cli/src/config/config.ts
-index cb7d1e6d..f5436605 100755
---- a/packages/cli/src/config/config.ts
-+++ b/packages/cli/src/config/config.ts
-@@ -57,6 +57,7 @@ import {
-   type OutputFormat,
-   detectIdeFromEnv,
- } from '@google/gemini-cli-core';
-+import { aidiyDisplayVersion } from '../utils/aidiyDisplayVersion.js';
- import {
-   type Settings,
-   type MergedSettings,
-@@ -516,7 +517,7 @@ export async function parseArguments(
-           description: 'Suppress the security warning when using --raw-output.',
-         }),
-     )
--    .version(await getVersion()) // This will enable the --version flag based on package.json
-+    .version(aidiyDisplayVersion(await getVersion()))
-     .alias('v', 'version')
-     .help()
-     .alias('h', 'help')
+diff --git a/packages/cli/src/acp/commands/about.ts b/packages/cli/src/acp/commands/about.ts
+index b6c4a0e..f4f2b34 100644
+--- a/packages/cli/src/acp/commands/about.ts
++++ b/packages/cli/src/acp/commands/about.ts
+@@ -15,6 +15,7 @@ import type {
+   CommandExecutionResponse,
+ } from './types.js';
+ import process from 'node:process';
++import { aidiyDisplayVersion } from '../../utils/aidiyDisplayVersion.js';
+
+ export class AboutCommand implements Command {
+   readonly name = 'about';
+@@ -34,7 +35,7 @@ export class AboutCommand implements Command {
+       })`;
+     }
+     const modelVersion = context.agentContext.config.getModel() || 'Unknown';
+-    const cliVersion = await getVersion();
++    const cliVersion = aidiyDisplayVersion(await getVersion());
+     const selectedAuthType =
+       context.settings.merged?.security?.auth?.selectedType ?? '';
+     const gcpProject =
+diff --git a/packages/cli/src/config/extensions/__snapshots__/consent-consent-maybeRequestConsentOrFail-consent-string-generation-should-request-consent-if-extension-is-migrated.snap.svg b/packages/cli/src/config/extensions/__snapshots__/consent-consent-maybeRequestConsentOrFail-co-25df5855643d530e.snap.svg
+similarity index 100%
+rename from packages/cli/src/config/extensions/__snapshots__/consent-consent-maybeRequestConsentOrFail-consent-string-generation-should-request-consent-if-extension-is-migrated.snap.svg
+rename to packages/cli/src/config/extensions/__snapshots__/consent-consent-maybeRequestConsentOrFail-co-25df5855643d530e.snap.svg
+diff --git a/packages/cli/src/config/extensions/__snapshots__/consent-consent-maybeRequestConsentOrFail-consent-string-generation-should-request-consent-if-skills-change.snap.svg b/packages/cli/src/config/extensions/__snapshots__/consent-consent-maybeRequestConsentOrFail-co-352d7c05239a9d94.snap.svg
+similarity index 100%
+rename from packages/cli/src/config/extensions/__snapshots__/consent-consent-maybeRequestConsentOrFail-consent-string-generation-should-request-consent-if-skills-change.snap.svg
+rename to packages/cli/src/config/extensions/__snapshots__/consent-consent-maybeRequestConsentOrFail-co-352d7c05239a9d94.snap.svg
+diff --git a/packages/cli/src/config/extensions/__snapshots__/consent-consent-maybeRequestConsentOrFail-consent-string-generation-should-include-warning-when-hooks-are-present.snap.svg b/packages/cli/src/config/extensions/__snapshots__/consent-consent-maybeRequestConsentOrFail-co-8f32c61ada2546bb.snap.svg
+similarity index 100%
+rename from packages/cli/src/config/extensions/__snapshots__/consent-consent-maybeRequestConsentOrFail-consent-string-generation-should-include-warning-when-hooks-are-present.snap.svg
+rename to packages/cli/src/config/extensions/__snapshots__/consent-consent-maybeRequestConsentOrFail-co-8f32c61ada2546bb.snap.svg
+diff --git a/packages/cli/src/config/extensions/__snapshots__/consent-consent-maybeRequestConsentOrFail-consent-string-generation-should-show-a-warning-if-the-skill-directory-cannot-be-read.snap.svg b/packages/cli/src/config/extensions/__snapshots__/consent-consent-maybeRequestConsentOrFail-co-8f6597aa0cfea480.snap.svg
+similarity index 100%
+rename from packages/cli/src/config/extensions/__snapshots__/consent-consent-maybeRequestConsentOrFail-consent-string-generation-should-show-a-warning-if-the-skill-directory-cannot-be-read.snap.svg
+rename to packages/cli/src/config/extensions/__snapshots__/consent-consent-maybeRequestConsentOrFail-co-8f6597aa0cfea480.snap.svg
+diff --git a/packages/cli/src/config/extensions/__snapshots__/consent-consent-maybeRequestConsentOrFail-consent-string-generation-should-generate-a-consent-string-with-all-fields.snap.svg b/packages/cli/src/config/extensions/__snapshots__/consent-consent-maybeRequestConsentOrFail-co-9f845d7f79f6cf0b.snap.svg
+similarity index 100%
+rename from packages/cli/src/config/extensions/__snapshots__/consent-consent-maybeRequestConsentOrFail-consent-string-generation-should-generate-a-consent-string-with-all-fields.snap.svg
+rename to packages/cli/src/config/extensions/__snapshots__/consent-consent-maybeRequestConsentOrFail-co-9f845d7f79f6cf0b.snap.svg
+diff --git a/packages/cli/src/config/extensions/__snapshots__/consent-consent-skillsConsentString-should-generate-a-consent-string-for-skills.snap.svg b/packages/cli/src/config/extensions/__snapshots__/consent-consent-skillsConsentString-should-g-5b198c9e06ee5740.snap.svg
+similarity index 100%
+rename from packages/cli/src/config/extensions/__snapshots__/consent-consent-skillsConsentString-should-generate-a-consent-string-for-skills.snap.svg
+rename to packages/cli/src/config/extensions/__snapshots__/consent-consent-skillsConsentString-should-g-5b198c9e06ee5740.snap.svg
 diff --git a/packages/cli/src/interactiveCli.tsx b/packages/cli/src/interactiveCli.tsx
-index 0839383f..a2141d2f 100644
+index 0839383..a2141d2 100644
 --- a/packages/cli/src/interactiveCli.tsx
 +++ b/packages/cli/src/interactiveCli.tsx
 @@ -33,6 +33,7 @@ import {
@@ -625,8 +663,115 @@ index 0839383f..a2141d2f 100644
    setWindowTitle(basename(workspaceRoot), settings);
 
    const consolePatcher = new ConsolePatcher({
+diff --git a/packages/cli/src/test-utils/customMatchers.ts b/packages/cli/src/test-utils/customMatchers.ts
+index d34576c..e592f83 100644
+--- a/packages/cli/src/test-utils/customMatchers.ts
++++ b/packages/cli/src/test-utils/customMatchers.ts
+@@ -9,6 +9,7 @@
+ import { expect, type Assertion } from 'vitest';
+ import path from 'node:path';
+ import stripAnsi from 'strip-ansi';
++import { svgSnapshotFileName } from './svgSnapshotFileName.js';
+ import type { TextBuffer } from '../ui/components/shared/text-buffer.js';
+
+ // RegExp to detect invalid characters: backspace, and ANSI escape codes
+@@ -49,9 +50,6 @@ export async function toMatchSvgSnapshot(
+   }
+   const svgContent = renderInstance.generateSvg();
+
+-  const sanitize = (name: string) =>
+-    name.replace(/[^a-zA-Z0-9_-]/g, '-').replace(/-+/g, '-');
+-
+   const testId = testPath + ':' + currentTestName;
+   let count = callCountByTest.get(testId) ?? 0;
+   count++;
+@@ -61,11 +59,7 @@ export async function toMatchSvgSnapshot(
+     options?.name ??
+     (count > 1 ? `${currentTestName}-${count}` : currentTestName);
+
+-  const svgFileName =
+-    sanitize(path.basename(testPath).replace(/\.test\.tsx?$/, '')) +
+-    '-' +
+-    sanitize(snapshotName) +
+-    '.snap.svg';
++  const svgFileName = svgSnapshotFileName(path.basename(testPath), snapshotName);
+   const svgDir = path.join(path.dirname(testPath), '__snapshots__');
+   const svgFilePath = path.join(svgDir, svgFileName);
+
+diff --git a/packages/cli/src/test-utils/svgSnapshotFileName.test.ts b/packages/cli/src/test-utils/svgSnapshotFileName.test.ts
+new file mode 100644
+index 0000000..b989f20
+--- /dev/null
++++ b/packages/cli/src/test-utils/svgSnapshotFileName.test.ts
+@@ -0,0 +1,29 @@
++/**
++ * @license
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++import { describe, expect, it } from 'vitest';
++import { svgSnapshotFileName } from './svgSnapshotFileName.js';
++
++describe('SVG snapshot filenames', () => {
++  it('preserves existing short names and the exact length boundary', () => {
++    expect(svgSnapshotFileName('InputPrompt.test.tsx', 'draw cursor (1)')).toBe(
++      'InputPrompt-draw-cursor-1-.snap.svg',
++    );
++    const atLimit = 'a'.repeat(59);
++    expect(svgSnapshotFileName('x.test.ts', atLimit)).toBe(
++      'x-' + atLimit + '.snap.svg',
++    );
++    expect(svgSnapshotFileName('x.test.ts', atLimit + 'a')).toHaveLength(70);
++  });
++
++  it('uses stable distinct short names for long near-identical tests', () => {
++    const prefix = 'same-'.repeat(35);
++    const first = svgSnapshotFileName('InputPrompt.test.tsx', prefix + '1');
++    expect(first).toMatch(/^InputPrompt-.*-[a-f0-9]{16}\.snap\.svg$/);
++    expect(first).toHaveLength(70);
++    expect(svgSnapshotFileName('InputPrompt.test.tsx', prefix + '1')).toBe(first);
++    expect(svgSnapshotFileName('InputPrompt.test.tsx', prefix + '2')).not.toBe(first);
++  });
++});
+diff --git a/packages/cli/src/test-utils/svgSnapshotFileName.ts b/packages/cli/src/test-utils/svgSnapshotFileName.ts
+new file mode 100644
+index 0000000..94e6c7e
+--- /dev/null
++++ b/packages/cli/src/test-utils/svgSnapshotFileName.ts
+@@ -0,0 +1,27 @@
++/**
++ * @license
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++import { createHash } from 'node:crypto';
++
++const suffix = '.snap.svg';
++const maxFileNameLength = 70;
++
++export function svgSnapshotFileName(
++  testFile: string,
++  snapshotName: string,
++): string {
++  const sanitize = (name: string) =>
++    name.replace(/[^a-zA-Z0-9_-]/g, '-').replace(/-+/g, '-');
++  const stem =
++    sanitize(testFile.replace(/\.test\.tsx?$/, '')) +
++    '-' +
++    sanitize(snapshotName);
++  if (stem.length + suffix.length <= maxFileNameLength) {
++    return stem + suffix;
++  }
++  // Keep the name recognizable, and distinguish long names with identical prefixes.
++  const hash = createHash('sha256').update(stem).digest('hex').slice(0, 16);
++  return stem.slice(0, 44) + '-' + hash + suffix;
++}
+diff --git a/packages/cli/src/ui/__snapshots__/ToolConfirmationFullFrame-Full-Terminal-Tool-Confirmation-Snapshot-renders-tool-confirmation-box-in-the-frame-of-the-entire-terminal.snap.svg b/packages/cli/src/ui/__snapshots__/ToolConfirmationFullFrame-Full-Terminal-Tool-46e73c2571e3b3ef.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/__snapshots__/ToolConfirmationFullFrame-Full-Terminal-Tool-Confirmation-Snapshot-renders-tool-confirmation-box-in-the-frame-of-the-entire-terminal.snap.svg
+rename to packages/cli/src/ui/__snapshots__/ToolConfirmationFullFrame-Full-Terminal-Tool-46e73c2571e3b3ef.snap.svg
 diff --git a/packages/cli/src/ui/commands/aboutCommand.ts b/packages/cli/src/ui/commands/aboutCommand.ts
-index 6bbbc332..d79182eb 100644
+index 6bbbc33..d79182e 100644
 --- a/packages/cli/src/ui/commands/aboutCommand.ts
 +++ b/packages/cli/src/ui/commands/aboutCommand.ts
 @@ -17,6 +17,7 @@ import {
@@ -646,24 +791,771 @@ index 6bbbc332..d79182eb 100644
      const selectedAuthType =
        context.services.settings.merged.security.auth.selectedType || '';
      const gcpProject =
+diff --git a/packages/cli/src/ui/components/AidiyWelcomeLogo.tsx b/packages/cli/src/ui/components/AidiyWelcomeLogo.tsx
+new file mode 100644
+index 0000000..497bdcf
+--- /dev/null
++++ b/packages/cli/src/ui/components/AidiyWelcomeLogo.tsx
+@@ -0,0 +1,83 @@
++// COPYRIGHT (C) 2014-2027 Mitsuo KONDOU and contributors.
++// Licensed under "AiDiy 公開利用ライセンス v1.1". See LICENSE for full terms.
++
++import { Box, Text } from 'ink';
++
++const GOLD = '#FFD700';
++const RAINBOW = [
++  '#64A7FF',
++  '#818DF5',
++  '#C187E8',
++  '#E486BD',
++  '#F59A97',
++] as const;
++// ASCII cells never become double-width in a CJK terminal. Matching foreground
++// and background colors paint solid cells; monochrome terminals show '#'.
++const CHEVRON = ['##    ', '  ##  ', '    ##', '  ##  ', '##    '] as const;
++
++// AiDiy uses the same four-column letter shapes as CODEX, with each lowercase
++// i occupying one column. Add exactly one empty cell between adjacent glyphs.
++const GLYPHS = [
++  [' ## ', '#  #', '####', '#  #', '#  #'], // A
++  [' ', '#', ' ', '#', '#'], // i
++  ['### ', '#  #', '#  #', '#  #', '### '], // D
++  [' ', '#', ' ', '#', '#'], // i
++  ['    ', '#  #', '#  #', ' ## ', '##  '], // y
++] as const;
++
++const ROWS = CHEVRON.map((_, row) =>
++  GLYPHS.map((glyph) => glyph[row]).join(' '),
++);
++
++const WORDMARK_WIDTH = ROWS[0]!.length;
++const GAP = '  ';
++export const AIDIY_WELCOME_LOGO_WIDTH =
++  WORDMARK_WIDTH + GAP.length + CHEVRON[0].length;
++
++export function AidiyWelcomeLogo({
++  availableColumns,
++}: {
++  availableColumns: number;
++}) {
++  if (availableColumns < AIDIY_WELCOME_LOGO_WIDTH) {
++    return (
++      <Text wrap="truncate">
++        <Text bold color={GOLD}>
++          AiDiy
++        </Text>
++        {' '}
++        <Text bold color={RAINBOW[2]}>
++          {'>'}
++        </Text>
++      </Text>
++    );
++  }
++
++  return (
++    <Box flexDirection="column" width={AIDIY_WELCOME_LOGO_WIDTH} flexShrink={0}>
++      {CHEVRON.map((chevron, index) => {
++        const row = ROWS[index]!;
++        const color = RAINBOW[index];
++        const arrowStart = chevron.indexOf('#');
++        return (
++          <Text key={index} wrap="truncate">
++            {Array.from(row.matchAll(/#+| +/g), (run) =>
++              run[0].startsWith('#') ? (
++                <Text key={run.index} color={GOLD} backgroundColor={GOLD}>
++                  {run[0]}
++                </Text>
++              ) : (
++                run[0]
++              ),
++            )}
++            {GAP}
++            {chevron.slice(0, arrowStart)}
++            <Text color={color} backgroundColor={color}>
++              {'##'}
++            </Text>
++          </Text>
++        );
++      })}
++    </Box>
++  );
++}
+diff --git a/packages/cli/src/ui/components/AppHeader.test.tsx b/packages/cli/src/ui/components/AppHeader.test.tsx
+index 2fab08c..787f5f6 100644
+--- a/packages/cli/src/ui/components/AppHeader.test.tsx
++++ b/packages/cli/src/ui/components/AppHeader.test.tsx
+@@ -271,6 +271,67 @@ describe('<AppHeader />', () => {
+     unmount();
+   });
+
++  it('draws AiDiy with one-column letter spacing and keeps the Gemini chevron', async () => {
++    const { lastFrame, waitUntilReady, unmount } = await renderWithProviders(
++      <AppHeader version="0.76.0 (2026.12.31) + AiDiy" />,
++      { uiState: { terminalWidth: 120 } },
++    );
++    await waitUntilReady();
++
++    const frame = lastFrame();
++    expect(frame).toContain('Gemini CLI 0.76.0 (2026.12.31) + AiDiy');
++    for (const row of [
++      ' ##    ###        ',
++      '#  # # #  # # #  #',
++      '####   #  #   #  #',
++      '#  # # #  # #  ## ',
++      '#  # # ###  # ##  ',
++    ]) {
++      expect(frame).toContain(row);
++    }
++    expect(frame).not.toMatch(/[█▀▄▜▟▗▝]/);
++    unmount();
++  });
++
++  it.each([27, 40, 87])(
++    'keeps the AiDiy logo and version on separate lines at %i columns',
++    async (terminalWidth) => {
++      const { lastFrame, waitUntilReady, unmount } = await renderWithProviders(
++        <AppHeader version="0.76.0 (2026.12.31) + AiDiy" showDetails={false} />,
++        { uiState: { terminalWidth } },
++      );
++      await waitUntilReady();
++
++      const lines = (lastFrame() ?? '').split('\n');
++      const lastChevronRow = lines.findIndex((line) =>
++        line.includes('#  # # ###  # ##'),
++      );
++      const versionRow = lines.findIndex((line) => line.includes('Gemini CLI'));
++      expect(lines.slice(versionRow).join(' ').replace(/\s+/g, ' ')).toContain(
++        'Gemini CLI 0.76.0 (2026.12.31) + AiDiy',
++      );
++      expect(lastChevronRow).toBeGreaterThanOrEqual(0);
++      expect(versionRow).toBeGreaterThan(lastChevronRow);
++      unmount();
++    },
++  );
++
++  it('retains AiDiy and the chevron when the pixel logo cannot fit', async () => {
++    const { lastFrame, waitUntilReady, unmount } = await renderWithProviders(
++      <AppHeader version="0.76.0 (2026.12.31) + AiDiy" showDetails={false} />,
++      { uiState: { terminalWidth: 26 } },
++    );
++    await waitUntilReady();
++
++    const frame = lastFrame();
++    expect(frame).toContain('AiDiy >');
++    expect(frame.replace(/\s+/g, ' ')).toContain(
++      'Gemini CLI 0.76.0 (2026.12.31) + AiDiy',
++    );
++    expect(frame).not.toMatch(/[#█]/);
++    unmount();
++  });
++
+   it('should NOT render Tips when ui.hideTips is true', async () => {
+     const mockConfig = makeFakeConfig();
+     const { lastFrame, waitUntilReady, unmount } = await renderWithProviders(
+diff --git a/packages/cli/src/ui/components/AppHeader.tsx b/packages/cli/src/ui/components/AppHeader.tsx
+index 1b3d9b2..a32959f 100644
+--- a/packages/cli/src/ui/components/AppHeader.tsx
++++ b/packages/cli/src/ui/components/AppHeader.tsx
+@@ -16,6 +16,8 @@ import { useTips } from '../hooks/useTips.js';
+ import { theme } from '../semantic-colors.js';
+ import { ThemedGradient } from './ThemedGradient.js';
+ import { CliSpinner } from './CliSpinner.js';
++import { AidiyWelcomeLogo } from './AidiyWelcomeLogo.js';
++import { AIDIY_DISPLAY_SUFFIX } from '../../utils/aidiyDisplayVersion.js';
+
+ import { isAppleTerminal } from '@google/gemini-cli-core';
+
+@@ -55,6 +57,8 @@ const LOGO_METADATA_PADDING = 20;
+  * UI elements from wrapping or overlapping.
+  */
+ const NARROW_TERMINAL_BREAKPOINT = 60;
++// Leave room for the wider AiDiy mark and the provider-prefixed model label.
++const AIDIY_NARROW_TERMINAL_BREAKPOINT = 88;
+
+ export const AppHeader = ({ version, showDetails = true }: AppHeaderProps) => {
+   const settings = useSettings();
+@@ -78,10 +82,18 @@ export const AppHeader = ({ version, showDetails = true }: AppHeaderProps) => {
+     settings.merged.ui.hideBanner || config.getScreenReader()
+   );
+
++  const isAidiy = version.endsWith(AIDIY_DISPLAY_SUFFIX);
++  const versionText = isAidiy ? version : `v${version}`;
++  const stackVersion =
++    isAidiy && terminalWidth < ' Gemini CLI '.length + versionText.length;
++  const versionLabel =
++    stackVersion && versionText.length >= terminalWidth
++      ? versionText.replace(' + AiDiy', '\n+ AiDiy')
++      : versionText;
+   const ICON = isAppleTerminal() ? MAC_TERMINAL_ICON : DEFAULT_ICON;
+
+   let logoTextArt = '';
+-  if (loggedOut) {
++  if (!isAidiy && loggedOut) {
+     const widthOfLongLogo =
+       getAsciiArtWidth(longAsciiLogoCompactText) + LOGO_METADATA_PADDING;
+
+@@ -92,29 +104,37 @@ export const AppHeader = ({ version, showDetails = true }: AppHeaderProps) => {
+
+   // If the terminal is too narrow to fit the icon and metadata (especially long nightly versions)
+   // side-by-side, we switch to column mode to prevent wrapping.
+-  const isNarrow = terminalWidth < NARROW_TERMINAL_BREAKPOINT;
+-
+-  const renderLogo = () => (
+-    <Box flexDirection="row">
+-      <Box flexShrink={0}>
+-        <ThemedGradient>{ICON}</ThemedGradient>
+-      </Box>
+-      {logoTextArt && (
+-        <Box marginLeft={3}>
+-          <Text color={theme.text.primary}>{logoTextArt}</Text>
++  const isNarrow =
++    terminalWidth <
++    (isAidiy ? AIDIY_NARROW_TERMINAL_BREAKPOINT : NARROW_TERMINAL_BREAKPOINT);
++
++  const renderLogo = () =>
++    isAidiy ? (
++      <AidiyWelcomeLogo availableColumns={terminalWidth - 1} />
++    ) : (
++      <Box flexDirection="row">
++        <Box flexShrink={0}>
++          <ThemedGradient>{ICON}</ThemedGradient>
+         </Box>
+-      )}
+-    </Box>
+-  );
++        {logoTextArt && (
++          <Box marginLeft={3}>
++            <Text color={theme.text.primary}>{logoTextArt}</Text>
++          </Box>
++        )}
++      </Box>
++    );
+
+   const renderMetadata = (isBelow = false) => (
+     <Box marginLeft={isBelow ? 0 : 2} flexDirection="column">
+-      {/* Line 1: Gemini CLI vVersion [Updating] */}
+-      <Box>
++      {/* Keep the full AiDiy label legible on narrow terminals. */}
++      <Box flexDirection={stackVersion ? 'column' : 'row'}>
+         <Text bold color={theme.text.primary}>
+           Gemini CLI
+         </Text>
+-        <Text color={theme.text.secondary}> v{version}</Text>
++        <Text color={theme.text.secondary}>
++          {stackVersion ? '' : ' '}
++          {versionLabel}
++        </Text>
+         {updateInfo?.isUpdating && (
+           <Box marginLeft={2}>
+             <Text color={theme.text.secondary}>
+diff --git a/packages/cli/src/ui/components/InputPrompt.test.tsx b/packages/cli/src/ui/components/InputPrompt.test.tsx
+index e0597b1..cdc3f43 100644
+--- a/packages/cli/src/ui/components/InputPrompt.test.tsx
++++ b/packages/cli/src/ui/components/InputPrompt.test.tsx
+@@ -4117,13 +4117,15 @@ describe('InputPrompt', () => {
+   });
+
+   it('should still allow input when shell is not focused', async () => {
+-    const { stdin, unmount } = await renderWithProviders(
++    const { stdin, stdout, unmount } = await renderWithProviders(
+       <TestInputPrompt {...props} />,
+       {
+         shellFocus: false,
+       },
+     );
+
++    await waitFor(() => expect(stdout.lastFrame()).toContain('>'));
++    expect(stdout.lastFrame()).toMatchSnapshot();
+     await act(async () => {
+       stdin.write('a');
+     });
+diff --git a/packages/cli/src/ui/components/UserIdentity.test.tsx b/packages/cli/src/ui/components/UserIdentity.test.tsx
+index b8c37ad..15ef896 100644
+--- a/packages/cli/src/ui/components/UserIdentity.test.tsx
++++ b/packages/cli/src/ui/components/UserIdentity.test.tsx
+@@ -159,6 +159,31 @@ describe('<UserIdentity />', () => {
+     unmount();
+   });
+
++  it('shows the selected AiDiy bridge model without claiming authentication', async () => {
++    vi.stubEnv('AIDIY_GEMINI_ROOT', '/fixture');
++    vi.stubEnv('AIDIY_GEMINI_PROVIDER', 'openai_oauth');
++    try {
++      const mockConfig = makeFakeConfig();
++      vi.spyOn(mockConfig, 'getContentGeneratorConfig').mockReturnValue({
++        authType: AuthType.GATEWAY,
++        model: 'gpt-6.2-sol',
++      } as unknown as ContentGeneratorConfig);
++      vi.spyOn(mockConfig, 'getModel').mockReturnValue('gpt-6.2-sol');
++      vi.spyOn(mockConfig, 'getUserTierName').mockReturnValue(undefined);
++      const { lastFrame, unmount } = await renderWithProviders(
++        <UserIdentity config={mockConfig} />,
++      );
++      try {
++        expect(lastFrame()).toContain('Model: openai_oauth/gpt-6.2-sol');
++        expect(lastFrame()).not.toContain('Authenticated with gateway');
++      } finally {
++        unmount();
++      }
++    } finally {
++      vi.unstubAllEnvs();
++    }
++  });
++
+   it('should render specific tier name when provided', async () => {
+     const mockConfig = makeFakeConfig();
+     vi.spyOn(mockConfig, 'getContentGeneratorConfig').mockReturnValue({
+diff --git a/packages/cli/src/ui/components/UserIdentity.tsx b/packages/cli/src/ui/components/UserIdentity.tsx
+index d4cb211..80593a6 100644
+--- a/packages/cli/src/ui/components/UserIdentity.tsx
++++ b/packages/cli/src/ui/components/UserIdentity.tsx
+@@ -12,6 +12,8 @@ import {
+   type Config,
+   UserAccountManager,
+   AuthType,
++  activeAiDiyGoogleProvider,
++  displayAiDiyGoogleModel,
+ } from '@google/gemini-cli-core';
+ import { isUltraTier } from '../../utils/tierUtils.js';
+
+@@ -54,7 +56,9 @@ export const UserIdentity: React.FC<UserIdentityProps> = ({ config }) => {
+               {email ? ` ${email}` : ''}
+             </Text>
+           ) : (
+-            `Authenticated with ${authType}`
++            authType === AuthType.GATEWAY && activeAiDiyGoogleProvider()
++              ? `Model: ${displayAiDiyGoogleModel(config.getModel())}`
++              : `Authenticated with ${authType}`
+           )}
+         </Text>
+         <Text color={theme.text.secondary}> /auth</Text>
+diff --git a/packages/cli/src/ui/components/__snapshots__/AppHeaderIcon-AppHeader-Icon-Rendering-renders-the-symmetric-icon-in-Apple-Terminal.snap.svg b/packages/cli/src/ui/components/__snapshots__/AppHeaderIcon-AppHeader-Icon-Rendering-rende-4fa646d0ccec6f40.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/AppHeaderIcon-AppHeader-Icon-Rendering-renders-the-symmetric-icon-in-Apple-Terminal.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/AppHeaderIcon-AppHeader-Icon-Rendering-rende-4fa646d0ccec6f40.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/AppHeaderIcon-AppHeader-Icon-Rendering-renders-the-default-icon-in-standard-terminals.snap.svg b/packages/cli/src/ui/components/__snapshots__/AppHeaderIcon-AppHeader-Icon-Rendering-rende-8f4d93842df09fda.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/AppHeaderIcon-AppHeader-Icon-Rendering-renders-the-default-icon-in-standard-terminals.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/AppHeaderIcon-AppHeader-Icon-Rendering-rende-8f4d93842df09fda.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/FooterConfigDialog--FooterConfigDialog-highlights-the-active-item-in-the-preview.snap.svg b/packages/cli/src/ui/components/__snapshots__/FooterConfigDialog--FooterConfigDialog-highl-3eeb9f698519f119.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/FooterConfigDialog--FooterConfigDialog-highlights-the-active-item-in-the-preview.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/FooterConfigDialog--FooterConfigDialog-highl-3eeb9f698519f119.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/FooterConfigDialog--FooterConfigDialog-renders-correctly-with-default-settings.snap.svg b/packages/cli/src/ui/components/__snapshots__/FooterConfigDialog--FooterConfigDialog-rende-7affe2804b4235a9.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/FooterConfigDialog--FooterConfigDialog-renders-correctly-with-default-settings.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/FooterConfigDialog--FooterConfigDialog-rende-7affe2804b4235a9.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/FooterConfigDialog--FooterConfigDialog-updates-the-preview-when-Show-footer-labels-is-toggled-off.snap.svg b/packages/cli/src/ui/components/__snapshots__/FooterConfigDialog--FooterConfigDialog-updat-8ee83002a280f245.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/FooterConfigDialog--FooterConfigDialog-updates-the-preview-when-Show-footer-labels-is-toggled-off.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/FooterConfigDialog--FooterConfigDialog-updat-8ee83002a280f245.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/HeatmapComponent--HeatmapComponent-renders-28-week-grid-weekday-labels-month-headers-legend-and-streak-summary.snap.svg b/packages/cli/src/ui/components/__snapshots__/HeatmapComponent--HeatmapComponent-renders-2-adf88ad1da2904cb.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/HeatmapComponent--HeatmapComponent-renders-28-week-grid-weekday-labels-month-headers-legend-and-streak-summary.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/HeatmapComponent--HeatmapComponent-renders-2-adf88ad1da2904cb.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/HeatmapComponent--HeatmapComponent-renders-detailed-day-breakdown-with-token-split-activity-and-per-model-usage.snap.svg b/packages/cli/src/ui/components/__snapshots__/HeatmapComponent--HeatmapComponent-renders-d-af73517ff52dda38.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/HeatmapComponent--HeatmapComponent-renders-detailed-day-breakdown-with-token-split-activity-and-per-model-usage.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/HeatmapComponent--HeatmapComponent-renders-d-af73517ff52dda38.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/HookStatusDisplay--HookStatusDisplay-matches-SVG-snapshot-for-single-hook.snap.svg b/packages/cli/src/ui/components/__snapshots__/HookStatusDisplay--HookStatusDisplay-matches-d701c0c47d10567d.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/HookStatusDisplay--HookStatusDisplay-matches-SVG-snapshot-for-single-hook.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/HookStatusDisplay--HookStatusDisplay-matches-d701c0c47d10567d.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cursor-Display-single-line-scenarios-should-display-cursor-correctly-for-multi-byte-unicode-characters-.snap.svg b/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cur-3667cba483810bef.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cursor-Display-single-line-scenarios-should-display-cursor-correctly-for-multi-byte-unicode-characters-.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cur-3667cba483810bef.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cursor-Display-multi-line-scenarios-should-display-cursor-on-a-blank-line-in-a-multiline-block.snap.svg b/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cur-418ee7dcc783ba18.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cursor-Display-multi-line-scenarios-should-display-cursor-on-a-blank-line-in-a-multiline-block.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cur-418ee7dcc783ba18.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cursor-Display-single-line-scenarios-should-display-cursor-correctly-at-the-end-of-a-line-with-unicode-cha-.snap.svg b/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cur-4305c5bb910c3a6f.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cursor-Display-single-line-scenarios-should-display-cursor-correctly-at-the-end-of-a-line-with-unicode-cha-.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cur-4305c5bb910c3a6f.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cursor-Display-single-line-scenarios-should-display-cursor-correctly-at-the-end-of-a-short-line-with-unico-.snap.svg b/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cur-506fcdfb71f6792a.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cursor-Display-single-line-scenarios-should-display-cursor-correctly-at-the-end-of-a-short-line-with-unico-.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cur-506fcdfb71f6792a.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cursor-Display-single-line-scenarios-should-display-cursor-correctly-on-a-space-between-words-.snap.svg b/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cur-5260cb7fe43c47da.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cursor-Display-single-line-scenarios-should-display-cursor-correctly-on-a-space-between-words-.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cur-5260cb7fe43c47da.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cursor-Display-single-line-scenarios-should-display-cursor-correctly-on-a-highlighted-token-.snap.svg b/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cur-6401e0263390dc3d.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cursor-Display-single-line-scenarios-should-display-cursor-correctly-on-a-highlighted-token-.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cur-6401e0263390dc3d.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cursor-Display-multi-line-scenarios-should-display-cursor-correctly-at-the-beginning-of-a-line-in-a-multiline-block.snap.svg b/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cur-69d4909f25b5ac08.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cursor-Display-multi-line-scenarios-should-display-cursor-correctly-at-the-beginning-of-a-line-in-a-multiline-block.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cur-69d4909f25b5ac08.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cursor-Display-single-line-scenarios-should-display-cursor-correctly-on-an-empty-line-.snap.svg b/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cur-72ffe8cbde10c476.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cursor-Display-single-line-scenarios-should-display-cursor-correctly-on-an-empty-line-.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cur-72ffe8cbde10c476.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cursor-Display-single-line-scenarios-should-display-cursor-correctly-after-multi-byte-unicode-characters-.snap.svg b/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cur-8b39537c1379664f.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cursor-Display-single-line-scenarios-should-display-cursor-correctly-after-multi-byte-unicode-characters-.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cur-8b39537c1379664f.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cursor-Display-single-line-scenarios-should-display-cursor-correctly-at-the-end-of-the-line-2.snap.svg b/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cur-909fc086bc4f92d6.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cursor-Display-single-line-scenarios-should-display-cursor-correctly-at-the-end-of-the-line-2.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cur-909fc086bc4f92d6.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cursor-Display-single-line-scenarios-should-display-cursor-correctly-at-the-beginning-of-the-line-.snap.svg b/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cur-968a0a1e2615a6d3.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cursor-Display-single-line-scenarios-should-display-cursor-correctly-at-the-beginning-of-the-line-.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cur-968a0a1e2615a6d3.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cursor-Display-single-line-scenarios-should-display-cursor-correctly-at-the-end-of-the-line-.snap.svg b/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cur-9fdf7784a7a87431.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cursor-Display-single-line-scenarios-should-display-cursor-correctly-at-the-end-of-the-line-.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cur-9fdf7784a7a87431.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cursor-Display-single-line-scenarios-should-display-cursor-correctly-mid-word-.snap.svg b/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cur-cb77532aa096e4e6.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cursor-Display-single-line-scenarios-should-display-cursor-correctly-mid-word-.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cur-cb77532aa096e4e6.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cursor-Display-multi-line-scenarios-should-display-cursor-correctly-at-the-end-of-a-line-in-a-multiline-block.snap.svg b/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cur-f21c0766f331216b.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cursor-Display-multi-line-scenarios-should-display-cursor-correctly-at-the-end-of-a-line-in-a-multiline-block.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cur-f21c0766f331216b.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cursor-Display-multi-line-scenarios-should-display-cursor-correctly-in-the-middle-of-a-line-in-a-multiline-block.snap.svg b/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cur-f2614b31202ca42e.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cursor-Display-multi-line-scenarios-should-display-cursor-correctly-in-the-middle-of-a-line-in-a-multiline-block.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-Highlighting-and-Cur-f2614b31202ca42e.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-multiline-rendering-should-correctly-render-multiline-input-including-blank-lines.snap.svg b/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-multiline-rendering--bc0db7a6a5877c5a.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-multiline-rendering-should-correctly-render-multiline-input-including-blank-lines.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-multiline-rendering--bc0db7a6a5877c5a.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-snapshots-should-not-show-inverted-cursor-when-shell-is-focused.snap.svg b/packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-snapshots-should-not-240f6d5cff033156.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-snapshots-should-not-show-inverted-cursor-when-shell-is-focused.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/InputPrompt-InputPrompt-snapshots-should-not-240f6d5cff033156.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/InputPrompt.test.tsx.snap b/packages/cli/src/ui/components/__snapshots__/InputPrompt.test.tsx.snap
+index 6d09c86ee59d4c57e3d53f2341a721edc3921e04..459784e85ba6ffc93f37db82d338a1704dc37362 100644
+GIT binary patch
+delta 22
+ecmcb*oAKIi#trd-lM}q<CZCTI-rOJP#sdI)6bY07
+
+delta 18
+acmcb%oAK&y#trd-liNZJHctq2;{gCw>j(z`
+
+diff --git a/packages/cli/src/ui/components/__snapshots__/MainContent-MainContent-renders-multiple-thinking-messages-sequentially-correctly.snap.svg b/packages/cli/src/ui/components/__snapshots__/MainContent-MainContent-renders-multiple-thi-f0c0ffff474c0138.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/MainContent-MainContent-renders-multiple-thinking-messages-sequentially-correctly.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/MainContent-MainContent-renders-multiple-thi-f0c0ffff474c0138.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Initial-Rendering-should-render-settings-list-with-visual-indicators.snap.svg b/packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Initial-Render-2ef1cd5e2882c79c.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Initial-Rendering-should-render-settings-list-with-visual-indicators.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Initial-Render-2ef1cd5e2882c79c.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Initial-Rendering-should-render-the-bottom-border-correctly-when-height-is-constrained.snap.svg b/packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Initial-Render-af9d7970e6f085c0.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Initial-Rendering-should-render-the-bottom-border-correctly-when-height-is-constrained.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Initial-Render-af9d7970e6f085c0.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Snapshot-Tests-should-render-default-state-correctly.snap.svg b/packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Snapshot-Tests-1f887d8d5e7d8036.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Snapshot-Tests-should-render-default-state-correctly.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Snapshot-Tests-1f887d8d5e7d8036.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Snapshot-Tests-should-render-all-boolean-settings-disabled-correctly.snap.svg b/packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Snapshot-Tests-20b21564d3851e8e.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Snapshot-Tests-should-render-all-boolean-settings-disabled-correctly.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Snapshot-Tests-20b21564d3851e8e.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Snapshot-Tests-should-render-file-filtering-settings-configured-correctly.snap.svg b/packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Snapshot-Tests-4974cfa26f24ba2c.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Snapshot-Tests-should-render-file-filtering-settings-configured-correctly.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Snapshot-Tests-4974cfa26f24ba2c.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Snapshot-Tests-should-render-accessibility-settings-enabled-correctly.snap.svg b/packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Snapshot-Tests-5d74fa232a2855b1.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Snapshot-Tests-should-render-accessibility-settings-enabled-correctly.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Snapshot-Tests-5d74fa232a2855b1.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Snapshot-Tests-should-render-focused-on-scope-selector-correctly.snap.svg b/packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Snapshot-Tests-7dd2ddb5a0c2046b.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Snapshot-Tests-should-render-focused-on-scope-selector-correctly.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Snapshot-Tests-7dd2ddb5a0c2046b.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Snapshot-Tests-should-render-mixed-boolean-and-number-settings-correctly.snap.svg b/packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Snapshot-Tests-915d7acc3a12a34c.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Snapshot-Tests-should-render-mixed-boolean-and-number-settings-correctly.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Snapshot-Tests-915d7acc3a12a34c.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Snapshot-Tests-should-render-various-boolean-settings-enabled-correctly.snap.svg b/packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Snapshot-Tests-9f545053ef758940.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Snapshot-Tests-should-render-various-boolean-settings-enabled-correctly.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Snapshot-Tests-9f545053ef758940.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Snapshot-Tests-should-render-tools-and-security-settings-correctly.snap.svg b/packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Snapshot-Tests-be10676d1aef4fed.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Snapshot-Tests-should-render-tools-and-security-settings-correctly.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/SettingsDialog-SettingsDialog-Snapshot-Tests-be10676d1aef4fed.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/ToolConfirmationQueue-ToolConfirmationQueue-height-allocation-and-layout-should-handle-security-warning-height-correctly.snap.svg b/packages/cli/src/ui/components/__snapshots__/ToolConfirmationQueue-ToolConfirmationQueue--27ecccfc4354bbc9.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/ToolConfirmationQueue-ToolConfirmationQueue-height-allocation-and-layout-should-handle-security-warning-height-correctly.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/ToolConfirmationQueue-ToolConfirmationQueue--27ecccfc4354bbc9.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/ToolConfirmationQueue-ToolConfirmationQueue-renders-a-multiline-shell-command-with-syntax-highlighting-and-redirection-warning-SVG-snapshot-.snap.svg b/packages/cli/src/ui/components/__snapshots__/ToolConfirmationQueue-ToolConfirmationQueue--7820cfc45ffa5aa5.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/ToolConfirmationQueue-ToolConfirmationQueue-renders-a-multiline-shell-command-with-syntax-highlighting-and-redirection-warning-SVG-snapshot-.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/ToolConfirmationQueue-ToolConfirmationQueue--7820cfc45ffa5aa5.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/ToolConfirmationQueue-ToolConfirmationQueue-height-allocation-and-layout-should-render-the-full-queue-wrapper-with-borders-and-content-for-large-exec-commands.snap.svg b/packages/cli/src/ui/components/__snapshots__/ToolConfirmationQueue-ToolConfirmationQueue--8bc9840bb656d345.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/ToolConfirmationQueue-ToolConfirmationQueue-height-allocation-and-layout-should-render-the-full-queue-wrapper-with-borders-and-content-for-large-exec-commands.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/ToolConfirmationQueue-ToolConfirmationQueue--8bc9840bb656d345.snap.svg
+diff --git a/packages/cli/src/ui/components/__snapshots__/ToolConfirmationQueue-ToolConfirmationQueue-height-allocation-and-layout-should-render-the-full-queue-wrapper-with-borders-and-content-for-large-edit-diffs.snap.svg b/packages/cli/src/ui/components/__snapshots__/ToolConfirmationQueue-ToolConfirmationQueue--e21b1a85b194d919.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/__snapshots__/ToolConfirmationQueue-ToolConfirmationQueue-height-allocation-and-layout-should-render-the-full-queue-wrapper-with-borders-and-content-for-large-edit-diffs.snap.svg
+rename to packages/cli/src/ui/components/__snapshots__/ToolConfirmationQueue-ToolConfirmationQueue--e21b1a85b194d919.snap.svg
+diff --git a/packages/cli/src/ui/components/messages/__snapshots__/DenseToolMessage-DenseToolMessage-Visual-Regression-matches-SVG-snapshot-for-an-Accepted-file-edit-with-diff-stats.snap.svg b/packages/cli/src/ui/components/messages/__snapshots__/DenseToolMessage-DenseToolMessage-Visual-Reg-1117804dc6d623b0.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/messages/__snapshots__/DenseToolMessage-DenseToolMessage-Visual-Regression-matches-SVG-snapshot-for-an-Accepted-file-edit-with-diff-stats.snap.svg
+rename to packages/cli/src/ui/components/messages/__snapshots__/DenseToolMessage-DenseToolMessage-Visual-Reg-1117804dc6d623b0.snap.svg
+diff --git a/packages/cli/src/ui/components/messages/__snapshots__/DenseToolMessage-DenseToolMessage-Visual-Regression-matches-SVG-snapshot-for-a-Rejected-tool-call.snap.svg b/packages/cli/src/ui/components/messages/__snapshots__/DenseToolMessage-DenseToolMessage-Visual-Reg-4314ca093d59bca3.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/messages/__snapshots__/DenseToolMessage-DenseToolMessage-Visual-Regression-matches-SVG-snapshot-for-a-Rejected-tool-call.snap.svg
+rename to packages/cli/src/ui/components/messages/__snapshots__/DenseToolMessage-DenseToolMessage-Visual-Reg-4314ca093d59bca3.snap.svg
+diff --git a/packages/cli/src/ui/components/messages/__snapshots__/SubagentHistoryMessage-SubagentHistoryMessage-renders-header-with-agent-name-and-item-count.snap.svg b/packages/cli/src/ui/components/messages/__snapshots__/SubagentHistoryMessage-SubagentHistoryMessag-fd18800fdca7c6fa.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/messages/__snapshots__/SubagentHistoryMessage-SubagentHistoryMessage-renders-header-with-agent-name-and-item-count.snap.svg
+rename to packages/cli/src/ui/components/messages/__snapshots__/SubagentHistoryMessage-SubagentHistoryMessag-fd18800fdca7c6fa.snap.svg
+diff --git a/packages/cli/src/ui/components/messages/__snapshots__/ThinkingMessage-ThinkingMessage-filters-out-progress-dots-and-empty-lines.snap.svg b/packages/cli/src/ui/components/messages/__snapshots__/ThinkingMessage-ThinkingMessage-filters-out--e2d41a3c93317fd2.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/messages/__snapshots__/ThinkingMessage-ThinkingMessage-filters-out-progress-dots-and-empty-lines.snap.svg
+rename to packages/cli/src/ui/components/messages/__snapshots__/ThinkingMessage-ThinkingMessage-filters-out--e2d41a3c93317fd2.snap.svg
+diff --git a/packages/cli/src/ui/components/messages/__snapshots__/ThinkingMessage-ThinkingMessage-normalizes-escaped-newline-tokens.snap.svg b/packages/cli/src/ui/components/messages/__snapshots__/ThinkingMessage-ThinkingMessage-normalizes-e-db9e9672d70d15cf.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/messages/__snapshots__/ThinkingMessage-ThinkingMessage-normalizes-escaped-newline-tokens.snap.svg
+rename to packages/cli/src/ui/components/messages/__snapshots__/ThinkingMessage-ThinkingMessage-normalizes-e-db9e9672d70d15cf.snap.svg
+diff --git a/packages/cli/src/ui/components/messages/__snapshots__/ThinkingMessage-ThinkingMessage-renders-Thinking-header-when-isFirstThinking-is-true.snap.svg b/packages/cli/src/ui/components/messages/__snapshots__/ThinkingMessage-ThinkingMessage-renders-Thin-46c0f0321aac0f27.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/messages/__snapshots__/ThinkingMessage-ThinkingMessage-renders-Thinking-header-when-isFirstThinking-is-true.snap.svg
+rename to packages/cli/src/ui/components/messages/__snapshots__/ThinkingMessage-ThinkingMessage-renders-Thin-46c0f0321aac0f27.snap.svg
+diff --git a/packages/cli/src/ui/components/messages/__snapshots__/ThinkingMessage-ThinkingMessage-renders-full-mode-with-left-border-and-full-text.snap.svg b/packages/cli/src/ui/components/messages/__snapshots__/ThinkingMessage-ThinkingMessage-renders-full-485ee66949fe9cdd.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/messages/__snapshots__/ThinkingMessage-ThinkingMessage-renders-full-mode-with-left-border-and-full-text.snap.svg
+rename to packages/cli/src/ui/components/messages/__snapshots__/ThinkingMessage-ThinkingMessage-renders-full-485ee66949fe9cdd.snap.svg
+diff --git a/packages/cli/src/ui/components/messages/__snapshots__/ThinkingMessage-ThinkingMessage-renders-multiple-thinking-messages-sequentially-correctly.snap.svg b/packages/cli/src/ui/components/messages/__snapshots__/ThinkingMessage-ThinkingMessage-renders-mult-0728a43654db2d8a.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/messages/__snapshots__/ThinkingMessage-ThinkingMessage-renders-multiple-thinking-messages-sequentially-correctly.snap.svg
+rename to packages/cli/src/ui/components/messages/__snapshots__/ThinkingMessage-ThinkingMessage-renders-mult-0728a43654db2d8a.snap.svg
+diff --git a/packages/cli/src/ui/components/messages/__snapshots__/ThinkingMessage-ThinkingMessage-renders-subject-line-with-vertical-rule-and-Thinking-header.snap.svg b/packages/cli/src/ui/components/messages/__snapshots__/ThinkingMessage-ThinkingMessage-renders-subj-22bcaaf658f780c0.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/messages/__snapshots__/ThinkingMessage-ThinkingMessage-renders-subject-line-with-vertical-rule-and-Thinking-header.snap.svg
+rename to packages/cli/src/ui/components/messages/__snapshots__/ThinkingMessage-ThinkingMessage-renders-subj-22bcaaf658f780c0.snap.svg
+diff --git a/packages/cli/src/ui/components/messages/__snapshots__/ThinkingMessage-ThinkingMessage-uses-description-when-subject-is-empty.snap.svg b/packages/cli/src/ui/components/messages/__snapshots__/ThinkingMessage-ThinkingMessage-uses-descrip-8c433df840ebf972.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/messages/__snapshots__/ThinkingMessage-ThinkingMessage-uses-description-when-subject-is-empty.snap.svg
+rename to packages/cli/src/ui/components/messages/__snapshots__/ThinkingMessage-ThinkingMessage-uses-descrip-8c433df840ebf972.snap.svg
+diff --git a/packages/cli/src/ui/components/messages/__snapshots__/ToolConfirmationMessage-ToolConfirmationMessage-height-allocation-and-layout-should-expand-to-available-height-for-large-exec-commands.snap.svg b/packages/cli/src/ui/components/messages/__snapshots__/ToolConfirmationMessage-ToolConfirmationMess-205ddcaba2012585.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/messages/__snapshots__/ToolConfirmationMessage-ToolConfirmationMessage-height-allocation-and-layout-should-expand-to-available-height-for-large-exec-commands.snap.svg
+rename to packages/cli/src/ui/components/messages/__snapshots__/ToolConfirmationMessage-ToolConfirmationMess-205ddcaba2012585.snap.svg
+diff --git a/packages/cli/src/ui/components/messages/__snapshots__/ToolConfirmationMessage-ToolConfirmationMessage-height-allocation-and-layout-should-expand-to-available-height-for-large-edit-diffs.snap.svg b/packages/cli/src/ui/components/messages/__snapshots__/ToolConfirmationMessage-ToolConfirmationMess-62863e1c72e56e15.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/messages/__snapshots__/ToolConfirmationMessage-ToolConfirmationMessage-height-allocation-and-layout-should-expand-to-available-height-for-large-edit-diffs.snap.svg
+rename to packages/cli/src/ui/components/messages/__snapshots__/ToolConfirmationMessage-ToolConfirmationMess-62863e1c72e56e15.snap.svg
+diff --git a/packages/cli/src/ui/components/messages/__snapshots__/ToolConfirmationMessage-ToolConfirmationMessage-should-render-multiline-shell-scripts-with-correct-newlines-and-syntax-highlighting.snap.svg b/packages/cli/src/ui/components/messages/__snapshots__/ToolConfirmationMessage-ToolConfirmationMess-dfa177a3816bd575.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/messages/__snapshots__/ToolConfirmationMessage-ToolConfirmationMessage-should-render-multiline-shell-scripts-with-correct-newlines-and-syntax-highlighting.snap.svg
+rename to packages/cli/src/ui/components/messages/__snapshots__/ToolConfirmationMessage-ToolConfirmationMess-dfa177a3816bd575.snap.svg
+diff --git a/packages/cli/src/ui/components/messages/__snapshots__/ToolResultDisplay-ToolResultDisplay-truncates-ANSI-output-when-maxLines-is-provided-even-if-availableTerminalHeight-is-undefined.snap.svg b/packages/cli/src/ui/components/messages/__snapshots__/ToolResultDisplay-ToolResultDisplay-truncate-a07aa0476db0c32e.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/messages/__snapshots__/ToolResultDisplay-ToolResultDisplay-truncates-ANSI-output-when-maxLines-is-provided-even-if-availableTerminalHeight-is-undefined.snap.svg
+rename to packages/cli/src/ui/components/messages/__snapshots__/ToolResultDisplay-ToolResultDisplay-truncate-a07aa0476db0c32e.snap.svg
+diff --git a/packages/cli/src/ui/components/shared/__snapshots__/ExpandableText-ExpandableText-creates-centered-window-around-match-when-collapsed.snap.svg b/packages/cli/src/ui/components/shared/__snapshots__/ExpandableText-ExpandableText-creates-center-bcdc47a61fbed0a7.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/shared/__snapshots__/ExpandableText-ExpandableText-creates-centered-window-around-match-when-collapsed.snap.svg
+rename to packages/cli/src/ui/components/shared/__snapshots__/ExpandableText-ExpandableText-creates-center-bcdc47a61fbed0a7.snap.svg
+diff --git a/packages/cli/src/ui/components/shared/__snapshots__/ExpandableText-ExpandableText-highlights-matched-substring-when-expanded-text-only-visible-.snap.svg b/packages/cli/src/ui/components/shared/__snapshots__/ExpandableText-ExpandableText-highlights-mat-3cfbe8ad4704b973.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/shared/__snapshots__/ExpandableText-ExpandableText-highlights-matched-substring-when-expanded-text-only-visible-.snap.svg
+rename to packages/cli/src/ui/components/shared/__snapshots__/ExpandableText-ExpandableText-highlights-mat-3cfbe8ad4704b973.snap.svg
+diff --git a/packages/cli/src/ui/components/shared/__snapshots__/ExpandableText-ExpandableText-renders-plain-label-when-no-match-short-label-.snap.svg b/packages/cli/src/ui/components/shared/__snapshots__/ExpandableText-ExpandableText-renders-plain--fb67005623440ffb.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/shared/__snapshots__/ExpandableText-ExpandableText-renders-plain-label-when-no-match-short-label-.snap.svg
+rename to packages/cli/src/ui/components/shared/__snapshots__/ExpandableText-ExpandableText-renders-plain--fb67005623440ffb.snap.svg
+diff --git a/packages/cli/src/ui/components/shared/__snapshots__/ExpandableText-ExpandableText-shows-full-long-label-when-expanded-and-no-match.snap.svg b/packages/cli/src/ui/components/shared/__snapshots__/ExpandableText-ExpandableText-shows-full-lon-bb422f2b89d39d96.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/shared/__snapshots__/ExpandableText-ExpandableText-shows-full-long-label-when-expanded-and-no-match.snap.svg
+rename to packages/cli/src/ui/components/shared/__snapshots__/ExpandableText-ExpandableText-shows-full-lon-bb422f2b89d39d96.snap.svg
+diff --git a/packages/cli/src/ui/components/shared/__snapshots__/ExpandableText-ExpandableText-truncates-long-label-when-collapsed-and-no-match.snap.svg b/packages/cli/src/ui/components/shared/__snapshots__/ExpandableText-ExpandableText-truncates-long-ffbd07734243e526.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/shared/__snapshots__/ExpandableText-ExpandableText-truncates-long-label-when-collapsed-and-no-match.snap.svg
+rename to packages/cli/src/ui/components/shared/__snapshots__/ExpandableText-ExpandableText-truncates-long-ffbd07734243e526.snap.svg
+diff --git a/packages/cli/src/ui/components/shared/__snapshots__/ExpandableText-ExpandableText-truncates-match-itself-when-match-is-very-long.snap.svg b/packages/cli/src/ui/components/shared/__snapshots__/ExpandableText-ExpandableText-truncates-matc-57c37012be4aa8d2.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/components/shared/__snapshots__/ExpandableText-ExpandableText-truncates-match-itself-when-match-is-very-long.snap.svg
+rename to packages/cli/src/ui/components/shared/__snapshots__/ExpandableText-ExpandableText-truncates-matc-57c37012be4aa8d2.snap.svg
+diff --git a/packages/cli/src/ui/contexts/KeypressContext.test.tsx b/packages/cli/src/ui/contexts/KeypressContext.test.tsx
+index 07a9935..582d1e9 100644
+--- a/packages/cli/src/ui/contexts/KeypressContext.test.tsx
++++ b/packages/cli/src/ui/contexts/KeypressContext.test.tsx
+@@ -76,6 +76,30 @@ describe('KeypressContext', () => {
+   });
+
+   describe('Enter key handling', () => {
++    it('keeps AiDiy Term Ctrl+J, quick Enter, and bracketed paste distinct', async () => {
++      vi.stubEnv('AIDIY_TERM_INPUT', '1');
++      try {
++        const { keyHandler } = await setupKeypressTest();
++        act(() => stdin.write('\\\r'));
++        expect(keyHandler.mock.calls.map(([key]) => key.name)).toEqual([
++          '\\',
++          'enter',
++        ]);
++        keyHandler.mockClear();
++        act(() => stdin.write('\n'));
++        expect(keyHandler).toHaveBeenCalledExactlyOnceWith(
++          expect.objectContaining({ name: 'j', ctrl: true }),
++        );
++        keyHandler.mockClear();
++        act(() => stdin.write(PASTE_START + '一行目\n二行目' + PASTE_END));
++        expect(keyHandler).toHaveBeenCalledExactlyOnceWith(
++          expect.objectContaining({ name: 'paste', sequence: '一行目\n二行目' }),
++        );
++      } finally {
++        vi.unstubAllEnvs();
++      }
++    });
++
+     it.each([
+       {
+         name: 'regular enter key (keycode 13)',
+diff --git a/packages/cli/src/ui/contexts/KeypressContext.tsx b/packages/cli/src/ui/contexts/KeypressContext.tsx
+index 2764197..36e8370 100644
+--- a/packages/cli/src/ui/contexts/KeypressContext.tsx
++++ b/packages/cli/src/ui/contexts/KeypressContext.tsx
+@@ -879,11 +879,16 @@ export function KeypressProvider({
+
+     stdin.setEncoding?.('utf8'); // Make data events emit strings
+
++    const aiDiyTerm = process.env['AIDIY_TERM_INPUT'] === '1';
+     let processor = nonKeyboardEventFilter(broadcast);
+-    if (!terminalCapabilityManager.isKittyProtocolEnabled()) {
+-      processor = bufferFastReturn(processor);
++    // AiDiy Term sends CR for submit, Ctrl+J for newline, and brackets paste.
++    // Timing/backslash heuristics would incorrectly rewrite a real plain Enter.
++    if (!aiDiyTerm) {
++      if (!terminalCapabilityManager.isKittyProtocolEnabled()) {
++        processor = bufferFastReturn(processor);
++      }
++      processor = bufferBackslashEnter(processor);
+     }
+-    processor = bufferBackslashEnter(processor);
+     processor = bufferPaste(processor);
+     let dataListener = createDataListener(processor);
+
+@@ -898,8 +903,11 @@ export function KeypressProvider({
+     }
+
+     stdin.on('data', dataListener);
++    const announce = aiDiyTerm && process.stdout.isTTY;
++    if (announce) process.stdout.write('\x1b]133;P;AiDiyNewline=1\x07');
+     stdin.resume?.();
+     return () => {
++      if (announce) process.stdout.write('\x1b]133;P;AiDiyNewline=0\x07');
+       stdin.removeListener('data', dataListener);
+       if (wasRaw === false) {
+         setRawMode(false);
+diff --git a/packages/cli/src/ui/utils/__snapshots__/CodeColorizer-colorizeCode-does-not-let-colors-from-ansi-escape-codes-leak-into-colorized-code.snap.svg b/packages/cli/src/ui/utils/__snapshots__/CodeColorizer-colorizeCode-does-not-let-colo-5a3a7813a87be0dc.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/utils/__snapshots__/CodeColorizer-colorizeCode-does-not-let-colors-from-ansi-escape-codes-leak-into-colorized-code.snap.svg
+rename to packages/cli/src/ui/utils/__snapshots__/CodeColorizer-colorizeCode-does-not-let-colo-5a3a7813a87be0dc.snap.svg
+diff --git a/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-calculates-column-widths-based-on-ren-.snap.svg b/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-calculates-colum-0c4032e6ea958095.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-calculates-column-widths-based-on-ren-.snap.svg
+rename to packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-calculates-colum-0c4032e6ea958095.snap.svg
+diff --git a/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-calculates-width-correctly-for-conten-.snap.svg b/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-calculates-width-bf3435fee07f2001.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-calculates-width-correctly-for-conten-.snap.svg
+rename to packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-calculates-width-bf3435fee07f2001.snap.svg
+diff --git a/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-does-not-parse-markdown-inside-code-s-.snap.svg b/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-does-not-parse-m-8dca893ed1d0ed50.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-does-not-parse-markdown-inside-code-s-.snap.svg
+rename to packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-does-not-parse-m-8dca893ed1d0ed50.snap.svg
+diff --git a/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-handles-nested-markdown-styles-recurs-.snap.svg b/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-handles-nested-m-225ebdb095c2fb83.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-handles-nested-markdown-styles-recurs-.snap.svg
+rename to packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-handles-nested-m-225ebdb095c2fb83.snap.svg
+diff --git a/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-handles-non-ASCII-characters-emojis-.snap.svg b/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-handles-non-ASCI-ccf7303067275887.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-handles-non-ASCII-characters-emojis-.snap.svg
+rename to packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-handles-non-ASCI-ccf7303067275887.snap.svg
+diff --git a/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-handles-wrapped-bold-headers-without-showing-markers.snap.svg b/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-handles-wrapped--c7a65e737e4a911b.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-handles-wrapped-bold-headers-without-showing-markers.snap.svg
+rename to packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-handles-wrapped--c7a65e737e4a911b.snap.svg
+diff --git a/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-a-complex-table-with-mixed-content-lengths-correctly.snap.svg b/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-a-comple-34a49bf5cfa63912.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-a-complex-table-with-mixed-content-lengths-correctly.snap.svg
+rename to packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-a-comple-34a49bf5cfa63912.snap.svg
+diff --git a/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-a-complex-table-with-mixed-content-lengths-correctly-2.snap.svg b/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-a-comple-9c71b522607e1ddd.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-a-complex-table-with-mixed-content-lengths-correctly-2.snap.svg
+rename to packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-a-comple-9c71b522607e1ddd.snap.svg
+diff --git a/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-a-table-with-only-Asian-chara-.snap.svg b/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-a-table--5a40470d4461be44.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-a-table-with-only-Asian-chara-.snap.svg
+rename to packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-a-table--5a40470d4461be44.snap.svg
+diff --git a/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-a-table-with-mixed-emojis-As-.snap.svg b/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-a-table--5c58a3aa7caa6511.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-a-table-with-mixed-emojis-As-.snap.svg
+rename to packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-a-table--5c58a3aa7caa6511.snap.svg
+diff --git a/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-a-table-with-only-emojis-and-.snap.svg b/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-a-table--70758846f3361fcf.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-a-table-with-only-emojis-and-.snap.svg
+rename to packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-a-table--70758846f3361fcf.snap.svg
+diff --git a/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-a-table-with-long-headers-and-4-columns-correctly.snap.svg b/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-a-table--ce58b40eef63877e.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-a-table-with-long-headers-and-4-columns-correctly.snap.svg
+rename to packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-a-table--ce58b40eef63877e.snap.svg
+diff --git a/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-complex-markdown-in-rows-and-.snap.svg b/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-complex--a0162410bb1f288f.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-complex-markdown-in-rows-and-.snap.svg
+rename to packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-complex--a0162410bb1f288f.snap.svg
+diff --git a/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-correctly-when-there-are-more-.snap.svg b/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-correctl-0489bcce935e9649.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-correctly-when-there-are-more-.snap.svg
+rename to packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-correctl-0489bcce935e9649.snap.svg
+diff --git a/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-correctly-when-headers-are-em-.snap.svg b/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-correctl-866d1fd200cc30bc.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-correctly-when-headers-are-em-.snap.svg
+rename to packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-renders-correctl-866d1fd200cc30bc.snap.svg
+diff --git a/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-strips-bold-markers-from-headers-and-renders-them-correctly.snap.svg b/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-strips-bold-mark-3b5c77bb483cc001.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-strips-bold-markers-from-headers-and-renders-them-correctly.snap.svg
+rename to packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-strips-bold-mark-3b5c77bb483cc001.snap.svg
+diff --git a/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-wraps-columns-with-punctuation-correctly.snap.svg b/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-wraps-columns-wi-ae7eed6b4829db10.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-wraps-columns-with-punctuation-correctly.snap.svg
+rename to packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-wraps-columns-wi-ae7eed6b4829db10.snap.svg
+diff --git a/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-wraps-mixed-long-and-short-columns-correctly.snap.svg b/packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-wraps-mixed-long-75ce21ce1bb9c39b.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-wraps-mixed-long-and-short-columns-correctly.snap.svg
+rename to packages/cli/src/ui/utils/__snapshots__/TableRenderer-TableRenderer-wraps-mixed-long-75ce21ce1bb9c39b.snap.svg
+diff --git a/packages/cli/src/ui/utils/__snapshots__/borderStyles-MainContent-tool-group-border-SVG-snapshots-should-render-SVG-snapshot-for-a-pending-search-dialog-google_web_search-.snap.svg b/packages/cli/src/ui/utils/__snapshots__/borderStyles-MainContent-tool-group-border-S-165c949518cbd402.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/utils/__snapshots__/borderStyles-MainContent-tool-group-border-SVG-snapshots-should-render-SVG-snapshot-for-a-pending-search-dialog-google_web_search-.snap.svg
+rename to packages/cli/src/ui/utils/__snapshots__/borderStyles-MainContent-tool-group-border-S-165c949518cbd402.snap.svg
+diff --git a/packages/cli/src/ui/utils/__snapshots__/borderStyles-MainContent-tool-group-border-SVG-snapshots-should-render-SVG-snapshot-for-a-shell-tool.snap.svg b/packages/cli/src/ui/utils/__snapshots__/borderStyles-MainContent-tool-group-border-S-27e932901f43c223.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/utils/__snapshots__/borderStyles-MainContent-tool-group-border-SVG-snapshots-should-render-SVG-snapshot-for-a-shell-tool.snap.svg
+rename to packages/cli/src/ui/utils/__snapshots__/borderStyles-MainContent-tool-group-border-S-27e932901f43c223.snap.svg
+diff --git a/packages/cli/src/ui/utils/__snapshots__/borderStyles-MainContent-tool-group-border-SVG-snapshots-should-render-SVG-snapshot-for-an-empty-slice-following-a-search-tool.snap.svg b/packages/cli/src/ui/utils/__snapshots__/borderStyles-MainContent-tool-group-border-S-51ce0150a7c8e8a7.snap.svg
+similarity index 100%
+rename from packages/cli/src/ui/utils/__snapshots__/borderStyles-MainContent-tool-group-border-SVG-snapshots-should-render-SVG-snapshot-for-an-empty-slice-following-a-search-tool.snap.svg
+rename to packages/cli/src/ui/utils/__snapshots__/borderStyles-MainContent-tool-group-border-S-51ce0150a7c8e8a7.snap.svg
 diff --git a/packages/cli/src/utils/aidiyDisplayVersion.test.ts b/packages/cli/src/utils/aidiyDisplayVersion.test.ts
 new file mode 100644
-index 00000000..2625e785
+index 0000000..e50aa2c
 --- /dev/null
 +++ b/packages/cli/src/utils/aidiyDisplayVersion.test.ts
-@@ -0,0 +1,17 @@
+@@ -0,0 +1,18 @@
 +import { describe, expect, it } from 'vitest';
 +import { aidiyDisplayVersion } from './aidiyDisplayVersion.js';
 +
 +describe('AiDiy Gemini version display', () => {
 +  it.each([
-+    ['0.75.0-nightly.20261208.g47337ee16', true, '0.75.0+aidiy'],
++    ['0.76.0-nightly.20261230.g4b0312ccb', true, '0.76.0 (2026.12.31) + AiDiy'],
 +    [
-+      '0.75.0-nightly.20261208.g47337ee16',
++      '0.76.0-nightly.20261230.g4b0312ccb',
 +      false,
-+      '0.75.0-nightly.20261208.g47337ee16',
++      '0.76.0-nightly.20261230.g4b0312ccb',
 +    ],
-+    ['1.2.3+aidiy', true, '1.2.3+aidiy'],
++    ['1.2.3+aidiy', true, '1.2.3 (2026.12.31) + AiDiy'],
++    ['0.76.0', true, '0.76.0 (2026.12.31) + AiDiy'],
 +    ['unknown', true, 'unknown'],
 +  ])('formats %s in AiDiy mode %s as %s', (upstream, aidiy, expected) => {
 +    expect(aidiyDisplayVersion(upstream, aidiy)).toBe(expected);
@@ -671,14 +1563,13 @@ index 00000000..2625e785
 +});
 diff --git a/packages/cli/src/utils/aidiyDisplayVersion.ts b/packages/cli/src/utils/aidiyDisplayVersion.ts
 new file mode 100644
-index 00000000..360a2b40
+index 0000000..df9ae49
 --- /dev/null
 +++ b/packages/cli/src/utils/aidiyDisplayVersion.ts
-@@ -0,0 +1,15 @@
-+/**
-+ * Keep the upstream build identity for Google requests and diagnostics.
-+ * Only the AiDiy launcher's user-facing version gets the AiDiy label.
-+ */
+@@ -0,0 +1,14 @@
++// The release date belongs to the AiDiy label, not the upstream package or API.
++export const AIDIY_DISPLAY_SUFFIX = ' (2026.12.31) + AiDiy';
++
 +export function aidiyDisplayVersion(
 +  upstream: string,
 +  aidiyLaunch = Boolean(process.env['AIDIY_GEMINI_ROOT']),
@@ -688,5 +1579,82 @@ index 00000000..360a2b40
 +    /^(\d+\.\d+\.\d+)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.exec(
 +      upstream,
 +    )?.[1];
-+  return base ? `${base}+aidiy` : upstream;
++  return base ? base + AIDIY_DISPLAY_SUFFIX : upstream;
 +}
+diff --git a/packages/core/src/telemetry/clearcut-logger/clearcut-logger.ts b/packages/core/src/telemetry/clearcut-logger/clearcut-logger.ts
+index a5896d5..9241156 100644
+--- a/packages/core/src/telemetry/clearcut-logger/clearcut-logger.ts
++++ b/packages/core/src/telemetry/clearcut-logger/clearcut-logger.ts
+@@ -71,6 +71,7 @@ import {
+ import { ASK_USER_TOOL_NAME } from '../../tools/tool-names.js';
+ import { FixedDeque } from 'mnemonist';
+ import { GIT_COMMIT_INFO, CLI_VERSION } from '../../generated/git-commit.js';
++import { aidiyClientVersion } from '../../utils/version.js';
+ import {
+   IDE_DEFINITIONS,
+   detectIdeFromEnv,
+@@ -432,7 +433,7 @@ export class ClearcutLogger {
+       },
+       {
+         gemini_cli_key: EventMetadataKey.GEMINI_CLI_VERSION,
+-        value: CLI_VERSION,
++        value: aidiyClientVersion(CLI_VERSION),
+       },
+       {
+         gemini_cli_key: EventMetadataKey.GEMINI_CLI_GIT_COMMIT_HASH,
+diff --git a/packages/core/src/utils/version.test.ts b/packages/core/src/utils/version.test.ts
+index 94a6f5c..410b25b 100644
+--- a/packages/core/src/utils/version.test.ts
++++ b/packages/core/src/utils/version.test.ts
+@@ -27,6 +27,24 @@ describe('version', () => {
+     process.env = originalEnv;
+   });
+
++  it.each([
++    '0.76.0-nightly.20261230.g4b0312ccb',
++    '0.76.0+aidiy',
++    '0.76.0 (2026.12.31) + AiDiy',
++    '0.76.0',
++  ])('uses only the numeric version for AiDiy requests from %s', async (version) => {
++    process.env['AIDIY_GEMINI_ROOT'] = 'fixture';
++    process.env['CLI_VERSION'] = version;
++    expect(await getVersion()).toBe('0.76.0');
++  });
++
++  it('retains the upstream nightly version outside AiDiy', async () => {
++    delete process.env['AIDIY_GEMINI_ROOT'];
++    const version = '0.76.0-nightly.20261230.g4b0312ccb';
++    process.env['CLI_VERSION'] = version;
++    expect(await getVersion()).toBe(version);
++  });
++
+   it('should return CLI_VERSION from env if set', async () => {
+     process.env['CLI_VERSION'] = '2.0.0';
+     const version = await getVersion();
+diff --git a/packages/core/src/utils/version.ts b/packages/core/src/utils/version.ts
+index 53e8b7d..afa11a2 100644
+--- a/packages/core/src/utils/version.ts
++++ b/packages/core/src/utils/version.ts
+@@ -13,13 +13,21 @@ const __dirname = path.dirname(__filename);
+
+ let versionPromise: Promise<string> | undefined;
+
++/** Keep the upstream nightly identity in the package, not in AiDiy API requests. */
++export function aidiyClientVersion(version: string): string {
++  if (!process.env['AIDIY_GEMINI_ROOT']) return version;
++  return /^(\d+\.\d+\.\d+)(?:[-+ ].*)?$/.exec(version)?.[1] ?? version;
++}
++
+ export function getVersion(): Promise<string> {
+   if (versionPromise) {
+     return versionPromise;
+   }
+   versionPromise = (async () => {
+     const pkgJson = await getPackageJson(__dirname);
+-    return process.env['CLI_VERSION'] || pkgJson?.version || 'unknown';
++    return aidiyClientVersion(
++      process.env['CLI_VERSION'] || pkgJson?.version || 'unknown',
++    );
+   })();
+   return versionPromise;
+ }

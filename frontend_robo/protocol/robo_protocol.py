@@ -173,9 +173,9 @@ def check(value, schema, path=()):
 
 
 class StateBoard:
-    """セッション内の機器間掲示板。1 観測分を検査後にまとめて公開する。"""
+    """セッション内の機器間掲示板。観測は期限付き、設定は次の変更まで保持する。"""
 
-    def __init__(self, schemas, *, valid_ms, clock=monotonic, constants=None):
+    def __init__(self, schemas, *, valid_ms, clock=monotonic, constants=None, settings=None):
         if not schemas or not all(map(name, schemas)) or not identifier(valid_ms):
             raise ValueError("invalid state board")
         for schema in schemas.values():
@@ -190,6 +190,26 @@ class StateBoard:
         self.clock, self.valid_ms = clock, valid_ms
         self.sequence = self.generation = 0
         self.latest = None
+        self._setting_schemas = {}
+        self._settings = {}
+        for source, (schema, initial) in (settings or {}).items():
+            if not name(source) or source in schemas or schema.get("type") != "object":
+                raise ValueError("invalid settings source")
+            _schema(schema, output=True)
+            self._setting_schemas[source] = schema
+            check(initial, schema, (source,))
+            self._settings[source] = decode(encode(initial))
+
+    def set_values(self, source, values):
+        """検証した一組を反映。変更前に取得を始めた観測を新設定と混ぜない。"""
+        check(values, self._setting_schemas[source], (source,))
+        if self._settings[source] != values:
+            self._settings[source] = decode(encode(values))
+            self.clear()
+        return self.read_values(source)
+
+    def read_values(self, source):
+        return decode(encode(self._settings[source]))
 
     def clear(self):
         # 初期化や部品交換より前に開始した処理は、遅れて戻っても公開しない。
@@ -211,7 +231,7 @@ class StateBoard:
         for source, schema in self.schemas.items():
             check(values[source], schema, (source,))
         # JSON 境界でコピーし、入力や他の読者の変更を持ち越さない。サイズ制限も共通。
-        payload = dict(values)
+        payload = {**values, **self._settings}
         for source, fixed in self.constants.items():
             payload[source] = {**payload[source], **fixed}
         data = encode({"更新番号": number, "掲示板": payload})

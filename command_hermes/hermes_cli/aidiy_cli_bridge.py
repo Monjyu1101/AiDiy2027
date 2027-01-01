@@ -15,6 +15,7 @@ PROVIDERS = {"claude-code": "claude_cli", "antigravity-cli": "antigravity_cli", 
 
 def run_cli(root, provider, model, prompt, project, mode, progress, *, effort=None):
     from hermes_cli.aidiy_security import protect
+    from hermes_cli.aidiy_credentials import non_secret_env
 
     prompt = protect(prompt, project)
     root = Path(root)
@@ -36,7 +37,7 @@ def run_cli(root, provider, model, prompt, project, mode, progress, *, effort=No
                str(python), "-B", str(root / "backend_tools/tools_proc/harness_cli.py")]
     process = subprocess.Popen(command, cwd=project, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                stderr=subprocess.DEVNULL, creationflags=flags,
-                               env={**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1"})
+                               env={**non_secret_env(os.environ), "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1"})
     events = queue.Queue(maxsize=64)
     stopped = threading.Event()
 

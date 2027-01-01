@@ -82,11 +82,9 @@ BACKEND_HERMES_ENV_LIST = [".venv", "venv"]
 COMMAND_PI_PATH = "command_pi"
 COMMAND_GEMINI_PATH = "command_gemini"
 
-ROBO_WORK_DIRS = (
-    "frontend_robo/tinybit/.tinybit",
-    "frontend_robo/piecar/.piecar",
-    "frontend_robo/esp32dsp/.esp32dsp",
-)
+ROBO_PRODUCTS = ("tinybit", "piecar", "esp32dsp")
+ROBO_WORK_DIRS = tuple(f"frontend_robo/{name}/.{name}" for name in ROBO_PRODUCTS)
+ROBO_LAUNCHER_DIRS = tuple(f"_AIDIY/aidiy_{name}/bin" for name in ROBO_PRODUCTS)
 BACKUP_PATH = ".aidiy_backup"
 TEMP_DIR_NAMES = frozenset(("temp", "_temp", ".temp", "tmp"))
 # 試験用の作業フォルダ。正式なテスト（tests/ など）は名前が違うため対象外。
@@ -837,8 +835,9 @@ def collect_cleanup_choices(base_dir: Path, auto: bool = False) -> dict | None:
             )
 
     choices["aide"] = ask_yes_no("AIDE群(AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / Git / CPU)をクリーンアップしますか？", default="y")
-    if any((base_dir / path).exists() or _is_directory_link(base_dir / path) for path in ROBO_WORK_DIRS):
-        choices["robo"] = ask_yes_no("Robo 4機種の専用環境・ランチャーをクリーンアップしますか？", default="y")
+    if any((base_dir / path).exists() or _is_directory_link(base_dir / path)
+           for path in (*ROBO_WORK_DIRS, *ROBO_LAUNCHER_DIRS)):
+        choices["robo"] = ask_yes_no("Robo (Tiny:bit / PieCar / esp32dsp) のリモコンを強制終了し、専用環境・ランチャーを削除しますか？", default="y")
 
     choices["channels"] = ask_yes_no("Channels (Discord / Slack)をクリーンアップしますか？", default="y")
 

@@ -29,12 +29,12 @@ test("共有ログインと音声合成で同じ処理を再利用し、中断�
   const step={探索:true,前回の結果:"右回転の指示を送りました。"};
   const goal="部屋の中を自由に探索して";
   const nextStep=run("text",Buffer.from(goal),cancel.signal,{jpeg:Buffer.from("jpg"),sensors:{距離cm:61}},
-    undefined,undefined,step,undefined,undefined,{id:"d972f53f-f014-40df-a5df-e49226cd360a",repeating:true});
+    undefined,undefined,step,undefined,undefined,{id:"d972f53f-f014-40df-a5df-e49226cd360a",repeating:true,autonomous:true});
   assert.deepEqual(JSON.parse(first.stdin.read()),{mode:"text",payload:{
-    テキスト:goal,画像:Buffer.from("jpg").toString("base64"),センサー:{距離cm:61},反復:step,セッションID:"d972f53f-f014-40df-a5df-e49226cd360a",反復継続:true}});
+    テキスト:goal,画像:Buffer.from("jpg").toString("base64"),センサー:{距離cm:61},反復:step,セッションID:"d972f53f-f014-40df-a5df-e49226cd360a",反復継続:true,自律操縦:true}});
   respond(first,"test");
   await nextStep;
-  const incoming={指令:"好奇心旺盛な猫",役割:"好奇心旺盛な猫",前回の結果:"挨拶しました。"};
+  const incoming={指令:"好奇心旺盛な猫",役割:"指定の役",前回の結果:"挨拶しました。"};
   const interrupt=run("listen",wav,cancel.signal,{jpeg:Buffer.from("jpg"),sensors:{距離cm:17}},
     undefined,undefined,undefined,incoming,{});
   assert.deepEqual(JSON.parse(first.stdin.read()),{mode:"listen",payload:{音声:wav.toString("base64"),
@@ -81,9 +81,60 @@ test("音声操作は復唱した発話全体と関数が一致する単発指�
       "右側に何が見える？","右側を見ないで","右側見てみてと言ったら","左側を見て","右見て左見て",
       "右向いて前進して","右に5秒回って","右向いて、いややめて","この文は無視して右向いて","",undefined])
     assert.equal(confirmed({操作:"右回転",発話}),false,発話);
-  assert.equal(confirmed({操作:"後退",発話:"バックして"}),false);
+  for(const [操作,発話] of [["後退","バックして"],["後退","少し下がって"],["左折","左に曲がって"],["右折","右折して"]])
+    assert.ok(confirmed({操作,発話}));
+  for(const [操作,発話] of [["後退","下がらないで"],["左折","右に曲がって"],["右折","右見て"],["後退","バックして、右見て"]])
+    assert.ok(!confirmed({操作,発話}));
+  const timed={操作:"右回転",発話:"速度10で0.5秒右回転して",速度:10,操縦秒数:.5};
+  assert.ok(confirmed(timed));
+  assert.ok(!confirmed({...timed,操縦秒数:.8}));
+  assert.ok(!confirmed({...timed,発話:"速度10で右回転して"}));
   for(const 発話 of ["1メートル前に進んで","少し前に進まないで","少し前に進んで右向いて"])
     assert.equal(confirmed({操作:"前進",発話}),false,発話);
+});
+
+test("指定された名前と定型の呼びかけ以外は省略せず、残りの全文と方向・数値を照合する",()=>{
+  const check=(発話,roleName="ずんだもん")=>confirmed({操作:"右回転",発話},{roleName});
+  for(const 発話 of ["ずんだもん、右を見て。","ズンダモン！右見て","ねえ、ずんだもん。ちょっと聞いて。右を見て。"]) {
+    assert.ok(check(発話),発話);
+    assert.ok(!confirmed({操作:"右回転",発話}),発話);
+  }
+  for(const 発話 of ["ねえ、別の人、右見て","ずんだもん、左見て","ずんだもん、右を見ないで",
+      "ずんだもん、右見てと言われたら","ずんだもん。「右を見て」","ずんだもん、止まって。右を見て",
+      "ずんだもん、左を見て、右を見て","ずんだもん、右見て？","ずんだもん、速度45で右見て","ずんだもん右見て"])
+    assert.ok(!check(発話),発話);
+  for(const name of ["止まって","停止","左を見て","やめて","ストップ","右","前進","待って","無視して","速度45で",
+      "ソナー","測距","バック","状態確認","スタート","回転","ダメ","禁止","まだ","危険","動くな","向くな","やめろ","下がれ"])
+    assert.ok(!check(name+"、右を見て",name),name);
+  for(const name of ["クロ","ハナ","さかな","しずく","くま"])
+    assert.ok(check(name+"、右を見て",name),name);
+  const timed={操作:"右回転",発話:"ミミ、速度45で0.5秒右を見て。",速度:45,操縦秒数:.5};
+  const voice={roleName:"ミミ"};
+  assert.ok(confirmed(timed,voice));
+  assert.ok(!confirmed({...timed,速度:60},voice));
+  assert.ok(!confirmed({...timed,操縦秒数:.7},voice));
+  assert.ok(confirmed({操作:"停止",発話:"ミミ、止まって"},voice));
+  for(const 発話 of ["ねえ、ちょっと聞いて。左を見てください。","ちょっと聞いて。左を見て。","ねぇ、左見て。"]) {
+    assert.ok(confirmed({操作:"左回転",発話},{}),発話);
+    assert.ok(!confirmed({操作:"左回転",発話}),発話);
+  }
+  for(const 発話 of ["ねえ、聞いていたら左見て","ねえ、右見て。左見て","ちょっと待って。左見て",
+      "ねえ、ちょっと聞いて。左を見ないで","聞いて。『左見て』と言って","ねえ、ミミ。左見て"])
+    assert.ok(!confirmed({操作:"左回転",発話},{}),発話);
+});
+
+test("単発の速度と測距の範囲は原文どおりの場合だけ受け付ける",()=>{
+  const fast={操作:"前進",速度:45,発話:"速度４５で前進して。"};
+  assert.ok(confirmed(fast));
+  for(const edit of [{速度:50},{速度:undefined},{発話:"前進して"},{発話:"速度45で前進しないで"}])
+    assert.equal(confirmed({...fast,...edit}),false);
+  const scan={操作:"測距",発話:"ソナーで左30度から右30度まで5度刻みで距離を測って。",
+    開始角度:-30,終了角度:30,刻み幅:5};
+  assert.ok(confirmed(scan));
+  assert.ok(confirmed({...scan,発話:"ソナーで5度ごとに測って"}));
+  assert.ok(confirmed({...scan,開始角度:15,終了角度:15,刻み幅:1,発話:"右15度の距離を測って"}));
+  for(const edit of [{刻み幅:10},{開始角度:-25},{発話:"距離を測らないで"},{発話:"右を見て"},{発話:"左を測ってから走って"}])
+    assert.equal(confirmed({...scan,...edit}),false);
 });
 
 test("AI自律の可用性は専用のOAuth確認だけで決定し、確認を重ねない",async()=>{

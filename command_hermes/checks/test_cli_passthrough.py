@@ -38,27 +38,23 @@ class RecordedInput(io.BytesIO):
 
 class PassthroughTests(unittest.TestCase):
     def test_direct_dispatch_precedes_normal_credentials(self):
-        method = next(node for node in cls.body if isinstance(node, ast.FunctionDef) and node.name == "chat")
-        # Use the real prelude and stop at API routing, before requiring a full agent.
-        end = next(i for i, node in enumerate(method.body)
-                   if isinstance(node, ast.If) and "_ensure_runtime_credentials" in ast.unparse(node.test))
-        probe = ast.FunctionDef(name="route", args=ast.parse("def route(self, message, images=None): pass").body[0].args,
-                                body=method.body[:end + 1], decorator_list=[])
-        definitions = [node for node in tree.body
-                       if (isinstance(node, ast.FunctionDef) and node.name == "provider_entry_is_cli")
-                       or (isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "_AIDIY_CLI_PROVIDERS" for t in node.targets))]
-        route = load_ast([*definitions, probe], {"set_secret_capture_callback": Mock()})["route"]
-        cli = SimpleNamespace(_aidiy_provider_slug="copilot-cli", _secret_capture_callback=Mock(),
-                              _dispatch_aidiy_cli_subprocess=Mock(return_value="delegate"),
-                              _ensure_runtime_credentials=Mock(return_value=False))
-        self.assertEqual(route(cli, "こんにちは"), "delegate")
-        cli._dispatch_aidiy_cli_subprocess.assert_called_once_with("こんにちは", images=None)
-        cli._ensure_runtime_credentials.assert_not_called()
-        for provider in ("openai_chat", "openai_oauth"):
-            cli._aidiy_provider_slug = provider
-            self.assertIsNone(route(cli, "こんにちは"))
-        self.assertEqual(cli._ensure_runtime_credentials.call_count, 2)
-        self.assertEqual(cli._dispatch_aidiy_cli_subprocess.call_count, 1)
+        from cli_main import HermesCLI
+        from hermes_cli.cli_chat_turn_mixin import CLIChatTurnMixin
+
+        cli = HermesCLI.__new__(HermesCLI)
+        cli._aidiy_provider_slug = "copilot-cli"
+        cli._dispatch_aidiy_cli_subprocess = Mock(return_value="delegate")
+        cli._ensure_runtime_credentials = Mock(side_effect=AssertionError("parent credentials"))
+        with patch.object(CLIChatTurnMixin, "chat", return_value="normal") as normal:
+            self.assertEqual(cli.chat("こんにちは"), "delegate")
+            cli._dispatch_aidiy_cli_subprocess.assert_called_once_with("こんにちは", images=None)
+            cli._ensure_runtime_credentials.assert_not_called()
+            normal.assert_not_called()
+            for provider in ("openai_chat", "openai_oauth"):
+                cli._aidiy_provider_slug = provider
+                self.assertEqual(cli.chat("こんにちは"), "normal")
+            self.assertEqual(normal.call_count, 2)
+            self.assertEqual(cli._dispatch_aidiy_cli_subprocess.call_count, 1)
 
     def test_cli_parameter_removed_but_flags_remain(self):
         parser_func = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "_build_arg_parser")

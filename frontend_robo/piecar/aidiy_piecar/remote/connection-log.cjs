@@ -35,11 +35,12 @@ const reasons=new Set([
   "SYNC_REJECTED","PROGRAM_REJECTED","PROTOCOL_REJECTED","LINK_LOST",
 ]);
 const repeatReasons=new Set([
+  "通信復旧待ち","音声停止","再開取消",
   "チェック解除","指令変更","音声指令","停止操作","手動操作","画面操作","画面離脱","切断","接続変更","操縦切替","解析切替","機器休止","初期化",
   "判定失敗","無音","停止判定","実行未確認","実行条件","車体準備中","保護停止","自律操縦待ち","操作権限なし",
   "観測待ちタイムアウト","認証未確認","探索準備待ち","対象外","指令不一致","応答期限切れ","車体応答未確認","確認待ち","処理失敗",
 ]);
-const operations=new Set(["左回転","右回転","前進","停止","状態確認","Codex"]);
+const operations=new Set(["左回転","右回転","前進","後退","左折","右折","停止","状態確認","測距","Codex"]);
 const audioPhases=new Set(["音声認識中","音声指示を確認中","車体を確認中","音声合成中","車体再生"]);
 const duration=ms=>Number.isSafeInteger(ms) && ms>=0 && ms<=120000 ? ms : undefined;
 function failureCode(error) {
@@ -114,18 +115,31 @@ function createConnectionLog({clock=()=>performance.now(),...options}={}) {
       if(event==="判定" && (operations.has(data.操作) || ["無音","対象外","会話","見守り"].includes(data.操作)) &&
           ["音声","テキスト","反復"].includes(data.入力方法)) {
         record("AI判定",{操作:data.操作,入力方法:data.入力方法,所要ms:duration(data.所要ms),
+          ...(["指令不一致","判定対象外","操作と発話の不一致"].includes(data.確認理由) ? {確認理由:data.確認理由} : {}),
+          ...(Number.isInteger(data.指定速度) && data.指定速度>=1 && data.指定速度<=100 ? {指定速度:data.指定速度} : {}),
+          ...(Number.isFinite(data.操縦秒数) && data.操縦秒数>=.5 && data.操縦秒数<=1 ? {操縦秒数:data.操縦秒数} : {}),
+          ...([data.左輪推力,data.右輪推力].every(n=>Number.isFinite(n) && Math.abs(n)<=1) ?
+            {左輪推力:data.左輪推力,右輪推力:data.右輪推力} : {}),
           ...(["high","persistent"].includes(data.推論レベル) ? {推論レベル:data.推論レベル} : {}),
           画像添付:data.画像添付===true,履歴あり:data.履歴あり===true,...(data.途中依頼===true ? {途中依頼:true} : {})});
       }
-      if(event==="音声合成" && typeof data.受理==="boolean") record(event,{受理:data.受理});
+      if(["音声合成","探索のひとこと"].includes(event) && typeof data.受理==="boolean") record(event,{受理:data.受理});
+      if(event==="測距結果" && Number.isInteger(data.測距点数) && data.測距点数>=1 && data.測距点数<=19 &&
+          Number.isInteger(data.有効点数) && data.有効点数>=0 && data.有効点数<=data.測距点数)
+        record(event,{測距点数:data.測距点数,有効点数:data.有効点数});
       if(event==="表情" && typeof data.受理==="boolean" && typeof data.表情==="string" &&
          /^[⭕Xxー➡⬅⬆⬇v^><]{2}$/u.test(data.表情)) record(event,{表情:data.表情,受理:data.受理});
       if(event==="操作結果" && operations.has(data.操作) && typeof data.確認済み==="boolean")
         record("AI操作結果",{操作:data.操作,確認済み:data.確認済み,理由:repeatReasons.has(data.理由)?data.理由:undefined});
       if(event==="車体応答" && ["停止","前進","後退","左回転","右回転","左折","右折"].includes(data.方向))
-        record("AI操縦応答",{方向:data.方向});
+        record("AI操縦応答",{方向:data.方向,
+          ...(typeof data.車輪有効==="boolean" ? {車輪有効:data.車輪有効} : {}),
+          ...([data.左輪,data.右輪].every(n=>Number.isFinite(n) && Math.abs(n)<=100) ?
+            {左輪出力率:data.左輪,右輪出力率:data.右輪} : {})});
       const n=data.番号;
       if(Number.isInteger(n) && n>0 && n<=0xffffffff) {
+        if(event==="音声割込" && Number.isInteger(data.音声番号) && data.音声番号>0 && data.音声番号<=0xffffffff)
+          record(event,{発話番号:n,音声番号:data.音声番号,音声ms:duration(data.音声ms),送信後ms:duration(data.送信後ms)});
         if((event==="音声解析開始" || event==="短音除外") && data.送信先==="OpenAI")
           record(event,{発話番号:n,送信先:data.送信先,音声ms:duration(data.音声ms),...(data.途中依頼===true ? {途中依頼:true} : {})});
         if(event==="音声解析終了" && ["応答なし","処理失敗","次の発話"].includes(data.理由))
@@ -135,7 +149,9 @@ function createConnectionLog({clock=()=>performance.now(),...options}={}) {
       }
       if(event==="反復継続" && typeof data.有効==="boolean") record(event,{有効:data.有効});
       if(event==="反復開始") record(event);
-      if(event==="反復依頼" && ["左回転","右回転","前進","状態確認","Codex","会話","見守り"].includes(data.操作))
+      if(["反復再観測","反復保留"].includes(event) && repeatReasons.has(data.理由)) record(event,{理由:data.理由});
+      if(event==="反復割込" && operations.has(data.操作)) record(event,{操作:data.操作});
+      if(event==="反復依頼" && (operations.has(data.操作) || ["会話","見守り"].includes(data.操作)))
         record(event,{操作:data.操作});
       if(event==="反復待機") record(event,{理由:repeatReasons.has(data.理由)?data.理由:"詳細不明"});
     }

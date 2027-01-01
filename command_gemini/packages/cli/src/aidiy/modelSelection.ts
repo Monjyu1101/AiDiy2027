@@ -47,8 +47,10 @@ export async function selectAiDiyModel(config: Config, value: string, persist: b
     throw new Error('この Gemini モデルでは指定したエフォートを使用できません。');
   }
   await new Promise<void>((resolve, reject) => {
-    send({type: 'aidiy-gemini-switch-model', model: argument, persist}, error =>
-      error ? reject(error) : resolve());
+    send(
+      { type: 'aidiy-gemini-switch-model', model: argument, persist },
+      (error: Error | null) => (error ? reject(error) : resolve()),
+    );
   });
   await runExitCleanup();
   process.exit(79);

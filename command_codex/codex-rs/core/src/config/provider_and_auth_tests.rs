@@ -26,6 +26,33 @@ use pretty_assertions::assert_eq;
 use tempfile::TempDir;
 use tempfile::tempdir;
 
+// AiDiy: requesting a section directly must enforce the same policy as switching mid-thread.
+#[test]
+fn aidiy_provider_respects_managed_selection_and_definition() {
+    let provider = built_in_model_providers(None)
+        .remove(OPENAI_PROVIDER_ID)
+        .unwrap();
+    let mut requirements = ConfigRequirementsToml::default();
+    let id = "local_chat";
+    assert!(check_aidiy_provider(&requirements, id, &provider).is_ok());
+
+    requirements.model_provider = Some(OPENAI_PROVIDER_ID.into());
+    assert!(check_aidiy_provider(&requirements, id, &provider).is_err());
+    requirements.model_provider = None;
+    requirements.allowed_model_providers = Some(vec![OPENAI_PROVIDER_ID.into()]);
+    assert!(check_aidiy_provider(&requirements, id, &provider).is_err());
+    assert!(check_aidiy_provider(&requirements, OPENAI_PROVIDER_ID, &provider).is_ok());
+
+    requirements.allowed_model_providers = Some(vec![id.into()]);
+    requirements.model_providers = Some(HashMap::from([(id.into(), provider.clone())]));
+    assert!(check_aidiy_provider(&requirements, id, &provider).is_ok());
+    let mut redirected = provider;
+    redirected.aidiy_local_catalog = true;
+    assert!(check_aidiy_provider(&requirements, id, &redirected).is_ok());
+    redirected.base_url = Some("http://127.0.0.1:1".into());
+    assert!(check_aidiy_provider(&requirements, id, &redirected).is_err());
+}
+
 #[tokio::test]
 async fn managed_runtime_mode_pins_defaults_and_rejects_overrides() -> anyhow::Result<()> {
     for (name, mode) in [
@@ -74,7 +101,8 @@ async fn managed_runtime_mode_pins_defaults_and_rejects_overrides() -> anyhow::R
             validate_feature_requirements_for_config_toml(
                 &configured,
                 &ConfigToml::default(),
-                Some(&requirements)
+                Some(&requirements),
+                FeaturePolicy::default(),
             )
             .is_err()
         );
@@ -521,6 +549,7 @@ async fn chatgpt_backend_url_defaults_follow_captured_auth() -> std::io::Result<
             .await?;
         let raw_url = configured_url.unwrap_or(DEFAULT_CHATGPT_BASE_URL);
         let raw_auth_config = config.auth_config();
+        assert_eq!(raw_auth_config.chatgpt_base_url.as_deref(), configured_url);
         assert_eq!(
             config.chatgpt_base_url_is_explicit,
             configured_url.is_some()

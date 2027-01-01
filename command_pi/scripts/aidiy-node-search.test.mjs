@@ -140,6 +140,24 @@ test("find: exact/overflow limits and extension operations", async () => {
 	assert.equal(text(await custom.execute("check", { pattern: "*" })), "remote.txt");
 });
 
+test("find and grep: literal @ and Unicode spaces take precedence, including in file URLs", async () => {
+	const dir = await fixture("literal-path", {
+		"@会議　メモ/原本.txt": "一致",
+		"@会議 メモ/別名.txt": "一致",
+		"会議　メモ/同名.txt": "一致",
+		"記録 一覧/候補.txt": "一致",
+	});
+	for (const [input, name] of [
+		["@会議　メモ", "原本.txt"],
+		[pathToFileURL(path.join(dir, "@会議　メモ")).href, "原本.txt"],
+		["@会議 メモ", "別名.txt"],
+		["記録　一覧", "候補.txt"],
+	]) {
+		assert.equal(text(await find(dir, { path: input, pattern: "*.txt" })), name);
+		assert.equal(text(await grep(dir, { path: input, pattern: "一致" })), name + ":1: 一致");
+	}
+});
+
 test("search: missing paths, pre-abort and running regex cancellation", async () => {
 	const dir = await fixture("abort", { "slow.txt": "a".repeat(100_000) + "!" });
 	await assert.rejects(find(dir, { pattern: "*", path: "missing" }), /Path not found/);
@@ -160,7 +178,36 @@ test("completion: recursive matches, ignored directories, spaces and no fd argum
 	const result = await provider.getSuggestions(["@needle"], 0, 7, { signal: new AbortController().signal });
 	assert.equal(result.items.length, 1);
 	assert.equal(result.items[0].value, '@"src/needle file.txt"');
+	assert.equal(result.items[0].trigger, "@");
 	assert.equal(await provider.getSuggestions(["@needle"], 0, 7, { signal: AbortSignal.abort() }), null);
+});
+
+test("completion: hyphens and an empty @ query are file searches; ! stays a literal path", async () => {
+	const dir = await fixture("completion-literals", {
+		"-test": "", "src/-config.ts": "", "-u": "", "--no-ignore": "", "!date": "", "@types/index.ts": "",
+	});
+	const provider = new CombinedAutocompleteProvider([], dir);
+	const suggestions = async (line) => {
+		const result = await provider.getSuggestions([line], 0, line.length, { signal: new AbortController().signal });
+		return result?.items.map((item) => item.value);
+	};
+	for (const [line, value] of [
+		["@-test", "@-test"], ["@src/-config", "@src/-config.ts"], ["@-u", "@-u"],
+		["@--no-ignore", "@--no-ignore"], ["@!", "@./!date"], ["@types", "@@types/"],
+	]) {
+		assert.ok((await suggestions(line))?.includes(value), line);
+	}
+	assert.ok((await suggestions("@"))?.includes("@-test"));
+});
+
+test("completion: a file at the filesystem root cannot turn into a slash command", async (t) => {
+	const dir = await fixture("completion-root", { export: "" });
+	const provider = new CombinedAutocompleteProvider([], dir);
+	// Only the directory being walked is virtual. Keep the real absolute query, display path and quoting.
+	const resolveQuery = provider.resolveScopedFuzzyQuery.bind(provider);
+	t.mock.method(provider, "resolveScopedFuzzyQuery", (query) => ({ ...resolveQuery(query), baseDir: dir }));
+	const result = await provider.getSuggestions(["@/ex"], 0, 4, { signal: new AbortController().signal });
+	assert.deepEqual(result?.items.map((item) => item.value), ['@"/export"']);
 });
 
 test("completion: following a directory symlink cannot recurse forever", async () => {

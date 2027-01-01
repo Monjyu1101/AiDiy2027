@@ -1,0 +1,2 @@
+# git apply が差分の改行を変更しないよう、Windows のチェックアウトも LF にする。
+*.patch text eol=lf

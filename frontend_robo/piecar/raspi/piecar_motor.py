@@ -3,7 +3,7 @@ import asyncio
 from contextlib import ExitStack, contextmanager
 from time import monotonic
 
-from piecar_control import MAX_PWM_PERCENT
+from piecar_control import MAX_PWM_PERCENT, MAX_TURN_ANGLE
 
 
 # BT と Wi-Fi の固定側で共有。OS 起動時だけ、最低速で左回転・停止・右回転・停止。
@@ -68,7 +68,7 @@ class SonarPan:
     def start(self, angle, *, follow=False):
         # 操縦から次の操縦への切替時だけ、移動中の指令角を変更できる。
         redirect = follow and self.following
-        if (type(angle) is not int or not -45 <= angle <= 45
+        if (type(angle) is not int or abs(angle) > MAX_TURN_ANGLE
                 or not redirect and (self.moving or self.angle is None and angle != 0)):
             raise ValueError("測距サーボの角度または状態が不正です")
         self.following, self.return_at = follow, None

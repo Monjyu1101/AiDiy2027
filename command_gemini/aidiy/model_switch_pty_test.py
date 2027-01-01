@@ -89,6 +89,11 @@ export async function createPiRuntime() {{
                 opening = child.before
                 # In particular don't emit the half-line block fill on the input prompt.
                 self.assertNotRegex(opening, r"[▀▄]{16,}")
+                package = BASE / "command_gemini/package.json"
+                version = json.loads(package.read_text(encoding="utf-8"))["version"]
+                submit("/about")
+                expect_terminal("CLI Version")
+                expect_terminal(version.split("-", 1)[0] + " (2026.12.31) + AiDiy")
                 submit("/model")
                 child.expect("Select Model")
                 child.expect("claude_chat/target-fixture")

@@ -39,7 +39,10 @@ class Card(unittest.TestCase):
         self.original = (b"console=serial0,115200 console=tty1 root=PARTUUID=abcd0123-02 "
                          b"rootfstype=ext4 fsck.repair=yes rootwait\n")
         (self.boot / "cmdline.txt").write_bytes(self.original)
-        (self.pc / "piecar.json").write_text(
+        profile = Path(folder.name).resolve() / "_AIDIY/aidiy_piecar/piecar_wifi.json"
+        profile.parent.mkdir(parents=True)
+        self.enterContext(patch.object(card, "PROFILE", profile))
+        profile.write_text(
             '{"name":"AiDiy PieCar Wi-Fi","address":"172.31.250.1","port":18473,'
             '"certificate":"piecar-wifi-cert.pem","tokenFile":"piecar-wifi-token.txt"}', encoding="utf-8")
 
@@ -52,6 +55,14 @@ class Card(unittest.TestCase):
             self.assertNotIn(b"\r", file.read_bytes())
         for file in folder.glob("*.py"):
             compile(file.read_bytes(), file.name, "exec")
+
+    def test_connection_settings_are_separate_from_fresh_pc_credentials(self):
+        pc = self.pc / ".aidiy/frontend_robo"
+        self.assertFalse(pc.exists())
+        identity = card.pc_identity(pc, False)
+        self.assertEqual(identity, {"piecar_wifi.json": card.PROFILE.read_bytes()})
+        self.assertEqual(list(pc.iterdir()), [])
+        self.assertEqual(list(card.PROFILE.parent.iterdir()), [card.PROFILE])
 
     def test_refresh_radio_is_opt_in_and_checks_registered_card_before_merging(self):
         from unittest.mock import patch
@@ -150,7 +161,6 @@ class Card(unittest.TestCase):
         self.assertNotIn(b"p2p_oper_channel", settings)
         pc2 = self.pc.parent / "pc2"
         pc2.mkdir()
-        (pc2 / card.PROFILE).write_bytes((self.pc / card.PROFILE).read_bytes())
         other = {"02:aa:bb:cc:dd:11"}
         with self.assertRaises(ValueError):
             card.add_pc(self.boot, pc2, other)

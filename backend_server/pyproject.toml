@@ -19,6 +19,8 @@ dependencies = [
     "requests",
     "httpx",
     "PyYAML",
+    # AIチャット_openai が command_hermes の共有 OAuth とモデル一覧を直接読み込む。
+    "ruamel.yaml==0.18.16",
     "sqlalchemy",
     "uvicorn[standard]",
     "speechrecognition",

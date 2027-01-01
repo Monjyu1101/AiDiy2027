@@ -1004,10 +1004,6 @@
     "new": "command_codex/codex-rs/core/tests/suite/snapshots/vision_resume_omitted_image.snap"
   },
   {
-    "old": "command_codex/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__restored_history_prewarm__warmup_includes_interrupted_image_and_generation_adds_injected_image.snap",
-    "new": "command_codex/codex-rs/core/tests/suite/snapshots/warmup_interrupted_image.snap"
-  },
-  {
     "old": "command_codex/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__retained_tool_outputs__retained_tool_output_retention_disabled.snap",
     "new": "command_codex/codex-rs/core/tests/suite/snapshots/retained_tool_output_retention_disabled.snap"
   },
@@ -1758,10 +1754,6 @@
   {
     "old": "command_codex/codex-rs/tui/src/app/snapshots/codex_tui__app__sidebar_subagents__status__tests__watch_only_subagent.snap",
     "new": "command_codex/codex-rs/tui/src/app/snapshots/watch_only_subagent.snap"
-  },
-  {
-    "old": "command_codex/codex-rs/tui/src/app/snapshots/codex_tui__app__startup_warnings__tests__nfs_migration_warning.snap",
-    "new": "command_codex/codex-rs/tui/src/app/snapshots/nfs_migration_warning.snap"
   },
   {
     "old": "command_codex/codex-rs/tui/src/app/snapshots/codex_tui__app__statusline_picker__tests__discovery_batch_keeps_the_highlight.snap",
@@ -3044,10 +3036,6 @@
     "new": "command_codex/codex-rs/tui/src/bottom_pane/snapshots/effort_status_line_transition_frames.snap"
   },
   {
-    "old": "command_codex/codex-rs/tui/src/bottom_pane/snapshots/codex_tui__bottom_pane__experimental_features_view__tests__experimental_features_analytics_plan_history.snap",
-    "new": "command_codex/codex-rs/tui/src/bottom_pane/snapshots/experimental_features_analytics_plan_history.snap"
-  },
-  {
     "old": "command_codex/codex-rs/tui/src/bottom_pane/snapshots/codex_tui__bottom_pane__experimental_features_view__tests__experimental_features_changed_default.snap",
     "new": "command_codex/codex-rs/tui/src/bottom_pane/snapshots/experimental_features_changed_default.snap"
   },
@@ -3078,14 +3066,6 @@
   {
     "old": "command_codex/codex-rs/tui/src/bottom_pane/snapshots/codex_tui__bottom_pane__experimental_features_view__tests__experimental_features_server_discovery.snap",
     "new": "command_codex/codex-rs/tui/src/bottom_pane/snapshots/experimental_features_server_discovery.snap"
-  },
-  {
-    "old": "command_codex/codex-rs/tui/src/bottom_pane/snapshots/codex_tui__bottom_pane__experimental_features_view__tests__experimental_features_tui_extensions_statusline.snap",
-    "new": "command_codex/codex-rs/tui/src/bottom_pane/snapshots/experimental_features_tui_extensions_statusline.snap"
-  },
-  {
-    "old": "command_codex/codex-rs/tui/src/bottom_pane/snapshots/codex_tui__bottom_pane__experimental_features_view__tests__experimental_features_tui_multi_backend.snap",
-    "new": "command_codex/codex-rs/tui/src/bottom_pane/snapshots/experimental_features_tui_multi_backend.snap"
   },
   {
     "old": "command_codex/codex-rs/tui/src/bottom_pane/snapshots/codex_tui__bottom_pane__experimental_features_view__tests__experimental_features_unavailable.snap",
@@ -6464,10 +6444,6 @@
     "new": "command_codex/codex-rs/tui/src/snapshots/agents_overview_resume_error.snap"
   },
   {
-    "old": "command_codex/codex-rs/tui/src/snapshots/codex_tui__app__agents_overview__tests__agents_overview_reviewer_conflict.snap",
-    "new": "command_codex/codex-rs/tui/src/snapshots/agents_overview_reviewer_conflict.snap"
-  },
-  {
     "old": "command_codex/codex-rs/tui/src/snapshots/codex_tui__app__agents_overview__tests__agents_overview_worktree_grouping.snap",
     "new": "command_codex/codex-rs/tui/src/snapshots/agents_overview_worktree_grouping.snap"
   },
@@ -7108,10 +7084,6 @@
     "new": "command_codex/codex-rs/tui/src/snapshots/startup_draft_safe_chord_guide.snap"
   },
   {
-    "old": "command_codex/codex-rs/tui/src/snapshots/codex_tui__startup_draft__tests__terminal_app_ssh_startup.snap",
-    "new": "command_codex/codex-rs/tui/src/snapshots/terminal_app_ssh_startup.snap"
-  },
-  {
     "old": "command_codex/codex-rs/tui/src/snapshots/codex_tui__startup_hooks_review__tests__startup_hooks_picker_progress_40.snap",
     "new": "command_codex/codex-rs/tui/src/snapshots/startup_hooks_picker_progress_40.snap"
   },
@@ -7698,5 +7670,253 @@
   {
     "old": "command_codex/codex-rs/tui/tests/suite/snapshots/all__suite__focus_palette__sixel_geometry__late_sixel_geometry.snap",
     "new": "command_codex/codex-rs/tui/tests/suite/snapshots/late_sixel_geometry.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/core/tests/suite/snapshots/all__suite__rmcp_client__mixed_mcp_output_structured_only.snap",
+    "new": "command_codex/codex-rs/core/tests/suite/snapshots/mixed_mcp_output_structured_only.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/core/tests/suite/snapshots/all__suite__rmcp_client__mixed_mcp_output_with_media.snap",
+    "new": "command_codex/codex-rs/core/tests/suite/snapshots/mixed_mcp_output_with_media.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_async_compaction_with_framed_suffix.snap",
+    "new": "command_codex/codex-rs/core/tests/suite/snapshots/astra_async_compaction_with_framed_suffix.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_host_read_control.snap",
+    "new": "command_codex/codex-rs/core/tests/suite/snapshots/astra_plugin_policy_host_read_control.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__astra_plugin_policy_host_read_pathless.snap",
+    "new": "command_codex/codex-rs/core/tests/suite/snapshots/astra_plugin_policy_host_read_pathless.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__code_mode_all_tools__code_mode_shell_output_limit_description.snap",
+    "new": "command_codex/codex-rs/core/tests/suite/snapshots/code_mode_shell_output_limit_description.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__dynamic_tools__direct_tools_move_to_deferred_discovery.snap",
+    "new": "command_codex/codex-rs/core/tests/suite/snapshots/direct_tools_move_to_deferred_discovery.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__dynamic_tools__isolated_dynamic_tools.snap",
+    "new": "command_codex/codex-rs/core/tests/suite/snapshots/isolated_dynamic_tools.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__frozen_cloud_skills__deferred_skill_tools_in_code_mode.snap",
+    "new": "command_codex/codex-rs/core/tests/suite/snapshots/deferred_skill_tools_in_code_mode.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__guardian_shadow__persistent_shadow.snap",
+    "new": "command_codex/codex-rs/core/tests/suite/snapshots/persistent_shadow.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__restored_history_prewarm__base_continuation_sends_interrupted_and_injected_images.snap",
+    "new": "command_codex/codex-rs/core/tests/suite/snapshots/base_continuation_sends_interrupted_and_injected_images.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__window_skill_catalog_local.snap",
+    "new": "command_codex/codex-rs/core/tests/suite/snapshots/window_skill_catalog_local.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__skill_catalog_dedup__window_skill_catalog_remote.snap",
+    "new": "command_codex/codex-rs/core/tests/suite/snapshots/window_skill_catalog_remote.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/core/tests/suite/snapshots/all__suite__scenarios__web_search__search_model_switch.snap",
+    "new": "command_codex/codex-rs/core/tests/suite/snapshots/search_model_switch.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/ext/history-notes/tests/snapshots/image_model_input__code_mode_can_use_history_without_echoing_it.snap",
+    "new": "command_codex/codex-rs/ext/history-notes/tests/snapshots/code_mode_can_use_history_without_echoing_it.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/ext/skills/src/prompt_catalog/snapshots/codex_skills_extension__prompt_catalog__tests__grouped_skills_with_usage.snap",
+    "new": "command_codex/codex-rs/ext/skills/src/prompt_catalog/snapshots/grouped_skills_with_usage.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/app/snapshots/codex_tui__app__agents_overview__tests__overview_vim_open_hint.snap",
+    "new": "command_codex/codex-rs/tui/src/app/snapshots/overview_vim_open_hint.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/app/snapshots/codex_tui__app__model_welcome__tests__welcome_while_drafting.snap",
+    "new": "command_codex/codex-rs/tui/src/app/snapshots/welcome_while_drafting.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__active_reconnect__reconnect_discard_confirmation.snap",
+    "new": "command_codex/codex-rs/tui/src/app/tests/snapshots/reconnect_discard_confirmation.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__background_task_defaults_tests__command_center_changed_worktree_source.snap",
+    "new": "command_codex/codex-rs/tui/src/app/tests/snapshots/command_center_changed_worktree_source.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__background_task_defaults_tests__command_center_invalid_worktree_source.snap",
+    "new": "command_codex/codex-rs/tui/src/app/tests/snapshots/command_center_invalid_worktree_source.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__cloud_feedback__consent.snap",
+    "new": "command_codex/codex-rs/tui/src/app/tests/snapshots/consent.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__cloud_feedback__receipt.snap",
+    "new": "command_codex/codex-rs/tui/src/app/tests/snapshots/receipt.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__key_chords__conversation_only_chord.snap",
+    "new": "command_codex/codex-rs/tui/src/app/tests/snapshots/conversation_only_chord.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__startup__late_startup_palette_refreshes_only_automatic_theme.snap",
+    "new": "command_codex/codex-rs/tui/src/app/tests/snapshots/late_startup_palette_refreshes_only_automatic_theme.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/app/tests/snapshots/codex_tui__app__tests__startup_frame_tests__getting_started_disappears_on_first_submission.snap",
+    "new": "command_codex/codex-rs/tui/src/app/tests/snapshots/getting_started_disappears_on_first_submission.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/bottom_pane/chat_composer/snapshots/codex_tui__bottom_pane__chat_composer__slash_argument__tests__mcp_server_picker.snap",
+    "new": "command_codex/codex-rs/tui/src/bottom_pane/chat_composer/snapshots/mcp_server_picker.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/bottom_pane/snapshots/codex_tui__bottom_pane__chat_composer__tests__agents_navigation_vim.snap",
+    "new": "command_codex/codex-rs/tui/src/bottom_pane/snapshots/agents_navigation_vim.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/bottom_pane/snapshots/codex_tui__bottom_pane__feedback_view__tests__feedback_success_employee_cloud.snap",
+    "new": "command_codex/codex-rs/tui/src/bottom_pane/snapshots/feedback_success_employee_cloud.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/bottom_pane/snapshots/codex_tui__bottom_pane__shortcut_overlay__tests__shortcut_keyboard_no_modifier_reporting.snap",
+    "new": "command_codex/codex-rs/tui/src/bottom_pane/snapshots/shortcut_keyboard_no_modifier_reporting.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/bottom_pane/textarea/snapshots/codex_tui__bottom_pane__textarea__wrapping__tests__ambiguous_width_tracks_each_frame_and_the_edited_draft.snap",
+    "new": "command_codex/codex-rs/tui/src/bottom_pane/textarea/snapshots/ambiguous_width_tracks_each_frame_and_the_edited_draft.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/bottom_pane/textarea/snapshots/codex_tui__bottom_pane__textarea__wrapping__tests__masked_rows_follow_measured_cursor_and_wrap_within_the_viewport.snap",
+    "new": "command_codex/codex-rs/tui/src/bottom_pane/textarea/snapshots/masked_rows_follow_measured_cursor_and_wrap_within_the_viewport.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__cloud_feedback_compact_consent.snap",
+    "new": "command_codex/codex-rs/tui/src/chatwidget/snapshots/cloud_feedback_compact_consent.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__daybreak_recourse_switch_model.snap",
+    "new": "command_codex/codex-rs/tui/src/chatwidget/snapshots/daybreak_recourse_switch_model.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__daybreak_refusal_switch_model.snap",
+    "new": "command_codex/codex-rs/tui/src/chatwidget/snapshots/daybreak_refusal_switch_model.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__desktop_cloud_plugin_mention_transcript.snap",
+    "new": "command_codex/codex-rs/tui/src/chatwidget/snapshots/desktop_cloud_plugin_mention_transcript.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__disable_persistent_command.snap",
+    "new": "command_codex/codex-rs/tui/src/chatwidget/snapshots/disable_persistent_command.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__goal_persistent_command.snap",
+    "new": "command_codex/codex-rs/tui/src/chatwidget/snapshots/goal_persistent_command.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__persistent_command.snap",
+    "new": "command_codex/codex-rs/tui/src/chatwidget/snapshots/persistent_command.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__persistent_footer.snap",
+    "new": "command_codex/codex-rs/tui/src/chatwidget/snapshots/persistent_footer.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__persistent_model_picker.snap",
+    "new": "command_codex/codex-rs/tui/src/chatwidget/snapshots/persistent_model_picker.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__replayed_explicit_prompts.snap",
+    "new": "command_codex/codex-rs/tui/src/chatwidget/snapshots/replayed_explicit_prompts.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__usage_command_chatgpt_gateway_menu.snap",
+    "new": "command_codex/codex-rs/tui/src/chatwidget/snapshots/usage_command_chatgpt_gateway_menu.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__usage_command_chatgpt_picker.snap",
+    "new": "command_codex/codex-rs/tui/src/chatwidget/snapshots/usage_command_chatgpt_picker.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__usage_command_gateway_picker.snap",
+    "new": "command_codex/codex-rs/tui/src/chatwidget/snapshots/usage_command_gateway_picker.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__usage_command_gateway_unavailable.snap",
+    "new": "command_codex/codex-rs/tui/src/chatwidget/snapshots/usage_command_gateway_unavailable.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/chatwidget/tests/snapshots/codex_tui__chatwidget__tests__gateway_organization_notice_tests__informational_notice.snap",
+    "new": "command_codex/codex-rs/tui/src/chatwidget/tests/snapshots/informational_notice.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/chatwidget/tests/snapshots/codex_tui__chatwidget__tests__popups_and_settings__plugins_check_failed.snap",
+    "new": "command_codex/codex-rs/tui/src/chatwidget/tests/snapshots/plugins_check_failed.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/recap/snapshots/codex_tui__chatwidget__year_recap__tests__recap_blossom.snap",
+    "new": "command_codex/codex-rs/tui/src/recap/snapshots/recap_blossom.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/recap/snapshots/codex_tui__chatwidget__year_recap__tests__recap_favorite_model.snap",
+    "new": "command_codex/codex-rs/tui/src/recap/snapshots/recap_favorite_model.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/recap/snapshots/codex_tui__chatwidget__year_recap__tests__recap_marine_details.snap",
+    "new": "command_codex/codex-rs/tui/src/recap/snapshots/recap_marine_details.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/recap/snapshots/codex_tui__chatwidget__year_recap__tests__recap_narrow_persistence.snap",
+    "new": "command_codex/codex-rs/tui/src/recap/snapshots/recap_narrow_persistence.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/recap/snapshots/codex_tui__chatwidget__year_recap__tests__recap_player_prompts.snap",
+    "new": "command_codex/codex-rs/tui/src/recap/snapshots/recap_player_prompts.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/recap/snapshots/codex_tui__chatwidget__year_recap__tests__recap_scene_order.snap",
+    "new": "command_codex/codex-rs/tui/src/recap/snapshots/recap_scene_order.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/recap/snapshots/codex_tui__chatwidget__year_recap__tests__recap_work.snap",
+    "new": "command_codex/codex-rs/tui/src/recap/snapshots/recap_work.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/recap/snapshots/codex_tui__chatwidget__year_recap__tests__usage_year_recap.snap",
+    "new": "command_codex/codex-rs/tui/src/recap/snapshots/usage_year_recap.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/recap/snapshots/codex_tui__chatwidget__year_recap__tests__year_recap_invitation.snap",
+    "new": "command_codex/codex-rs/tui/src/recap/snapshots/year_recap_invitation.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/snapshots/codex_tui__markdown_render__markdown_render_tests__reply_colors__markdown_colors_keep_inline_emphasis_across_wrapping.snap",
+    "new": "command_codex/codex-rs/tui/src/snapshots/markdown_colors_keep_inline_emphasis_across_wrapping.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/snapshots/codex_tui__startup_draft__tests__ssh_startup.snap",
+    "new": "command_codex/codex-rs/tui/src/snapshots/ssh_startup.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/status/snapshots/codex_tui__status__tests__status_snapshot_provider_monthly_spend.snap",
+    "new": "command_codex/codex-rs/tui/src/status/snapshots/status_snapshot_provider_monthly_spend.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/style/snapshots/codex_tui__style__contrast__tests__painted_prompts_pair_known_colors_with_each_fill.snap",
+    "new": "command_codex/codex-rs/tui/src/style/snapshots/painted_prompts_pair_known_colors_with_each_fill.snap"
+  },
+  {
+    "old": "command_codex/codex-rs/tui/src/transcript_view/snapshots/codex_tui__transcript_view__markdown_copy_tests__tables__rtl_table_wraps_cells_and_copies_in_markdown_order.snap",
+    "new": "command_codex/codex-rs/tui/src/transcript_view/snapshots/rtl_table_wraps_cells_and_copies_in_markdown_order.snap"
   }
 ]

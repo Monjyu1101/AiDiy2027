@@ -162,6 +162,8 @@ fn streamed_text_and_tool_calls_become_response_events() {
     );
     match events.last() {
         Some(ResponseEvent::Completed {
+            interrupted: false,
+            engine_timing: None,
             response_id,
             token_usage: Some(usage),
             ..

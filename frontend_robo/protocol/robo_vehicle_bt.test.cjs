@@ -91,9 +91,9 @@ test("BT のセンサーは同じ並びで復元し、存在しないセンサ�
     {type:"sample", distance:"--", lines:"--", temperature:-5});
   assert.deepEqual(sample("S,--,-----,***#", 5).sonar, {角度:null, 角度変更中:true, 近接:false});
   assert.deepEqual(sample("S,--,-----,???#", 5).sonar, {角度:null, 角度変更中:false, 近接:false});
-  assert.deepEqual(sample("S,12.00,00-00,-45!#", 5).sonar, {角度:-45, 角度変更中:false, 近接:true});
+  assert.deepEqual(sample("S,12.00,00-00,-30!#", 5).sonar, {角度:-30, 角度変更中:false, 近接:true});
   assert.equal(sample("S,500.00,01,---,-40#", 2).temperature, -40);
-  assert.equal(sample("S,515.00,00000,+45#", 5).sonar.角度, 45);
+  assert.equal(sample("S,515.00,00000,+30#", 5).sonar.角度, 30);
 });
 
 test("旧センサー形式、点数違い、範囲外、壊れたフレームを破棄する", () => {
@@ -103,7 +103,7 @@ test("旧センサー形式、点数違い、範囲外、壊れたフレーム�
     "S,37.00,10000,+00#", "S,37.00,10,---,24#OK#", null]) {
     assert.equal(sample(frame, 2), null, String(frame));
   }
-  for (const frame of ["S,37.00,10,---,24#", "S,515.01,00000,+00#", "S,12.00,00000,-46#",
+  for (const frame of ["S,37.00,10,---,24#", "S,515.01,00000,+00#", "S,12.00,00000,-31#", "S,12.00,00000,+31#", "S,12.00,00000,L31#", "S,12.00,00000,R31#",
     "S,12.00,00000,***#", "S,--,00000,+00!#", "S,100.00,00000,+00!!#"]) {
     assert.equal(sample(frame, 5), null, frame);
   }

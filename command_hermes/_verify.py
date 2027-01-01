@@ -13,12 +13,13 @@
 upstream `hermes-agent` の新版を `command_hermes` へ取り込んだあと、
 取り込み漏れと AiDiy レイヤの再適用漏れを機械的に検出します。
 
-手順の全体は `_AIDIY/knowledge/command_hermes,upstream移植手順.md` を参照。
+手順は同じディレクトリの「再移植の進め方.md」を参照。
+本家の Git 原本との全文照合は「再移植パッチ例/verify.py」で行う。
 
 使い方::
 
     .venv/Scripts/python.exe _verify.py
-    .venv/Scripts/python.exe _verify.py --upstream ../hermes-agent-0.31
+    .venv/Scripts/python.exe _verify.py --upstream ../hermes-agent-1.1.2
     .venv/Scripts/python.exe _verify.py --full      # LLM 疎通まで行う
 
 終了コード: 0 = 全項目 OK / 1 = NG あり
@@ -26,6 +27,9 @@ upstream `hermes-agent` の新版を `command_hermes` へ取り込んだあと�
 
 import argparse
 import json
+import os
+import tempfile
+import tomllib
 import subprocess
 import sys
 from pathlib import Path
@@ -36,63 +40,63 @@ PROJECT_ROOT = THIS_DIR.parent
 # upstream ツリーの探索順（--upstream 未指定時）
 UPSTREAM_GLOBS = ("hermes-agent-*", "hermes_agent-*")
 
-# upstream をそのまま持ち込むディレクトリ。左が upstream 側、右が command_hermes 側。
-MIRRORED_DIRS = [
-    ("agent", "core"),
-    ("tools", "tools"),
-    ("hermes_cli", "hermes_cli"),
-    ("gateway", "gateway"),
-    ("plugins", "plugins"),
-    ("cron", "cron"),
-    ("acp_adapter", "acp_adapter"),
-    ("tui_gateway", "tui_gateway"),
-    ("providers", "providers"),
-    ("skills", "skills"),
-    ("optional-skills", "optional-skills"),
-    ("optional-mcps", "optional-mcps"),
-    ("locales", "locales"),
-    ("native", "native"),
-    ("assets", "assets"),
-    ("scripts", "scripts"),
-]
-
-# 意図的に持ち込まないもの（実行時に参照されないことを確認済み）
-EXCLUDED_DIRS = {
-    "ui-tui", "web", "website", "evals", "tests", "tests-js", "docker", "nix",
-    "docs", "contributors", "mcp-research-data", "datagen-config-examples",
-    "apps", ".github",
-}
-# 同梱しない Web/デスクトップ面と upstream の評価用ツール。
-# ディレクトリ指定は配下を除外し、それ以外の未移植は引き続き検出する。
+# CLI から使う本家モジュールと配布データ。agent とルート直下の Python は AiDiy の配置を使う。
+MIRRORED_DIRS = [(name, "core" if name == "agent" else name) for name in (
+    "agent tools hermes_cli gateway plugins cron acp_adapter tui_gateway providers skills optional-skills "
+    "locales assets scripts persistence pm terminal_backends approval speech session_rules hermes_sdk "
+    "bots hermes_platform browser utils hermes_agent hermes_secret_port plugin-catalog"
+).split()]
+EXCLUDED_DIRS = {"ui-tui", "web", "website", "apps", "evals", "tests", "tests-js", "docker",
+                 "nix", "contributors", "docs", "datagen-config-examples", "mcp-research-data"}
+# Web UI と専用 API、Webapp 移行、本家の自己更新、別配布の pm のロックファイルは使わない。
 EXCLUDED_UPSTREAM_PATHS = {
-    "hermes_cli/web_server.py",
-    "hermes_cli/web_git.py",
-    "hermes_cli/web_deps.py",
-    "hermes_cli/web_models.py",
-    "hermes_cli/web_routers",
     "hermes_cli/dashboard_register.py",
+    "hermes_cli/gateway_migrate_backends_apply.py",
+    "hermes_cli/gateway_migrate_backends_browser.py",
     "hermes_cli/memory_oauth.py",
     "hermes_cli/pty_bridge.py",
-    "hermes_cli/win_pty_bridge.py",
     "hermes_cli/pty_session.py",
+    "hermes_cli/skill_catalog/http.py",
+    "hermes_cli/staged_uploads.py",
     "hermes_cli/subcommands/dashboard.py",
     "hermes_cli/subcommands/gui.py",
+    "hermes_cli/subcommands/uninstall.py",
+    "hermes_cli/subcommands/update.py",
+    "hermes_cli/subcommands/webapp.py",
+    "hermes_cli/web_routers",
+    "hermes_cli/win_pty_bridge.py",
+    "plugins/hermes-achievements/dashboard",
     "plugins/kanban/dashboard",
-    "scripts/benchmark_browser_eval.py",
-    "scripts/LIVETEST_README.md",
-    "scripts/analyze_livetest.py",
-    "scripts/tool_search_livetest.py",
-    "scripts/tool_search_livetest2.py",
-    "scripts/tool_search_livetest_ue.py",
-    "scripts/tool_search_livetest_ue_disc.py",
-    "scripts/tool_search_livetest_ue_hard.py",
-    "scripts/toolperf_abeval",
-    "scripts/capture-cage-terminal.sh",
-    "scripts/profile-tui.py",
+    "pm/uv.lock",
 }
-
-# upstream ルート直下の .py で base/ へ置かないもの（wheel ビルド用ガード）
 EXCLUDED_ROOT_PY = {"cli.py", "setup.py"}
+SCRIPT_PATHS = (
+    "scripts/whatsapp-bridge/",
+    "scripts/discord-voice-doctor.py",
+    "scripts/hermes-gateway",
+    "scripts/hermes-python",
+    "scripts/keystroke_diagnostic.py",
+    "scripts/kill_modal.sh",
+    "scripts/termux/",
+    "scripts/tool_store_pins.py",
+    "scripts/_activation.py",
+    "scripts/activation.sh",
+    "scripts/build_skills_index.py",
+    "scripts/build_model_catalog.py",
+)
+ROOT_FILES = {"cli.py": "cli_main.py", "cli-config.yaml.example": "cli-config.yaml.example",
+              "package.json": "package.json", "LICENSE": "LICENSE", "SOUL.md": "SOUL.md"}
+
+
+def _in_scope(path: str) -> bool:
+    if path.endswith("/AGENTS.md") or path.startswith(("hermes_cli/web_", "hermes_cli/webapp")):
+        return False
+    if path.startswith("scripts/"):
+        return path.startswith(SCRIPT_PATHS)
+    if path.startswith("assets/"):
+        return path == "assets/banner.png"
+    return not any(path == excluded or path.startswith(excluded + "/") for excluded in EXCLUDED_UPSTREAM_PATHS)
+
 
 SKIP_PARTS = {".venv", "__pycache__", "temp", ".git", "node_modules", ".pytest_cache"}
 
@@ -116,38 +120,61 @@ AIDIY_LAYER = {
         "def _model_picker_entry_label",              # ピッカーのタプル対応
         '_os.environ["HERMES_HOME"]',                 # HERMES_HOME 固定
         "def cli_entry",                              # argparse エントリ
+        "def _resolve_aidiy_selection",               # 通常・管理 CLI 共通の選択
+        "readonly._install_readonly_policy",          # --read-only の実行境界
         "class _OneShotStderrProgress",              # one-shot の stderr 進捗
         "from tools.skills_sync import sync_skills",  # バンドルスキル同期
-        "from tools.mcp_tool import discover_mcp_tools",  # MCP discovery
+        "from tools.mcp.manager import discover_mcp_tools",  # MCP discovery
     ],
     "hermes_main.py": [
         'sys.modules["agent"] = _agent_package',
         '_os.environ["HERMES_HOME"]',
     ],
     "base/hermes_constants.py": ["_INSTALL_ROOT = Path(__file__).resolve().parent.parent"],
-    "tools/mcp_tool.py": [
-        "def _load_aidiy_mcp_servers",
-        'str(cfg.get("type", "")).lower() == "sse"',   # バナーの transport 表示
-    ],
-    "hermes_cli/tools_config.py": ["_load_aidiy_mcp_servers"],  # toolset 解決へ合流
-    "tools/daemon_pool.py": ['getattr(self, "_create_worker_context", None)'],
-    "hermes_cli/main.py": ["Node/TypeScript TUI"],
-    "hermes_cli/auth.py": ["device_url_with_code"],
-    "hermes_cli/banner.py": [
-        "AiDiy branding", 'base = f"AiDiy Hermes v',
-        "_has_aidiy_mcp",                             # バナーの MCP セクション
-    ],
-    "hermes_cli/_startup_fast.py": ['print(f"AiDiy Hermes v'],
+    "base/hermes_bootstrap.py": ["_root = Path(__file__).resolve().parent.parent"],
+    "hermes_cli/aidiy_mcp.py": ["def _load_aidiy_mcp_servers", "AiDiy_mcp.json", '"transport": "sse"',
+                                "async def refused_local_servers"],
+    "tools/mcp/transport.py": ["merged_servers(", "_aidiy_shared"],
+    "tools/mcp/manager.py": ["await refused_local_servers("],
+    "tools/toolsets.py": ["merged_servers("],
+    "core/daemon_pool.py": ['getattr(self, "_create_worker_context", None)'],
+    "hermes_cli/main.py": ["Node/TypeScript TUI", "_resolve_aidiy_selection"],
+    "hermes_cli/auth.py": ["_shared_read_codex_tokens", "_read_grok_oauth_tokens"],
+    "hermes_cli/auth_codex.py": ["device_url_with_code", "HERMES_NO_BROWSER"],
+    "hermes_cli/runtime_provider.py": ["hermes_cli.aidiy_credentials"],
+    "hermes_cli/aidiy_session_store.py": ["class AiDiySessionStore(SurfaceLabelReader)", "def previous_route"],
+    "hermes_cli/cli_init_mixin.py": ["AiDiySessionStore()"],
+    "hermes_cli/cli_agent_setup_mixin.py": ["from cli import AIAgent", "reasoning_for_model(", "AiDiySessionStore()"],
+    "hermes_cli/aidiy_cli_bridge.py": ["protect(prompt, project)", "non_secret_env(", "harness_cli.py"],
+    "core/chat_completion_helpers.py": ["redact_values", "redact_tool_descriptions"],
+    "core/auxiliary_client.py": ["redact_values", "wire_api_key"],
+    "core/agent_runtime_helpers.py": ["wire_api_key"],
+    "core/codex_runtime.py": ["approval_bypass_callback=is_approval_bypass_active"],
+    "prediction_main.py": ["_readonly_dispatch", "tools.builtin.files.extract"],
+    "hermes_cli/banner.py": ["AiDiy branding", 'return f"AiDiy Hermes {AIDIY_DISPLAY_VERSION}"', "merged_servers("],
+    "hermes_cli/_startup_fast.py": ["print(AIDIY_DISPLAY_VERSION)", 'print(f"AiDiy Hermes {AIDIY_DISPLAY_VERSION}")'],
     "hermes_cli/_parser.py": ["AiDiy Python TUI build"],
-    "acp_adapter/server.py": ['return f"AiDiy Hermes v'],
+    "acp_adapter/entry.py": ["print(AIDIY_DISPLAY_VERSION)"],
+    "acp_adapter/gateway_server.py": ['name="aidiy_hermes", version=__version__'],
 }
 
-# AiDiy 専用ファイル（upstream には対応物が無い）
+# 上流の同梱対象とは別に AiDiy 側で維持する実装・資産と回帰試験。
 AIDIY_OWNED = [
     "_setup.py", "_start.py", "_cleanup.py", "_verify.py",
-    "hermes_main.py", "aidiy_hermes_exec.bat", "aidiy_hermes_logo.txt",
-    "AGENTS.md", "NOTICE.md", "pyproject.toml", "base/__init__.py",
-    "hermes_cli/profile_model.py",
+    "hermes_main.py", "prediction_main.py", "aidiy_hermes_exec.bat", "aidiy_hermes_logo.txt",
+    "assets/AiDiy_hermes.png", "assets/AiDiy_hermes.svg",
+    "AGENTS.md", "NOTICE.md", "pyproject.toml", "install-stamp.json", "base/__init__.py",
+    "hermes_cli/profile_model.py", "hermes_cli/aidiy_model_catalog.py", "hermes_cli/aidiy_model_preferences.py",
+    "hermes_cli/aidiy_credentials.py", "hermes_cli/aidiy_security.py", "hermes_cli/aidiy_cli_bridge.py",
+    "hermes_cli/aidiy_mcp.py", "hermes_cli/aidiy_mcp_catalog_picker.py", "hermes_cli/mcp_catalog.py",
+    "hermes_cli/aidiy_session_store.py", "base/mcp_serve.py",
+    "checks/test_mcp_roundtrip.py", "checks/test_shared_oauth.py",
+    "checks/test_cli_offline.py", "checks/test_aidiy_credentials.py", "checks/test_aidiy_model_catalog.py",
+    "checks/test_cli_passthrough.py", "checks/test_cli_distribution.py", "checks/test_current_model_defaults.py",
+    "checks/test_gemini_tts_38.py", "checks/test_grok_oauth_rename.py", "checks/test_meta_harness_mode.py",
+    "checks/test_model_effort_wire.py", "checks/test_prompt_enter.py", "checks/test_status_model_label.py",
+    "checks/test_transport_body_limits.py", "checks/test_upstream_selective.py",
+    "checks/test_usage_pricing_current_models.py", "checks/test_yolo_deletion.py", "checks/node-body-limits.test.mjs",
 ]
 
 
@@ -218,18 +245,25 @@ def find_upstream(explicit: str | None) -> Path | None:
 def check_coverage(upstream: Path) -> None:
     head(f"1. upstream との網羅性  ({upstream.name})")
 
+    if not (upstream / "cli.py").is_file() or not (upstream / "agent").is_dir():
+        ng("比較元に cli.py または agent/ がありません")
+        return
+    if (upstream / ".git").exists():
+        ref = subprocess.run(["git", "-C", str(upstream), "rev-parse", "HEAD"], text=True,
+                             encoding="utf-8", capture_output=True, timeout=30)
+        stamp = json.loads((THIS_DIR / "install-stamp.json").read_text(encoding="utf-8"))
+        if ref.returncode or ref.stdout.strip() != stamp.get("commit"):
+            ng("比較元のコミットが install-stamp.json と一致しません")
+        else:
+            ok(f"対象コミット {ref.stdout.strip()}")
+    for src, dest in ROOT_FILES.items():
+        if not (upstream / src).is_file() or not (THIS_DIR / dest).is_file():
+            ng(f"対応ファイルが不足しています {src} → {dest}")
     for up_name, ch_name in MIRRORED_DIRS:
-        u = {
-            name for name in _rel_files(upstream / up_name)
-            if not any(
-                f"{up_name}/{name}" == excluded
-                or f"{up_name}/{name}".startswith(excluded + "/")
-                for excluded in EXCLUDED_UPSTREAM_PATHS
-            )
-        }
+        u = {name for name in _rel_files(upstream / up_name) if _in_scope(f"{up_name}/{name}")}
         c = _rel_files(THIS_DIR / ch_name)
         if not u:
-            info(f"{up_name}: upstream に存在しない（スキップ）")
+            ng(f"{up_name} は比較元に必要です")
             continue
         missing = u - c
         if missing:
@@ -254,7 +288,7 @@ def check_coverage(upstream: Path) -> None:
     known = {n for n, _ in MIRRORED_DIRS} | EXCLUDED_DIRS
     new_dirs = [
         d.name for d in upstream.iterdir()
-        if d.is_dir() and not d.name.startswith(".") and d.name not in known
+        if d.is_dir() and not d.name.startswith(".") and d.name not in known and d.name not in SKIP_PARTS
     ]
     if new_dirs:
         warn(f"upstream に未分類のディレクトリ: {new_dirs}")
@@ -270,6 +304,16 @@ def check_coverage(upstream: Path) -> None:
 def check_aidiy_layer() -> None:
     head("2. AiDiy レイヤの再適用")
 
+    try:
+        data = json.loads((THIS_DIR / "install-stamp.json").read_text(encoding="utf-8"))
+        version = tomllib.loads((THIS_DIR / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+        if (data["baseVersion"] != version or data["displayVersion"] != version + " (2026.12.31) + AiDiy"
+                or data["updateMechanism"] != "external" or len(data["commit"]) != 40):
+            ng("移植元・表示版・更新方法の情報が一致しません")
+        else:
+            ok(f"配布版 {data['displayVersion']}")
+    except (KeyError, ValueError, OSError) as exc:
+        ng(f"配布元情報を読み取れません {exc}")
     for rel, markers in AIDIY_LAYER.items():
         path = THIS_DIR / rel
         if not path.is_file():
@@ -311,12 +355,18 @@ root = Path(r"%ROOT%")
 sys.path.insert(0, str(root / "base")); sys.path.insert(0, str(root))
 import core as _c; sys.modules["agent"] = _c
 mods = []
-for d, pkg in (("core", "agent"), ("tools", "tools"), ("hermes_cli", "hermes_cli")):
+for d, pkg in (
+    ("core", "agent"), ("tools", "tools"), ("hermes_cli", "hermes_cli"),
+    ("persistence", "persistence"), ("approval", "approval"), ("terminal_backends", "terminal_backends"),
+    ("speech", "speech"), ("speech/synthesis", "speech.synthesis"), ("tools/mcp", "tools.mcp"),
+    ("core/credential_pool", "agent.credential_pool"), ("session_rules", "session_rules"),
+    ("utils", "utils"), ("hermes_agent", "hermes_agent"), ("hermes_platform", "hermes_platform"),
+):
     for f in sorted((root / d).glob("*.py")):
-        if f.stem != "__init__":
+        if f.stem not in {"__init__", "__main__"}:
             mods.append(f"{pkg}.{f.stem}")
 for f in sorted((root / "base").glob("*.py")):
-    if f.stem != "__init__":
+    if f.stem not in {"__init__", "__main__"}:
         mods.append(f.stem)
 fails = {}
 for m in mods:
@@ -369,12 +419,12 @@ try:
 except Exception as e:
     out["mcp_catalog_error"] = f"{type(e).__name__}: {e}"
 try:
-    from tools.mcp_tool import _load_aidiy_mcp_servers
+    from hermes_cli.aidiy_mcp import _load_aidiy_mcp_servers
     out["aidiy_mcp_servers"] = len(_load_aidiy_mcp_servers())
 except Exception as e:
     out["aidiy_mcp_error"] = f"{type(e).__name__}: {e}"
 try:
-    from tools.environments.local import _find_shell
+    from terminal_backends.local import _find_shell
     out["shell"] = _find_shell()
 except Exception as e:
     out["shell_error"] = f"{type(e).__name__}: {e}"
@@ -385,7 +435,7 @@ try:
 except Exception as e:
     out["terminal_error"] = f"{type(e).__name__}: {e}"
 try:
-    from tools.file_tools import read_file_tool
+    from tools.builtin.files.tool import read_file_tool
     r = json.loads(read_file_tool("pyproject.toml", limit=3))
     out["read_file_ok"] = bool(r.get("content"))
 except Exception as e:
@@ -403,7 +453,10 @@ print(json.dumps(out))
     n = res.get("mcp_catalog")
     (ok if n else ng)(f"MCP カタログ (optional-mcps): {n} 件")
     n = res.get("aidiy_mcp_servers")
-    (ok if n else warn)(f"AiDiy MCP サーバー (AiDiy_mcp.json): {n} 件")
+    if n is None:
+        ng(f"AiDiy MCP の設定取得に失敗しました {res.get('aidiy_mcp_error')}")
+    else:
+        (ok if n else info)(f"AiDiy MCP サーバー (AiDiy_mcp.json): {n} 件")
     shell = res.get("shell")
     (ok if shell else ng)(f"シェル: {shell or res.get('shell_error')}")
     (ok if res.get("terminal_ok") else ng)(
@@ -424,12 +477,13 @@ def check_cli(full: bool) -> None:
         return
 
     out = _run_cli(py, ["--version"], timeout=180)
-    if out and "aidiy_hermes v" in out:
+    stamp = json.loads((THIS_DIR / "install-stamp.json").read_text(encoding="utf-8"))
+    if out.strip() == stamp["displayVersion"]:
         ok(f"--version: {out.strip().splitlines()[-1]}")
     else:
         ng(f"--version が想定外: {out!r}")
 
-    out = _run_cli(py, ["--list-tools"], timeout=300)
+    out = _run_cli(py, ["--ignore-user-config", "--list-tools"], timeout=300)
     if out and "Total:" in out:
         ok("--list-tools: " + [l for l in out.splitlines() if "Total:" in l][-1].strip())
     else:
@@ -458,16 +512,30 @@ def _venv_python() -> Path | None:
     return None
 
 
+def _isolated_env(home: str) -> dict[str, str]:
+    # 検証時の DB・履歴・スキル同期は一時ホームへ。親の認証情報を引き継がない。
+    env = {key: os.environ[key] for key in (
+        "SYSTEMROOT", "WINDIR", "COMSPEC", "PATH", "PATHEXT", "TEMP", "TMP", "TMPDIR",
+        "OS", "SYSTEMDRIVE", "USERNAME", "USER", "LANG", "LC_ALL", "TERM", "SHELL", "PROGRAMFILES",
+        "PROGRAMFILES(X86)", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS",
+    ) if key in os.environ}
+    env.update(HOME=home, USERPROFILE=home, HERMES_HOME=str(Path(home) / ".hermes"),
+               APPDATA=home, LOCALAPPDATA=home, XDG_CONFIG_HOME=home, XDG_CACHE_HOME=home,
+               HERMES_NO_BROWSER="1", HERMES_NO_UPDATE_CHECK="1", HERMES_NO_TELEMETRY="1",
+               PYTHONUTF8="1", PYTHONIOENCODING="utf-8", NO_COLOR="1")
+    return env
+
+
 def _run_python(code: str, timeout: int):
     py = _venv_python()
     if py is None:
         return None
     try:
-        proc = subprocess.run(
-            [str(py), "-c", code], cwd=str(THIS_DIR),
-            capture_output=True, text=True, encoding="utf-8",
-            errors="replace", timeout=timeout,
-        )
+        with tempfile.TemporaryDirectory(prefix="hermes-verify-", ignore_cleanup_errors=True) as home:
+            proc = subprocess.run(
+                [str(py), "-c", code], cwd=str(THIS_DIR), env=_isolated_env(home),
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
+            )
     except Exception as exc:
         info(f"実行失敗: {exc}")
         return None
@@ -484,12 +552,13 @@ def _run_python(code: str, timeout: int):
 
 def _run_cli(py: Path, args: list, timeout: int) -> str:
     try:
-        proc = subprocess.run(
-            [str(py), str(THIS_DIR / "cli_main.py"), *args], cwd=str(THIS_DIR),
-            capture_output=True, text=True, encoding="utf-8",
-            errors="replace", timeout=timeout,
-        )
-        return proc.stdout or ""
+        with tempfile.TemporaryDirectory(prefix="hermes-verify-", ignore_cleanup_errors=True) as home:
+            proc = subprocess.run(
+                [str(py), str(THIS_DIR / "cli_main.py"), *args], cwd=str(THIS_DIR),
+                env=None if "-z" in args else _isolated_env(home),
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
+            )
+        return (proc.stdout or "") if proc.returncode == 0 else ""
     except Exception as exc:
         info(f"実行失敗: {exc}")
         return ""
@@ -515,8 +584,14 @@ def main() -> int:
     print(f"{C.HEAD}command_hermes 移植検証{C.END}")
     print(f"  対象: {THIS_DIR}")
 
+    if not (THIS_DIR / "install-stamp.json").is_file():
+        ng("install-stamp.json がありません")
+        return 1
     if not args.skip_coverage:
         upstream = find_upstream(args.upstream)
+        if upstream is None and args.upstream:
+            ng("--upstream に指定されたディレクトリがありません")
+            return 1
         if upstream is None:
             warn("upstream ツリーが見つからないため網羅性比較をスキップします")
             info("--upstream <path> で明示するか、プロジェクト直下に hermes-agent-* を置いてください")

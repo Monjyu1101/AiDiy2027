@@ -5,7 +5,7 @@ index 899429d0113d68af45fa04ee8519f3b21dfe510b..1f05370849e50207ba00ffc152365c0a
 @@ -5190,36 +5190,12 @@ def extract_api_error_context(error: Exception) -> Dict[str, Any]:
          if raw_message:
              context["message"] = raw_message[:500]
-
+ 
 -    if "reset_at" not in context:
 -        message = context.get("message") or ""
 -        if isinstance(message, str):
@@ -42,9 +42,9 @@ index 899429d0113d68af45fa04ee8519f3b21dfe510b..1f05370849e50207ba00ffc152365c0a
 +        seconds = reset_delay_from_message(message)
 +        if seconds is not None:
 +            context["reset_at"] = time.time() + seconds
-
+ 
      return context
-
+ 
 diff --git a/command_hermes/core/credential_pool.py b/command_hermes/core/credential_pool.py
 index a19acb611966339fda589c727c31c6db11490dba..e558781f6587be245585960c773ba68cc104ce71 100644
 --- a/command_hermes/core/credential_pool.py
@@ -58,7 +58,7 @@ index a19acb611966339fda589c727c31c6db11490dba..e558781f6587be245585960c773ba68c
  from datetime import datetime, timezone
  from pathlib import Path
 @@ -16,6 +15,7 @@ from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
-
+ 
  from hermes_constants import OPENROUTER_BASE_URL
  from hermes_cli.config import load_env
 +from agent.retry_utils import reset_delay_from_message
@@ -67,8 +67,8 @@ index a19acb611966339fda589c727c31c6db11490dba..e558781f6587be245585960c773ba68c
      fingerprint_secret_value,
 @@ -399,29 +399,6 @@ def _parse_absolute_timestamp(value: Any) -> Optional[float]:
      return None
-
-
+ 
+ 
 -def _extract_retry_delay_seconds(message: str) -> Optional[float]:
 -    if not message:
 -        return None
@@ -110,7 +110,7 @@ index 58c6231b60069e2f9ffece4375193ed3019a96ca..0c4cc01e29a95164b52bf35d2bb34551
 +++ b/command_hermes/core/retry_utils.py
 @@ -6,6 +6,7 @@ rate-limited provider concurrently.
  """
-
+ 
  import random
 +import re
  import threading
@@ -118,8 +118,8 @@ index 58c6231b60069e2f9ffece4375193ed3019a96ca..0c4cc01e29a95164b52bf35d2bb34551
  from datetime import datetime, timezone
 @@ -87,6 +88,55 @@ def parse_retry_after_seconds(value_or_headers: Any) -> Optional[float]:
      return max(0.0, (when - datetime.now(timezone.utc)).total_seconds())
-
-
+ 
+ 
 +# Free-text "reset" grammars providers put in error bodies, tried in order. One table so the
 +# conversation loop's error context and the credential pool's cooldown agree on the same wait.
 +_QUOTA_RESET_DELAY_RE = re.compile(r"quotaResetDelay[:\s\"]+(\d+(?:\.\d+)?)(ms|s)", re.IGNORECASE)

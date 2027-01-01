@@ -52,6 +52,10 @@ class TestSession(unittest.TestCase):
         self.assertEqual(self.session.control.read().frame().decode(), "S--,01010#")
         self.distance, self.lines = 24.68, "-----"
         self.assertEqual(self.session.control.read().frame().decode(), "S24.68,-----#")
+        self.assertTrue(self.session.drive(i, (.25, .25)))
+        self.assertEqual(self.session.control.wheel_outputs, (5, 5))
+        self.session.stop(i)
+        self.lines = "00000"
         for key, motion in zip(("前進", "後退", "左折", "右折", "左回転", "右回転"), [(1, 1), (-1, -1), (0, 1), (1, 0), (-1, 1), (1, -1)]):
             for pwm in (1, 25, 30, 60, 90, 100):
                 self.now += .16
@@ -626,10 +630,11 @@ const {openTransport}=require(process.argv[1]);
    for(let i=0;i<100 && !t.status().telemetry?.映像確認;i++) await wait(20);
    assert.equal(t.status().faces.enabled,false);
    assert.equal(await t.pilot(true),false);
-   assert.equal(await t.track(true),true);
+   assert.equal(await t.follow(true),true);
+   assert.equal(await t.gesture(false),true);
    for(let i=0;i<100 && !t.status().faces.ready;i++) await wait(20);
-   assert.deepEqual(frame?.face?.box,{x:.4,y:.2,w:.2,h:.32});
-   assert.equal(displayed.label,"顔を検出");
+   assert.equal(frame?.face,null);
+   assert.equal(displayed.enabled,false);
    assert.equal(displayed.ready,true);
    assert.equal(displayed.automatic,false);
    assert.equal(t.status().motion,"停止");
@@ -637,14 +642,17 @@ const {openTransport}=require(process.argv[1]);
    assert.equal(await t.pilot(true),false);
    await wait(2200);
    assert.equal(t.status().faces.automatic,false,JSON.stringify(t.status()));
-   assert.equal(await t.track(false),true);
+   assert.equal(await t.follow(false),true);
    assert.equal(t.status().faces.automatic,false);
    const before=count;
    await wait(500);
    assert.ok(count>before);
    assert.equal(frame.face,null);
    assert.equal(displayed.enabled,false);
-   assert.equal(displayed.ready,false);
+   // 追従の事前選択では顔検出や操縦を始めない。操縦モジュールの権限も付与しない。
+   assert.equal(displayed.ready,true);
+   assert.equal(displayed.automatic,false);
+   assert.equal(t.status().pilotAvailable,false);
    assert.equal(t.status().motion,"停止");
    assert.equal(await t.pilot(true),false);
  } finally {clearInterval(timer);t.close();}
@@ -662,7 +670,7 @@ const {openTransport}=require(process.argv[1]);
                 await asyncio.sleep(.035)
 
         async with srv:
-            with patch.object(piecar_camera.FaceFinder, "find", return_value=(1,4000,2000,2000,3200)):
+            with patch.object(piecar_camera, "FaceFinder", side_effect=AssertionError("unexpected detector")) as detector:
                 producer = asyncio.create_task(produce())
                 try:
                     node = await asyncio.create_subprocess_exec("node", "-e", program, js, str(port), cert,
@@ -675,6 +683,7 @@ const {openTransport}=require(process.argv[1]);
                             node.kill()
                             await node.wait()
                     self.assertEqual(pulses, [])
+                    detector.assert_not_called()
                     self.assertEqual(motor.motion, (0, 0))
                 finally:
                     producer.cancel()
@@ -749,9 +758,9 @@ const {openTransport}=require(process.argv[1]);
    await until(()=>t.status().motion==="停止","時間指定の終了");
    // 正面からのカーブ、復帰前の切り返し、正面に復帰した後のカーブを区別する。
    for(const [left,right,label,angle,leftOutput,rightOutput,recenter] of [
-     [.5,.45,"右折",5,50,45,false],
-     [.45,.5,"左折",-5,4.5,5,false],
-     [.45,.5,"左折",-5,45,50,true],
+     [.5,.45,"右折",3,50,45,false],
+     [.45,.5,"左折",-3,4.5,5,false],
+     [.45,.5,"左折",-3,45,50,true],
    ]) {
      const whenStopped=last;
      await wait(180);

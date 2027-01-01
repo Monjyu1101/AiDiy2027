@@ -27,7 +27,8 @@ use crate::style::accent_color;
 use crate::style::selection_style;
 use crate::terminal_hyperlinks::HyperlinkLine;
 use crate::terminal_hyperlinks::mark_buffer_hyperlinks;
-use crate::version::CODEX_CLI_VERSION;
+use crate::version::AIDIY_DISPLAY_VERSION;
+use crate::version::display_version_rows;
 use crossterm::event::KeyCode;
 use crossterm::event::KeyEvent;
 use crossterm::event::KeyEventKind;
@@ -44,18 +45,31 @@ use std::time::Duration;
 use std::time::Instant;
 use tokio::sync::watch;
 
-// Title, spacer, tabs.
-const HEADING_ROWS: u16 = 3;
 const REPORT_GAPS: u16 = 2;
 
-fn content_height(tabs: &[StatusTab]) -> u16 {
+fn header_version(width: u16) -> Vec<&'static str> {
+    let available = usize::from(popup_content_width(width));
+    let rows = display_version_rows(AIDIY_DISPLAY_VERSION, available);
+    if rows.iter().any(|row| row.len() > available) {
+        return Vec::new();
+    }
+    rows
+}
+
+// Title, spacer (or wrapped version), tabs.
+fn heading_rows(version: &[&str]) -> u16 {
+    2 + u16::try_from(version.len().max(1)).unwrap_or(1)
+}
+
+fn content_height(tabs: &[StatusTab], version: &[&str]) -> u16 {
     let report_rows = tabs
         .iter()
         .map(|tab| tab.lines.len())
         .max()
         .unwrap_or_default();
     let footer_rows = 1;
-    u16::try_from(report_rows.max(1) + usize::from(HEADING_ROWS) + footer_rows).unwrap_or(u16::MAX)
+    u16::try_from(report_rows.max(1) + usize::from(heading_rows(version)) + footer_rows)
+        .unwrap_or(u16::MAX)
 }
 
 pub(super) struct StatusView {
@@ -196,7 +210,7 @@ impl StatusView {
         render(/*compact*/ true, " ", "")
     }
 
-    fn render_header(&self, area: Rect, buf: &mut Buffer) {
+    fn render_header(&self, area: Rect, buf: &mut Buffer, version: &[&str]) {
         let message = self
             .notice
             .borrow()
@@ -206,10 +220,13 @@ impl StatusView {
         if area.is_empty() {
             return;
         }
-        let title = Line::from(vec![">_ ".fg(accent_color()), "Session status".bold()]);
+        let mut title = Line::from(vec![">_ ".fg(accent_color()), "Session status".bold()]);
+        if title.width() > usize::from(area.width) {
+            title = Line::from("Status".bold());
+        }
         let row = Rect { height: 1, ..area };
         let has_message = message.is_some();
-        let info = message.unwrap_or_else(|| Line::from(format!("v{CODEX_CLI_VERSION}").dim()));
+        let info = message.unwrap_or_else(|| Line::from(AIDIY_DISPLAY_VERSION.dim()));
         if title.width() + 2 + info.width() <= usize::from(area.width) {
             title.render(row, buf);
             info.right_aligned().render(row, buf);
@@ -217,13 +234,18 @@ impl StatusView {
             info.render(row, buf);
         } else {
             title.render(row, buf);
+            if area.height >= heading_rows(version) {
+                for (y, part) in (row.y + 1..).zip(version.iter().copied()) {
+                    Line::from(part.dim()).render(Rect { y, ..row }, buf);
+                }
+            }
         }
         if area.height > 1 {
             render_filled_tab_bar(
                 &StatusReport::TAB_TITLES,
                 self.tab,
                 Rect {
-                    y: row.y + area.height.min(HEADING_ROWS) - 1,
+                    y: row.y + area.height.min(heading_rows(version)) - 1,
                     ..row
                 },
                 buf,
@@ -314,7 +336,7 @@ impl BottomPaneView for StatusView {
 
 impl Renderable for StatusView {
     fn desired_height(&self, width: u16) -> u16 {
-        content_height(&self.tab_reports(width))
+        content_height(&self.tab_reports(width), &header_version(width))
             .saturating_add(REPORT_GAPS + menu_surface_padding_height())
     }
 
@@ -327,7 +349,8 @@ impl Renderable for StatusView {
         self.width.set(area.width);
         let padded = render_menu_surface(area, buf);
         // The first spare row separates the report from the footer, the second from the tabs.
-        let spare = area.height.saturating_sub(content_height(&tabs));
+        let version = header_version(area.width);
+        let spare = area.height.saturating_sub(content_height(&tabs, &version));
         let tab_gap = u16::from(spare >= REPORT_GAPS);
         let padding = spare
             .saturating_sub(REPORT_GAPS)
@@ -337,13 +360,17 @@ impl Renderable for StatusView {
             height: area.height - padding,
             ..if padded.width > 0 { padded } else { area }
         };
-        let header_height = inner.height.saturating_sub(2).min(HEADING_ROWS + tab_gap);
+        let header_height = inner
+            .height
+            .saturating_sub(2)
+            .min(heading_rows(&version) + tab_gap);
         self.render_header(
             Rect {
                 height: header_height,
                 ..inner
             },
             buf,
+            &version,
         );
         let show_footer = inner.height >= 2;
         let body_y = inner.y + header_height;

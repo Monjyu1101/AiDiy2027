@@ -720,6 +720,9 @@ impl ChatStreamState {
             }
         }
         events.push(ResponseEvent::Completed {
+            // AiDiy: only a completed stream reaches here. No engine timing is reported.
+            interrupted: false,
+            engine_timing: None,
             response_id: self.response_id(),
             token_usage: self.usage.as_ref().map(token_usage),
             usage_metadata: None,

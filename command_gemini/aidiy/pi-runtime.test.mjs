@@ -50,7 +50,10 @@ test('real Pi OAuth adapter sends to Codex with shared auth and returns tool res
    const body=JSON.parse(headers.get('content-encoding')==='zstd'?zstdDecompressSync(options.body).toString():options.body);
    assert.equal(body.model,'gpt-6.2-sol');assert.equal(body.reasoning.effort,'high');
    assert.equal(Object.hasOwn(body,'temperature'),false);
-   assert.equal(body.tools[0].name,'read_file');
+   // Pi の Responses 変換はモデルに応じて先頭の additional_tools にも宣言を置く。
+   const tools=[...(body.tools??[]),...body.input.flatMap(item=>item.type==='additional_tools'?item.tools:[])];
+   assert.deepEqual(tools.map(tool=>tool.name),['read_file']);
+   assert.equal(tools[0].parameters.properties.path.type,'string');
    calls++;
    if(calls===2)assert.ok(body.input.some(item=>item.type==='function_call_output'&&item.output.includes('fixture output')));
    const item=calls===1?{type:'function_call',id:'fc_fixture',call_id:'call_fixture',name:'read_file',arguments:'{"path":"fixture.txt"}',status:'completed'}:

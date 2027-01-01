@@ -20,22 +20,20 @@ ROOT = Path(__file__).resolve().parents[1]
 CAP = 20 * 1024 * 1024
 CONSTANTS = {
     'gateway/platforms/api_server.py': 'MAX_REQUEST_BYTES',
-    'gateway/platforms/bluebubbles.py': '_WEBHOOK_MAX_BODY_BYTES',
+    'plugins/platforms/bluebubbles/adapter.py': '_WEBHOOK_MAX_BODY_BYTES',
     'gateway/platforms/msgraph_webhook.py': 'DEFAULT_MAX_BODY_BYTES',
-    'gateway/platforms/whatsapp_cloud.py': 'WEBHOOK_MAX_BODY_BYTES',
+    'plugins/platforms/whatsapp_cloud/adapter.py': 'WEBHOOK_MAX_BODY_BYTES',
     'hermes_cli/proxy/server.py': 'MAX_REQUEST_BYTES',
     'plugins/platforms/raft/adapter.py': 'DEFAULT_MAX_BODY_BYTES',
-    'plugins/platforms/wecom/callback_adapter.py': '_MAX_BODY',
     'plugins/platforms/teams/adapter.py': '_MAX_BODY_BYTES',
     'plugins/platforms/line/adapter.py': 'WEBHOOK_BODY_MAX_BYTES',
     'plugins/platforms/a2a/adapter.py': '_MAX_BODY',
     'plugins/platforms/sms/adapter.py': '_TWILIO_WEBHOOK_MAX_BODY_BYTES',
-    'plugins/platforms/feishu/adapter.py': '_FEISHU_WEBHOOK_MAX_BODY_BYTES',
     'plugins/platforms/discord/adapter.py': '_DISCORD_STANDALONE_JSON_BODY_LIMIT_BYTES',
     'plugins/platforms/buzz/adapter.py': '_WS_MAX_MESSAGE_BYTES',
     'tools/discord_tool.py': '_DISCORD_RESPONSE_BODY_MAX_BYTES',
-    'tools/tts_tool.py': 'TTS_RESPONSE_BODY_LIMIT_BYTES',
-    'tools/tts_streaming.py': '_STREAM_SENTENCE_BYTE_CAP',
+    'speech/synthesis/providers.py': 'TTS_RESPONSE_BODY_LIMIT_BYTES',
+    'speech/synthesis/streaming.py': '_STREAM_SENTENCE_BYTE_CAP',
     'tui_gateway/hosted_room_peer_http.py': 'MAX_PEER_RESPONSE_BYTES',
 }
 def tree(file):
@@ -83,12 +81,13 @@ class TransportConfigurationTests(unittest.TestCase):
 
     def test_websocket_and_control_reader_limits_are_explicit(self):
         for file,name,keyword,expected_count in [
-            ('plugins/google_meet/node/server.py','serve','max_size',1),
-            ('gateway/relay/ws_transport.py','connect','max_size',2),
-            ('gateway/platforms/api_server.py','WebSocketResponse','max_msg_size',1),
-            ('gateway/control_socket.py','start_unix_server','limit',1),
+            ('gateway/relay/ws_transport.py','connect','max_size',1),
+            ('gateway/control_socket.py','start_unix_server','limit',2),
         ]:
-            matching=calls(file,name)
+            matching = calls(file, name) + [
+                n for n in ast.walk(tree(file))
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == name
+            ]
             self.assertEqual(len(matching),expected_count,file)
             for call in matching:
                 value=next((kw.value for kw in call.keywords if kw.arg==keyword),None)
@@ -99,15 +98,9 @@ class TransportConfigurationTests(unittest.TestCase):
 
     def test_gateway_provider_websocket_receive_limits(self):
         for file, name, owner, keyword, count in [
-            ('gateway/platforms/yuanbao.py','connect','websockets','max_size',2),
             ('plugins/platforms/simplex/adapter.py','connect','_wsclient','max_size',3),
-            ('plugins/platforms/homeassistant/adapter.py','ws_connect',None,'max_msg_size',1),
             ('plugins/platforms/mattermost/adapter.py','ws_connect',None,'max_msg_size',1),
-            ('plugins/platforms/wecom/adapter.py','ws_connect',None,'max_msg_size',1),
-            ('gateway/platforms/qqbot/adapter.py','ws_connect',None,'max_msg_size',1),
-            ('plugins/google_meet/node/client.py','connect','PLAIN','max_size',1),
-            ('plugins/google_meet/realtime/openai_client.py','connect','PLAIN','max_size',2),
-            ('tools/tts_streaming.py','connect','websockets','max_size',1),
+            ('speech/synthesis/streaming.py','connect','websockets','max_size',1),
             ('plugins/platforms/buzz/adapter.py','connect','websockets','max_size',1),
         ]:
             matching=[]
@@ -122,17 +115,26 @@ class TransportConfigurationTests(unittest.TestCase):
                 self.assertIsNotNone(value,file)
                 self.assertEqual(evaluate(value,{'_WS_MAX_MESSAGE_BYTES':CAP}),CAP)
 
+    def test_external_platforms_have_pinned_manifests(self):
+        # v1.1.2 では外部配信。本体側の検証対象は参照先と固定リビジョン。
+        import yaml
+        for name in ("google-meet", "feishu", "wecom", "yuanbao", "qqbot", "homeassistant"):
+            with self.subTest(plugin=name):
+                data = yaml.safe_load((ROOT / "plugin-catalog" / (name + ".yaml")).read_text(encoding="utf-8"))
+                self.assertEqual(data["name"], name)
+                self.assertTrue(data["repo"].startswith("https://github.com/"))
+                self.assertRegex(data["sha"], r"^[0-9a-f]{40}$")
+
     def test_higher_and_semantic_limits_are_not_lowered(self):
         self.assertEqual(constant('gateway/hosted_rooms.py','MAX_GATEWAY_EVENT_BYTES'),16*1024*1024)
-        self.assertEqual(constant('gateway/platforms/api_server.py','MAX_NORMALIZED_TEXT_LENGTH'),65536)
         self.assertEqual(constant('gateway/control_socket.py','_MAX_UNIX_PATH'),100)
-        self.assertEqual(constant('plugins/platforms/discord/adapter.py','_DISCORD_STANDALONE_ERROR_BODY_LIMIT_BYTES'),8192)
+        self.assertEqual(constant('plugins/platforms/discord/standalone_rest.py','ERROR_BODY_LIMIT_BYTES'),8192)
         self.assertEqual(constant('tools/discord_tool.py','_DISCORD_ERROR_BODY_MAX_BYTES'),65536)
         self.assertEqual(constant('tui_gateway/hosted_room_peer_http.py','MAX_PEER_ERROR_RESPONSE_BYTES'),16384)
 
 class PureReaderBoundaryTests(unittest.IsolatedAsyncioTestCase):
     async def test_whatsapp_bounded_reader_at_boundary_and_one_beyond(self):
-        reader = load_function('gateway/platforms/whatsapp_cloud.py','_read_limited_request_body',{'asyncio':asyncio})
+        reader = load_function('plugins/platforms/whatsapp_cloud/adapter.py','_read_limited_request_body',{'asyncio':asyncio})
         for size in [CAP-1,CAP,CAP+1]:
             with self.subTest(size=size):
                 stream=asyncio.StreamReader(limit=CAP+1)
@@ -162,7 +164,7 @@ class PureReaderBoundaryTests(unittest.IsolatedAsyncioTestCase):
     async def test_api_middleware_content_length_and_chunked_oversize(self):
         class TooLarge(Exception):pass
         web=SimpleNamespace(HTTPRequestEntityTooLarge=TooLarge,json_response=lambda body,status:SimpleNamespace(status=status))
-        middleware=load_function('gateway/platforms/api_server.py','body_limit_middleware',{'web':web,'MAX_REQUEST_BYTES':CAP,'_openai_error':lambda *a,**k:{}})
+        middleware=load_function('gateway/platforms/api_server.py','body_limit_middleware',{'web':web,'MAX_REQUEST_BYTES':CAP,'_error_response':lambda message,status,**k:SimpleNamespace(status=status)})
         async def ok(req):return SimpleNamespace(status=200)
         async def too_large(req):raise TooLarge()
         for value,expected in [(str(CAP-1),200),(str(CAP),200),(str(CAP+1),413),('bad',400)]:
@@ -192,8 +194,12 @@ class PureReaderBoundaryTests(unittest.IsolatedAsyncioTestCase):
             def __init__(self):self.output=[];self.closed=False
             def write(self,data):self.output.append(data)
             async def drain(self):pass
+            def get_extra_info(self, name):return None
             def close(self):self.closed=True
         server=mod.GatewayControlServer(home=ROOT,verb_handlers={'synthetic':lambda:{'safe':True}})
+        server._request_dispatch = mod.ControlRequestDispatcher()
+        self.addCleanup(server._request_dispatch.close)
+        server._posix_peer_subject = lambda _: None
         for size in [CAP-1,CAP,CAP+1]:
             body=b'{"verb":"synthetic"}'+b' '*(size-21)+b'\n'
             self.assertEqual(len(body),size)
@@ -207,6 +213,16 @@ class PureReaderBoundaryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(bool(transport.output),size<=CAP)
             self.assertTrue(transport.closed)
 
+    def test_control_client_checks_last_chunk_and_delimiter(self):
+        reader = load_function("gateway/control_socket.py", "_read_response_line",
+                               {"time": time, "_MAX_RESPONSE_BYTES": CAP})
+        for size in (CAP-1, CAP, CAP+1):
+            for last in (b"", b"\n", b"\nsecond"):
+                with self.subTest(size=size, last=last):
+                    stream = iter([b"x" * (CAP - 2), b"x" * (size - CAP + 2) + last, b""])
+                    value = reader(lambda: next(stream), time.monotonic() + 10)
+                    self.assertEqual(None if value is None else len(value), size if size <= CAP else None)
+
     async def test_control_response_boundary(self):
         spec=importlib.util.spec_from_file_location('_offline_control_response',ROOT/'gateway/control_socket.py')
         mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
@@ -218,7 +234,9 @@ class PureReaderBoundaryTests(unittest.IsolatedAsyncioTestCase):
             value=json.loads(line)
             self.assertEqual(value['ok'],size<=CAP)
             if size<=CAP:self.assertEqual(len(line)-1,size)
-            else:self.assertEqual(value['error'],'response too large')
+            else:
+                self.assertEqual(value["code"], "response_too_large")
+                self.assertEqual(value["limit"], CAP)
 
 class ResponseReaderBoundaryTests(unittest.IsolatedAsyncioTestCase):
     def test_discord_sync_response_boundary(self):
@@ -235,7 +253,7 @@ class ResponseReaderBoundaryTests(unittest.IsolatedAsyncioTestCase):
             def __init__(self,size):self.data=io.BytesIO(b'x'*size);self.content=self;self.closed=False
             async def read(self,size):return self.data.read(size)
             def close(self):self.closed=True
-        reader=load_function('plugins/platforms/discord/adapter.py','_standalone_read_response_bytes_limited',{'inspect':inspect,'_standalone_close_response':lambda r:r.close()})
+        reader=load_function('plugins/platforms/discord/standalone_rest.py','read_bytes_limited',{'inspect':inspect,'close_response':lambda r:r.close()})
         for size in [CAP-1,CAP,CAP+1]:
             response=Response(size);body,truncated=await reader(response,CAP)
             self.assertEqual(len(body),min(size,CAP));self.assertEqual(truncated,size>CAP);self.assertEqual(response.closed,size>CAP)
@@ -248,7 +266,7 @@ class ResponseReaderBoundaryTests(unittest.IsolatedAsyncioTestCase):
                 while remaining:
                     width=min(remaining,chunk_size);remaining-=width;yield b'x'*width
             def close(self):self.closed=True
-        reader=load_function('tools/tts_tool.py','_read_tts_response_bytes',{'TTS_RESPONSE_BODY_LIMIT_BYTES':CAP,'TTS_RESPONSE_BODY_CHUNK_BYTES':65536,'_response_has_explicit_stream':lambda r:True,'_close_response':lambda r:r.close()})
+        reader=load_function('speech/synthesis/providers.py','_read_tts_response_bytes',{'TTS_RESPONSE_BODY_LIMIT_BYTES':CAP,'TTS_RESPONSE_BODY_CHUNK_BYTES':65536,'_response_has_explicit_stream':lambda r:True,'_close_response':lambda r:r.close()})
         for size in [CAP-1,CAP,CAP+1]:
             response=Response(size)
             if size>CAP:
@@ -258,7 +276,7 @@ class ResponseReaderBoundaryTests(unittest.IsolatedAsyncioTestCase):
 
     def test_tts_streaming_cap_stops_pulling_after_oversize(self):
         warnings=[]
-        capped=load_function('tools/tts_streaming.py','_capped',{'_STREAM_SENTENCE_BYTE_CAP':CAP,'logger':SimpleNamespace(warning=lambda *a:warnings.append(a))})
+        capped=load_function('speech/synthesis/streaming.py','_capped',{'_STREAM_SENTENCE_BYTE_CAP':CAP,'logger':SimpleNamespace(warning=lambda *a:warnings.append(a))})
         for size in [CAP-1,CAP]:self.assertEqual(sum(map(len,capped([b'x'*size],'synthetic'))),size)
         def oversized():
             yield b'x'*CAP

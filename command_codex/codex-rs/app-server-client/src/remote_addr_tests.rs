@@ -78,29 +78,27 @@ fn resolve_remote_addr_rejects_invalid_remote_addresses() {
         );
     }
 }
+
 #[test]
-fn read_remote_auth_token_from_env_var_reports_missing_values() {
-    let err = read_remote_auth_token_from_env_var_with("CODEX_REMOTE_AUTH_TOKEN", |_| {
-        Err(std::env::VarError::NotPresent)
-    })
-    .expect_err("missing env vars should be rejected");
-    assert!(err.to_string().contains("is not set"));
+fn aidiy_remote_endpoint_rejects_token_environment_before_connecting() {
+    for endpoint in [
+        None,
+        Some("wss://example.com:443"),
+        Some("ws://127.0.0.1:4500"),
+    ] {
+        let err = resolve_remote_endpoint(endpoint.map(str::to_owned), Some("PATH".into()))
+            .expect_err("environment credentials must be rejected");
+        assert!(err.to_string().contains("--remote-auth-token-env"));
+        assert!(!err.to_string().contains("PATH"));
+    }
 }
 
 #[test]
-fn read_remote_auth_token_from_env_var_trims_values() {
-    let auth_token = read_remote_auth_token_from_env_var_with("CODEX_REMOTE_AUTH_TOKEN", |_| {
-        Ok("  bearer-token  ".to_string())
-    })
-    .expect("env var should parse");
-    assert_eq!(auth_token, "bearer-token");
-}
-
-#[test]
-fn read_remote_auth_token_from_env_var_rejects_empty_values() {
-    let err = read_remote_auth_token_from_env_var_with("CODEX_REMOTE_AUTH_TOKEN", |_| {
-        Ok(" \n\t ".to_string())
-    })
-    .expect_err("empty env vars should be rejected");
-    assert!(err.to_string().contains("is empty"));
+fn aidiy_explicit_remote_without_environment_token_is_preserved() -> std::io::Result<()> {
+    let address = "ws://127.0.0.1:4500";
+    assert_eq!(
+        resolve_remote_endpoint(Some(address.into()), None)?,
+        Some(resolve_remote_addr(address).expect("valid local URL"))
+    );
+    Ok(())
 }

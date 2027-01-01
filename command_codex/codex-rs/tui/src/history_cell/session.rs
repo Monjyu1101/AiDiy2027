@@ -4,6 +4,7 @@ use super::*;
 use crate::line_truncation::line_width;
 use crate::line_truncation::truncate_line_with_ellipsis_if_overflow;
 use crate::style::accent_color;
+use crate::version::display_version_rows;
 use crate::width::display_width;
 use ratatui::style::Color;
 
@@ -41,14 +42,29 @@ pub(crate) fn with_border_with_inner_width(
     out
 }
 
-/// Brand title shared by the session header and the status card; each owns its own indentation.
-pub(crate) fn codex_title(version: &str) -> Vec<Span<'static>> {
-    vec![
+/// Keep the version together below the title in a compact session header or status card.
+/// On very narrow terminals split at the number, date and AiDiy suffix boundaries.
+pub(crate) fn codex_title_lines(
+    version: &str,
+    width: usize,
+    indent: &'static str,
+) -> Vec<Line<'static>> {
+    let mut title = Line::from(vec![
+        indent.into(),
         ">_ ".fg(accent_color()),
-        // AiDiy: 起動時・状態カードの表示名を同梱CLIに合わせる。
         "AiDiy CODEX".bold(),
-        format!(" (v{version})").dim(),
-    ]
+    ]);
+    if line_width(&title) + 1 + display_width(version) <= width {
+        title.spans.push(format!(" {version}").dim());
+        return vec![title];
+    }
+
+    let mut lines = vec![title];
+    let available = width.saturating_sub(display_width(indent));
+    for part in display_version_rows(version, available) {
+        lines.push(Line::from(format!("{indent}{part}").dim()));
+    }
+    lines
 }
 
 // AiDiy: 5行のロゴ。小文字 i は1列幅、字形の間には空白を1列だけ入れる。
@@ -256,7 +272,7 @@ pub(crate) fn new_session_info(
         model_display_name.to_string(),
         session.reasoning_effort.clone(),
         session.cwd.to_path_buf(),
-        CODEX_CLI_VERSION,
+        crate::version::AIDIY_DISPLAY_VERSION,
     )
     .with_yolo_mode(has_yolo_permissions(
         session.approval_policy,
@@ -264,42 +280,7 @@ pub(crate) fn new_session_info(
     ));
     let mut parts: Vec<Box<dyn HistoryCell>> = vec![Box::new(header)];
 
-    if is_first_event && local_settings.tui.show_tooltips {
-        // Help lines below the header (new copy and list)
-        let help_lines: Vec<Line<'static>> = vec![
-            "  To get started, describe a task or try one of these commands:"
-                .dim()
-                .into(),
-            Line::from(""),
-            Line::from(vec![
-                "  ".into(),
-                "/init".into(),
-                " - create an AGENTS.md file with instructions for Codex".dim(),
-            ]),
-            Line::from(vec![
-                "  ".into(),
-                "/status".into(),
-                " - show current session configuration".dim(),
-            ]),
-            Line::from(vec![
-                "  ".into(),
-                "/permissions".into(),
-                " - choose what Codex is allowed to do".dim(),
-            ]),
-            Line::from(vec![
-                "  ".into(),
-                "/model".into(),
-                " - choose what model and reasoning effort to use".dim(),
-            ]),
-            Line::from(vec![
-                "  ".into(),
-                "/review".into(),
-                " - review any changes and find issues".dim(),
-            ]),
-        ];
-
-        parts.push(Box::new(PlainHistoryCell { lines: help_lines }));
-    } else if !is_first_event {
+    if !is_first_event {
         if local_settings.tui.show_tooltips
             && let Some(tooltips) = tooltip_override
                 .or_else(|| tooltips::get_tooltip(auth_plan, &local_settings.tui.keymap))
@@ -318,6 +299,41 @@ pub(crate) fn new_session_info(
     }
 
     SessionInfoCell(CompositeHistoryCell { parts })
+}
+
+/// Live guidance for the first session. Keep it out of terminal scrollback.
+pub(crate) fn getting_started() -> PlainHistoryCell {
+    PlainHistoryCell::new(vec![
+        "  To get started, describe a task or try one of these commands:"
+            .dim()
+            .into(),
+        Line::from(""),
+        Line::from(vec![
+            "  ".into(),
+            "/init".into(),
+            " - create an AGENTS.md file with instructions for Codex".dim(),
+        ]),
+        Line::from(vec![
+            "  ".into(),
+            "/status".into(),
+            " - show current session configuration".dim(),
+        ]),
+        Line::from(vec![
+            "  ".into(),
+            "/permissions".into(),
+            " - choose what Codex is allowed to do".dim(),
+        ]),
+        Line::from(vec![
+            "  ".into(),
+            "/model".into(),
+            " - choose what model and reasoning effort to use".dim(),
+        ]),
+        Line::from(vec![
+            "  ".into(),
+            "/review".into(),
+            " - review any changes and find issues".dim(),
+        ]),
+    ])
 }
 
 pub(crate) fn is_yolo_mode(config: &Config) -> bool {
@@ -432,9 +448,8 @@ impl SessionHeaderHistoryCell {
 impl HistoryCell for SessionHeaderHistoryCell {
     fn display_lines(&self, width: u16) -> Vec<Line<'static>> {
         let width = usize::from(width);
-        let mut title = vec!["  ".into()];
-        title.extend(codex_title(self.version));
-        let mut lines = vec![Line::default(), Line::from(title)];
+        let mut lines = vec![Line::default()];
+        lines.extend(codex_title_lines(self.version, width, "  "));
         // AiDiy: ロゴを横に切らず、狭い端末ではタイトルと作業フォルダだけを表示する。
         let logo = aidiy_logo_lines(width);
         if logo.iter().all(|line| line_width(line) <= width) {
@@ -460,7 +475,7 @@ impl HistoryCell for SessionHeaderHistoryCell {
     fn raw_lines(&self) -> Vec<Line<'static>> {
         let mut lines = vec![
             // AiDiy: 通常表示と同じ名称をプレーンテキストにも使う。
-            Line::from(format!("AiDiy CODEX (v{})", self.version)),
+            Line::from(format!("AiDiy CODEX {}", self.version)),
             Line::from(format!(
                 "model: {}{}",
                 self.model,

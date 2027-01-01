@@ -146,9 +146,11 @@ pub(super) async fn run_remote_compact_v2_attempt(
             sess.services
                 .executed_tool_calls
                 .attach_to_compaction_prompt(&mut input);
-            let client_session = client_session.unwrap_or_else(|| {
-                owned_client_session.insert(sess.services.model_client.new_session())
-            });
+            let client_session = match client_session {
+                Some(client) => client,
+                None => owned_client_session
+                    .insert(sess.aidiy_compaction_client(turn_context)?.new_session()),
+            };
             (
                 model_info,
                 input_goal_ids,
@@ -241,6 +243,7 @@ pub(super) async fn run_remote_compact_v2_attempt(
         ),
         prompt_cache_ttl: turn_context.prompt_cache_ttl,
         cyber_access_program: turn_context.cyber_access_program,
+        saved_program: turn_context.extension_data.get(),
     });
 
     let mut responses_metadata = match captured_window {

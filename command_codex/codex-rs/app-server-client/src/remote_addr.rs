@@ -1,7 +1,6 @@
-//! Parse CLI remote app-server endpoints and determine whether they can carry bearer tokens.
+//! Parse CLI remote app-server endpoints without reading credentials from the environment.
 
 use crate::RemoteAppServerEndpoint;
-use crate::remote::websocket_url_supports_auth_token;
 use codex_core::config::find_codex_home;
 use codex_utils_absolute_path::AbsolutePathBuf;
 use color_eyre::eyre::WrapErr;
@@ -78,59 +77,17 @@ pub fn resolve_remote_endpoint(
     remote: Option<String>,
     remote_auth_token_env: Option<String>,
 ) -> std::io::Result<Option<RemoteAppServerEndpoint>> {
-    let mut remote_endpoint = remote
+    // AiDiy: reject the option before looking up a variable or opening a connection.
+    if remote_auth_token_env.is_some() {
+        return Err(std::io::Error::other(
+            "`--remote-auth-token-env` は AiDiy では使用できません。環境変数から認証情報は取得しません。",
+        ));
+    }
+    remote
         .as_deref()
         .map(resolve_remote_addr)
         .transpose()
-        .map_err(std::io::Error::other)?;
-    if let Some(remote_auth_token_env) = remote_auth_token_env {
-        let Some(endpoint) = remote_endpoint.as_mut() else {
-            return Err(std::io::Error::other(
-                "`--remote-auth-token-env` requires `--remote`.",
-            ));
-        };
-        let slot = match endpoint {
-            RemoteAppServerEndpoint::WebSocket {
-                websocket_url,
-                auth_token,
-            } if Url::parse(websocket_url)
-                .is_ok_and(|parsed| websocket_url_supports_auth_token(&parsed)) =>
-            {
-                auth_token
-            }
-            RemoteAppServerEndpoint::WebSocket { .. }
-            | RemoteAppServerEndpoint::UnixSocket { .. } => {
-                return Err(std::io::Error::other(
-                    "`--remote-auth-token-env` requires a `wss://` or loopback `ws://` remote.",
-                ));
-            }
-        };
-        *slot = Some(read_remote_auth_token_from_env_var(&remote_auth_token_env)?);
-    }
-    Ok(remote_endpoint)
-}
-
-fn read_remote_auth_token_from_env_var_with<F>(
-    env_var_name: &str,
-    get_var: F,
-) -> std::io::Result<String>
-where
-    F: FnOnce(&str) -> Result<String, std::env::VarError>,
-{
-    let auth_token = get_var(env_var_name).map_err(|_| {
-        std::io::Error::other(format!("environment variable `{env_var_name}` is not set"))
-    })?;
-    let auth_token = auth_token.trim().to_string();
-    if auth_token.is_empty() {
-        return Err(std::io::Error::other(format!(
-            "environment variable `{env_var_name}` is empty"
-        )));
-    }
-    Ok(auth_token)
-}
-
-fn read_remote_auth_token_from_env_var(env_var_name: &str) -> std::io::Result<String> {
-    read_remote_auth_token_from_env_var_with(env_var_name, |name| std::env::var(name))
+        .map_err(std::io::Error::other)
 }
 
 #[cfg(test)]

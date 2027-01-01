@@ -1,7 +1,7 @@
 # Design System: BMW
 
 
-> **AiDiy Hermes — Implementation Notes**
+> **Hermes Agent — Implementation Notes**
 >
 > The original site uses proprietary fonts. For self-contained HTML output, use these CDN substitutes:
 > - **Primary:** `DM Sans` | **Mono:** `system monospace stack`
@@ -11,7 +11,7 @@
 > <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&display=swap" rel="stylesheet">
 > ```
 > Use `write_file` to create HTML, serve via `generative-widgets` skill (cloudflared tunnel).
-> Verify visual accuracy with `browser_vision` after generating.
+> Verify visual accuracy with `browser_exec` (`capture_screenshot()`) after generating.
 
 ## 1. Visual Theme & Atmosphere
 

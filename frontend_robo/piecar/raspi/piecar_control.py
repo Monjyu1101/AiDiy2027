@@ -19,15 +19,16 @@ MAX_PWM_PERCENT = 100  # 車体内・通信上の推力指令の上限。
 CRAWL_PERCENT = 5  # 推力指令。PWM への変換はハードウェア出力時だけ。
 CRAWL_DISTANCE_CM = 20
 BT_KEEP = {b"KEEP#": 100, b"KEEP,05#": 5, b"KEEP,10#": 10}
-MAX_TURN_ANGLE = 45
+MAX_TURN_ANGLE = 30
+INVALID_LINES = "床面センサーの形式が不正です"
 BT_REPORT = {"通信期限切れ": b"XC#", "操縦期限切れ": b"XT#", "操縦中または休止中": b"XB#",
-             "測定値の欠落": b"XB#"}
+             INVALID_LINES: b"XB#"}
 
 
 def sonar_request(data):
     """BT の短い表現も、共通の絶対角度指定と同じ範囲に制限する。"""
     if (len(data) == 5 and data[:2] in (b"J+", b"J-") and data[2:4].isdigit()
-            and data[-1:] == b"#" and abs(int(data[1:4])) <= 45):
+            and data[-1:] == b"#" and abs(int(data[1:4])) <= MAX_TURN_ANGLE):
         return int(data[1:4])
     return None
 
@@ -84,6 +85,11 @@ class Reading:
     echoes: tuple[float | None, ...] = ()  # 完了順の直近5回。欠測は None。
 
     @property
+    def valid_lines(self):
+        # 欠測は "-" で報告する。5 点の形式そのものが壊れた場合とは区別する。
+        return isinstance(self.lines, str) and len(self.lines) == 5 and all(bit in "01-" for bit in self.lines)
+
+    @property
     def slow_reason(self):
         if not self.valid_distance:
             return "距離未取得"
@@ -91,6 +97,8 @@ class Reading:
             return "ライン検出"
         if self.distance <= CRAWL_DISTANCE_CM:
             return "前方接近"
+        if "-" in self.lines:
+            return "ライン未取得"
         return None
 
     @property
@@ -198,6 +206,9 @@ class Control:
             if now >= self.until:
                 self.halt(now, "操縦期限切れ")
                 return "操縦期限切れ"
+            if not reading.valid_lines:
+                self.halt(now, INVALID_LINES)
+                return INVALID_LINES
             # 同じ動作の期限と左右比は変えない。押し直すまで上げない。
             try:
                 limit = min(self.hold_limit, self.speed_limit(reading))
@@ -240,6 +251,8 @@ class Control:
         if self.direction is not None or (self.rest is not None and now < self.rest):
             return "操縦中または休止中"
         reading = self.read()
+        if not reading.valid_lines:
+            return INVALID_LINES
         if not self.can_steer:
             return "操縦中または休止中"
         self.direction = direction

@@ -34,7 +34,7 @@ def load_picker(directory):
              "_OPENAI_OAUTH_FALLBACK_MODEL", "_GROK_OAUTH_SLUG", "_GROK_OAUTH_DEFAULT_MODEL"}
     functions = {"_aidiy_hermes_catalog_path", "_aidiy_code_model_labels", "_normalize_aidiy_freeai_model",
                  "_is_valid_key", "provider_entry_is_cli", "_load_aidiy_config", "_load_freeai_defaults",
-                 "_load_aidiy_hermes_provider_defaults", "_model_from_display_label", "_strip_cloud_suffix", "cli_entry",
+                 "_load_aidiy_hermes_provider_defaults", "_model_from_display_label", "_strip_cloud_suffix", "cli_entry", "_resolve_aidiy_selection", "_parse_cli_args",
                  "_load_aidiy_hermes_defaults", "_load_openai_chat_defaults", "_openai_oauth_model_from_value", "_grok_oauth_model_from_value",
                  "_local_chat_model_from_value", "_freeai_model_from_value"}
     methods = {"_aidiy_provider_slugs", "_aidiy_runtime_provider", "_current_aidiy_provider_slug",
@@ -382,6 +382,9 @@ class HermesModelCatalogTests(unittest.TestCase):
         args = SimpleNamespace(**dict.fromkeys("image toolsets skills reasoning max_turns run_budget verbose gateway worktree checkpoints pass_session_id resume base_url api_key".split()))
         args.version = args.read_only = args.yolo = args.oneshot_stdin = args.compact = args.list_tools = args.list_toolsets = args.ignore_user_config = args.ignore_rules = False
         args.ignore_user_config = ignore_user_config
+        args.max_tokens = args.query_file = args.source = args.continue_last = None
+        args.safe_mode = False
+        args.output_format = "text"
         args.cli = "chat"
         args.quiet = True
         args.oneshot = "test"
@@ -507,6 +510,17 @@ class HermesModelCatalogTests(unittest.TestCase):
                 for field in ["provider", "model", "api_key", "base_url"]:
                     self.assertIsNone(calls[0][field])
 
+    def test_ollama_default_and_prefix_are_provider_specific(self):
+        cfg = {**self.picker._aidiy_config, "ollama_key_id": "fixture",
+               "CHAT_OLLAMA_MODEL": "chosen:cloud", "CODE_AIDIY_HERMES_MODEL": "openai_chat/another"}
+        self.ns["_AIDIY_KEY_JSON"].write_text(json.dumps(cfg), encoding="utf-8")
+        for provider, model in [("ollama_chat", None), (None, "ollama_chat/chosen:cloud"),
+                                ("ollama_chat", "ollama_chat/chosen:cloud")]:
+            code, calls = self.run_entry(provider, model)
+            self.assertEqual(code, 0)
+            self.assertEqual(calls[0]["model"], "chosen")
+            self.assertEqual(calls[0]["base_url"], self.ns["_OLLAMA_CLOUD_BASE_URL"])
+
     def test_saved_legacy_ollama_reloads_current_cloud_credentials(self):
         self.picker._aidiy_config["ollama_key_id"] = "fake-current-cloud-key"
         self.ns["_AIDIY_KEY_JSON"].write_text(json.dumps(self.picker._aidiy_config), encoding="utf-8")
@@ -536,28 +550,26 @@ console.log(JSON.stringify(hermesModelsInfo({{chatModels:{{google_chat:{{models}
         self.assertEqual(rows, [("Older", "gemini-3.8-flash"), ("Newer", "gemini-4-pro")])
 
     def test_custom_runtime_does_not_replace_explicit_google_keys_from_pool(self):
-        tree = ast.parse((ROOT / "hermes_cli/runtime_provider.py").read_text(encoding="utf-8"))
-        node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_resolve_named_custom_runtime")
-        pool_calls = []
-        def pool(*args):
-            pool_calls.append(args)
-            return {"provider": "custom", "api_key": "fake-shared-pool", "base_url": args[0]}
-        ns = {"_try_resolve_from_custom_pool": pool, "has_usable_secret": lambda value: bool(value),
-              "base_url_host_matches": lambda *args: False, "_getenv": lambda *args: "",
-              "_host_derived_api_key": lambda _: "", "_detect_api_mode_for_url": lambda _: None}
-        module = ast.Module(body=[ast.ImportFrom(module="__future__", names=[ast.alias(name="annotations")], level=0), node], type_ignores=[])
-        exec(compile(ast.fix_missing_locations(module), "runtime_provider.py", "exec"), ns)
-        resolve = ns["_resolve_named_custom_runtime"]
-        url = self.ns["_GEMINI_OPENAI_BASE_URL"]
-        for provider in ["freeai", "gemini", "openai_chat"]:
-            entry = self.picker._get_aidiy_provider_entry(provider)
-            runtime = resolve(requested_provider=entry["runtime_provider"], explicit_base_url=entry["base_url"], explicit_api_key=entry["api_key"])
-            self.assertEqual(runtime["api_key"], entry["api_key"])
-            self.assertEqual(runtime["api_mode"], "chat_completions")
-            self.assertNotIn("credential_pool", runtime)
-        self.assertEqual(pool_calls, [])
-        self.assertEqual(resolve(requested_provider="custom", explicit_base_url=url)["api_key"], "fake-shared-pool")
-        self.assertEqual(len(pool_calls), 1)
+        import hermes_main  # noqa: F401
+        import importlib
+        aidiy_credentials = importlib.import_module("hermes_cli.aidiy_credentials")
+        from hermes_cli.runtime_provider import resolve_runtime_provider
+
+        with patch.object(aidiy_credentials, "read_config", return_value=self.picker._aidiy_config), \
+             patch("agent.credential_pool.load_pool", side_effect=AssertionError("unexpected pool lookup")):
+            for provider in ["freeai", "gemini", "openai_chat"]:
+                entry = self.picker._get_aidiy_provider_entry(provider)
+                runtime = resolve_runtime_provider(requested=entry["runtime_provider"],
+                                                   explicit_base_url=entry["base_url"],
+                                                   explicit_api_key=entry["api_key"])
+                self.assertEqual(runtime["api_key"], entry["api_key"])
+                self.assertEqual(runtime["api_mode"], "chat_completions")
+                self.assertNotIn("credential_pool", runtime)
+            url = self.ns["_GEMINI_OPENAI_BASE_URL"]
+            self.assertEqual(resolve_runtime_provider(requested="custom", explicit_base_url=url)["api_key"],
+                             self.picker._aidiy_config["google_key_id"])
+            with self.assertRaises(ValueError):
+                resolve_runtime_provider(requested="custom", explicit_base_url=url, explicit_api_key="untrusted")
 
     def test_openrt_free_is_normal_openrouter_with_a_separate_model_list(self):
         self.write({"openrt_free": {"vendor/model:free": "Free model"}})

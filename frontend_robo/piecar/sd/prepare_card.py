@@ -20,7 +20,7 @@ sys.path.insert(0, str(SD.parent / "raspi"))
 from device_bundle import build_application, programs
 from direct_program import FORMAT
 PC = Path.home() / ".aidiy/frontend_robo"
-PROFILE = "piecar.json"
+PROFILE = ROBO.parent / "_AIDIY/aidiy_piecar/piecar_wifi.json"
 CERT = "piecar-wifi-cert.pem"
 TOKEN = "piecar-wifi-token.txt"
 SIGNER = "piecar-wifi-signing.pem"
@@ -233,15 +233,17 @@ def check_peers(peers):
 
 
 def pc_identity(pc, archive_existing):
-    if any((pc / name).is_symlink() for name in (PROFILE, CERT, TOKEN)):
+    if PROFILE.resolve() != PROFILE or any(path.is_symlink() for path in (PROFILE, pc / CERT, pc / TOKEN)):
         raise ValueError("PCの接続設定にリンクが含まれています")
-    data = (pc / PROFILE).read_bytes()
+    data = PROFILE.read_bytes()
     settings = json.loads(data.decode("utf-8-sig"))
     if (not isinstance(settings, dict) or settings.get("name") != "AiDiy PieCar Wi-Fi"
             or settings.get("address") != "172.31.250.1" or settings.get("port") != 18473
             or settings.get("certificate") != CERT or settings.get("tokenFile") != TOKEN):
         raise ValueError("カスタム設定を検出したため、変更を中止しました")
-    saved = {PROFILE: data}
+    # リモコンの初回起動で作成する設定と、PC 単位で保持する認証情報の保存先は異なる。
+    pc.mkdir(mode=0o700, parents=True, exist_ok=True)
+    saved = {PROFILE.name: data}
     if (pc / CERT).exists() or (pc / TOKEN).exists():
         if not archive_existing:
             raise FileExistsError("既存の認証情報があります。上書きしません")

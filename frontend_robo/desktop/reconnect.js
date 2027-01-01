@@ -11,19 +11,21 @@ function createRoboReconnect({delays=[4000,8000,16000], stableMs=15000,
     since=null;
     count=0;
   }
-  function schedule(run) {
+  function schedule(run,afterLimitMs=0) {
     if(waiting) return null;
     if(since!==null && now()-since>=stableMs) count=0;
     since=null;
-    if(count>=delays.length) return null;
-    const delay=delays[count++];
+    // 通常は回数上限で終了。反復の目的と登録先を保持できた呼び出しだけ、間隔を空けて待ち直す。
+    const extended=count>=delays.length;
+    if(extended && !(Number.isSafeInteger(afterLimitMs) && afterLimitMs>0)) return null;
+    const delay=extended ? afterLimitMs : delays[count++];
     const ticket=waiting={};
     ticket.id=defer(()=>{
       if(ticket!==waiting) return;
       waiting=null;
       run();
     },delay);
-    return {attempt:count,limit:delays.length,seconds:Math.ceil(delay/1000)};
+    return {attempt:count,limit:delays.length,seconds:Math.ceil(delay/1000),...(extended ? {extended:true} : {})};
   }
   return {
     schedule,cancel,

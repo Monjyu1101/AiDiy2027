@@ -14,6 +14,7 @@ const { attachJsonlLineReader } = await import("../packages/coding-agent/src/mod
 const { truncateTail } = await import("../packages/coding-agent/src/core/tools/truncate.ts");
 const { exportFromFile } = await import("../packages/coding-agent/src/core/export-html/index.ts");
 const { convertMessages, requiresToolCallId, usesGoogleThinkingLevel } = await import("../packages/ai/src/api/google-shared.ts");
+const { getBuiltinModel } = await import("../packages/ai/src/providers/all.ts");
 const { normalizeContext } = await import("../packages/ai/src/utils/transcript.ts");
 const { isRetryableAssistantError } = await import("../packages/ai/src/utils/retry.ts");
 const shell = await import("../packages/coding-agent/src/utils/shell.ts");
@@ -95,9 +96,11 @@ test("same-model Google thinking signature is retained, but not carried to a dif
 });
 
 test("Gemini Helium keeps Gemini 3+ behavior although its ID has no version number", () => {
-	assert.ok(requiresToolCallId("gemini-helium"));
-	assert.ok(usesGoogleThinkingLevel({ id: "gemini-helium" }));
-	assert.ok(!requiresToolCallId("gemini-2.5-flash"));
+	const helium = getBuiltinModel("google", "gemini-helium");
+	assert.ok(helium);
+	assert.ok(requiresToolCallId(helium));
+	assert.ok(usesGoogleThinkingLevel(helium));
+	assert.ok(!requiresToolCallId({ id: "gemini-2.5-flash" }));
 	assert.ok(!usesGoogleThinkingLevel({ id: "gemini-2.5-flash" }));
 });
 

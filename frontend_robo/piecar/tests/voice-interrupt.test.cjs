@@ -47,10 +47,10 @@ async function setup(t,options={}) {
     trace,speaker:true,clock:()=>now,capture,autonomy:pilot,
     operate:async(op,_motion,confirm)=>{
       operations.push(op);
-      if(options.confirmed!==false) confirm();
+      if((typeof options.confirmed==="function" ? options.confirmed(op) : options.confirmed)!==false) confirm();
       return options.result?.(op) ?? op+"の結果";
     },
-    request:async(_id,transfer)=>transfer(),write:b=>packets.push(b),
+    request:options.request ?? (async(_id,transfer)=>transfer()),write:b=>packets.push(b),
   });
   t.after(()=>{session.abort();input.close();pilot.close();});
   assert.ok(await pilot.probe());
@@ -109,7 +109,7 @@ test("猫の反復は表情だけの途中応答を表示し、会話や車輪�
   assert.deepEqual(f.operations,[]);
   assert.deepEqual(f.spoken,[]);
   assert.equal(f.pilot.repeatActive(),true);
-  assert.ok(f.requests.every(r=>r.repeating && r.step.役割===cat));
+  assert.ok(f.requests.every(r=>r.repeating && r.step.役割==="指定の役"));
 });
 
 test("猫の反復の15秒待ちは観測待ちの期限に含めず、次の画像で再開する",async t=>{
@@ -136,7 +136,7 @@ test("猫の例文を単発で送ると見守り専用で会話し、車輪や�
   assert.equal(f.requests.length,1);
   assert.equal(f.requests[0].text,prompt);
   assert.equal(f.requests[0].repeating,false);
-  assert.deepEqual(f.requests[0].step,{探索:false,前回の結果:"",役割:cat});
+  assert.deepEqual(f.requests[0].step,{探索:false,前回の結果:"",役割:"指定の役"});
   assert.deepEqual(f.operations,[]);
   assert.equal(f.pilot.repeatActive(),false);
   assert.deepEqual(f.spoken,["窓の光が気になるにゃ。"]);
@@ -153,7 +153,7 @@ test("切断後に終了した表情ツールを次の車体に送らない",asy
   assert.deepEqual(f.operations,[]);
 });
 
-test("探索より音声の一手を優先し、古い探索の判定を破棄してから新しい観測で続ける",async t=>{
+test("探索より音声の一手を優先し、前の判定だけ取り消す。新しい観測で反復を継続",async t=>{
   const gate=Promise.withResolvers();
   const f=await setup(t,{text:r=>r.step.前回の結果 ? {操作:"状態確認",発話:r.text} : gate.promise});
   const task=f.ask(explore);
@@ -163,7 +163,7 @@ test("探索より音声の一手を優先し、古い探索の判定を破棄�
   assert.deepEqual(f.operations,[]);
   await f.end();
   assert.equal(await task,false);
-  await f.tick(750);
+  await f.tick(749);
   assert.equal(f.requests.length,2);
   const [typed,voice]=f.requests;
   assert.equal(typed.signal.aborted,true);
@@ -175,55 +175,48 @@ test("探索より音声の一手を優先し、古い探索の判定を破棄�
   assert.deepEqual(f.operations,["右回転"]);
   assert.deepEqual(f.spoken,["右回転の結果"]);
   assert.equal(f.pilot.repeating(),true);
-  assert.equal(f.pilot.repeatActive(),true);
-  await f.tick(200);
+  assert.ok(f.pilot.repeatActive());
+  await f.tick(1);
   assert.deepEqual(f.operations,["右回転","状態確認"]);
-  assert.equal(f.requests.at(-1).text,explore);
-  assert.deepEqual(f.requests.at(-1).history,[{番号:1,発話:right.発話,応答:"右回転の結果"}]);
-  assert.notDeepEqual(f.requests.at(-1).observation,typed.observation);
+  assert.equal(f.requests[2].text,explore);
+  assert.match(f.requests[2].step.前回の結果,/右回転の結果/);
+  assert.notDeepEqual(f.requests[2].observation,typed.observation);
 });
 
 const activeCat="好奇心旺盛な活発な猫のように振舞って";
 const look={操作:"右回転",発話:"右側見てみて"};
-test("活発な猫は会話中に右側を一度だけ見て、停止後の画像・測距と会話を添えて同じ目的に戻る",async t=>{
-  let stopped=false,fresh=false;
+test("会話中に右側を一度だけ見て新しい観測で会話を継続。次の画面指令で目的を切り替える",async t=>{
   const f=await setup(t,{
-    text:r=>r.step.前回の結果 ? chat(r.text,"右の箱が気になるよ。") : {操作:"見守り",発話:r.text},
+    text:r=>r.text===activeCat ? {操作:"見守り",発話:r.text} : {操作:"左回転",発話:r.text},
     audio:()=>look, result:()=>"右回転の指示を送りました。",
-    context(context,op,after) {
-      if(!stopped || (after!==undefined && !fresh)) return {wait:true};
-      return context();
-    },
   });
   await f.ask(activeCat);
   await f.say();
   await f.tick(750);
   assert.deepEqual(f.operations,["右回転"]);
-  stopped=true;
-  await f.tick(200);
-  await f.tick(200);
-  assert.equal(f.requests.length,2);
-  fresh=true;
-  await f.tick(200);
-  const [start,voice,next]=f.requests;
+  await f.tick(30000);
+  assert.equal(f.requests.length,4);
+  assert.equal(f.pilot.repeatActive(),true);
+  assert.deepEqual(f.spoken,["右回転の指示を送りました。"]);
+  await f.ask("左向いて");
+  const [start,voice,again,,next]=f.requests;
+  assert.equal(again.text,activeCat);
+  assert.match(again.step.前回の結果,/一度実行済み/);
   assert.equal(start.text,activeCat);
   assert.equal(voice.incoming.指令,activeCat);
-  assert.equal(voice.incoming.役割,cat);
+  assert.equal(voice.incoming.役割,"指定の役");
   assert.equal(next.id,start.id);
   assert.notEqual(next.id,voice.id);
-  assert.equal(next.text,activeCat);
-  assert.deepEqual(next.step,{探索:false,役割:cat,前回の結果:"右回転の指示を送りました。"});
-  assert.deepEqual(next.history.at(-1),{番号:1,発話:look.発話,応答:next.step.前回の結果});
+  assert.equal(next.text,"左向いて");
+  assert.equal(next.step,undefined);
+  assert.deepEqual(next.history.at(-1),{番号:1,発話:look.発話,応答:"右回転の指示を送りました。"});
   assert.notDeepEqual(next.observation,voice.observation);
-  assert.deepEqual(f.spoken,["右回転の指示を送りました。","右の箱が気になるよ。"]);
-  await f.tick(15000);
-  assert.deepEqual(f.operations,["右回転"]);
-  assert.equal(f.requests[3].text,activeCat);
+  assert.deepEqual(f.operations,["右回転","左回転"]);
   assert.ok(f.pilot.repeatActive());
 });
 
 for(const reason of ["車体応答なし","チェック解除","手動停止","保護停止","観測の時間切れ","切断"]) {
-  test("右側を見た後、"+reason+"なら反復を再開しない",async t=>{
+  test("右側を見た後、"+reason+"なら走行しない。人の停止と通信終了以外は目的を保つ",async t=>{
     const f=await setup(t,{
       text:r=>({操作:"見守り",発話:r.text}),audio:()=>look,confirmed:reason!=="車体応答なし",
       context:ctx=>reason==="保護停止" ? {halt:"保護停止"} : reason==="観測の時間切れ" ? {wait:true} : ctx(),
@@ -236,11 +229,43 @@ for(const reason of ["車体応答なし","チェック解除","手動停止","�
     await f.tick(750);
     await f.tick(13000);
     await f.tick(30000);
-    assert.equal(f.pilot.repeatActive(),false);
+    assert.equal(f.pilot.repeatActive(),["車体応答なし","保護停止","観測の時間切れ"].includes(reason));
     assert.deepEqual(f.operations,["右回転"]);
     assert.equal(f.requests.length,2);
   });
 }
+
+for(const interim of [true,false]) for(const sent of [true,false])
+test("音声指令の"+(interim?"途中案内":"最終回答")+"は次のテキスト指令で"+(sent?"再生を継続":"転送前に破棄"),async t=>{
+  const played=Promise.withResolvers(),question="今何が見える？";
+  let valid;
+  const f=await setup(t,{
+    audio:r=>{
+      if(!interim) return chat(question,"青い空が見えるよ。");
+      if(!r.speech.受理) return tts(question,"よく見てみるね。");
+      return new Promise((_,reject)=>r.signal.addEventListener("abort",()=>reject(r.signal.reason),{once:true}));
+    },
+    request:async(id,transfer,current)=>{
+      if(id!==1) return transfer();
+      valid=current;
+      if(sent) assert.ok(transfer());
+      await played.promise;
+      return current() && (sent || transfer());
+    },
+  });
+  f.pilot.repeat(false);
+  await f.say();
+  assert.equal(valid(),true);
+  await f.ask("左を向いて");
+  await flush();
+  assert.deepEqual(f.operations,["左回転"]);
+  assert.equal(valid(),sent);
+  assert.equal(f.packets.length,sent ? 1 : 0);
+  played.resolve();
+  await flush();
+  assert.deepEqual(f.packets.map(b=>b[52]),sent ? [1,2] : [2]);
+  assert.equal(f.input.status().playing,false);
+});
 
 test("質問の途中案内を先に車体へ送り、回答完了後に新しい観測で探索を再開する",async t=>{
   const gate=Promise.withResolvers(),question="今何が見える？";
@@ -314,15 +339,48 @@ test("反復と割り込み会話は接続中の履歴を共有する。次も�
   assert.equal(f.pilot.repeatActive(),false);
 });
 
-test("反復を止めての音声を優先し、チェックはそのまま次の指令を待つ",async t=>{
-  const f=await setup(t,{audio:()=>({操作:"停止",発話:"反復を止めて。"})});
+test("反復を止めての音声を優先し、画面操作まで走行を保留する",async t=>{
+  let voice={操作:"停止",発話:"反復を止めて。"};
+  const f=await setup(t,{audio:()=>voice});
   await f.ask(explore);
   await flush();
   await f.say();
   await f.tick(30000);
   assert.deepEqual(f.operations,["左回転","停止"]);
   assert.equal(f.pilot.repeating(),true);
-  assert.equal(f.pilot.repeatActive(),false);
+  assert.equal(f.pilot.repeatActive(),true);
+  assert.equal(f.pilot.repeatPurpose(),null);
+  voice=right;
+  await f.say();
+  await f.tick(60000);
+  assert.deepEqual(f.operations,["左回転","停止"]);
+  assert.equal(f.pilot.repeatActive(),true);
+  assert.ok(f.reports.some(text=>text.includes("操縦を保留中")));
+  await f.ask(explore);
+  assert.deepEqual(f.operations,["左回転","停止","左回転"]);
+});
+
+test("会話が重なって二度期限切れになっても、古い操縦を送らず会話後の観測で一手だけ判断する",async t=>{
+  const goals=[Promise.withResolvers(),Promise.withResolvers()];
+  let seen=0;
+  const f=await setup(t,{
+    text:r=>goals[seen++]?.promise ?? {発話:r.text,操作:"左回転"},
+    audio:()=>chat("何が見える？","壁が見えるよ。"),
+  });
+  const first=f.ask(explore);
+  for(const gate of goals) {
+    await f.tick(12001);
+    await f.say();
+    gate.resolve({発話:explore,操作:"前進"});
+    await flush();
+    assert.deepEqual(f.operations,[]);
+    await f.tick(750);
+  }
+  await first;
+  assert.ok(f.pilot.repeatActive());
+  assert.deepEqual(f.operations,["左回転"]);
+  assert.equal(f.events.filter(r=>r.event==="反復再観測").length,2);
+  assert.equal(new Set(f.requests.map(r=>r.observation.jpeg.toString())).size,5);
 });
 
 test("反復中の短音は会話・命令にせず、元の見守りと返答を維持する",async t=>{
@@ -330,7 +388,7 @@ test("反復中の短音は会話・命令にせず、元の見守りと返答�
   const f=await setup(t,{text:r=>({操作:"見守り",発話:r.text}),audio:()=>gate.promise});
   await f.ask(cat);
   await f.tick(14900);
-  f.begin(20);
+  f.begin(10);
   await f.tick(100);
   assert.equal(f.requests.length,1);
   await f.end();
@@ -339,15 +397,34 @@ test("反復中の短音は会話・命令にせず、元の見守りと返答�
   await f.say();
   const question=f.requests.at(-1);
   assert.equal(question.mode,"listen");
-  f.begin(24);
+  f.begin(11);
   gate.resolve(chat("何色？","黄色だよ。"));
   await flush();
   await f.end();
   assert.equal(question.signal.aborted,false);
   assert.deepEqual(f.operations,[]);
   assert.deepEqual(f.spoken,["黄色だよ。"]);
-  assert.deepEqual(f.events.filter(r=>r.event==="短音除外").map(r=>r.音声ms),[800,960]);
+  assert.deepEqual(f.events.filter(r=>r.event==="短音除外").map(r=>r.音声ms),[400,440]);
   assert.ok(f.pilot.repeatActive());
+});
+
+test("判定だけで期限切れになった途中指令を送らず、元の目的を新しい画像で再開する",async t=>{
+  const pending=Promise.withResolvers();
+  const f=await setup(t,{audio:()=>pending.promise});
+  await f.ask(explore);
+  await f.say();
+  const image=f.requests.at(-1).observation.jpeg;
+  await f.tick(14588);
+  pending.resolve(right);
+  await flush();
+  assert.deepEqual(f.operations,["左回転"]);
+  assert.ok(f.events.some(e=>e.event==="反復再観測" && e.理由==="応答期限切れ"));
+  assert.ok(!f.events.some(e=>e.event==="反復保留"));
+  await f.tick();
+  assert.deepEqual(f.operations,["左回転","左回転"]);
+  assert.equal(f.requests.at(-1).text,explore);
+  assert.notDeepEqual(f.requests.at(-1).observation.jpeg,image);
+  assert.match(f.requests.at(-1).step.前回の結果,/未送信/);
 });
 
 for(const elapsed of [11999,12000]) {
@@ -367,6 +444,70 @@ for(const elapsed of [11999,12000]) {
     if(elapsed===12000) assert.ok(f.events.some(e=>e.event==="操作結果" && e.理由==="応答期限切れ"));
   });
 }
+
+test("割り込み指令が短音の確認待ちで未送信のまま期限切れなら、再観測して元の反復を続ける",async t=>{
+  const answer=Promise.withResolvers();
+  const f=await setup(t,{audio:()=>answer.promise});
+  await f.ask(explore);
+  await f.say();
+  await f.tick(11800);
+  f.begin(1);
+  answer.resolve(right);
+  await flush();
+  await f.tick(200);
+  await f.end();
+  await f.tick();
+  assert.deepEqual(f.operations,["左回転","左回転"]);
+  assert.equal(f.requests.at(-1).text,explore);
+  assert.ok(f.events.some(e=>e.event==="反復再観測" && e.理由==="応答期限切れ"));
+});
+
+test("途中指令を送信した後で応答が不明な場合は再送も反復の自動再開もしない",async t=>{
+  const pending=Promise.withResolvers();
+  const f=await setup(t,{confirmed:op=>op!=="右回転",result:op=>op==="右回転" ? pending.promise : "受理"});
+  await f.ask(explore);
+  await f.say();
+  assert.deepEqual(f.operations,["左回転","右回転"]);
+  await f.tick(13000);
+  pending.resolve(null);
+  await flush();
+  await f.tick(20000);
+  assert.deepEqual(f.operations,["左回転","右回転"]);
+  assert.ok(f.events.some(e=>e.event==="反復保留"));
+});
+
+test("反復の役名を呼んだ単発指令は一度だけ実行し、補われた速度と時間は使わない",async t=>{
+  const goal="あなたはずんだもん。自由に探索して。";
+  let 発話="ねえ、ずんだもん。ちょっと聞いて。右を見てください。";
+  const f=await setup(t,{audio:()=>({操作:"右回転",発話,速度:45,操縦秒数:.9})});
+  await f.ask(goal);
+  await f.tick();
+  await f.say();
+  assert.deepEqual(f.operations,["左回転","左回転","右回転"]);
+  assert.equal(f.requests.at(-1).incoming.指令,goal);
+  assert.equal(f.requests.at(-1).incoming.役割,"指定の役");
+  const decision=f.events.find(e=>e.入力方法==="音声" && e.操作==="右回転");
+  assert.equal(decision.指定速度,undefined);
+  assert.equal(decision.操縦秒数,.5);
+  await f.tick();
+  assert.equal(f.requests.at(-1).text,goal);
+  assert.equal(f.operations.at(-1),"左回転");
+  await f.ask("あなたはうさぎ。自由に探索して");
+  発話="ずんだもん、右を見て。";
+  await f.say();
+  assert.equal(f.operations.at(-1),"左回転");
+  発話="うさぎ、右を見て。";
+  await f.say();
+  assert.equal(f.operations.at(-1),"右回転");
+  const count=f.operations.length;
+  f.pilot.repeat(false);
+  await f.say();
+  assert.equal(f.operations.length,count,"反復を解除した後に前の名前を使わない");
+  発話="ねえ、ちょっと聞いて。右を見てください。";
+  await f.say();
+  assert.equal(f.operations.length,count+1);
+  assert.equal(f.operations.at(-1),"右回転");
+});
 
 test("反復待機中の音声も一回限り。音声に同じ操作を繰り返させない",async t=>{
   const f=await setup(t);
@@ -408,6 +549,110 @@ test("音声合成後の同文は一度だけ。途中で異なる操作に書�
   assert.equal(f.events.filter(r=>r.event==="音声解析終了" && r.理由==="応答なし").length,0);
 });
 
+test("反復の会話も一手として続き、途中の見守り後も元の文と新しい画像で判断する",async t=>{
+  const goal="周りの様子を教えて";
+  const replies=[chat(goal,"箱があるね。"),{操作:"見守り",発話:goal},chat(goal,"明るくなったね。"),{操作:"前進",発話:goal}];
+  const f=await setup(t,{text:()=>replies.shift()});
+  await f.ask(goal);
+  assert.equal(f.pilot.repeatActive(),true);
+  await f.tick(15000);
+  assert.deepEqual(f.requests[1].step,{探索:false,役割:"会話",前回の結果:"箱があるね。"});
+  await f.tick(15000);
+  assert.equal(f.requests[2].step.前回の結果,"静かに見守っています。");
+  assert.notDeepEqual(f.requests[2].observation.jpeg,f.requests[0].observation.jpeg);
+  assert.deepEqual(f.spoken,["箱があるね。","明るくなったね。"]);
+  await f.tick(15000);
+  assert.equal(f.requests.length,4);
+  assert.ok(f.requests.every(r=>r.repeating && r.id===f.requests[0].id && r.text===goal));
+  assert.equal(f.pilot.repeatActive(),true);
+  assert.equal(f.pilot.repeatPurpose().explore,false);
+  assert.deepEqual(f.operations,[]);
+});
+
+test("車輪オフの表示はPCに残し、割り込み音声の後も反復の履歴や前回の結果には渡さない",async t=>{
+  const goal="好奇心旺盛な活発な猫のように振る舞って。車体も自由に操作して。";
+  const f=await setup(t,{
+    text:r=>({発話:r.text,操作:"左回転"}),audio:()=>look,
+    result:op=>"車輪はオフです。"+op+"の指令を確認しました。",
+  });
+  await f.ask(goal);
+  await f.say();
+  await f.tick(750);
+  await f.tick(200);
+  assert.deepEqual(f.operations,["左回転","右回転","左回転"]);
+  assert.deepEqual(f.requests.map(r=>r.autonomous),[true,false,true]);
+  assert.equal(f.requests[1].incoming.前回の結果,"左回転の指令を確認しました。");
+  assert.match(f.requests[2].step.前回の結果,/右回転の指令を確認しました/);
+  assert.equal(f.requests[2].history.at(-1).応答,"右回転の指令を確認しました。");
+  assert.ok(f.reports.some(r=>r.includes("車輪はオフ")));
+  assert.ok(!JSON.stringify(f.requests).includes("車輪はオフ"));
+});
+
+test("猫の役割と自由操縦を二文で依頼でき、挨拶後も探索して停止する",async t=>{
+  const goal="好奇心旺盛な猫としてふるまって。車体も自由に操作して。";
+  const replies=[chat(goal,"どっちを見ようかな。"),...["右回転","前進","停止"].map(操作=>({操作,発話:goal}))];
+  const f=await setup(t,{text:()=>replies.shift()});
+  await f.ask(goal);
+  assert.deepEqual(f.requests[0].step,{探索:true,役割:"指定の役",前回の結果:""});
+  for(const 前回の結果 of ["どっちを見ようかな。","右回転の結果","前進の結果 直近の走行指令（操作と速度）右回転→前進。"]) {
+    await f.tick();
+    const next=f.requests.at(-1);
+    assert.deepEqual(next.step,{探索:true,役割:"指定の役",前回の結果});
+    assert.equal(next.text,goal);
+    assert.equal(next.id,f.requests[0].id);
+    assert.ok(next.repeating);
+  }
+  assert.ok(f.pilot.repeatActive());
+  f.pilot.pauseRepeat("画面操作");
+  await f.tick(30000);
+  assert.equal(f.requests.length,4);
+  assert.deepEqual(f.operations,["右回転","前進","停止"]);
+  assert.equal(f.pilot.repeatActive(),false);
+});
+
+test("役ごとの行動表を使わず、入力した役と目的を維持して左右別に操縦できる",async t=>{
+  const f=await setup(t,{text:r=>({操作:"操縦",発話:r.text,左輪推力:.45,右輪推力:.27,操縦秒数:.6})});
+  for(const goal of ["あなたはずんだもん。車体も自由に操作して。",
+     "ゆったり泳ぐ魚のように振る舞って。車体も自由に操作して。","好奇心旺盛なうさぎになって自由に動いて",
+     "あなたは人です。自由に走って。","自立型ロボットとしてうごいてほしい"]) {
+    assert.ok(await f.ask(goal));
+    await f.tick();
+    const result=f.requests.slice(-2);
+    assert.ok(result.every(r=>r.text===goal && r.step.役割==="指定の役" && r.step.探索),goal);
+    assert.equal(f.pilot.repeatPurpose()?.input,goal);
+    assert.deepEqual(f.operations.slice(-2),["右折","右折"]);
+  }
+});
+
+test("車体から受け取った走行中の出力変化は対応する次の一手にだけ渡す",async t=>{
+  const f=await setup(t,{text:r=>({操作:"左回転",発話:r.text,速度:45,操縦秒数:.7})});
+  await f.ask(explore);
+  for(const [方向,左輪出力率,右輪出力率] of [["右回転",8,-8],["左回転",-45,45],
+    ["左回転",-5,5],["左回転",NaN,3],["停止",0,0]]) f.pilot.observeDrive({方向,左輪出力率,右輪出力率});
+  await f.tick();
+  assert.match(f.requests.at(-1).step.前回の結果,/左-45%、右45%→左-5%、右5%/);
+  await f.tick();
+  assert.doesNotMatch(f.requests.at(-1).step.前回の結果,/車体出力率/);
+});
+
+test("推力の直接指定は自由探索に限り、有効範囲を外れた操作は送信しない",async t=>{
+  const pair={操作:"操縦",左輪推力:.45,右輪推力:-.45,操縦秒数:.6};
+  let choice=pair;
+  const f=await setup(t,{text:r=>({...choice,発話:r.text}),audio:()=>({...pair,発話:"右見て"})});
+  for(const text of ["あなたはずんだもん","右見て","自由に操作しないで","「車体を自由に動かして」と言って"]) {
+    await f.ask(text);
+    assert.deepEqual(f.operations,[],text);
+  }
+  for(const invalid of [{左輪推力:1.01},{右輪推力:-2},{左輪推力:0,右輪推力:0},
+     {操縦秒数:.49},{操縦秒数:1.01},{操縦秒数:undefined},{速度:45}]) {
+    choice={...pair,...invalid};
+    await f.ask(explore);
+    assert.deepEqual(f.operations,[],JSON.stringify(invalid));
+  }
+  await f.say();
+  assert.deepEqual(f.operations,[]);
+});
+
 test("猫の見守りは発見だけ話し、同じ観測と見守りは無言。声をかけたら猫のまま会話する",async t=>{
   const result=["あの光、何だろう？","あの光、何だろう。",null,"黄色い線が伸びているよ。"];
   const f=await setup(t,{
@@ -420,9 +665,9 @@ test("猫の見守りは発見だけ話し、同じ観測と見守りは無言�
   await f.ask(cat);
   await f.tick(14999);
   assert.equal(f.requests.length,1);
-  assert.deepEqual(f.requests[0].step,{探索:false,役割:cat,前回の結果:""});
+  assert.deepEqual(f.requests[0].step,{探索:false,役割:"指定の役",前回の結果:""});
   await f.say();
-  assert.deepEqual(f.requests[1].incoming,{指令:cat,役割:cat,前回の結果:"あの光、何だろう？"});
+  assert.deepEqual(f.requests[1].incoming,{指令:cat,役割:"指定の役",前回の結果:"あの光、何だろう？"});
   await f.tick(1);
   await f.tick(15000);
   assert.ok(f.pilot.repeatActive());
@@ -430,7 +675,7 @@ test("猫の見守りは発見だけ話し、同じ観測と見守りは無言�
   assert.equal(f.requests[2].history.at(-1).応答,"窓の方が明るいよ。");
   assert.deepEqual(f.spoken,["あの光、何だろう？","窓の方が明るいよ。"]);
   await f.tick(15000);
-  assert.equal(f.requests[4].step.役割,cat);
+  assert.equal(f.requests[4].step.役割,"指定の役");
   assert.equal(f.requests[4].step.探索,false);
   assert.equal(f.spoken.at(-1),"黄色い線が伸びているよ。");
   assert.equal(f.packets.length,3);
@@ -439,10 +684,12 @@ test("猫の見守りは発見だけ話し、同じ観測と見守りは無言�
 
 test("猫という役割だけでは動かず、明示した探索だけが車体を操作できる",async t=>{
   const f=await setup(t,{text:r=>({発話:r.text,操作:"前進"})});
-  for(const text of [cat,"喋れる猫のように振舞って","好奇心旺盛な猫として探索しないで","『猫として探索して』と言って"]) {
+  for(const text of [cat,"喋れる猫のように振舞って","好奇心旺盛な猫として探索しないで","『猫として探索して』と言って",
+      "猫としてふるまって。車体も自由に操作しないで。","猫として「車体も自由に操作して」と言って。",
+      "猫としてふるまって。車体も自由に操作して。設定も変えて。"]) {
     await f.ask(text);
     await flush();
-    assert.equal(f.pilot.repeatActive(),false);
+    assert.notEqual(f.pilot.repeatPurpose()?.explore,true);
   }
   assert.deepEqual(f.operations,[]);
   assert.equal(f.requests[1].step.探索,false);
@@ -450,7 +697,7 @@ test("猫という役割だけでは動かず、明示した探索だけが車�
   await f.ask(goal);
   await f.tick(15000);
   assert.deepEqual(f.operations,["前進","前進"]);
-  assert.deepEqual(f.requests.at(-1).step,{探索:true,前回の結果:"前進の結果",役割:cat});
+  assert.deepEqual(f.requests.at(-1).step,{探索:true,前回の結果:"前進の結果",役割:"指定の役"});
   assert.equal(f.requests.at(-1).text,goal);
   assert.ok(!f.spoken.some(s=>s.includes("前進")));
 });

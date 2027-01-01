@@ -149,8 +149,37 @@ class Launcher(unittest.TestCase):
                     launcher.remove(root, program, helper=helper)
                     helper.launcher_directory.assert_called_once_with(program)
                     self.assertFalse(project.exists())
+                    self.assertFalse(project.parent.exists())
                     self.assertEqual(shared.read_text(encoding="utf-8"), other)
             self.assertFalse(any(c.args[0] == home / ".local/bin" for c in helper.remove_launcher_path.call_args_list))
+
+    def test_remove_only_empty_project_bins_and_preserve_settings(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder).resolve()
+            project = home / "_AIDIY/aidiy_piecar"
+            directory = project / "bin"
+            directory.mkdir(parents=True)
+            profile = project / "piecar_wifi.json"
+            profile.write_text("{}", encoding="utf-8")
+            shared = home / ".local/bin"
+            shared.mkdir(parents=True)
+            helper = launcher._helper()
+            helper.launcher_directory = Mock(return_value=directory)
+            helper.remove_launcher_path = Mock(return_value=True)
+            with patch.object(Path, "home", return_value=home):
+                unrelated = directory / "local.txt"
+                unrelated.touch()
+                launcher.remove(home / "piecar", "aidiy_piecar", helper=helper)
+                helper.remove_launcher_path.assert_not_called()
+                self.assertTrue(unrelated.is_file())
+                unrelated.unlink()
+                for _ in range(2):
+                    launcher.remove(home / "piecar", "aidiy_piecar", helper=helper)
+                if os.name == "nt":
+                    helper.remove_launcher_path.assert_called_once_with(directory)
+                self.assertFalse(directory.exists())
+                self.assertTrue(shared.is_dir())
+                self.assertEqual(profile.read_text(encoding="utf-8"), "{}")
 
     def test_single_pc_launcher_points_to_local_electron(self):
         shell = (ROBO / "aidiy_piecar").read_text(encoding="utf-8")

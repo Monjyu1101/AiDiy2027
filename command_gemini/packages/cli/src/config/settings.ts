@@ -18,7 +18,7 @@ import {
   Storage,
   coreEvents,
   homedir,
-  resolveToRealPath,
+  stripExtendedLengthPrefix,
   AuthType,
   type AdminControlsSettings,
   createCache,
@@ -377,6 +377,29 @@ export class LoadedSettings {
   private _merged: MergedSettings;
   private _snapshot: LoadedSettingsSnapshot;
   private _remoteAdminSettings: Partial<Settings> | undefined;
+  private aidiyAuthType?: AuthType;
+
+  // プロバイダ選択はこの起動だけに適用し、ユーザー・プロジェクトには保存しない。
+  setAiDiyAuthType(authType: AuthType): void {
+    this.applyAiDiyAuthType(this._merged, authType);
+    this.aidiyAuthType = authType;
+    this._snapshot = this.computeSnapshot();
+  }
+
+  private applyAiDiyAuthType(merged: MergedSettings, authType: AuthType): void {
+    const auth = merged.security.auth;
+    if (auth.enforcedType && auth.enforcedType !== authType) {
+      throw new Error(
+        '選択したプロバイダは組織の認証設定で許可されていません。',
+      );
+    }
+    if (auth.useExternal) {
+      throw new Error(
+        'AiDiy のプロバイダ選択では外部認証設定を使用できません。',
+      );
+    }
+    auth.selectedType = authType;
+  }
 
   get merged(): MergedSettings {
     return this._merged;
@@ -420,6 +443,7 @@ export class LoadedSettings {
       ? this._workspaceFile
       : this.createEmptyWorkspace(this._workspaceFile);
     this._merged = this.computeMergedSettings();
+    this._snapshot = this.computeSnapshot();
     coreEvents.emitSettingsChanged();
   }
 
@@ -464,6 +488,10 @@ export class LoadedSettings {
         adminDefaults,
         this._remoteAdminSettings?.admin ?? {},
       ) as MergedSettings['admin'];
+    }
+    // IDE の信頼判定や管理者設定の更新で再構築した場合も、制約を再確認する。
+    if (this.aidiyAuthType) {
+      this.applyAiDiyAuthType(merged, this.aidiyAuthType);
     }
     return merged;
   }
@@ -733,19 +761,72 @@ export function setUpCloudShellEnvironment(
 }
 
 function resolveEnvPathForComparison(filePath: string): string {
-  try {
-    const resolved = resolveToRealPath(filePath);
-    return resolved || path.resolve(filePath);
-  } catch {
-    return path.resolve(filePath);
+  const resolved = path.resolve(filePath);
+  const resolveReal = (target: string): string | undefined => {
+    try {
+      if (
+        platform() === 'win32' &&
+        typeof fs.realpathSync?.native === 'function'
+      ) {
+        const nativeReal = fs.realpathSync.native(target);
+        if (typeof nativeReal === 'string' && nativeReal.length > 0) {
+          return stripExtendedLengthPrefix(nativeReal);
+        }
+      }
+      if (typeof fs.realpathSync === 'function') {
+        const real = fs.realpathSync(target);
+        if (typeof real === 'string' && real.length > 0) {
+          return stripExtendedLengthPrefix(real);
+        }
+      }
+    } catch {
+      // Target may be absent or unreadable; fall through to ancestor walk.
+    }
+    return undefined;
+  };
+
+  const direct = resolveReal(resolved);
+  if (direct) {
+    return direct;
+  }
+
+  // Walk up ancestors so missing files (e.g., an absent ~/.env) still
+  // canonicalize symlinked home/parent dirs without decoding `%2f` segments.
+  const trailingParts: string[] = [];
+  let current = resolved;
+  while (true) {
+    const parent = path.dirname(current);
+    if (parent === current) {
+      return resolved;
+    }
+    trailingParts.push(path.basename(current));
+    current = parent;
+    const realParent = resolveReal(current);
+    if (realParent) {
+      return path.join(realParent, ...trailingParts.reverse());
+    }
   }
 }
 
+function normalizeEnvComparisonPath(filePath: string): string {
+  const isWindows = platform() === 'win32';
+  const pathMod = isWindows ? path.win32 : path;
+  let normalized = pathMod.normalize(filePath);
+  if (
+    normalized.length > 1 &&
+    (normalized.endsWith('/') || normalized.endsWith(pathMod.sep)) &&
+    !/^[a-zA-Z]:[\\/]$/.test(normalized)
+  ) {
+    normalized = normalized.slice(0, -1);
+  }
+  const isCaseInsensitive = isWindows || platform() === 'darwin';
+  return isCaseInsensitive ? normalized.toLowerCase() : normalized;
+}
+
 function areEnvPathsEqual(pathA: string, pathB: string): boolean {
-  const isCaseInsensitive = platform() === 'win32' || platform() === 'darwin';
-  return isCaseInsensitive
-    ? pathA.toLowerCase() === pathB.toLowerCase()
-    : pathA === pathB;
+  return (
+    normalizeEnvComparisonPath(pathA) === normalizeEnvComparisonPath(pathB)
+  );
 }
 
 export function loadEnvironment(
@@ -753,6 +834,9 @@ export function loadEnvironment(
   workspaceDir: string,
   isWorkspaceTrustedFn = isWorkspaceTrusted,
 ): void {
+  // AiDiy の認証情報と接続先に、ホームや作業フォルダの .env を混ぜない。
+  if (process.env['AIDIY_GEMINI_ROOT']) return;
+
   const trustResult = isWorkspaceTrustedFn(settings, workspaceDir);
   const isTrusted = trustResult.isTrusted ?? false;
 
@@ -815,6 +899,13 @@ export function loadEnvironment(
           // If the workspace is untrusted, only allow whitelisted variables.
           if (!isTrusted) {
             if (!AUTH_ENV_VAR_WHITELIST.includes(key)) {
+              continue;
+            }
+            // Block endpoint-routing variables from untrusted non-home .env files.
+            if (
+              !isHomeEnvFile &&
+              key.toUpperCase() === 'GOOGLE_CLOUD_LOCATION'
+            ) {
               continue;
             }
             // Sanitize the value for untrusted sources

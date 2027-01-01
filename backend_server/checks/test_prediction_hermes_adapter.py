@@ -82,7 +82,7 @@ class HermesReadonlyAdapterTest(unittest.TestCase):
         )
         agent = self.cli.AIAgent(
             api_mode="codex_responses", provider="openai-codex", model="gpt-6-luna",
-            enabled_toolsets=["all"], checkpoints_enabled=True, session_db=object(),
+            enabled_toolsets=["all"], checkpoints_enabled=True, session_db=object(), persistence=object(),
             fallback_model=[{"provider": "copilot-acp"}],
         )
         self.assertEqual(agent.valid_tool_names, {"read_file", "search_files"})
@@ -96,6 +96,8 @@ class HermesReadonlyAdapterTest(unittest.TestCase):
         self.assertFalse(kw["checkpoints_enabled"])
         self.assertEqual(kw["fallback_model"], [])
         self.assertIsNone(kw["session_db"])
+        self.assertIsNone(kw["persistence"])
+        self.assertIsNone(agent.persistence)
         self.assertTrue(agent._skip_mcp_refresh)
         self.assertTrue(agent._persist_disabled)
         self.assertFalse(agent._session_json_enabled)
@@ -229,28 +231,43 @@ class HermesReadonlyAdapterTest(unittest.TestCase):
         ocr.assert_not_called()
 
     def test_actual_persistence_guards_do_not_access_store(self):
-        # 実 API / Hermes import なしで既存の保存境界を実行する。
-        # flag 名の存在確認だけでなく、本文の保存と store 再取得を止めることを確認。
-        tree = ast.parse((HERMES / "base" / "run_agent.py").read_text(encoding="utf-8"))
-        agent_class = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "AIAgent")
-        names = {"_get_session_db_for_recall", "_ensure_db_session", "_flush_messages_to_session_db_unlocked", "_save_session_log"}
-        methods = [node for node in agent_class.body if isinstance(node, ast.FunctionDef) and node.name in names]
-        module = ast.Module(body=[ast.ImportFrom(module="__future__", names=[ast.alias(name="annotations")], level=0), *methods], type_ignores=[])
-        namespace = {}
-        exec(compile(ast.fix_missing_locations(module), "<isolated-persistence-guards>", "exec"), namespace)
-        agent = self.cli.AIAgent(api_mode="codex_responses")
-        for name in names:
-            arguments = ([{"role": "user", "content": "fixture private prompt"}],) if name == "_flush_messages_to_session_db_unlocked" else ()
-            self.assertIsNone(namespace[name](agent, *arguments))
+        # 実 API / Hermes import なしで、保存処理の入口と終了時の再試行を検証する。
+        def functions(path, *names):
+            tree = ast.parse((HERMES / path).read_text(encoding="utf-8"))
+            methods = [node for node in ast.walk(tree)
+                       if isinstance(node, ast.FunctionDef) and node.name in names]
+            self.assertCountEqual([node.name for node in methods], names)
+            module = ast.Module(body=[ast.ImportFrom(module="__future__", names=[ast.alias(name="annotations")],
+                                                     level=0), *methods], type_ignores=[])
+            namespace = {}
+            exec(compile(ast.fix_missing_locations(module), path, "exec"), namespace)
+            return SimpleNamespace(**namespace)
 
-        cli_tree = ast.parse((HERMES / "cli_main.py").read_text(encoding="utf-8"))
-        finalize = next(node for node in cli_tree.body if isinstance(node, ast.FunctionDef) and node.name == "_flush_one_shot_session_store")
-        final_namespace = {"_handed_off_session_ids": set()}
-        exec(compile(ast.Module(body=[finalize], type_ignores=[]), "<isolated-oneshot-flush>", "exec"), final_namespace)
+        sessions = functions("base/run_agent.py", "_get_session_db_for_recall", "_ensure_db_session")
+        persistence = functions("core/session_persistence.py", "_flush_messages_to_session_db_unlocked",
+                                "_save_trajectory")
+        shutdown = functions("hermes_cli/cli_shutdown.py", "_cli", "_oneshot_agent_and_session",
+                             "_flush_one_shot_session_store")
+        agent = self.cli.AIAgent(api_mode="codex_responses")
         agent.session_id = "fixture-session"
-        cli_store = Mock()
-        final_namespace[finalize.name](SimpleNamespace(agent=agent, _session_db=cli_store))
-        self.assertEqual(cli_store.mock_calls, [])
+        agent.save_trajectories = self.original_factory.call_args.kwargs["save_trajectories"]
+        agent._session_messages = [{"role": "user", "content": "fixture private prompt"}]
+        agent._persist_session = Mock()
+        # 保存先が残っていた場合でも _persist_disabled を先に確認する。
+        store = Mock()
+        agent._session_db = agent.persistence = store
+        host = SimpleNamespace(host_feature_enabled=Mock(return_value=True))
+        facade = SimpleNamespace(_oneshot_agent_and_session=shutdown._oneshot_agent_and_session,
+                                 _handed_off_session_ids=set())
+        with patch.dict(sys.modules, {"tools.context": host, "cli": facade}):
+            self.assertIsNone(sessions._get_session_db_for_recall(agent))
+            self.assertIsNone(sessions._ensure_db_session(agent))
+            self.assertIsNone(persistence._flush_messages_to_session_db_unlocked(agent, agent._session_messages))
+            self.assertIsNone(persistence._save_trajectory(agent, agent._session_messages, "fixture", True))
+            shutdown._flush_one_shot_session_store(SimpleNamespace(agent=agent, _session_db=store))
+        self.assertEqual(store.mock_calls, [])
+        agent._persist_session.assert_not_called()
+        host.host_feature_enabled.assert_not_called()
 
     def test_entry_uses_real_cwd_and_safe_environment_before_import(self):
         original_cwd = Path.cwd()
@@ -308,7 +325,7 @@ class HermesReadonlyAdapterTest(unittest.TestCase):
         self.assertNotIn("private-key-fixture", stderr.getvalue())
 
     def test_runtime_aliases_share_guard_and_conflicts_fail_closed(self):
-        modules = {"cli_main": self.cli, "toolsets": self.toolsets, "agent.tool_executor": self.executor, "tools.read_extract": self.extraction}
+        modules = {"cli_main": self.cli, "toolsets": self.toolsets, "agent.tool_executor": self.executor, "tools.builtin.files.extract": self.extraction}
         with patch.dict(sys.modules, {"cli": self.cli}), patch.object(
             adapter.importlib, "import_module", side_effect=modules.__getitem__,
         ):
@@ -327,34 +344,64 @@ class HermesReadonlyAdapterTest(unittest.TestCase):
             adapter._load_runtime()
 
     def test_bundled_source_keeps_verified_dispatch_and_factory_seams(self):
-        # vendor の実行/import はせず、アップデート時の seam 消失を検出する。
+        # 逐次・並列ともに共通の制限を通る。v1.1 では実行処理が複数の関数へ分割された。
         tree = ast.parse((HERMES / "core" / "tool_executor.py").read_text(encoding="utf-8"))
-        functions = {node.name: node for node in tree.body if isinstance(node, ast.FunctionDef)}
-        for name in ("execute_tool_calls_sequential", "execute_tool_calls_concurrent"):
-            self.assertTrue(any(
-                isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-                and node.func.id == "_run_agent_tool_execution_middleware"
-                for node in ast.walk(functions[name])
-            ), name)
+        functions = {node.name: node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+
+        def calls(node, name):
+            return any(isinstance(child, ast.Call) and isinstance(child.func, (ast.Name, ast.Attribute))
+                       and getattr(child.func, "id", getattr(child.func, "attr", None)) == name
+                       for child in ast.walk(node))
+
+        for path in (
+            ("execute_tool_calls_sequential", "_execute_tool_calls_sequential", "_run_sequential_call",
+             "_run_sequential_tool_execution_middleware", "_run_agent_tool_execution_middleware"),
+            ("execute_tool_calls_concurrent", "_ConcurrentBatch"),
+            ("run_worker", "_dispatch_worker", "_run_agent_tool_execution_middleware"),
+        ):
+            for caller, callee in zip(path, path[1:]):
+                self.assertTrue(calls(functions[caller], callee), (caller, callee))
+        publication = ast.parse((HERMES / "core" / "tool_batch_publication.py").read_text(encoding="utf-8"))
+        landing = next(node for node in publication.body
+                       if isinstance(node, ast.ClassDef) and node.name == "ConcurrentBatchLanding")
+        self.assertTrue(calls(functions["execute_tool_calls_concurrent"], "ConcurrentBatchLanding"))
+        self.assertTrue(calls(next(node for node in landing.body if getattr(node, "name", "") == "run"), "run"))
+        batch = next(node for node in tree.body
+                     if isinstance(node, ast.ClassDef) and node.name == "_ConcurrentBatch")
+        self.assertTrue(calls(next(node for node in batch.body if getattr(node, "name", "") == "run"), "submit_all"))
+        self.assertTrue(any(isinstance(node, ast.Attribute) and node.attr == "run_worker"
+                            for node in ast.walk(functions["submit_all"])))
         setup = (HERMES / "hermes_cli" / "cli_agent_setup_mixin.py").read_text(encoding="utf-8")
-        self.assertIn("from cli import", setup)
+        self.assertIn("from cli import AIAgent", setup)
         self.assertIn("self.agent = AIAgent(", setup)
-        for path in ("tools/mcp_tool.py", "hermes_cli/plugins.py"):
+        for path in ("tools/mcp/transport.py", "hermes_cli/plugins.py", "hermes_cli/aidiy_mcp.py"):
             self.assertIn('"HERMES_SAFE_MODE"', (HERMES / path).read_text(encoding="utf-8"))
-        file_tree = ast.parse((HERMES / "tools" / "file_tools.py").read_text(encoding="utf-8"))
-        read = next(node for node in file_tree.body if isinstance(node, ast.FunctionDef) and node.name == "read_file_tool")
+        file_tree = ast.parse((HERMES / "tools" / "builtin" / "files" / "tool.py").read_text(encoding="utf-8"))
+        files = {node.name: node for node in file_tree.body if isinstance(node, ast.FunctionDef)}
+        self.assertTrue(calls(files["read_file_tool"], "_read_extracted_document"))
+        extract = files["_read_extracted_document"]
         self.assertTrue(any(
-            isinstance(node, ast.ImportFrom) and node.module == "tools.read_extract"
+            isinstance(node, ast.ImportFrom) and node.module == "tools.builtin.files.extract"
             and any(alias.name == "is_extractable_document" for alias in node.names)
-            for node in ast.walk(read)
+            for node in ast.walk(extract)
         ))
-        self.assertTrue(any(
-            isinstance(node, ast.If) and isinstance(node.test, ast.Call)
-            and isinstance(node.test.func, ast.Name) and node.test.func.id == "is_extractable_document"
-            and any(isinstance(child, ast.Call) and isinstance(child.func, ast.Name)
-                    and child.func.id == "extract_document_bytes" for child in ast.walk(node))
-            for node in ast.walk(read)
-        ))
+        self.assertTrue(calls(extract, "extract_document_bytes"))
+        # 補助関数そのものを呼び、予測で無効化された判定から文書変換に進まないことを確認。
+        self.extraction.extract_document_bytes = Mock()
+        self.extraction.ANYDOC_EXTENSIONS = self.extraction.EXTRACTABLE_EXTENSIONS = {".pdf"}
+        self.extraction.MAX_DOCUMENT_BYTES = 1024
+        self.extraction.ExtractionError = ValueError
+        results = SimpleNamespace(get_max_line_length=Mock(), is_pruned_archive=lambda _: False,
+                                  pageable_archive_text=Mock())
+        namespace = {"_get_file_ops": Mock(side_effect=AssertionError("conversion must be disabled"))}
+        exec(compile(ast.Module(body=[extract], type_ignores=[]), "<document-read>", "exec"), namespace)
+        with patch.dict(sys.modules, {
+            "tools.builtin.files.extract": self.extraction, "tools.results": results,
+            "terminal_backends.hosted_scope": SimpleNamespace(hosted_scope=lambda: None),
+        }):
+            self.assertIsNone(namespace[extract.name]("a.pdf", Path("a.pdf"), 1, 10, "fixture"))
+        self.extraction.extract_document_bytes.assert_not_called()
+        namespace["_get_file_ops"].assert_not_called()
 
 
 if __name__ == "__main__":

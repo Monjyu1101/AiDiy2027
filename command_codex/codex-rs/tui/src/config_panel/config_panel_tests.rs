@@ -26,6 +26,7 @@ use tokio::sync::mpsc::unbounded_channel;
 
 const STATUS: ConfigPanelStatus = ConfigPanelStatus {
     transcript_mode: crate::transcript_mode::TranscriptMode::Owned,
+    workspace_enabled: true,
     copy_on_select: true,
     right_click_paste: Ok(false),
     custom_notification_filters: false,
@@ -38,7 +39,7 @@ fn panel() -> (ConfigPanel, UnboundedReceiver<AppEvent>) {
         ConfigPanel::new(
             &Tui::default(),
             AppEventSender::new(tx),
-            RuntimeKeymap::defaults().list,
+            RuntimeKeymap::default_list(),
             STATUS,
         ),
         rx,
@@ -96,7 +97,7 @@ fn config_panel_renders_each_group_at_a_stable_height() {
 #[test]
 fn effects_picker_groups_animation_settings() {
     let (tx, mut rx) = unbounded_channel();
-    let keymap = RuntimeKeymap::defaults().list;
+    let keymap = RuntimeKeymap::default_list();
     let mut view = ListSelectionView::new(
         effects(&Tui::default(), &keymap),
         AppEventSender::new(tx),
@@ -133,7 +134,7 @@ fn deselect_after_copy_requires_effective_copy_on_select() {
     assert!(panel.handle_paste("deselect after copy".to_string()));
     panel.update_config_panel(&ConfigPanelUpdate {
         tui: Tui::default(),
-        keymap: RuntimeKeymap::defaults().list,
+        keymap: RuntimeKeymap::default_list(),
         status: ConfigPanelStatus {
             copy_on_select: false,
             ..STATUS
@@ -172,7 +173,7 @@ fn notification_controls_render_dependency_states_and_condition_picker() {
         ConfigPanel::new(
             &tui,
             AppEventSender::new(tx),
-            RuntimeKeymap::defaults().list,
+            RuntimeKeymap::default_list(),
             ConfigPanelStatus {
                 custom_notification_filters,
                 ..STATUS
@@ -189,7 +190,7 @@ fn notification_controls_render_dependency_states_and_condition_picker() {
     });
 
     let (tx, _rx) = unbounded_channel();
-    let keymap = RuntimeKeymap::defaults().list;
+    let keymap = RuntimeKeymap::default_list();
     let picker = ListSelectionView::new(
         notification_condition(&Tui::default(), &keymap),
         AppEventSender::new(tx),
@@ -244,7 +245,7 @@ fn search_finds_settings_across_groups_and_preserves_the_selected_group() {
 #[test]
 fn on_demand_search_preserves_printable_list_bindings() {
     let (tx, mut rx) = unbounded_channel();
-    let mut keymap = RuntimeKeymap::defaults().list;
+    let mut keymap = RuntimeKeymap::default_list();
     keymap.accept = vec![crate::key_hint::plain(KeyCode::Char('t'))];
     keymap.cancel = vec![crate::key_hint::plain(KeyCode::Char('h'))];
     let mut panel = ConfigPanel::new(
@@ -294,7 +295,7 @@ fn search_matches_displayed_values() {
             ..Default::default()
         },
         AppEventSender::new(tx),
-        RuntimeKeymap::defaults().list,
+        RuntimeKeymap::default_list(),
         STATUS,
     );
     panel.handle_key_event(KeyEvent::from(KeyCode::Char('/')));
@@ -322,7 +323,7 @@ fn session_picker_layout_uses_editor_handoff_and_saves_choice() {
     ));
 
     let (tx, mut rx) = unbounded_channel();
-    let keymap = RuntimeKeymap::defaults().list;
+    let keymap = RuntimeKeymap::default_list();
     let mut picker = ListSelectionView::new(
         session_picker_layout(&Tui::default(), &keymap),
         AppEventSender::new(tx),
@@ -350,7 +351,7 @@ fn reasoning_summary_picker_saves_explicit_auto() {
     use codex_protocol::config_types::ReasoningSummary;
 
     let (tx, mut rx) = unbounded_channel();
-    let keymap = RuntimeKeymap::defaults().list;
+    let keymap = RuntimeKeymap::default_list();
     let backend = crate::backend_id::BackendId::new();
     let mut picker = ListSelectionView::new(
         reasoning_summary(/*configured*/ None, backend, &keymap),
@@ -382,7 +383,7 @@ fn mouse_scroll_speed_picker_preserves_a_custom_value_and_saves_a_preset() {
     ));
 
     let (tx, mut rx) = unbounded_channel();
-    let keymap = RuntimeKeymap::defaults().list;
+    let keymap = RuntimeKeymap::default_list();
     let tui = Tui {
         mouse_scroll_speed: Some(1.75),
         ..Default::default()
@@ -423,7 +424,7 @@ fn copy_on_select_uses_editor_handoff_and_saves_choice() {
     ));
 
     let (tx, mut rx) = unbounded_channel();
-    let keymap = RuntimeKeymap::defaults().list;
+    let keymap = RuntimeKeymap::default_list();
     let mut picker = ListSelectionView::new(
         copy_on_select(&Tui::default(), &keymap),
         AppEventSender::new(tx),
@@ -453,19 +454,18 @@ fn unavailable_right_click_paste_remains_editable() {
             ..Tui::default()
         },
         AppEventSender::new(tx),
-        RuntimeKeymap::defaults().list,
+        RuntimeKeymap::default_list(),
         ConfigPanelStatus {
             transcript_mode: crate::transcript_mode::TranscriptMode::Terminal,
+            workspace_enabled: false,
             right_click_paste: Err("Unavailable in inline mode; use your terminal's paste command"),
             ..STATUS
         },
     );
-    assert!(
-        !panel
-            .settings
-            .iter()
-            .any(|row| row.label == "Collapse turn details")
-    );
+    assert!(!panel.settings.iter().any(|row| matches!(
+        row.label,
+        "Collapse turn details" | "Auto-close Command Center"
+    )));
     for _ in 0..4 {
         panel.handle_key_event(KeyCode::Right.into());
     }
@@ -484,7 +484,7 @@ fn unavailable_right_click_paste_remains_editable() {
     ));
 
     let (tx, mut rx) = unbounded_channel();
-    let keymap = RuntimeKeymap::defaults().list;
+    let keymap = RuntimeKeymap::default_list();
     let mut picker = ListSelectionView::new(
         right_click_paste(&Tui::default(), &keymap),
         AppEventSender::new(tx),
@@ -507,7 +507,7 @@ fn unavailable_right_click_paste_remains_editable() {
 #[test]
 fn resume_directory_disables_current_without_remote_cwd_override() {
     let (tx, mut rx) = unbounded_channel();
-    let keymap = RuntimeKeymap::defaults().list;
+    let keymap = RuntimeKeymap::default_list();
     let mut picker = ListSelectionView::new(
         resume_directory(
             &Tui::default(),
@@ -548,7 +548,7 @@ fn refresh_preserves_search_and_updates_visible_state() {
         })
     ));
     assert!(panel.saving);
-    let mut keymap = RuntimeKeymap::defaults().list;
+    let mut keymap = RuntimeKeymap::default_list();
     keymap.move_left.clear();
     keymap.move_right.clear();
     panel.update_config_panel(&ConfigPanelUpdate {
@@ -581,7 +581,7 @@ fn config_panel_wraps_complete_save_error() {
     let (mut panel, _rx) = panel();
     panel.update_config_panel(&ConfigPanelUpdate {
         tui: Tui::default(),
-        keymap: RuntimeKeymap::defaults().list,
+        keymap: RuntimeKeymap::default_list(),
         status: STATUS,
         notice: Some(
             "Failed to save status line settings: permission denied while writing config.toml"
@@ -597,7 +597,7 @@ fn config_panel_wraps_complete_save_error() {
 #[test]
 fn editor_handoff_blocks_input_until_acknowledged() {
     let (tx, mut rx) = unbounded_channel();
-    let mut keymap = RuntimeKeymap::defaults().list;
+    let mut keymap = RuntimeKeymap::default_list();
     keymap.accept = vec![crate::key_hint::plain(KeyCode::BackTab)];
     let mut panel = ConfigPanel::new(&Tui::default(), AppEventSender::new(tx), keymap, STATUS);
     panel.handle_key_event(KeyEvent::from(KeyCode::Char('/')));
@@ -639,7 +639,7 @@ fn editor_handoff_blocks_input_until_acknowledged() {
 
     panel.update_config_panel(&ConfigPanelUpdate {
         tui: Tui::default(),
-        keymap: RuntimeKeymap::defaults().list,
+        keymap: RuntimeKeymap::default_list(),
         status: STATUS,
         notice: None,
     });

@@ -18,6 +18,9 @@ test('AiDiy HTTP MCP runs a fixture read tool with approval; prediction exposes 
    await writeFile(path,typeof data==='string'?data:JSON.stringify(data));
  }
  const bundle=fileURLToPath(new URL('../bundle/',import.meta.url));
+ const upstream=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8')).version;
+ const version=upstream.split(/[-+]/,1)[0];
+ assert.match(version,/^\d+\.\d+\.\d+$/);
  const entry=join(command,'aidiy','aidiy_gemini.mjs');
  await write('command_gemini/aidiy/aidiy_gemini.mjs',await readFile(new URL('./aidiy_gemini.mjs',import.meta.url),'utf8'));
  await write('scripts/aidiy-cli-environment.mjs',await readFile(new URL('../../scripts/aidiy-cli-environment.mjs',import.meta.url),'utf8'));
@@ -46,7 +49,7 @@ test('AiDiy HTTP MCP runs a fixture read tool with approval; prediction exposes 
      let buffer='';for await(const data of req)buffer+=data;
      const input=JSON.parse(buffer);
      if(req.url==='/aidiy_logs/mcp'){
-       methods.push({mode,method:input.method,name:input.params?.name});
+       methods.push({mode,method:input.method,name:input.params?.name,clientVersion:input.params?.clientInfo?.version});
        if(input.id===undefined){res.writeHead(202).end();return;}
        const result=({
          initialize:{protocolVersion:input.params?.protocolVersion??'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'fixture',version:'1.0'}},
@@ -61,7 +64,7 @@ test('AiDiy HTTP MCP runs a fixture read tool with approval; prediction exposes 
        res.writeHead(404,{'Content-Type':'application/json'}).end(JSON.stringify({error:{code:404,message:'Unexpected fixture URL',status:'NOT_FOUND'}}));return;
      }
      const declared=(input.tools??[]).flatMap(x=>x.functionDeclarations??[]);
-     requests.push({mode,key:req.headers['x-goog-api-key'],auth:req.headers.authorization,declared:declared.map(x=>x.name),input:JSON.stringify(input.contents),thinking:input.generationConfig?.thinkingConfig?.thinkingLevel});
+     requests.push({mode,userAgent:req.headers['user-agent'],key:req.headers['x-goog-api-key'],auth:req.headers.authorization,declared:declared.map(x=>x.name),input:JSON.stringify(input.contents),thinking:input.generationConfig?.thinkingConfig?.thinkingLevel});
      const hasToolResult=JSON.stringify(input.contents).includes('fixture-mcp-output');
      const tool=mode==='normal'&&!hasToolResult&&declared.find(x=>x.name.endsWith('read_fixture'));
      if(tool)functionName=tool.name;
@@ -138,6 +141,14 @@ test('AiDiy HTTP MCP runs a fixture read tool with approval; prediction exposes 
  const safe=new Set(['list_directory','read_file','grep_search','glob']);
  assert.ok(requests.some(x=>x.mode==='navi'&&x.declared.length>0&&x.declared.every(name=>safe.has(name))));
  assert.ok(requests.every(x=>x.key==='fixture-no-real-key'&&!x.auth));
+ // Only the numeric package version goes over the wire, including MCP initialization.
+ const handshakes=methods.filter(x=>x.method==='initialize');
+ assert.ok(handshakes.some(x=>x.mode==='normal'));
+ for(const call of handshakes) assert.equal(call.clientVersion,version);
+ for(const request of requests) {
+   assert.match(request.userAgent,/^GeminiCLI(?:-[A-Za-z0-9_-]+)?\//);
+   assert.equal(request.userAgent.split('/')[1],version);
+ }
  mode='missing-key';
  await write('_config/AiDiy_key.json',{});
  const missing=await run(['--aidiy-headless','--model',model],'fixture',null);

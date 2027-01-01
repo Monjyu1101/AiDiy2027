@@ -1,10 +1,14 @@
-"""Robo 共通の Electron 配布経路。製品ごとの追加依存とは分離する。"""
+"""Robo 共通の Electron 配布・リモコンの停止処理。"""
 import json
+import ntpath
 from pathlib import Path
+import posixpath
 import re
 import shutil
 import subprocess
 import sys
+
+from _robo_messages import error, info
 
 ROBO = Path(__file__).resolve().parent
 
@@ -17,9 +21,82 @@ def node_tools():
     return node, npm
 
 
+def _remote_matcher(work, windows):
+    """機種専用の実行ファイルと Node の起動入口だけを照合する。"""
+    process_arguments = _process_helper().process_arguments
+    path = ntpath if windows else posixpath
+
+    def norm(value):
+        return path.normcase(path.normpath(str(value)))
+
+    product = work.name.removeprefix(".")
+    launch = norm(work.parent / f"aidiy_{product}/remote/launch.cjs")
+    dist = work / "node_modules/electron/dist"
+    if windows:
+        binaries = {norm(dist / "electron.exe"), norm(work / "venv/Scripts/python.exe"),
+                    norm(work / "venv/Scripts/pythonw.exe")}
+        # taskkill /T は転送中の子プロセスも終了するため、書き込み中は保護する。
+        writer, actions = {
+            "piecar": (work.parent.parent / "desktop/sd_card.py", ("write-setup-drive", "worker")),
+            "esp32dsp": (work.parent / "usb_transfer.py", ("install",)),
+            "tinybit": (work.parent / "aidiy_tinybit/tinybit_plus.py", ("--remote",)),
+        }[product]
+    else:
+        binaries = {norm(dist / "electron"), norm(dist / "Electron.app/Contents/MacOS/Electron"),
+                    norm(work / "venv/bin/python"), norm(work / "venv/bin/python3")}
+
+    def matches(process):
+        command = process.get("CommandLine") or ""
+        try:
+            args = process_arguments(command, windows)
+        except ValueError:
+            args = []
+        exe = norm(process.get("ExecutablePath") or (args[0] if args else ""))
+        if windows and path.basename(exe) in ("python.exe", "pythonw.exe"):
+            if any(action in actions and norm(arg) == norm(writer)
+                   for arg, action in zip(args, args[1:])):
+                if product == "tinybit":
+                    raise ValueError("Tiny:bit の USB 転送画面が開いています。転送完了後に画面を閉じてください。")
+                raise ValueError("SD または USB への書き込み中です。完了後に再実行してください。")
+        if exe in binaries:
+            return True
+        # POSIX の ps は空白を含むパスの引用符を省く。
+        if not windows and any(command.startswith(binary + " ") for binary in binaries):
+            return True
+        return (path.basename(exe) in ("node", "node.exe") and len(args) > 1
+                and norm(args[1]) == launch)
+
+    return matches
+
+
+def _process_helper():
+    scripts = ROBO.parent / "scripts"
+    if not (scripts / "_cleanup_processes.py").is_file():
+        raise ValueError("Robo の停止処理に必要な scripts/_cleanup_processes.py がありません。")
+    if str(scripts) not in sys.path:
+        sys.path.insert(0, str(scripts))
+    import _cleanup_processes
+    return _cleanup_processes
+
+
 def check_closed(work, label):
+    """setup・build は起動中のリモコンを強制終了しない。"""
     if (work / "running").exists():
-        raise ValueError(f"{label} リモコンを閉じてください。異常終了時は起動して閉じ直してください。")
+        try:
+            processes = _process_helper().list_processes()
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise ValueError(f"{label} リモコンの起動状態を確認できません。") from exc
+        matches = _remote_matcher(work, sys.platform == "win32")
+        if any(matches(p) for p in processes):
+            raise ValueError(f"{label} リモコンを閉じてください。")
+
+
+def stop_for_cleanup(work, label):
+    """所有確認済みの専用環境だけを停止。異常終了で残る running の PID は使わない。"""
+    helper = _process_helper()
+    if not helper.stop_matching(_remote_matcher(work, sys.platform == "win32"), info, error,
+                                f"{label} リモコン", retry_remaining=True):
+        raise ValueError(f"{label} の終了を確認できないため、専用環境を保持します。")
 
 
 def _shared_setup():

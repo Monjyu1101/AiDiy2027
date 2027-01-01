@@ -20,42 +20,16 @@ APIキーは `_config/AiDiy_key.json` のみから取得し、環境変数・`.e
 - 起動ロゴは2行のまま、AiDiy部分をHermesと同じ黄金色 `#FFD700` に揃える。yはCodexと同じく裾を左へ曲げた小文字風にし、高さは増やさない。文字版の代替表示もAiDiy部分を黄金色にする。ハイフンはグレー、Piマークは元の配色を維持する。
 - Discord / Slack、オフラインCode（Navi用Codeを含む）、Navi自身の案内／再評価、次入力予測で Hermes / Pi を選択できる。外部 Code CLI のモデル区分も共通化し、Piからは既存CodeAIの実行基盤へ委譲する。Navi・予測では外部CLIへの委譲を除外する。
 
-## upstream v1.8.0 までの選択取り込み
+## 同梱版と更新範囲
 
-同梱版 [v1.5.2（11/10）](https://github.com/earendil-works/pi/releases/tag/v1.5.2) を起点に、
-[v1.6.0（11/20）](https://github.com/earendil-works/pi/releases/tag/v1.6.0)、
-[v1.6.1（11/25）](https://github.com/earendil-works/pi/releases/tag/v1.6.1)、
-[v1.7.0（11/27）](https://github.com/earendil-works/pi/releases/tag/v1.7.0) と、
-[11月末時点の main](https://github.com/earendil-works/pi/commit/25c51388)、
-[v1.8.0（12/3）](https://github.com/earendil-works/pi/releases/tag/v1.8.0) の CLI 関連差分を確認した。
-対話画面と `aidiy_pi --version` は `1.8.0+aidiy` と表示する。これは v1.8.0 までの必要な修正を
-取り込んだ AiDiy 版の識別子で、上流配布物を丸ごと差し替えたという意味ではない。
-同梱パッケージの基盤は v1.5.2。モデルカタログ、AiDiy の設定形式、内部パッケージ版は維持する。
+現行実装では [本家 Pi v1.12.0](https://github.com/earendil-works/pi/releases/tag/v1.12.0)（2026-12-25、`145f6b3a1f9239e82e587ad60a17290227ae1b55`）のソースと依存を使用する。
+`aidiy_pi --version` と対話画面の表示は `1.12.0 (2026.12.31) + AiDiy`。`packages/coding-agent/package.json` の版から生成する。
+旧版 `1.8.0+aidiy` は 1.5.2 系への選択移植だった。今後は v1.12.0 を本家との差分の起点にする。
 
-| 項目 | 反映内容 |
-|---|---|
-| Windows | 設定済みシェルと標準の Git Bash を優先。未検出なら PATH の Git 2.47 以降から Git Bash を探索し、最後に汎用 bash を探す。Ctrl+Break／コンソール終了を処理し、終了直前に追跡対象の子プロセスの後片付けを待つ |
-| セッション・RPC | 圧縮後の明細が非常に多い場合の引数上限を回避。長い JSONL やファイル行の既読部分を読み直さない |
-| 操作・表示 | キャンセル済みツールを呼び出さず中止結果を記録。末尾が空行でも長い Bash 出力の有効部分を残す。HTML エクスポートのドル記号と埋め込みスクリプトを維持 |
-| AI 通信 | URLセーフな Gemini 思考署名を同一モデル・プロバイダ間で保持。SSE の一時障害と Gemini の一時的な不正応答を既存の制限内で再試行し、利用枠切れ・中止・不正なツール呼び出しは再試行しない |
-
-月末分の主な出典: [HTML エクスポート](https://github.com/earendil-works/pi/pull/12609)、
-[Google 思考署名](https://github.com/earendil-works/pi/pull/12689)、
-[SSE 再試行](https://github.com/earendil-works/pi/pull/12688)、
-[Google 一時エラー](https://github.com/earendil-works/pi/commit/db5ee1b18e2c2b334181a07a858ba0d093b636b6)。
-
-v1.8.0 までで追加反映した内容:
-
-- Windows ネイティブ Bash では長いコマンドを引数にせず環境変数で渡し、実行前にその一時変数を解除する。WSL ランチャーの標準入力受け渡し、Unix の従来動作は維持する。拡張で `getShellConfig()` を直接使う場合は `commandTransport` を参照し、`"env"` では `SHELL_COMMAND_ENV_VAR` にコマンドを設定する。
-- モデル検索など既に文字が入った入力欄は末尾から編集し、再入力の取り消し、xterm の修飾キー文字、Shift 付き削除を扱う。
-- Google SDK を `3.6.1` に更新。モデルが対応を宣言した場合に Gemini のネイティブ `XHIGH` を送る。Codex の応答長変更でも WebSocket の会話継続を維持し、OAuth のループバックを閉じる際は残留接続を閉じる。
-- `!!` のローカル出力をコンテキスト見積もりに含めず、プロバイダの本文サイズ超過は圧縮側へ通知する。
-- 起動・MCP の `cross-spawn` を `7.1.2`、glob 処理の `minimatch` を `11.0.9` に更新。ルートと配布用の lockfile を同期した。
-
-デスクトップ関連、端末側の自動再開、上流のモデル一覧への置き換えは対象外。AiDiy Tools の現行 HTTP MCP 接続は維持し、新しい stateless MCP 規格への切り替えやセッション保存場所の仕様変更は行わない。
-AiDiy の検索・日本語カーソル・共有認証・読み取り専用・外部 CLI 委譲の仕様は維持する。
-回帰試験は `node --test scripts/aidiy-upstream-november.test.mjs scripts/aidiy-upstream-1.8.test.mjs`（`command_pi` 内）。
-
+- 本家の[変更履歴](../../command_pi/packages/coding-agent/CHANGELOG.md)にある長い会話・入力の描画改善、Bash の実行時間表示の修正、`semver` 7.8.6、MCP の新旧プロトコル対応を含む。
+- 対話画面の `@` 補完では入力のきっかけに使った `@` を外す。実ファイル名の先頭にある `@` や全角スペースは保持し、`grep` / `find` でも指定した綴りを優先する。
+- `--agent-dir <フォルダ>` で設定とセッションの保存先を選ぶ。前回モデルもこのフォルダの `aidiy_model.json` から復元する。対応端末への再開コマンドは `aidiy_pi` を使い、読み取り専用のセッションには `--read-only` を引き継ぐ。
+- AiDiy のモデル区分、共有ログイン、A保護、日本語入力、外部 CLI 委譲、Node.js による検索、本体の自己更新無効を維持する。上流本体の `auth login`、`auth logout`、資格情報の表示は使わない。
 
 ## 構成
 
@@ -65,6 +39,7 @@ AiDiy の検索・日本語カーソル・共有認証・読み取り専用・�
 | `command_pi/aidiy/aidiy-mode.ts` | YOLO / read-only の引数処理、読み取り専用プロンプトとツール実行制限 |
 | `command_pi/aidiy/aidiy-cli.ts` / `aidiy-cli.py` | 外部CLIのPiプロバイダと共通CodeAIへのJSONLアダプター |
 | `command_pi/aidiy/aidiy-providers.ts` | AiDiy 拡張。プロバイダ登録・MCP 登録・最終選択モデルの保存 |
+| `command_pi/aidiy/aidiy-auth.ts` | 通信や資格情報の出力を伴わない `auth check` |
 | `command_pi/aidiy/aidiy-oauth.ts` | Codex CLI / Grok CLI の共有ログインの読込・更新 |
 | `command_pi/aidiy/assets/` | アイコン正本 `AiDiy_pi.svg` / `.png`、Pi ロゴ原本 `upstream/pi-logo.svg` |
 | `command_pi/_setup.py` / `_cleanup.py` | 個別の setup / cleanup。全体の `_setup.py` / `_cleanup.py` では Hermes の次（9番）に実行 |
@@ -72,6 +47,8 @@ AiDiy の検索・日本語カーソル・共有認証・読み取り専用・�
 起動は `node --import <source-resolver.ts> command_pi/aidiy/aidiy_pi.ts`（ソース実行、ビルドなし）。ランチャーは `_AIDIY/aidiy_pi/bin/aidiy_pi(.cmd)` と共有の `~/.local/bin/aidiy_pi(.cmd)` に毎回配置します。共有版がまだ無い初回setupでも新規作成します。Windows は共有binとプロジェクト内binをユーザー PATH に登録します。既に開いているCMDには反映されないため、setup後はターミナルを開き直してください。実行したフォルダがそのまま作業フォルダ（プロジェクト）です。
 
 ## setup / cleanup
+
+CLI は Node.js 22.19.0 以上で動作する。`apps/roam` は別アプリで、26.15.1 未満の Node.js では npm が `EBADENGINE` を警告することがある。対象パッケージ名を確認し、CLI の導入結果は `npm ci` の終了コード、カタログ検証、`aidiy_pi --version` で判断する。
 
 - setup は `npm ci --ignore-scripts`（Pi の方針どおり lifecycle script を実行しない）→ 同梱固定カタログから `packages/ai/src/providers/data/` を生成・検証（外部カタログ通信なし）→ ランチャー作成 → `--version` で起動確認。
 - cleanup はこの配置先が登録したランチャーと PATH 登録を解除し、確認のうえ全階層の `node_modules` と生成モデルデータを削除する。利用者の設定・認証・セッション（`~/.pi/agent`）は削除しない。
@@ -103,6 +80,7 @@ AiDiy の検索・日本語カーソル・共有認証・読み取り専用・�
 
 - モデル候補は aidiy_diag が生成する `_AIDIY/aidiy_diag/aidiy_pi_models_info.json`。Hermesと同じ区分・順序・標準モデル名を使う（`frontend_diag/diag/モデル情報/pi_info.mjs`）。両者とも `-900k` 別名は表示せず、旧一覧に残っていても除外する。Hermesの900K補正はHermes内部だけの処理で、Piのコンテキスト設定は変更しない。
 - 区分名がそのまま Pi のプロバイダ名になる（`openai_oauth` / `google_chat` / `freeai_chat` / `openrt_chat` / `openrt_free` / `openai_chat` / `grok_oauth` / `claude_chat` / `ollama_chat` / `local_chat`）。コンテキスト長などは Pi 組込みのモデル情報を流用し、無いものは控えめな既定値を使う。
+- `aidiy_pi auth check --provider openai_oauth --json` または `aidiy_pi auth check --model openai_oauth/gpt-6.2-sol --json` で設定の有無を確認する。終了コードは設定あり 0、未設定 1、指定や設定の異常 2。`ready` は通信の成功やトークンの有効期限を保証しない。外部 CLI の認証は各 CLI で確認する。`--credentials` は使用できない。対話画面で `/login` や `/logout` を入力した場合も、共通設定と共有ログインの案内を表示する。
 - API キーは `_config/AiDiy_key.json`（`google_key_id` / `freeai_key_id` / `openai_key_id` / `claude_key_id` / `openrt_key_id` / `ollama_key_id`）を要求ごとに読み直す。Pi の `auth.json` には保存しない。
 - `openai_oauth` は Codex CLI の `${CODEX_HOME:-~/.codex}/auth.json`、`grok_oauth` は Grok CLI の `${GROK_HOME:-~/.grok}/auth.json` を Hermes と同じく共有する。期限5分前を過ぎたらリフレッシュし、同じファイルへ書き戻す（他の項目は保持）。トークンは表示・ログ出力しない。
 - Pi では Grok Build の実行ファイルを PATH と標準配置（`~/.grok/bin`・`${GROK_HOME}/bin`）で確認する。未導入なら、旧モデル一覧や認証ファイルが残っていても `grok_cli` / `grok_oauth` を候補に出さない。`grok_oauth` は共有ログインがある場合だけ表示し、一覧の確認ではトークンを更新しない。期限の確認と更新は実際に `grok_oauth` を使う時に行う。検証は `command_pi` で `node --test aidiy/aidiy-grok.test.ts`（実認証・通信なし）。
@@ -116,7 +94,7 @@ AiDiy の検索・日本語カーソル・共有認証・読み取り専用・�
 - Diag の `model_info.max_tokens` はコンテキスト枠として使い、1応答の出力上限 `maxTokens` は組込みモデル情報を維持する。`effort_list` は対応する接続方式の推論レベルへ変換する。外部CLI委譲は子CLI側の能力・設定に従う。
 - セッション再開（`-c` / `-r` / `--session` など）はそのセッションのモデルを使う。
 - それ以外は前回選んだモデル（`~/.pi/agent/aidiy_model.json`）、無ければ `openai_oauth/gpt-6.2-sol`。OpenAI OAuth に未ログインなら FreeAI（Gemini）の先頭モデルへ退避する。
-- `/model` の選択一覧は `provider/model`（例: `openai_oauth/gpt-6.2-sol`）を先頭に表示し、全候補・scoped候補ともこの結合名で昇順に並べる。現在・既定モデルは先頭へ移動せず、マーカーだけで示す。検索中は従来の関連度順を維持する。確認: `node --test scripts/aidiy-model-selector.test.mjs`（command_pi内）。
+- `/model` の選択一覧は `provider/model`（例: `openai_oauth/gpt-6.2-sol`）を先頭に表示し、現行実装では Diag の区分・モデルの登録順を優先する。登録順のない候補はプロバイダ名・モデル ID 順に並べる。現在・既定モデルは先頭へ移動せず、マーカーだけで示す。検索中は従来の関連度順を維持する。確認: `node --test scripts/aidiy-model-selector.test.mjs`（command_pi内）。
 - `/model` や Ctrl+P で選んだモデルは `model_select` イベントで `aidiy_model.json` に保存する。起動時の `--model` 指定や非対話実行では保存しない。
 
 ## MCP
@@ -176,13 +154,13 @@ AiDiy の検索・日本語カーソル・共有認証・読み取り専用・�
 ## アイコン
 
 - 正本は `command_pi/aidiy/assets/AiDiy_pi.svg` / `.png`。AiDiy 人物原画（`_icons/AiDiy.png`）を全面に置き、下部 120×30px を金地の帯にして、黒タイル上の Pi ロゴと文字 `PI` を載せる。
-- Pi ロゴの原本は同梱の `command_pi/apps/p2/src/web/PiLogo.tsx`（MIT）の形と `apps/p2/src/web/style.css` の色。
+- Pi ロゴは移植元の [PiLogo.tsx](https://github.com/earendil-works/pi/blob/47e9d74f9186de37e700693fac0f6e56a499657a/apps/p2/src/web/PiLogo.tsx)（MIT）の形と [style.css](https://github.com/earendil-works/pi/blob/47e9d74f9186de37e700693fac0f6e56a499657a/apps/p2/src/web/style.css) の色を使用する。元の `apps/p2` は本家で再編されたため、取り込み時のコミットを参照する。
 - PNG はヘッドレス Edge で 120×120px に書き出し、RGBA にそろえる。Diag へは `frontend_diag/diag/ui/components/アプリ起動/CLIアイコン/aidiy_pi.png` に配布コピーを置き、`frontend_diag/ui` の `npm run build` で `static/CLI_aidiy_pi.png` へ反映する。
 - 出典・ハッシュ・利用条件は Diag の `CLIアイコン/LICENSE_ICONS.md` の `AiDiy / aidiy_pi` 節に記録する。
 
 ## upstream 更新時の注意
 
-今後の再移植は [再移植の進め方.md](../../command_pi/再移植の進め方.md) と [再移植パッチ例](../../command_pi/再移植パッチ例/README.md) を参照してください。このページには選択取り込みの記録と AiDiy 連携方法を残します。
+今後の再移植は [再移植の進め方.md](../../command_pi/再移植の進め方.md) と [再移植パッチ例](../../command_pi/再移植パッチ例/README.md) を参照してください。同梱版と AiDiy の連携方法はこのページで確認できます。
 
 ## フッターと切替通知のモデル表示
 
@@ -193,7 +171,8 @@ AiDiy の検索・日本語カーソル・共有認証・読み取り専用・�
 
 ## 確認方法
 
-- 起動確認: `aidiy_pi --version`、`aidiy_pi --list-models`（AiDiy の区分がプロバイダとして並ぶ）。
+- `aidiy_pi --version` が `1.12.0 (2026.12.31) + AiDiy` を返し、`aidiy_pi --offline --no-mcp --no-extensions --list-models` に AiDiy の区分が並ぶことを確認する。
+- `command_pi` 内で `node scripts/generate-coding-agent-install-lock.mjs --check` と `node --import ./packages/coding-agent/src/experimental/source-resolver.ts --test "scripts/aidiy-*.test.mjs" "aidiy/aidiy-*.test.ts" "aidiy/aidiy-*.test.mjs"` を実行する。実 AI 接続の試験は別に行う。
 - プロバイダ確認: `aidiy_pi --no-session --model <区分>/<モデル> -p "おはよう"`。
 - MCP 確認: Tools 起動中に `aidiy_pi --no-session -p "通知音を鳴らして"` で `play_notification_sound` が呼ばれる。
 - Diag のチェック: `node --test frontend_diag/checks/pi-info.check.mjs`（一覧生成・導入判定・Code テスト）、`cli-launch.check.mjs` / `aidiy-icon-ownership.check.mjs`（起動一覧・アイコン）。
@@ -204,7 +183,7 @@ AiDiy の検索・日本語カーソル・共有認証・読み取り専用・�
 
 - 利用者・実装者の入口は `command_pi/README.md` と `AGENTS.md`。AiDiy の構成・設定・運用を案内する。
 - upstream 開発用の `.pi/`（プロンプト・拡張・技能）、`.husky/`、`CONTRIBUTING.md`、`pi-test.*` は同梱しない。起動は setup が生成する `aidiy_pi` に統一する。これは利用者の `~/.pi/agent` や作業プロジェクトの `.pi/` を削除するという意味ではない。
-- `prepare: husky` と専用依存も削除し、AiDiy の Git hooks を upstream 用設定で変更しない。
+- 現行実装では、本家の `prepare` と `build` から `node scripts/git-hooks.mjs` の呼び出しを外し、AiDiy の Git hooks を変更しない。
 - `packages/`・`apps/` の実装／原資料、MIT LICENSE、第三者表示は保持する。これらの資料にある upstream 向け手順は AiDiy の setup 手順と区別する。
 - `scripts/`、`test.sh`、TypeScript/Biome/Vitest 設定、Nix のカタログpinと配布設定はモデルデータ生成・検証・upstream保守の相互参照があるため保持する。AiDiy の通常起動は Nix や配布ビルドを必要としない。
 - 整理の検証は `node --test scripts/aidiy-layout.test.mjs`（command_pi 内）と、setup後の `aidiy_pi --version` / `--help` で行う。モデルを呼ぶ必要はない。
@@ -216,7 +195,7 @@ AiDiy の検索・日本語カーソル・共有認証・読み取り専用・�
 
 AiDiyのモデル候補は従来どおり `_AIDIY/aidiy_diag/aidiy_pi_models_info.json`。この同梱データはPi本体が静的importする内部情報とコンテキスト長などの補完用で、AiDiy候補一覧を置き換えない。
 
-同梱元は `https://pi.dev/api/models/revisions/sha256-4cbd75daee429216860f6e5b7e13b4ddb12b495f6947061e5777edd27ce0b4f1?types=chat,image,classifier`（2026-11-16取得）。展開後のSHA256はrevisionと一致する。`nix/model-catalog.json` の固定revisionおよび `_setup.py` の `BUNDLED_MODEL_REVISION` と一致しないデータは使用しない。生成は同梱Piの `hydrate-model-catalog.ts`、検証は `check-model-data.ts` を使用し、不一致・破損・検証失敗を成功扱いしない。
+同梱元は `https://pi.dev/api/models/revisions/sha256-de187325a7394a89bff69c34d682687ecd9ecdf1d10719aabaf873b92c43a7ca?types=chat,image,classifier`（v1.12.0 固定版）。展開後のSHA256はrevisionと一致する。`nix/model-catalog.json` の固定revisionおよび `_setup.py` の `BUNDLED_MODEL_REVISION` と一致しないデータは使用しない。生成は同梱Piの `hydrate-model-catalog.ts`、検証は `check-model-data.ts` を使用し、不一致・破損・検証失敗を成功扱いしない。
 
 これは最新取得ではなく、検証済みの固定カタログを利用する通常のsetup経路である。モデルデータだけを生成し、認証・会話履歴は触らない。初回 `npm ci` の依存取得と実AI接続までオフラインになるわけではない。
 
@@ -231,7 +210,7 @@ Piの更新で固定revisionやprovider構造が変わった場合は、公式re
 
 通常画面の `packages/tui/src/tui-main-screen.ts` は、全描画・差分描画・末尾行削除のいずれも、入力欄の `CURSOR_MARKER` へ実端末カーソルを戻して可視性を適用した後に同期描画（DEC 2026）を終了する。描画の右端で同期を終了してからカーソルを移すと、同期確定時の端末状態と入力位置が別になる。fullscreen側も同じ順序を維持する。
 
-メイン画面は描画末尾・入力カーソル移動・可視性・同期終了を同じ `BoundedTerminalWriter` に積み、最後にまとめてflushする。xtermは同期描画中でもparseされた出力ごとにIME用textareaの位置を更新するため、描画とカーソル復帰を別々のstdout.writeにしない。カーソル復帰・可視性・同期終了の短い制御列は1 MiB境界でもまとめて送る。巨大描画の1 MiB分割とPTY側の分割自体は残るため、単一writeがOS全体での原子性を保証するわけではない。
+標準端末（`ProcessTerminal`）のメイン画面は描画末尾・入力カーソル移動・可視性・同期終了を同じ `BoundedTerminalWriter` に積み、最後にまとめてflushする。xtermは同期描画中でもparseされた出力ごとにIME用textareaの位置を更新するため、描画とカーソル復帰を別々のstdout.writeにしない。カーソル復帰・可視性・同期終了の短い制御列は1 MiB境界でもまとめて送る。巨大描画の1 MiB分割とPTY側の分割自体は残るため、単一writeがOS全体での原子性を保証するわけではない。独自端末が `cursorVisibilitySequence` に対応しない場合は、本家と同じく同期終了後に端末の `showCursor` / `hideCursor` を呼び出す。
 
 Windows版 `aidiy_pi` は、入力欄にフォーカスがあるときに実端末カーソルを既定で表示する。実端末カーソルが非表示だと、変換中の文字が画面右端に出る端末があるため。macOS/Linux の既定は非表示のまま。`showHardwareCursor` の明示設定（`true` / `false`）を優先し、未設定なら `PI_HARDWARE_CURSOR=1` / `0` で指定できる。入力カーソルのmarkerがない場面では従来どおり非表示で、強制focusは行わない。Windowsで明示的に無効にしている場合は、`/settings` のハードウェアカーソル設定を有効にする。
 

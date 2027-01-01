@@ -97,6 +97,9 @@ use std::time::Duration;
 use tempfile::TempDir;
 use tokio_util::sync::CancellationToken;
 
+#[path = "node_review_tests.rs"]
+mod node_review_tests;
+
 fn fixed_guardian_parent_session_id() -> ThreadId {
     ThreadId::from_string("11111111-1111-4111-8111-111111111111")
         .expect("fixed parent session id should be a valid UUID")
@@ -130,6 +133,7 @@ impl codex_extension_api::ContextContributor for GuardianMemoryContextProbe {
         &'a self,
         _session_store: &'a codex_extension_api::ExtensionData,
         thread_store: &'a codex_extension_api::ExtensionData,
+        _step_store: &'a codex_extension_api::ExtensionData,
     ) -> codex_extension_api::ExtensionFuture<'a, Vec<codex_extension_api::PromptFragment>> {
         Box::pin(async move {
             if thread_store
@@ -2744,7 +2748,6 @@ async fn guardian_review_retries_two_parse_failures_then_approves() -> anyhow::R
     let invocation = crate::tools::context::ToolInvocation {
         session: Arc::clone(&session),
         step_context: crate::session::step_context::StepContext::for_test(Arc::clone(&turn)),
-        turn,
         cancellation_token: CancellationToken::new(),
         tracker: Arc::new(tokio::sync::Mutex::new(
             crate::turn_diff_tracker::TurnDiffTracker::new(),
@@ -3392,6 +3395,7 @@ async fn guardian_review_session_config_preserves_parent_network_proxy() {
         ResolvedModelMessages::bundled(),
         /*deny_threshold_basis_points*/ None,
         ReviewRetrieval::ConversationHistory,
+        /*managed_reviewer*/ None,
     )
     .expect("guardian config");
 
@@ -3730,6 +3734,7 @@ async fn guardian_review_session_config_uses_live_network_proxy_state() {
         ResolvedModelMessages::bundled(),
         /*deny_threshold_basis_points*/ None,
         ReviewRetrieval::ConversationHistory,
+        /*managed_reviewer*/ None,
     )
     .expect("guardian config");
 
@@ -3789,6 +3794,7 @@ async fn guardian_review_session_config_isolates_parent_customizations() {
         ResolvedModelMessages::bundled(),
         /*deny_threshold_basis_points*/ None,
         ReviewRetrieval::ConversationHistory,
+        /*managed_reviewer*/ None,
     )
     .expect("guardian config");
 
@@ -3838,6 +3844,7 @@ async fn guardian_review_session_config_keeps_bedrock_provider_for_bedrock_gpt_5
         ResolvedModelMessages::bundled(),
         /*deny_threshold_basis_points*/ None,
         ReviewRetrieval::ConversationHistory,
+        /*managed_reviewer*/ None,
     )
     .expect("guardian config");
 
@@ -3917,6 +3924,7 @@ async fn guardian_review_session_config_uses_requirements_guardian_policy_config
         ResolvedModelMessages::from_model(&model),
         /*deny_threshold_basis_points*/ None,
         ReviewRetrieval::ConversationHistory,
+        /*managed_reviewer*/ None,
     )
     .expect("guardian config");
 

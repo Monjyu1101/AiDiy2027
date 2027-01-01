@@ -31,3 +31,7 @@
 /frontend_robo/esp32dsp/3_プログラムガイド/ライセンス/** -text whitespace=cr-at-eol
 /frontend_robo/esp32dsp/1_デモ_bluetooth/*.cmd text eol=crlf
 /frontend_robo/esp32dsp/0_hardware/*.cmd text eol=crlf
+
+# Pi の配布用ロックは生成結果と、ロゴ原本は出典記載の SHA-256 と照合するため LF に固定する。
+/command_pi/packages/coding-agent/install-lock/*.json text eol=lf
+/command_pi/aidiy/assets/upstream/pi-logo.svg text eol=lf

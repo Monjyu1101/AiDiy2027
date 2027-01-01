@@ -379,7 +379,8 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
         return "busy";
       }
       if (!motorSlot(c)) return "busy";
-      const limit=c.live?.last===undefined ? 100 : vehicleBT.videoLimit(performance.now()-c.live.last);
+      const limit=c.slow || c.reduced ? vehicleBT.crawlPercent :
+        c.live?.last===undefined ? 100 : vehicleBT.videoLimit(performance.now()-c.live.last);
       return write(c,first ? vehicleBT.btCommand(dir,c.power,Number(speed),c.slow,false,limit) : vehicleBT.btKeep(limit));
     },
     onFailure:stop,
@@ -416,13 +417,13 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
     if (pcCheck) pcCheck.disabled = !!connection && !connection.ready;
     const turning=!!(connection?.point || connection?.sonar?.角度変更中);
     sonarUI.render(doc,connection?.sonar?.角度,turning,!!canPoint(connection));
-    const black=!!connection?.black;
+    const lineWarning=!!connection?.lineWarning;
     const slow=connection?.slow || connection?.reduced;
     const videoOff = videoStopped();
     if (pauseVideo) pauseVideo.hidden = !!noOnboardVideo();
     if (cameraSelected() && connection?.cameraHeld) photoStatus.textContent = "操作中";
     show("drive-hint", !connection?.ready ? "接続後、映像とセンサーを確認してください" :
-      connection.wheelReply ? "タイヤ設定を確認中" : connection.wheels===false ? "タイヤオフ・操縦指令のみ" :
+      connection.wheelReply ? "車輪設定を確認中" : connection.wheels===false ? "車輪オフ・操縦指令のみ" :
       connection.sonar?.操縦連動 ? slow ? vehicleBT.crawlLabel : sonarUI.followHint(driving()) :
       turning ? "センサーの向きを変更中・操縦停止" :
       connection.sonar && connection.sonar.角度!==0 ? "操縦するにはセンサーを 0° に戻してください" :
@@ -433,7 +434,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
       "映像がない間は車体と周囲を直接確認してください");
     get("drive-hint")?.classList?.toggle("warn",!!slow || connection?.wheels===false);
     if (get("drive-hint")) get("drive-hint").title=get("drive-hint").textContent;
-    get("lines")?.classList?.toggle("warn",black);
+    get("lines")?.classList?.toggle("warn",lineWarning);
     get("range")?.classList?.toggle("warn",!!connection?.close || !!connection?.missing);
     if (sdHelp && connectionHelp) {
       const mode = connection?.ready && connection.sd;
@@ -443,7 +444,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
         get("sd-mode").textContent = mode;
         get("sd-hint").textContent = mode === "車体初期化失敗・模擬" ? "車輪は動きません。\nPi を終了して配線を確認してください。" :
           mode !== "V4.0 実機" ? "モーターは模擬動作です。\n実際の車輪は動きません。" :
-          slow ? "前方接近・距離未取得・ライン検出時は、\n微速（指令 "+vehicleBT.crawlPercent+"％以下）で操作できます。" :
+          slow ? "前方接近・ライン検出・距離や床面の未取得時は、\n微速（指令 "+vehicleBT.crawlPercent+"％以下）で操作できます。" :
           "車両ブート時に少し車輪が動きます。\n微動が止まってから接続してください。";
       }
     }
@@ -871,7 +872,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
           if(c.switching && c.wheelStart && c.wheelSent) {
             if(input!==c.wheelStart) {
               record("error","wheel_rejected");
-              return close("車体のタイヤ設定を確認できませんでした");
+              return close("車体の車輪設定を確認できませんでした");
             }
             record("write","wheel_confirmed");
             c.wheels=input==="WHEEL,ON#";
@@ -952,11 +953,12 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
                Date.now()-c.point.at>1200)) c.point=null;
           }
           const close=!!frame.sonar?.近接 || Number(frame.distance)>0 && Number(frame.distance)<=vehicleBT.crawlDistanceCm;
-          const changed=c.missing!==(frame.distance==="--") || c.black!==frame.lines.includes("1") || c.close!==close;
+          const lineWarning=frame.lines.includes("1") || frame.lines.includes("-");
+          const changed=c.missing!==(frame.distance==="--") || c.lineWarning!==lineWarning || c.close!==close;
           c.close=close;
           c.missing=frame.distance==="--";
-          c.black=frame.lines.includes("1");
-          c.slow=c.missing || c.black || c.close;
+          c.lineWarning=lineWarning;
+          c.slow=c.missing || c.lineWarning || c.close;
           c.reduced=driving() && (c.reduced || c.slow);
           if (!c.sampled || changed) {
             c.sampled = true;
@@ -987,7 +989,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
           if (Date.now()-c.switching > (dual ? 4000 : 1000)) {
             if(c.wheelStart) {
               record("error","wheel_timeout");
-              return close("タイヤ設定の応答がありません。Wi-Fi Direct で車体を更新してください");
+              return close("車輪設定の応答がありません。Wi-Fi Direct で車体を更新してください");
             }
             record("error","V4_timeout");
             close("操縦機能の接続確認ができませんでした");

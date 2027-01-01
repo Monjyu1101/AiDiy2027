@@ -25,7 +25,7 @@ import {
 } from "@earendil-works/pi-ai/compat";
 import { getBuiltinModels } from "@earendil-works/pi-ai/providers/all";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { codexAccessToken, grokAccessToken, grokBuildInstalled, grokOAuthConfigured } from "./aidiy-oauth.ts";
+import { codexAccessToken, codexLoggedIn, grokAccessToken, grokBuildInstalled, grokOAuthConfigured } from "./aidiy-oauth.ts";
 import { supportsAidiyNativeEffort } from "../packages/coding-agent/src/core/aidiy-effort-routes.ts";
 import { setAidiyModelOrder } from "../packages/coding-agent/src/core/aidiy-model-order.ts";
 import { CLI_PROVIDERS, registerCliProviders } from "./aidiy-cli.ts";
@@ -280,11 +280,10 @@ function providerAuth(id: string, section: Section, readKeys = readAidiyConfig) 
 			apiKey: {
 				name: `${section.name}（${label}）`,
 				// モデル一覧の取得で OAuth トークンを更新しない。実際のリクエスト時にのみ resolve する。
-				...(section.oauth === "grok" ? {
-					async check() {
-						return grokOAuthConfigured() ? { source: label, type: "api_key" as const } : undefined;
-					},
-				} : {}),
+				async check() {
+					const configured = section.oauth === "codex" ? codexLoggedIn() : grokOAuthConfigured();
+					return configured ? { source: label, type: "api_key" as const } : undefined;
+				},
 				async resolve({ signal }: { signal: AbortSignal }) {
 					const token = section.oauth === "codex" ? await codexAccessToken(signal) : await grokAccessToken(signal);
 					return token ? { auth: { apiKey: token }, source: label } : undefined;

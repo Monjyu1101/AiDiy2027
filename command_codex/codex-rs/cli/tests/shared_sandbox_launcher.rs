@@ -84,7 +84,7 @@ fn terminal_resume_credentials_stay_out_of_sandbox_children() -> Result<()> {
         .env("PROGRAM_RESUME_TOKEN", "legacy-pane-token-0123456789")
         .args([
             "sandbox", "-P", ":read-only", "--", "/bin/sh", "-c",
-            r#"test "$RESUME_ENV_CONTROL" = loaded && test -z "${OSC7577_TOKEN+x}" && test -z "${PROGRAM_RESUME_TOKEN+x}""#,
+            r#"test -z "${RESUME_ENV_CONTROL+x}" && test -z "${OSC7577_TOKEN+x}" && test -z "${PROGRAM_RESUME_TOKEN+x}""#,
         ])
         .assert()
         .success();

@@ -1,0 +1,311 @@
+diff --git a/command_codex/codex-rs/tui/src/bottom_pane/chat_composer.rs b/command_codex/codex-rs/tui/src/bottom_pane/chat_composer.rs
+index 77aebaca45eb6e0acb24b42c32e98fd461fa4963..777108a72cca2f2b51c0cbbf6351e4268c6dd239 100644
+--- a/command_codex/codex-rs/tui/src/bottom_pane/chat_composer.rs
++++ b/command_codex/codex-rs/tui/src/bottom_pane/chat_composer.rs
+@@ -75,6 +75,10 @@
+ //! Escape resumes ordinary key routing.
+ //! A pending backend handoff uses the basic editor and paste detection while holding submission.
+ //! Redraws preserve the paste detector's window so trailing keys stay with the outgoing composer.
++//! During startup, a plain key confirming a deferred newline renews that window for short lines.
++//! A slow startup redraw can separate adjacent raw keys. If text immediately follows a recent
++//! provisional Enter, keep its newline and cancel the pending send. A lone Enter still confirms.
++//! This does not apply to explicit paste events or when paste detection is disabled.
+ //! Fresh Vim drafts start in Insert; Normal `/` and `?` search the composer.
+ //! Insert uses a steady bar. Normal uses a steady block while the draft owns the cursor.
+ //! On an empty draft, a standalone Normal `/` enters Insert and opens command completion.
+@@ -303,6 +307,8 @@
+ //! character over the rendered row. The real draft is unchanged until the key settles. Edits
+ //! that may replace text or change wrapping wait for classification. Other non-ASCII chars
+ //! appear immediately for IME responsiveness, but still participate in burst detection.
++//! While a character or burst is buffered, the command popup treats `/` as part of the input
++//! (for example, `/model local_chat/fixture`). A standalone `/` can still complete a command.
+ //! Parent views must keep flushing editors that lose focus while input is buffered; a hidden
+ //! editor's pending burst can otherwise keep the shared draw loop waiting indefinitely.
+ //!
+diff --git a/command_codex/codex-rs/tui/src/bottom_pane/chat_composer/paste_input.rs b/command_codex/codex-rs/tui/src/bottom_pane/chat_composer/paste_input.rs
+index d5663471206e095806522d00e8f2b242d7db6d73..7a56fbd7dfa0a75d8cac8499dab86975789b9323 100644
+--- a/command_codex/codex-rs/tui/src/bottom_pane/chat_composer/paste_input.rs
++++ b/command_codex/codex-rs/tui/src/bottom_pane/chat_composer/paste_input.rs
+@@ -190,6 +190,12 @@ impl ChatComposer {
+         self.draft.paste_burst.handoff_deadline()
+     }
+
++    pub(in crate::bottom_pane) fn continue_startup_paste(&mut self, now: Instant) {
++        if !self.draft.disable_paste_burst {
++            self.draft.paste_burst.extend_window(now);
++        }
++    }
++
+     pub(in crate::bottom_pane) fn has_paste_window(&self, now: Instant) -> bool {
+         // Short IME prefixes are inserted directly. Require multiple rapid characters
+         // before intercepting submit so Enter after a lone IME commit still submits.
+diff --git a/command_codex/codex-rs/tui/src/bottom_pane/chat_composer/slash_input.rs b/command_codex/codex-rs/tui/src/bottom_pane/chat_composer/slash_input.rs
+index 56093d0dbdfdc8e7bf178cdf5a4b5b8211284a09..573cdb40b6bf673333f4335d14d08a1c83213738 100644
+--- a/command_codex/codex-rs/tui/src/bottom_pane/chat_composer/slash_input.rs
++++ b/command_codex/codex-rs/tui/src/bottom_pane/chat_composer/slash_input.rs
+@@ -464,9 +464,9 @@ impl ChatComposer {
+                 code: KeyCode::Char('/'),
+                 modifiers: KeyModifiers::NONE,
+                 ..
+-            } => {
+-                // Treat "/" as accepting the highlighted command as text completion
+-                // while the slash-command popup is active.
++            } if !self.draft.paste_burst.is_active() => {
++                // Buffered text may already contain the rest of the command and part of an
++                // argument. Complete only a standalone "/", keeping a pasted "/" literal.
+                 let text = self.draft.textarea.text();
+                 let first_line = text.lines().next().unwrap_or("").to_owned();
+                 let cursor = self.draft.textarea.cursor();
+@@ -817,6 +817,26 @@ mod tests {
+         composer_with_text_at_cursor(&format!("{prefix}{draft}"), prefix.len())
+     }
+
++    #[tokio::test(start_paused = true)]
++    async fn aidiy_slash_keeps_model_section_in_paste_burst() {
++        let mut composer = composer_with_text_at_cursor("/m", "/m".len());
++        for ch in "odel local_chat/fixture".chars() {
++            assert_eq!(press(&mut composer, KeyCode::Char(ch)), InputResult::None);
++        }
++        composer.flush_pending_paste_burst();
++        assert_eq!(composer.current_text(), "/model local_chat/fixture");
++    }
++
++    #[tokio::test(start_paused = true)]
++    async fn aidiy_slash_keeps_path_after_buffered_space() {
++        let mut composer = composer_with_text_at_cursor("/diff", "/diff".len());
++        for ch in " /src/file".chars() {
++            assert_eq!(press(&mut composer, KeyCode::Char(ch)), InputResult::None);
++        }
++        composer.flush_pending_paste_burst();
++        assert_eq!(composer.current_text(), "/diff /src/file");
++    }
++
+     #[test]
+     fn shutdown_prefix_requires_completion_before_submission() {
+         let mut composer = composer_with_text_at_cursor("/q", "/q".len());
+diff --git a/command_codex/codex-rs/tui/src/bottom_pane/startup.rs b/command_codex/codex-rs/tui/src/bottom_pane/startup.rs
+index e52e2c9643da01af9ef282ed0503fa29ee2d5a46..89182a95d0c16d5ba2bee2b8889f3907e48c7d53 100644
+--- a/command_codex/codex-rs/tui/src/bottom_pane/startup.rs
++++ b/command_codex/codex-rs/tui/src/bottom_pane/startup.rs
+@@ -154,6 +154,10 @@ impl BottomPane {
+         self.composer.has_paste_window(now)
+     }
+
++    pub(crate) fn continue_startup_paste(&mut self, now: Instant) {
++        self.composer.continue_startup_paste(now);
++    }
++
+     pub(crate) fn flush_handoff_paste_if_due(&mut self) -> bool {
+         self.composer.flush_paste_burst_if_due()
+     }
+diff --git a/command_codex/codex-rs/tui/src/startup_draft_input.rs b/command_codex/codex-rs/tui/src/startup_draft_input.rs
+index 9d018b2e0ee10736140e0724884eb24030074c40..43a2314ad37638b177c91baf92ad2708a69f83f0 100644
+--- a/command_codex/codex-rs/tui/src/startup_draft_input.rs
++++ b/command_codex/codex-rs/tui/src/startup_draft_input.rs
+@@ -43,7 +43,7 @@ impl StartupDraftPump {
+                         )
+                 }
+                 TuiEvent::Key(KeyEvent {
+-                    code: KeyCode::Enter,
++                    code: code @ (KeyCode::Enter | KeyCode::Tab),
+                     modifiers,
+                     kind: KeyEventKind::Press | KeyEventKind::Repeat,
+                     ..
+@@ -51,12 +51,13 @@ impl StartupDraftPump {
+                     // Text may still follow a deferred newline, but a fresh Enter
+                     // can confirm the visible draft once its paste window closes.
+                     if started_at.elapsed() <= STARTUP_PASTE_NEWLINE_TIMEOUT
+-                        && self
+-                            .bottom_pane
+-                            .composer_paste_deadline()
+-                            .is_none_or(|deadline| Instant::now().into_std() <= deadline)
++                        && (self.submission_pending
++                            || self
++                                .bottom_pane
++                                .composer_paste_deadline()
++                                .is_none_or(|deadline| Instant::now().into_std() <= deadline))
+                     {
+-                        newlines.push('\n');
++                        newlines.push(if *code == KeyCode::Tab { '\t' } else { '\n' });
+                         self.pending_paste_newline = Some((Instant::now(), newlines));
+                         return Ok(());
+                     }
+@@ -70,14 +71,28 @@ impl StartupDraftPump {
+                     }
+                     return Ok(());
+                 }
+-                TuiEvent::FocusLost | TuiEvent::Mouse(_) => {
++                // AiDiy: ConPTY reports key-up between Enter and the next pasted character.
++                // Keep the original lookahead deadline so key-up cannot extend a paste.
++                TuiEvent::Key(KeyEvent {
++                    kind: KeyEventKind::Release,
++                    ..
++                })
++                | TuiEvent::FocusLost
++                | TuiEvent::Mouse(_) => {
+                     self.pending_paste_newline = Some((started_at, newlines));
+                     return Ok(());
+                 }
+                 TuiEvent::Key(_) => false,
+             };
+             if continues_paste && started_at.elapsed() <= STARTUP_PASTE_NEWLINE_TIMEOUT {
++                self.cancel_submission();
+                 self.bottom_pane.handle_paste(newlines);
++                // A following plain key confirms that the deferred Enter was part of a raw
++                // paste. Keep the next short line protected even if a redraw flushes it.
++                if matches!(&event, TuiEvent::Key(_)) {
++                    self.bottom_pane
++                        .continue_startup_paste(Instant::now().into_std());
++                }
+             }
+         }
+         match event {
+@@ -114,6 +129,7 @@ impl StartupDraftPump {
+                 };
+                 if key.code == KeyCode::Enter
+                     && key.modifiers.is_empty()
++                    && matches!(key.kind, KeyEventKind::Press | KeyEventKind::Repeat)
+                     && (self.bottom_pane.is_startup_composer_action(key)
+                         || !self.bottom_pane.is_safe_startup_editor_key(key))
+                 {
+@@ -143,6 +159,23 @@ impl StartupDraftPump {
+                         && !self.bottom_pane.composer_text().trim().is_empty()
+                     {
+                         self.submission_pending = true;
++                        // AiDiy: a redraw between ConPTY key records can outlast the short
++                        // burst interval. Preserve a recent plain Enter provisionally. Only
++                        // more text within the existing lookahead can turn it into a newline;
++                        // a lone Enter after an IME commit still confirms the draft.
++                        let now = Instant::now();
++                        if key.code == KeyCode::Enter
++                            && key.modifiers.is_empty()
++                            && self
++                                .bottom_pane
++                                .composer_paste_deadline()
++                                .is_some_and(|deadline| {
++                                    now.into_std().saturating_duration_since(deadline)
++                                        <= STARTUP_PASTE_NEWLINE_TIMEOUT
++                                })
++                        {
++                            self.pending_paste_newline = Some((now, "\n".to_string()));
++                        }
+                         self.bottom_pane.set_footer_hint_override(Some(vec![
+                             ("Waiting for startup".into(), String::new()),
+                             ("esc".into(), "cancel".into()),
+diff --git a/command_codex/codex-rs/tui/src/startup_draft_tests.rs b/command_codex/codex-rs/tui/src/startup_draft_tests.rs
+index 4c5511dccc48d04cf8318c81296c2154c41e8c2a..e4baecfc12e99fcb009337fad7bc1907623ca07e 100644
+--- a/command_codex/codex-rs/tui/src/startup_draft_tests.rs
++++ b/command_codex/codex-rs/tui/src/startup_draft_tests.rs
+@@ -6,6 +6,7 @@ use pretty_assertions::assert_eq;
+ use ratatui::buffer::Buffer;
+ use ratatui::layout::Rect;
+ use std::sync::Arc;
++use std::time::Duration;
+ use tokio::sync::mpsc::unbounded_channel;
+ use tokio_stream::StreamExt;
+
+@@ -647,6 +648,104 @@ async fn startup_draft_preserves_non_bracketed_multiline_pastes_without_submitti
+     assert!(pump.app_event_rx.try_recv().is_err());
+ }
+
++#[tokio::test(start_paused = true)]
++async fn startup_draft_preserves_japanese_raw_paste_after_redraw() {
++    let mut pump = startup_test_pump(std::iter::empty());
++    let mut tui = crate::tui::test_support::make_test_tui().expect("create test terminal");
++    for key in [
++        KeyCode::Char('確'),
++        KeyCode::Char('認'),
++        KeyCode::Enter,
++        KeyCode::Tab,
++        KeyCode::Char('一'),
++        KeyCode::Char('行'),
++        KeyCode::Char('目'),
++    ] {
++        pump.handle_event(&mut tui, TuiEvent::Key(key.into()))
++            .unwrap();
++        assert!(!pump.submission_pending);
++    }
++    tokio::time::advance(Duration::from_millis(80)).await;
++    pump.handle_event(&mut tui, TuiEvent::Draw).unwrap();
++    for key in [KeyCode::Enter, KeyCode::Tab, KeyCode::Char('次')] {
++        pump.handle_event(&mut tui, TuiEvent::Key(key.into()))
++            .unwrap();
++        assert!(!pump.submission_pending);
++    }
++    pump.bottom_pane.flush_composer_paste_burst();
++    assert_eq!(pump.bottom_pane.composer_text(), "確認\n\t一行目\n\t次");
++    tokio::time::advance(Duration::from_secs(1)).await;
++    pump.handle_event(&mut tui, TuiEvent::Key(KeyCode::Enter.into()))
++        .unwrap();
++    assert!(pump.submission_pending);
++    assert!(pump.app_event_rx.try_recv().is_err());
++}
++
++// AiDiy: Windows sends press/release pairs even for pasted Enter and Tab.
++#[tokio::test(start_paused = true)]
++async fn startup_draft_keeps_pasted_newlines_across_key_releases() {
++    let mut pump = startup_test_pump(std::iter::empty());
++    let mut tui = crate::tui::test_support::make_test_tui().expect("create test terminal");
++    for ch in "確認\n\t一行目\n  次".chars() {
++        let code = match ch {
++            '\n' => KeyCode::Enter,
++            '\t' => KeyCode::Tab,
++            ch => KeyCode::Char(ch),
++        };
++        for kind in [KeyEventKind::Press, KeyEventKind::Release] {
++            let key = KeyEvent::new_with_kind(code, KeyModifiers::NONE, kind);
++            pump.handle_event(&mut tui, TuiEvent::Key(key)).unwrap();
++            assert!(!pump.submission_pending);
++        }
++    }
++    pump.bottom_pane.flush_composer_paste_burst();
++    assert_eq!(pump.bottom_pane.composer_text(), "確認\n\t一行目\n  次");
++    tokio::time::advance(Duration::from_secs(1)).await;
++    pump.handle_event(&mut tui, TuiEvent::Key(KeyCode::Enter.into()))
++        .unwrap();
++    assert!(pump.submission_pending);
++}
++
++#[tokio::test(start_paused = true)]
++async fn startup_draft_preserves_raw_paste_across_slow_windows_redraws() {
++    let mut pump = startup_test_pump(std::iter::empty());
++    let mut tui = crate::tui::test_support::make_test_tui().expect("create test terminal");
++    let text = "一行目です。\n  二行目の文字 列\n\t三行目終了";
++    for ch in text.chars() {
++        let code = match ch {
++            '\n' => KeyCode::Enter,
++            '\t' => KeyCode::Tab,
++            ch => KeyCode::Char(ch),
++        };
++        for kind in [KeyEventKind::Press, KeyEventKind::Release] {
++            let key = KeyEvent::new_with_kind(code, KeyModifiers::NONE, kind);
++            pump.handle_event(&mut tui, TuiEvent::Key(key)).unwrap();
++            // The preview itself took longer than the ordinary inter-key interval.
++            tokio::time::advance(Duration::from_millis(15)).await;
++            pump.handle_event(&mut tui, TuiEvent::Draw).unwrap();
++        }
++    }
++    pump.flush_pending_paste_newline(&mut tui).await.unwrap();
++    assert_eq!(pump.bottom_pane.composer_text(), text);
++    assert!(!pump.take_submission_intent());
++    assert!(pump.app_event_rx.try_recv().is_err());
++}
++
++#[tokio::test(start_paused = true)]
++async fn startup_draft_lone_ime_enter_still_confirms_after_a_slow_draw() {
++    let mut pump = startup_test_pump(std::iter::empty());
++    let mut tui = crate::tui::test_support::make_test_tui().expect("create test terminal");
++    pump.handle_event(&mut tui, TuiEvent::Key(KeyCode::Char('確').into()))
++        .unwrap();
++    tokio::time::advance(Duration::from_millis(40)).await;
++    pump.handle_event(&mut tui, TuiEvent::Key(KeyCode::Enter.into()))
++        .unwrap();
++    tokio::time::advance(Duration::from_millis(150)).await;
++    pump.flush_pending_paste_newline(&mut tui).await.unwrap();
++    assert!(pump.take_submission_intent());
++    assert_eq!(pump.bottom_pane.composer_text(), "確");
++}
++
+ #[tokio::test(start_paused = true)]
+ async fn startup_draft_preserves_deferred_paste_newlines_across_handoff() {
+     let (event_tx, event_rx) = unbounded_channel();

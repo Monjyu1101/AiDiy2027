@@ -7,6 +7,7 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import {
   GeminiEventType as ServerGeminiEventType,
+  aidiyGeminiRoot,
   rejectAiDiyGeminiInput,
   getErrorMessage,
   isNodeError,
@@ -1864,7 +1865,7 @@ export const useGeminiStream = (
           sessionId: config.getSessionId(),
         },
         async ({ metadata: spanMetadata }) => {
-          if (!options?.isContinuation) {
+          if (aidiyGeminiRoot() && !options?.isContinuation) {
             const texts = (Array.isArray(query) ? query : [query]).flatMap(
               (part) =>
                 typeof part === 'string'

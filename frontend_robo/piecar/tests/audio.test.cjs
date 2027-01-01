@@ -24,28 +24,51 @@ function fixture(extra={}) {
   return {input,heard,sent,requested};
 }
 
-test("AI自律は末尾2秒を除いて960msは無視し、1秒ちょうどから認識。PCモニターは継続",async()=>{
+test("明示的にマイクをオフにしたAI自律はテキストを実行する。遅延した音声は解析・モニターへ渡さない",async()=>{
+  const commands=[];
+  const {input,heard,sent}=fixture({
+    autonomy:{available:()=>true,reply:assert.fail,say:async()=>Buffer.alloc(1280)},
+    operate:async command=>commands.push(command),
+  });
+  input.receive(header(0,0));
+  assert.equal(input.setMode("AI自律"),false);
+  assert.equal(input.setMode("AI自律",true),true);
+  input.pilot(true);
+  const context=input.prompt();
+  await context.execute("右回転");
+  input.receive(Buffer.concat([speechFrames(2,5),speechFrames(2,0,50),end(2)]));
+  assert.equal(context.announce("右を見ます"),true);
+  await flush();
+  assert.deepEqual(commands,["右回転"]);
+  assert.deepEqual(heard,[]);
+  assert.equal(sent.length,1);
+  assert.equal(input.status().mic,false);
+  input.setMode("オフ");
+  assert.equal(input.status().textOnly,false);
+  assert.equal(context.announce("古い指令"),false);
+  assert.equal(input.setMode("AI自律"),false);
+});
+
+test("AI自律は末尾2秒を除き、480msから短い指示を受け付ける。PCモニターは継続",async()=>{
   const calls=[],events=[],captures=[];
   const ai={available:()=>true,reply:async wav=>{calls.push(wav);return Buffer.alloc(1280);}};
   const {input,heard,sent}=fixture({autonomy:ai,operate:assert.fail,
     capture:()=>captures.push(1),trace:(e,d)=>events.push([e,d])});
   input.pilot(true);
   assert.ok(input.setMode("AI自律"));
-  for(const n of [1,20,24,25]) {
+  for(const n of [1,11,12,17,25]) {
     input.receive(Buffer.concat([speechFrames(n,5,n),speechFrames(n,0,50),end(n)]));
     await flush();
   }
-  assert.deepEqual(events.filter(([e])=>e==="短音除外").map(([,d])=>d.音声ms),[40,800,960]);
-  assert.equal(heard.length,1+20+24+25+4*50);
-  assert.equal(calls.length,1);
-  assert.equal(calls[0].length,44+(28+14)*1280);
-  assert.deepEqual(captures,[1]);
-  assert.equal(sent.length,1);
-  assert.equal(sent[0].readUInt32BE(),25);
+  assert.deepEqual(events.filter(([e])=>e==="短音除外").map(([,d])=>d.音声ms),[40,440]);
+  assert.equal(heard.length,1+11+12+17+25+5*50);
+  assert.deepEqual(calls.map(c=>c.length),[12,17,25].map(n=>44+(n+3+14)*1280));
+  assert.deepEqual(captures,[1,1,1]);
+  assert.deepEqual(sent.map(c=>c.readUInt32BE()),[12,17,25]);
   assert.equal(input.status().failed,false);
 });
 
-test("短い物音では合成待ちの音声を中断しない。次の1秒以上の発話は通常どおり処理する",async()=>{
+test("音の間が空いた物音では合成待ちの音声を中断しない。次の発話は処理する",async()=>{
   const pending=Promise.withResolvers(),signals=[];
   const {input,sent}=fixture({operate:assert.fail,autonomy:{available:()=>true,reply:(_,signal)=>{
     signals.push(signal);
@@ -53,7 +76,7 @@ test("短い物音では合成待ちの音声を中断しない。次の1秒以�
   }}});
   input.pilot(true);
   assert.ok(input.setMode("AI自律"));
-  input.receive(Buffer.concat([speechFrames(1,9),end(1),speechFrames(2,9,20)]));
+  input.receive(Buffer.concat([speechFrames(1,9),end(1),speechFrames(2,9,2),speechFrames(2,0,16),speechFrames(2,9,2)]));
   pending.resolve(Buffer.alloc(1280));
   await flush();
   assert.equal(sent.length,0);
@@ -182,6 +205,60 @@ test("テキストとCodex通知を同じスピーカーで直列に再生し、
   await flush();
   assert.deepEqual(requested,[1,2,3]);
   assert.deepEqual(operations,["右回転"]);
+});
+
+test("再生送信済みなら駆動中の入力中断や操作交代では声を切らず、マイク検出で即中断する",async()=>{
+  const scope=new AbortController(),events=[],spoken=[];
+  let finish,current;
+  const {input,sent}=fixture({
+    autonomy:{available:()=>true,say:async text=>{spoken.push(text);return Buffer.alloc(1280);},
+      reply:async wav=>{assert.ok(wav.includes(Buffer.alloc(1280,20)));return null;}},
+    operate:assert.fail,trace:(name,data)=>events.push([name,data]),
+    request:async(id,transfer,valid)=>{current=valid;assert.ok(transfer());return new Promise(resolve=>{finish=resolve;});}
+  });
+  input.setMode("AI自律");input.pilot(true);
+  input.prompt().announce("先に話します","通知",scope.signal);
+  await flush();
+  assert.equal(sent.length,1);
+  scope.abort("指令変更");
+  input.receive(Buffer.concat([header(0,0),header(0,1),frame(1,5,true),end(1)]));
+  assert.equal(current(),true);
+  assert.equal(input.status().playing,true);
+  input.prompt().announce("次の案内");
+  input.receive(frame(2,20));
+  assert.equal(input.status().playing,false);
+  assert.equal(current(),false);
+  assert.equal(events[0][0],"音声割込");
+  assert.deepEqual(events[0][1],{番号:2,音声番号:1,音声ms:40,送信後ms:0});
+  finish(false);
+  input.receive(Buffer.concat([speechFrames(2,30,24),end(2)]));
+  await flush();
+  assert.deepEqual(spoken,["先に話します"]);
+  assert.ok(events.some(([e])=>e==="音声解析開始"));
+});
+
+test("再生を止めた短音だけを一時表示し、指令にはせず次の発話と時間経過で消す",async()=>{
+  let now=100,finish;
+  const {input}=fixture({clock:()=>now,
+    autonomy:{available:()=>true,say:async()=>Buffer.alloc(1280),reply:assert.fail},operate:assert.fail,
+    request:(id,transfer)=>new Promise(resolve=>{transfer();finish=resolve;})});
+  input.setMode("AI自律");input.pilot(true);
+  const short=n=>input.receive(Buffer.concat([speechFrames(n,20,6),end(n)]));
+  short(1);
+  assert.equal(input.status().shortInterruption,false);
+  for(const n of [2,3,5]) {
+    input.prompt().announce("案内");
+    await flush();
+    assert.equal(input.status().playing,true);
+    short(n);
+    finish(false);await flush();
+    assert.equal(input.status().playing,false);
+    assert.equal(input.status().shortInterruption,true);
+    if(n===2) now+=5000;
+    if(n===3) short(4);
+    if(n===5) input.pilot(false);
+    assert.equal(input.status().shortInterruption,false);
+  }
 });
 
 test("受信中やスピーカー再生中は通知を保留し、モード変更時には破棄する",async()=>{
@@ -489,7 +566,7 @@ test("反復の有無にかかわらずAI自律はWAV・観測・操作をOpenAI
   for(const [begin,finish] of [[true,true],[true,false],[false,true],[false,false]]) {
     let repeating=begin;
     const calls=[],blocked=[],trace=[],controller=new AbortController();
-    const turn={context:{指令:"部屋を探索して"},signal:controller.signal,finish(){},cancel(){controller.abort();}};
+    const turn={context:begin ? {指令:"部屋を探索して"} : undefined,signal:controller.signal,finish(){},cancel(){controller.abort();}};
     const observation={jpeg:Buffer.from("jpeg"),sensors:{距離cm:40}};
     const {input,sent}=fixture({
       autonomy:{available:()=>true,repeating:()=>repeating,beginSpeech:()=>turn,
@@ -515,7 +592,7 @@ test("反復の有無にかかわらずAI自律はWAV・観測・操作をOpenAI
       assert.equal(typeof execute,"function");
       assert.equal(capture,observation);
       assert.equal(typeof announce,"function");
-      assert.equal(scope,begin ? turn : undefined);
+      assert.equal(scope,turn);
       assert.equal(trace[0].送信先,"OpenAI");
       assert.equal(trace[0].途中依頼,begin || undefined);
       assert.equal(sent[0][52],9);

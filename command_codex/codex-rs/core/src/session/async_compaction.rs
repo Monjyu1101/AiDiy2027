@@ -50,6 +50,10 @@ pub(super) fn enabled(sess: &Session, turn_context: &TurnContext) -> bool {
             turn_context.provider.capabilities().remote_compaction,
             RemoteCompactionSupport::V2
         )
+        // Background requests replay routing state on the session's original transport.
+        && sess
+            .aidiy_compaction_client(turn_context)
+            .is_ok_and(|client| client.shares_aidiy_transport(&sess.services.model_client))
 }
 
 pub(super) async fn maybe_start(
@@ -96,7 +100,7 @@ pub(super) async fn maybe_start(
         };
         // Stop blocks new launches; already-running compaction remains session-owned.
         if turn_cancellation.is_cancelled()
-            || state.shutting_down
+            || sess.shutting_down.is_cancelled()
             || state.async_compaction.last_attempt.as_ref() == Some(&attempt)
             || state.history.annotated_items().is_empty()
             || sess.services.model_client.auth_owner() != auth_owner

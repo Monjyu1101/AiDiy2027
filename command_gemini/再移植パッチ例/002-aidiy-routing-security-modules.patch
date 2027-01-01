@@ -1,9 +1,9 @@
 diff --git a/packages/core/src/aidiy/routes.test.ts b/packages/core/src/aidiy/routes.test.ts
 new file mode 100644
-index 0000000..dded564
+index 0000000..9ef8dca
 --- /dev/null
 +++ b/packages/core/src/aidiy/routes.test.ts
-@@ -0,0 +1,180 @@
+@@ -0,0 +1,250 @@
 +import {
 +  mkdtempSync,
 +  mkdirSync,
@@ -16,7 +16,11 @@ index 0000000..dded564
 +import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 +import {
 +  aidiyGeminiMcpServers,
++  aidiyGeminiModelArgument,
++  aidiyGeminiSelectableModels,
++  aidiyGeminiThinking,
 +  aidiyGoogleApiKey,
++  aidiyGoogleOAuthApplication,
 +  aidiyGoogleModels,
 +  displayAiDiyGoogleModel,
 +  parseAiDiyGoogleModel,
@@ -64,6 +68,42 @@ index 0000000..dded564
 +      'google_chat/gemini-4-neon',
 +    );
 +  });
++  it('accepts Pi model routes and reasoning levels without borrowing Google credentials', () => {
++    expect(parseAiDiyGoogleModel('openai_oauth/gpt-6.2-sol').provider).toBe('openai_oauth');
++    expect(parseAiDiyGoogleModel('openrt_chat/openai/gpt-6.2-sol').model).toBe('openai/gpt-6.2-sol');
++    expect(parseAiDiyGoogleModel('openai/gpt-6.2-sol','openrt_chat').id).toBe('openrt_chat/openai/gpt-6.2-sol');
++    expect(parseAiDiyGoogleModel('ollama_chat/qwen:latest').model).toBe('qwen:latest');
++    expect(parseAiDiyGoogleModel('codex_cli/same').model).toBe('same');
++    expect(aidiyGoogleApiKey('openai_oauth')).toBeUndefined();
++    const id='openai_oauth/gpt-6.2-sol';
++    json('_AIDIY/aidiy_diag/aidiy_gemini_models_info.json',{
++      形式:1,専用:'aidiy_gemini',models:{[id]:'OAuth'},model_info:{[id]:{effort_list:['low','high','xhigh']}}
++    });
++    expect(selectAiDiyGoogleModel().id).toBe(id);
++    vi.stubEnv('AIDIY_GEMINI_PROVIDER','openai_oauth');
++    expect(aidiyGoogleModels('openai_oauth')).toEqual(['gpt-6.2-sol']);
++    expect(aidiyGeminiModelArgument(id+',xhigh')).toBe(id);
++    expect(aidiyGeminiThinking({model:'gpt-6.2-sol'})).toEqual({model:'gpt-6.2-sol'});
++    expect(()=>aidiyGeminiModelArgument(id+',max')).toThrow();
++  });
++  it('lists all dedicated provider routes, including CLI only when allowed', () => {
++    const api = ['openai_oauth/openai-fixture', 'claude_chat/claude-fixture',
++      'openrt_chat/vendor/model', 'local_chat/qwen:latest', 'google_chat/gemini-fixture'];
++    const cli = ['codex_cli/same', 'copilot_cli/copilot-fixture'];
++    const models = Object.fromEntries([...api, ...cli, 'unknown/provider',
++      'google_chat/../invalid', 'openai_oauth/same'].map(id => [id, 'fixture']));
++    json('_AIDIY/aidiy_diag/aidiy_gemini_models_info.json', {形式: 1, 専用: 'aidiy_gemini', models});
++    expect(aidiyGeminiSelectableModels(true)).toEqual([...api, ...cli]);
++    expect(aidiyGeminiSelectableModels(false)).toEqual(api);
++  });
++  it('reads OAuth application credentials only from the common JSON', () => {
++    vi.stubEnv('AIDIY_GOOGLE_OAUTH_CLIENT_ID', 'env-id');
++    vi.stubEnv('AIDIY_GOOGLE_OAUTH_CLIENT_SECRET', 'env-secret');
++    expect(aidiyGoogleOAuthApplication()).toEqual({clientId: undefined, clientSecret: undefined});
++    json('_config/AiDiy_key.json', {google_oauth_client_id: 'json-id', google_oauth_client_secret: 'json-secret'});
++    expect(aidiyGoogleOAuthApplication()).toEqual({clientId: 'json-id', clientSecret: 'json-secret'});
++    expect(process.env['AIDIY_GOOGLE_OAUTH_CLIENT_SECRET']).toBe('env-secret');
++  });
 +  it('reads only the selected key and never copies it into environment or state', () => {
 +    json('_config/AiDiy_key.json', {
 +      google_key_id: '< placeholder >',
@@ -76,7 +116,7 @@ index 0000000..dded564
 +    expect(process.env['GEMINI_API_KEY']).toBe('fake-env');
 +  });
 +  it('persists qualified model selections and accepts old unqualified input in the saved route', () => {
-+    expect(selectAiDiyGoogleModel().id).toBe('google_oauth/auto');
++    expect(selectAiDiyGoogleModel().id).toBe('google_chat/auto');
 +    expect(rememberAiDiyGoogleModel('gemini-4-neon')).toBe(true);
 +    expect(
 +      JSON.parse(readFileSync(join(root, '.aidiy/gemini/model.json'), 'utf8')),
@@ -98,7 +138,7 @@ index 0000000..dded564
 +      状態: 'OK',
 +      models: { 'gemini-raw-oauth': 'Do not read' },
 +    });
-+    expect(aidiyGoogleModels('google_oauth')).toEqual(['auto']);
++    expect(aidiyGoogleModels('google_oauth')).toEqual([]);
 +    expect(aidiyGoogleModels('google_chat')).toEqual(['auto']);
 +    json('_AIDIY/aidiy_diag/aidiy_gemini_models_info.json', {
 +      形式: 1,
@@ -129,9 +169,39 @@ index 0000000..dded564
 +        専用: consumer,
 +        models: { 'google_oauth/gemini-unavailable': 'No' },
 +      });
-+      expect(aidiyGoogleModels('google_oauth')).toEqual(['auto']);
++      expect(aidiyGoogleModels('google_oauth')).toEqual([]);
 +    }
 +  });
++  it('uses and remembers an explicit effort only for its qualified model', () => {
++    const id = 'google_chat/gemini-selected';
++    json('_AIDIY/aidiy_diag/aidiy_gemini_models_info.json', {
++      形式: 1, 専用: 'aidiy_gemini', models: {[id]:'Selected'},
++      model_info: {[id]: {max_tokens:1000, effort_list:['high']}},
++    });
++    vi.stubEnv('AIDIY_GEMINI_EFFORT', '');
++    vi.stubEnv('AIDIY_GEMINI_EFFORT_MODEL', '');
++    expect(aidiyGeminiModelArgument(id+',high')).toBe(id);
++    expect(aidiyGeminiThinking({model:'gemini-selected',config:{thinkingConfig:{thinkingBudget:22}}})).toEqual({
++      model:'gemini-selected',config:{thinkingConfig:{thinkingLevel:'HIGH'}},
++    });
++    expect(aidiyGeminiThinking({model:'gemini-other'})).toEqual({model:'gemini-other'});
++    expect(rememberAiDiyGoogleModel('gemini-selected')).toBe(true);
++    expect(JSON.parse(readFileSync(join(root,'.aidiy/gemini/model.json'),'utf8'))).toEqual({model:id,effort:'high'});
++    expect(aidiyGeminiModelArgument()).toBeUndefined();
++    expect(process.env['AIDIY_GEMINI_EFFORT']).toBe('high');
++    expect(() => aidiyGeminiModelArgument(id+',low')).toThrow();
++    expect(() => aidiyGeminiModelArgument('not_a_provider/invalid,high')).toThrow();
++    expect(process.env['AIDIY_GEMINI_EFFORT_MODEL']).toBe(id);
++    expect(aidiyGeminiThinking({ model: 'gemini-selected' })).toEqual({
++      model: 'gemini-selected',
++      config: { thinkingConfig: { thinkingLevel: 'HIGH' } },
++    });
++    expect(aidiyGeminiModelArgument(id)).toBe(id);
++    expect(aidiyGeminiThinking({ model: 'gemini-selected' })).toEqual({
++      model: 'gemini-selected',
++    });
++  });
++
 +  it('keeps only actual Gemini quota model IDs, in observed order', () => {
 +    expect(
 +      oauthCatalogIds([
@@ -186,10 +256,10 @@ index 0000000..dded564
 +});
 diff --git a/packages/core/src/aidiy/routes.ts b/packages/core/src/aidiy/routes.ts
 new file mode 100644
-index 0000000..708d7a4
+index 0000000..9384571
 --- /dev/null
 +++ b/packages/core/src/aidiy/routes.ts
-@@ -0,0 +1,195 @@
+@@ -0,0 +1,305 @@
 +// AiDiy: provider labels are CLI identifiers, not identifiers sent to Google.
 +import {
 +  mkdirSync,
@@ -207,7 +277,16 @@ index 0000000..708d7a4
 +  'google_chat',
 +  'freeai_chat',
 +] as const;
-+export type AiDiyGoogleProvider = (typeof AIDIY_GOOGLE_PROVIDERS)[number];
++export const AIDIY_MODEL_PROVIDERS = [
++  ...AIDIY_GOOGLE_PROVIDERS, 'openai_oauth', 'openai_chat', 'grok_oauth',
++  'claude_chat', 'openrt_chat', 'openrt_free', 'ollama_chat', 'local_chat',
++  'claude_cli', 'antigravity_cli', 'agy_cli', 'codex_cli', 'copilot_cli',
++  'opencode_cli', 'grok_cli', 'muse_cli',
++] as const;
++export type AiDiyGoogleProvider = (typeof AIDIY_MODEL_PROVIDERS)[number];
++export function aidiyBridgeProvider(provider = activeAiDiyGoogleProvider()): boolean {
++  return !!provider && !(AIDIY_GOOGLE_PROVIDERS as readonly string[]).includes(provider);
++}
 +type Route = { provider: AiDiyGoogleProvider; model: string; id: string };
 +type Json = Record<string, unknown>;
 +const CONFIG_KEYS = {
@@ -236,18 +315,22 @@ index 0000000..708d7a4
 +  const value = input.trim();
 +  // The official SDK also accepts a models/ prefix; it is not a provider.
 +  const clean = value.replace(/^models\//, '');
-+  const split = clean.indexOf('/');
++  const firstSlash = clean.indexOf('/');
++  const split = firstSlash >= 0 && aidiyBridgeProvider(provider) &&
++    !(AIDIY_MODEL_PROVIDERS as readonly string[]).includes(clean.slice(0, firstSlash)) ? -1 : firstSlash;
 +  const selected = split < 0 ? provider : clean.slice(0, split);
 +  const model = (split < 0 ? clean : clean.slice(split + 1)).replace(
 +    /^models\//,
 +    '',
 +  );
 +  if (
-+    !(AIDIY_GOOGLE_PROVIDERS as readonly string[]).includes(selected) ||
-+    !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}$/.test(model)
++    !(AIDIY_MODEL_PROVIDERS as readonly string[]).includes(selected) ||
++    !/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,299}$/.test(model) ||
++    model.split('/').some(part => !part || part === '.' || part === '..') ||
++    ((AIDIY_GOOGLE_PROVIDERS as readonly string[]).includes(selected) && model.includes('/'))
 +  ) {
 +    throw new Error(
-+      'モデルは google_oauth/<モデルID>、google_chat/<モデルID>、freeai_chat/<モデルID> の形式で指定してください。',
++      'モデルは Diag の一覧にある <プロバイダ>/<モデルID> の形式で指定してください。',
 +    );
 +  }
 +  return {
@@ -259,7 +342,7 @@ index 0000000..708d7a4
 +export function activeAiDiyGoogleProvider(): AiDiyGoogleProvider | undefined {
 +  if (!aidiyGeminiRoot()) return undefined;
 +  const value = process.env['AIDIY_GEMINI_PROVIDER'];
-+  return AIDIY_GOOGLE_PROVIDERS.find((provider) => provider === value);
++  return AIDIY_MODEL_PROVIDERS.find((provider) => provider === value);
 +}
 +export function displayAiDiyGoogleModel(model: string): string {
 +  const provider = activeAiDiyGoogleProvider();
@@ -268,13 +351,15 @@ index 0000000..708d7a4
 +const state = () => join(homedir(), '.aidiy', 'gemini', 'model.json');
 +export function selectAiDiyGoogleModel(explicit?: string): Route {
 +  const saved = read(state())['model'];
-+  const previous =
-+    typeof saved === 'string' && saved ? saved : 'google_oauth/auto';
++  const ids = Object.keys(object(dedicatedModelCatalog()['models']));
++  const fallback = ids.find(id => id.startsWith('openai_oauth/')) ??
++    ids.find(id => id.startsWith('google_chat/')) ?? 'google_chat/auto';
++  const previous = typeof saved === 'string' && saved ? saved : fallback;
 +  let persisted: Route;
 +  try {
 +    persisted = parseAiDiyGoogleModel(previous);
 +  } catch {
-+    persisted = parseAiDiyGoogleModel('google_oauth/auto');
++    persisted = parseAiDiyGoogleModel(fallback);
 +  }
 +  return explicit
 +    ? parseAiDiyGoogleModel(explicit, persisted.provider)
@@ -284,11 +369,12 @@ index 0000000..708d7a4
 +  const provider = activeAiDiyGoogleProvider();
 +  if (!provider) return false;
 +  const id = parseAiDiyGoogleModel(model, provider).id;
++  const effort = process.env['AIDIY_GEMINI_EFFORT_MODEL'] === id ? process.env['AIDIY_GEMINI_EFFORT'] : undefined;
 +  const file = state(),
 +    tmp = `${file}.${randomUUID()}.tmp`;
 +  mkdirSync(join(homedir(), '.aidiy', 'gemini'), { recursive: true });
 +  try {
-+    writeFileSync(tmp, JSON.stringify({ model: id }) + '\n', {
++    writeFileSync(tmp, JSON.stringify({ model: id, ...(effort ? { effort } : {}) }) + '\n', {
 +      mode: 0o600,
 +      flag: 'wx',
 +    });
@@ -302,7 +388,7 @@ index 0000000..708d7a4
 +  provider = activeAiDiyGoogleProvider(),
 +): string | undefined {
 +  const root = aidiyGeminiRoot();
-+  if (!root || !provider || provider === 'google_oauth') return undefined;
++  if (!root || (provider !== 'google_chat' && provider !== 'freeai_chat')) return undefined;
 +  const value = read(join(root, '_config', 'AiDiy_key.json'))[
 +    CONFIG_KEYS[provider]
 +  ];
@@ -313,15 +399,93 @@ index 0000000..708d7a4
 +    );
 +  return key;
 +}
++// AiDiy: OAuth アプリの秘密も共通 JSON だけから取得する。
++export function aidiyGoogleOAuthApplication() {
++  const root = aidiyGeminiRoot();
++  const config = root ? read(join(root, '_config', 'AiDiy_key.json')) : {};
++  const value = (name: string) => {
++    const key = typeof config[name] === 'string' ? config[name].trim() : '';
++    return key && !key.startsWith('<') ? key : undefined;
++  };
++  return { clientId: value('google_oauth_client_id'), clientSecret: value('google_oauth_client_secret') };
++}
++const MODEL_EFFORTS = ['none', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
++export function aidiyGeminiReadOnly(): boolean {
++  return !!aidiyGeminiRoot() && process.env['AIDIY_GEMINI_READ_ONLY'] === '1';
++}
++
++function dedicatedModelCatalog(): Json {
++  const root = aidiyGeminiRoot();
++  if (!root) return {};
++  const catalog = read(join(root, '_AIDIY', 'aidiy_diag', 'aidiy_gemini_models_info.json'));
++  return catalog['形式'] === 1 && catalog['専用'] === 'aidiy_gemini' ? catalog : {};
++}
++
++export function aidiyGeminiModelInfo(id: string): Json {
++  const catalog = dedicatedModelCatalog();
++  return Object.hasOwn(object(catalog['models']), id) ? object(object(catalog['model_info'])[id]) : {};
++}
++
++export function aidiyGeminiModelArgument(requested?: string): string | undefined {
++  const clearEffort = () => {
++    delete process.env['AIDIY_GEMINI_EFFORT'];
++    delete process.env['AIDIY_GEMINI_EFFORT_MODEL'];
++  };
++  if (!requested || requested === 'same') {
++    clearEffort();
++    const saved = read(state());
++    if (typeof saved['model'] === 'string' && typeof saved['effort'] === 'string' &&
++        aidiyGeminiEfforts(saved['model']).includes(saved['effort'])) {
++      process.env['AIDIY_GEMINI_EFFORT'] = saved['effort'];
++      process.env['AIDIY_GEMINI_EFFORT_MODEL'] = saved['model'];
++    }
++    return undefined;
++  }
++  if (!requested.includes(',')) {
++    clearEffort();
++    return requested;
++  }
++  const [model, effort, ...extra] = requested.split(',');
++  const id = selectAiDiyGoogleModel(model).id;
++  const supported = aidiyGeminiModelInfo(id)['effort_list'];
++  if (!model || !effort || extra.length || !(MODEL_EFFORTS as readonly string[]).includes(effort) ||
++      !Array.isArray(supported) || !supported.includes(effort)) {
++    throw new Error('この Gemini モデルでは指定したエフォートを使用できません。Diag で一覧を確認してください。');
++  }
++  process.env['AIDIY_GEMINI_EFFORT'] = effort;
++  process.env['AIDIY_GEMINI_EFFORT_MODEL'] = id;
++  return model;
++}
++
++export function aidiyGeminiEfforts(id: string): string[] {
++  const levels = aidiyGeminiModelInfo(id)['effort_list'];
++  return Array.isArray(levels) ? MODEL_EFFORTS.filter(level => levels.includes(level)) : [];
++}
++
++export function aidiyGeminiThinking<T>(request: T): T {
++  const provider = activeAiDiyGoogleProvider();
++  const effort = process.env['AIDIY_GEMINI_EFFORT'];
++  if (!provider || aidiyBridgeProvider(provider) || !effort || !(MODEL_EFFORTS as readonly string[]).includes(effort)) return request;
++  const args = object(request);
++  const model = typeof args['model'] === 'string' ? args['model'].replace(/^models\//, '') : '';
++  const id = `${provider}/${model}`;
++  if (id !== process.env['AIDIY_GEMINI_EFFORT_MODEL']) return request;
++  const supported = aidiyGeminiModelInfo(id)['effort_list'];
++  if (!Array.isArray(supported) || !supported.includes(effort)) return request;
++  const config = object(args['config']);
++  const { thinkingBudget: _legacyBudget, ...current } = object(config['thinkingConfig']);
++  return { ...args, config: { ...config, thinkingConfig: { ...current, thinkingLevel: effort.toUpperCase() } } } as T;
++}
++
 +export function aidiyGoogleModels(provider: AiDiyGoogleProvider): string[] {
 +  const root = aidiyGeminiRoot();
 +  if (!root) return [];
 +  const report = read(
 +    join(root, '_AIDIY', 'aidiy_diag', 'aidiy_gemini_models_info.json'),
 +  );
-+  const models = new Set(['auto']);
++  const models = new Set<string>();
 +  if (report['形式'] !== 1 || report['専用'] !== 'aidiy_gemini')
-+    return [...models];
++    return provider === 'google_chat' || provider === 'freeai_chat' ? ['auto'] : [];
 +  for (const [id, label] of Object.entries(object(report['models']))) {
 +    if (typeof label !== 'string') continue;
 +    try {
@@ -329,15 +493,31 @@ index 0000000..708d7a4
 +      if (
 +        value.id === id &&
 +        value.provider === provider &&
-+        value.model !== 'same'
++        (value.model !== 'same' || provider.endsWith('_cli'))
 +      )
 +        models.add(value.model);
 +    } catch {
 +      /* Ignore malformed catalog records. */
 +    }
 +  }
-+  return [...models];
++  return aidiyBridgeProvider(provider) ? [...models] : provider === 'google_oauth' && models.size === 0 ? [] : [...new Set(['auto', ...models])];
 +}
++// /model と補完で同じ経路付き一覧を使用する。CLI は書込可能な YOLO 時だけ選択可能。
++export function aidiyGeminiSelectableModels(allowCli: boolean): string[] {
++  const models = object(dedicatedModelCatalog()['models']);
++  return Object.entries(models).filter(([id, label]) => {
++    try {
++      const { provider, model, id: canonical } = parseAiDiyGoogleModel(id);
++      return canonical === id &&
++        (allowCli || !provider.endsWith('_cli')) &&
++        (model !== 'same' || provider.endsWith('_cli')) &&
++        typeof label === 'string';
++    } catch {
++      return false;
++    }
++  }).map(([id]) => id);
++}
++
 +export function aidiyGeminiMcpServers(): Record<string, { httpUrl: string }> {
 +  const root = aidiyGeminiRoot();
 +  if (!root) return {};
@@ -387,15 +567,15 @@ index 0000000..708d7a4
 +}
 diff --git a/packages/core/src/aidiy/security.ts b/packages/core/src/aidiy/security.ts
 new file mode 100644
-index 0000000..c42964b
+index 0000000..e76eb10
 --- /dev/null
 +++ b/packages/core/src/aidiy/security.ts
-@@ -0,0 +1,235 @@
+@@ -0,0 +1,238 @@
 +// AiDiy の送信保護。Pi と同じルールファイルとマーカーを使用する。
 +import { join } from 'node:path';
 +import { pathToFileURL } from 'node:url';
 +import type { ContentGenerator } from '../core/contentGenerator.js';
-+import { aidiyGeminiRoot } from './routes.js';
++import { aidiyGeminiRoot, aidiyGeminiThinking } from './routes.js';
 +type Rules = {
 +  readProtectedStrings(cwd: string): Map<string, string>;
 +  rejectProtectedInput(cwd: string, ...texts: string[]): void;
@@ -436,7 +616,10 @@ index 0000000..c42964b
 +        return value.bind(target);
 +      return (request: unknown, ...args: unknown[]) =>
 +        Reflect.apply(value, target, [
-+          protectAiDiyPayload(request, rules.readProtectedStrings(cwd())),
++          protectAiDiyPayload(
++            key === 'generateContent' || key === 'generateContentStream' ? aidiyGeminiThinking(request) : request,
++            rules.readProtectedStrings(cwd()),
++          ),
 +          ...args,
 +        ]);
 +    },

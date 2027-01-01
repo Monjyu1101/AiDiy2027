@@ -64,8 +64,15 @@ class CleanupAutoTests(unittest.TestCase):
             self.assertIs(interactive["gemini_dependencies"], False)
             self.assertTrue(report.is_file())
 
-    def test_robo_only_selected_when_work_exists(self):
+    def test_robo_selected_for_work_or_leftover_launcher_directory(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.assertFalse(self.module.collect_cleanup_choices(root, auto=True)["robo"])
+        for product in ("tinybit", "piecar", "esp32dsp"):
+            directory = root / "_AIDIY" / f"aidiy_{product}" / "bin"
+            directory.mkdir(parents=True)
+            self.assertTrue(self.module.collect_cleanup_choices(root, auto=True)["robo"])
+            directory.rmdir()
+        (root / "_AIDIY/aidiy_piecar/piecar_wifi.json").write_text("{}", encoding="utf-8")
         self.assertFalse(self.module.collect_cleanup_choices(root, auto=True)["robo"])
         work = root / self.module.ROBO_WORK_DIRS[0]
         work.mkdir(parents=True)

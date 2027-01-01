@@ -71,36 +71,26 @@ pub(super) fn decisions_api_key(
     context: Option<&ProviderAuthContext>,
     fallback: &Arc<AuthManager>,
 ) -> Result<DecisionsCredential, DecisionsError> {
-    match std::env::var("CODEX_GUARDIAN_DECISIONS_API_KEY") {
-        Ok(key) => Ok(DecisionsCredential::ApiKey(key)),
-        Err(std::env::VarError::NotPresent) if provider_id == "openai" && base_url.is_none() => {
-            let manager = context.map_or(fallback, |context| &context.credentials);
-            if let Some(auth) = manager.auth_cached()
-                && let Some(key) = auth.api_key()
-            {
-                if !valid_implicit_decisions_key(key) {
-                    return Err(DecisionsError::Credentials);
-                }
-                if context.is_some_and(|context| context.runtime_auth.is_some()) {
-                    let state = manager
-                        .auth_change_state_for(&auth)
-                        .ok_or(DecisionsError::Credentials)?;
-                    return Ok(DecisionsCredential::RuntimeLogin(
-                        Arc::clone(manager),
-                        state.source_generation,
-                    ));
-                }
-                return Ok(DecisionsCredential::SavedLogin(Arc::clone(manager)));
-            }
-            codex_login::read_openai_api_key_from_env()
-                .filter(|key| valid_implicit_decisions_key(key))
-                .map(DecisionsCredential::ApiKey)
-                .ok_or(DecisionsError::Credentials)
-        }
-        Err(std::env::VarError::NotPresent | std::env::VarError::NotUnicode(_)) => {
-            Err(DecisionsError::Credentials)
-        }
+    // AiDiy: use only the active OpenAI API login. Never import a separate
+    // key from the environment or turn an OAuth login into an API request.
+    if provider_id != "openai" || base_url.is_some() {
+        return Err(DecisionsError::Credentials);
     }
+    let manager = context.map_or(fallback, |context| &context.credentials);
+    let auth = manager.auth_cached().ok_or(DecisionsError::Credentials)?;
+    if !auth.api_key().is_some_and(valid_implicit_decisions_key) {
+        return Err(DecisionsError::Credentials);
+    }
+    if context.is_some_and(|context| context.runtime_auth.is_some()) {
+        let state = manager
+            .auth_change_state_for(&auth)
+            .ok_or(DecisionsError::Credentials)?;
+        return Ok(DecisionsCredential::RuntimeLogin(
+            Arc::clone(manager),
+            state.source_generation,
+        ));
+    }
+    Ok(DecisionsCredential::SavedLogin(Arc::clone(manager)))
 }
 
 // Decisions uses a commercial endpoint. Reject padded keys without rewriting credentials.

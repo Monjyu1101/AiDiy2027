@@ -22,6 +22,19 @@ fn runtime_internal_metadata_opt_in_is_not_serialized_or_configurable() {
 }
 
 #[test]
+fn tool_search_fallback_is_only_configurable_by_the_host() {
+    let capabilities = ModelProviderCapabilities {
+        tool_search_fallback: true,
+        ..Default::default()
+    };
+    assert_eq!(toml::to_string(&capabilities).unwrap(), "");
+    assert_eq!(
+        toml::from_str::<ModelProviderCapabilities>("tool_search_fallback = true").unwrap(),
+        ModelProviderCapabilities::default(),
+    );
+}
+
+#[test]
 fn test_api_provider_applies_current_managed_residency() {
     let info = ModelProviderInfo {
         http_headers: Some(maplit::hashmap! {
@@ -102,6 +115,7 @@ base_url = "http://localhost:11434/v1"
         location: None,
         credential_file: None,
         include_internal_metadata: false,
+        aidiy_local_catalog: false,
     };
 
     let provider: ModelProviderInfo = toml::from_str(azure_provider_toml).unwrap();
@@ -145,6 +159,7 @@ query_params = { api-version = "2025-04-01-preview" }
         location: None,
         credential_file: None,
         include_internal_metadata: false,
+        aidiy_local_catalog: false,
     };
 
     let provider: ModelProviderInfo = toml::from_str(azure_provider_toml).unwrap();
@@ -192,6 +207,7 @@ supports_standalone_web_search = true
         location: None,
         credential_file: None,
         include_internal_metadata: false,
+        aidiy_local_catalog: false,
     };
 
     let provider: ModelProviderInfo = toml::from_str(azure_provider_toml).unwrap();
@@ -391,6 +407,7 @@ fn test_create_amazon_bedrock_provider() {
             location: None,
             credential_file: None,
             include_internal_metadata: false,
+            aidiy_local_catalog: false,
         }
     );
 }

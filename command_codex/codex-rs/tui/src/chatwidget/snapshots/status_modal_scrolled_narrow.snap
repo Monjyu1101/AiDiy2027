@@ -1,10 +1,10 @@
 ---
 source: tui/src/chatwidget/tests/status_command_tests.rs
-expression: "format!(\"Overview\\n{overview}\\n\\nSession\\n{tall}\\n\\nShort, top\\n{top}\\n\\nPage down\\n{middle}\\n\\nEnd\\n{bottom}\").replace(crate::version::CODEX_CLI_VERSION,\n\"VERSION\")"
+expression: "format!(\"Overview\\n{overview}\\n\\nSession\\n{tall}\\n\\nShort, top\\n{top}\\n\\nPage down\\n{middle}\\n\\nEnd\\n{bottom}\").replace(crate::version::AIDIY_DISPLAY_VERSION,\n\"VERSION\")"
 ---
 Overview
-  >_ Session status   vVERSION
-
+  >_ Session status
+  VERSION
    Overview   Configuration  ›
 
   Model:      GPT-5.5
@@ -21,8 +21,8 @@ Overview
   ←→ ↑/↓/j/k c all u usage esc
 
 Session
-  >_ Session status   vVERSION
-
+  >_ Session status
+  VERSION
   ‹  Configuration   Session
 
   Thread name:  Investigate
@@ -39,8 +39,8 @@ Session
   ←→ ↑/↓/j/k c all u usage esc
 
 Short, top
-  >_ Session status   vVERSION
-
+  >_ Session status
+  VERSION
   ‹  Configuration   Session
 › Thread name:  Investigate
               why the task
@@ -49,8 +49,8 @@ Short, top
   ←→ ↑/↓/j/k enter c all u esc
 
 Page down
-  >_ Session status   vVERSION
-
+  >_ Session status
+  VERSION
   ‹  Configuration   Session
 ›             reconnects and  ↑
               how to resume
@@ -59,8 +59,8 @@ Page down
   ←→ ↑/↓/j/k enter c all u esc
 
 End
-  >_ Session status   vVERSION
-
+  >_ Session status
+  VERSION
   ‹  Configuration   Session
               pending work    ↑
               without starting

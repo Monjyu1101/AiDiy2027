@@ -78,6 +78,35 @@ async fn provider_requirements_resolve_builtin_overrides(
     Ok(())
 }
 
+#[tokio::test]
+async fn routing_rejects_stale_backend_after_enterprise_refresh() -> Result<()> {
+    let home = tempdir()?;
+    let backend = "https://new.example/backend-api";
+    let manager = ConfigManager::new_for_tests(
+        home.path().to_path_buf(),
+        Vec::new(),
+        LoaderOverrides::without_managed_config_for_tests(),
+        CloudConfigBundleFixture::loader_with_enterprise_config(format!(
+            "chatgpt_base_url = '{backend}'"
+        )),
+    );
+    let mut session = manager
+        .load_non_project_config()
+        .await?
+        .workspace_routing_session();
+    assert_eq!(session.chatgpt_base_url, backend);
+    assert!(manager.routing_layers_unchanged(&session).await?);
+
+    // An MCP refresh can update the layers without changing the original session URL.
+    session.chatgpt_base_url = "https://old.example/backend-api".into();
+    assert!(!manager.routing_layers_unchanged(&session).await?);
+    let rebuilt = manager
+        .load_workspace_routing_config(Some(&session), ProjectLayers::FromSession)
+        .await?;
+    assert_eq!(rebuilt.chatgpt_base_url, backend);
+    Ok(())
+}
+
 struct UnavailableThreadConfig;
 
 impl ThreadConfigLoader for UnavailableThreadConfig {
@@ -107,7 +136,14 @@ async fn provider_requirements_do_not_reload_thread_config() -> Result<()> {
         }),
     ]));
     let current = manager.load_latest_config(/*fallback_cwd*/ None).await?;
+    let explicit = manager
+        .load_non_project_config_with_provider(Some(OPENAI_PROVIDER_ID))
+        .await?
+        .workspace_routing_session();
     manager.thread_config_loader = Arc::new(UnavailableThreadConfig);
+    let session = current.workspace_routing_session();
+    assert!(manager.routing_layers_unchanged(&session).await?);
+    assert!(!manager.routing_layers_unchanged(&explicit).await?);
     assert!(
         manager
             .load_latest_config(/*fallback_cwd*/ None)
@@ -118,12 +154,16 @@ async fn provider_requirements_do_not_reload_thread_config() -> Result<()> {
     manager.cloud_config_bundle = Arc::new(RwLock::new(
         CloudConfigBundleFixture::loader_with_enterprise_requirement("model_provider = 'retained'"),
     ));
-    let retained = manager
-        .load_retained_session_config(&current.config_layer_stack, &current.cwd)
-        .await?;
-    assert_eq!(retained.model_provider, current.model_provider);
-    let factory = current.http_client_factory();
-    assert_eq!(retained.http_client_factory(), factory);
+    for project_layers in [ProjectLayers::FromSession, ProjectLayers::Refreshed] {
+        let retained = manager
+            .load_workspace_routing_config(Some(&session), project_layers)
+            .await?;
+        assert_eq!(retained.model_provider, current.model_provider);
+        assert_eq!(
+            retained.http_client_factory(),
+            current.http_client_factory()
+        );
+    }
 
     manager.cloud_config_bundle = Arc::new(RwLock::new(
         CloudConfigBundleFixture::loader_with_enterprise_requirement("model_provider = 'other'"),
@@ -259,5 +299,111 @@ async fn catalog_reload_uses_latest_model_provider() -> Result<()> {
         .await?
         .config;
     assert_eq!(refreshed.model_provider_id, "openai");
+    Ok(())
+}
+
+#[test_case("local_chat", "local_chat/fixture", "local_chat"; "local")]
+#[test_case("aidiy_cli", "copilot_cli/fixture", "aidiy_cli"; "delegated")]
+#[test_case("openai", "local_chat/fixture", "local_chat"; "switched_to_local")]
+#[test_case("local_chat", "openai_oauth/fixture", "openai"; "switched_to_oauth")]
+#[tokio::test]
+async fn aidiy_resume_restores_a_bound_route_with_an_effort_override(
+    original: &str,
+    model: &str,
+    effective: &str,
+) -> Result<()> {
+    let home = tempdir()?;
+    let workspace = tempdir()?;
+    let manager = ConfigManager::new_for_tests(
+        home.path().to_path_buf(),
+        Vec::new(),
+        LoaderOverrides::without_managed_config_for_tests(),
+        CloudConfigBundleLoader::default(),
+    );
+    let config = manager
+        .load_for_resume(
+            Some(original),
+            Some(model),
+            Some(HashMap::from([(
+                "model_reasoning_effort".to_owned(),
+                serde_json::json!("low"),
+            )])),
+            ConfigOverrides::default(),
+            Some(workspace.path().to_path_buf()),
+        )
+        .await?;
+    assert_eq!(config.model.as_deref(), Some(model));
+    assert_eq!(config.model_provider_id, effective);
+    Ok(())
+}
+
+#[tokio::test]
+async fn aidiy_resume_does_not_register_unknown_or_unbound_providers() -> Result<()> {
+    let home = tempdir()?;
+    let workspace = tempdir()?;
+    let manager = ConfigManager::new_for_tests(
+        home.path().to_path_buf(),
+        Vec::new(),
+        LoaderOverrides::without_managed_config_for_tests(),
+        CloudConfigBundleLoader::default(),
+    );
+    for (provider, model) in [
+        ("unknown", Some("local_chat/fixture")),
+        ("local_chat", None),
+        ("aidiy_cli", Some("unqualified")),
+    ] {
+        let result = manager
+            .load_for_resume(
+                Some(provider),
+                model,
+                /*request_overrides*/ None,
+                ConfigOverrides::default(),
+                Some(workspace.path().to_path_buf()),
+            )
+            .await;
+        assert_eq!(result.unwrap_err().kind(), std::io::ErrorKind::NotFound);
+    }
+    let changed = manager
+        .load_for_resume(
+            Some("local_chat"),
+            Some("local_chat/fixture"),
+            /*request_overrides*/ None,
+            ConfigOverrides {
+                model: Some("openai_oauth/fixture".to_owned()),
+                ..Default::default()
+            },
+            Some(workspace.path().to_path_buf()),
+        )
+        .await;
+    assert_eq!(
+        changed.unwrap_err().kind(),
+        std::io::ErrorKind::InvalidInput
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn aidiy_resume_checks_managed_policy_before_restoring_local_route() -> Result<()> {
+    let home = tempdir()?;
+    let workspace = tempdir()?;
+    let manager = ConfigManager::new_for_tests(
+        home.path().to_path_buf(),
+        Vec::new(),
+        LoaderOverrides::without_managed_config_for_tests(),
+        CloudConfigBundleFixture::loader_with_enterprise_requirement("model_provider = 'openai'"),
+    );
+    let config = manager
+        .load_for_resume(
+            Some("local_chat"),
+            Some("local_chat/fixture"),
+            /*request_overrides*/ None,
+            ConfigOverrides::default(),
+            Some(workspace.path().to_path_buf()),
+        )
+        .await;
+    assert_eq!(
+        config.unwrap_err().kind(),
+        std::io::ErrorKind::PermissionDenied
+    );
     Ok(())
 }

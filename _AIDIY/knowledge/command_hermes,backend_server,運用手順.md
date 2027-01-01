@@ -95,15 +95,15 @@ aidiy_hermes
 aidiy_hermes -Q -z "このフォルダの構成を要約して"
 
 # provider / model 指定
-aidiy_hermes --provider openai -m gpt-5.2 -Q -z "TODO を整理して"
-aidiy_hermes --provider ollama -m deepseek-v4-flash:cloud -Q -z "ファイル一覧を確認して"
+aidiy_hermes --provider openai_chat -m gpt-5.2 -Q -z "TODO を整理して"
+aidiy_hermes --provider ollama_chat -m deepseek-v4-flash:cloud -Q -z "ファイル一覧を確認して"
 ```
 
 手動実行の 1 ショットは `-Q -z "本文"` を使う。`-Q`（quiet）は真偽フラグ、`-z`（oneshot）は `nargs="?"` で本文を値に取るため、本文は `-z` の直後へ置く。
 
 AiDiy の Code AI 連携では、Windows のコマンドライン長制限を避けるため `-Q --oneshot-stdin` を使い、完全プロンプトを UTF-8 標準入力で渡す。短い本文も同じ経路に統一する。
 
-ワンショット / quiet 実行の出力契約:
+ワンショット / quiet 実行の既定のテキスト出力は次のとおりです。
 
 - stdout: 正式回答だけ。
 - stderr: thinking、step、tool 進捗、警告、`session_id` などの処理ログ。
@@ -121,7 +121,13 @@ AiDiy の Code AI 連携では、Windows のコマンドライン長制限を避
 | `--provider` | provider 指定 |
 | `--list-tools` | 利用可能ツール一覧 |
 | `--version` | バージョン表示 |
-| `--no-tools` | ツール無効化 |
+| `--query-file PATH` | UTF-8 の質問ファイルを読む。`-` は標準入力 |
+| `--format stream-json` | 質問を指定して実行すると、初期化・テキスト・ツール・最終結果を JSON Lines で標準出力に送る |
+| `--source` | 保存する会話の呼び出し元 |
+| `--max-tokens` | 1 回の出力トークンの上限 |
+| `--resume ID`、`-c [タイトル]` | ID、直近の会話、またはタイトルから再開 |
+| `--safe-mode` | 利用者設定、規則や MCP 等を切り離して起動 |
+| `--read-only` | ツールを読み取り・検索に限定する。`--yolo` より優先 |
 
 ## YOLO とファイル削除
 
@@ -144,14 +150,17 @@ Linux / macOS は `command_hermes/.venv/bin/python` を使う。
 
 ## 対応 provider
 
-- API provider: `ollama`, `openai`, `openrt_chat`, `openrt_free`, `gemini`, `freeai`, `anthropic`, `local_chat`, `openai_oauth`, `grok_oauth`
+- API とローカル接続は `ollama_chat`、`openai_chat`、`openrt_chat`、`openrt_free`、`google_chat`（`gemini`）、`freeai_chat`（`freeai`）、`claude_chat`、`local_chat`。
+- 共有 OAuth は `openai_oauth`、`grok_oauth`。
 - CLI bridge: `claude-code`, `codex-cli`, `antigravity-cli`, `copilot-cli`, `opencode`, `grok-cli`, `muse-cli`（Hermes の provider slug。本体の Code AI 識別子とは区別する）
 
 選択優先順位・候補生成の正本は [Provider 一覧と選択ロジック](./command_hermes,Provider一覧と選択ロジック.md)。
 
-AiDiy の既定設定は `openai_oauth / gpt-6.2-sol`。OAuth 認証済みなら OpenAI を使い、別 PC の初回起動や認証切れでは `freeai / gemini-4-carbon` へ自動退避する。OpenAI OAuth のトークンは Codex CLI と共通の `${CODEX_HOME:-~/.codex}/auth.json` に保存する。Hermes のログインと更新も同じファイルへ書き込む。`--provider openai_oauth` を明示した場合は自動退避せず OAuth 認証を開始できる。
+現行実装では `auto` は共有 Codex ログインを優先し、利用できなければ共通 JSON の設定に従う。区分を指定した API は `_config/AiDiy_key.json` から該当するキーだけを読む。`--api-key` は受け付けない。
 
-旧 Hermes 認証ストアにだけ OpenAI OAuth トークンがある場合、初回利用時に Codex の認証ファイルへ移し、Hermes 側のコピーを削除する。`hermes auth remove openai-codex` または `hermes logout openai-codex` は共有トークンを消すため、Codex CLI もサインアウト状態になる。Codex CLI が OS キーリングだけを使い、`auth.json` を保存していない環境では、ファイル保存に切り替えるか Hermes からログインする。
+OpenAI OAuth は Codex CLI と共通の `${CODEX_HOME:-~/.codex}/auth.json`、Grok は `${GROK_HOME:-~/.grok}/auth.json` を使用する。旧 Hermes 側にだけトークンがあるときは、共有側への保存を確認してから旧コピーを取り除く。
+
+`hermes_main.py auth list` で設定状況を確認できる。`hermes_main.py auth logout openai-codex` や `hermes_main.py auth logout grok_oauth` は、対応する外部 CLI の共有ログインも解除する。
 
 OAuth を手動でやり直す場合は、認証ファイルを削除せず次を実行する。成功した新しいトークンで旧状態が更新される。
 
@@ -200,9 +209,10 @@ Set-Location command_hermes
 .venv\Scripts\python.exe cli_main.py --version
 .venv\Scripts\python.exe cli_main.py --help
 .venv\Scripts\python.exe cli_main.py --list-tools
-python ..\_setup.py          # .cmd を再生成
-aidiy_hermes -Q -z "おはよう"
-aidiy_hermes --provider ollama --model "deepseek-v4-flash:cloud" -Q -z "おはよう"
+.venv\Scripts\python.exe hermes_main.py --version
+.venv\Scripts\python.exe _verify.py
+.venv\Scripts\python.exe -m unittest discover -s checks
+node --test checks/node-body-limits.test.mjs
 .venv\Scripts\python.exe -c "import openai; import anthropic; import google.genai; print('provider sdks ok')"
 ```
 
@@ -219,7 +229,7 @@ Hermes本体は引き続きon-demand CLIです。利用者が任意で起動す�
 
 ```powershell
 node --test command_hermes/checks/node-body-limits.test.mjs
-backend_tools/.venv/Scripts/python.exe -B -m unittest discover -s command_hermes/checks -p test_transport_body_limits.py
+command_hermes/.venv/Scripts/python.exe -B -m unittest discover -s command_hermes/checks -p test_transport_body_limits.py
 ```
 
-Python試験はASTで設定・全入口を照合し、純readerと模擬request/responseで20 MiB直前・ちょうど・1 byte超を検査します。aiohttpがないPythonではその実reader試験だけskipするため、導入済みの`backend_tools/.venv`を使います。WhatsApp Node bridgeは`express.json`へ渡す設定値の確認であり、Express実parserや実サービス接続の試験ではありません。
+Python試験はASTで設定・全入口を照合し、純readerと模擬request/responseで20 MiB直前・ちょうど・1 byte超を検査します。aiohttpがないPythonではその実reader試験だけskipするため、導入済みの `command_hermes/.venv` を使います。WhatsApp Node bridgeは`express.json`へ渡す設定値の確認であり、Express実parserや実サービス接続の試験ではありません。

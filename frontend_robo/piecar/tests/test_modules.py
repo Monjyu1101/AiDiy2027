@@ -42,6 +42,11 @@ class ModuleConnection:
         if audio:
             from piecar_stream import VehicleAudio
             self.session.audio = VehicleAudio(self.session, audio)
+        if self.pilot_slot:
+            from piecar_camera import VideoFaces
+            from piecar_devices import state_board
+            self.session.video_attached = True
+            self.session.faces = VideoFaces(state_board(clock, remote=True))
         self.devices = Devices(self.app, self.session, pilot=self.pilot_slot)
         self.addAsyncCleanup(self.devices.close)
         await self.devices.start(wanted)
@@ -617,7 +622,7 @@ def 描画(掲示板, モード, monitor):
         cmd = dict(device=FRONT, command="角度を指定")
         async def point(angle):
             return await self.ok("executeCommand", **cmd, params={"角度": angle}, sync=await self.sync())
-        for invalid in (-46, 46, True, 1.5):
+        for invalid in (-31, 31, True, 1.5):
             await self.reject("INVALID_PARAMS", "executeCommand", **cmd,
                               params={"角度": invalid}, sync=await self.sync())
         job = await point(-17)
@@ -639,12 +644,23 @@ def 描画(掲示板, モード, monitor):
         self.now += .46
         self.assertEqual((await self.car())["角度"], 0)
         self.assertEqual(self.motor.motion, (0, 0))
-        self.sample = Reading(1.715, "00110", 12, 100, (4000, 100, None))
+        # 校正後の表示が 2 cm を超えても、生の反射による微速上限と左右比を維持する。
+        self.sample = Reading(1.715, "00000", 12, 100, (4000, 100, None))
         data = await self.car()
         self.assertTrue(data["近接"])
         self.assertGreater(data["距離"], 2)
-        await self.reject("PRECONDITION", "executeCommand", device="操縦部", command="操縦",
-                          params=dict(左輪推力=.5, 右輪推力=.4, 操縦秒数=.2), sync=await self.sync())
+        await self.ok("executeCommand", device="操縦部", command="操縦",
+                      params=dict(左輪推力=.5, 右輪推力=.4, 操縦秒数=.2), sync=await self.sync())
+        self.assertEqual(self.session.control.wheel_outputs, (5, 4))
+        await self.ok("executeCommand", device="操縦部", command="停止", params={})
+        self.assertEqual(self.motor.motion, (0, 0))
+        self.now += .2
+        self.sample = Reading(1.715, "00-00", 12, 100, (4000, 100, None))
+        await self.ok("executeCommand", device="操縦部", command="操縦",
+                      params=dict(左輪推力=.5, 右輪推力=.4, 操縦秒数=.2), sync=await self.sync())
+        self.assertEqual(self.session.control.wheel_outputs, (5, 4))
+        await self.ok("executeCommand", device="操縦部", command="停止", params={})
+        self.assertEqual(self.motor.motion, (0, 0))
 
     async def test_bad_live_result_stops_and_restores_only_last_verified_version(self):
         await self.commit(await self.stage(CALIBRATED))

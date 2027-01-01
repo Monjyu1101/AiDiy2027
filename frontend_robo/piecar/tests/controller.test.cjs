@@ -354,6 +354,53 @@ test("再生前の照会が進行中なら重ねず、発話の中断や停止�
   }
 });
 
+test("マイクオンだけ旋回後の距離計復帰と静音を待って返答し、待機中の停止を優先する",async t=>{
+  t.mock.timers.enable({apis:["setInterval","setTimeout"]});
+  for(const mode of ["オン","オフ","停止"]) {
+    const {use,log,sample,advance}=fixture(t,{sound:["マイク","スピーカー"]});
+    Object.assign(sample,{角度:30,操縦連動:true});
+    await use.start();
+    const started=()=>log.some(x=>x.method==="executeCommand" && x.command==="再生");
+    const result=use.requestPlayback(7,()=>false,()=>true,mode!=="オフ");
+    await flush();
+    assert.equal(started(),mode==="オフ");
+    if(mode==="停止") await use.command({命令:"停止"});
+    Object.assign(sample,{角度:0,操縦連動:false});
+    use.acknowledge(2);
+    await flush();
+    for(let i=0;i<12;i++) {
+      advance(50);t.mock.timers.tick(50);await flush();
+      if(i<7 && mode!=="オフ") assert.equal(started(),false);
+    }
+    assert.equal(await result,false);
+    assert.equal(started(),mode!=="停止");
+    use.dispose();
+  }
+});
+
+test("受理した音声は測距と次の操縦では最後まで流し、明示停止で打ち切る",async t=>{
+  t.mock.timers.enable({apis:["setInterval","setTimeout"]});
+  for(const mode of ["測距","次の操作","停止","強制停止"]) {
+    const {use,rpc,log}=fixture(t,{sound:["スピーカー"]});
+    await use.start();
+    const request=rpc.request;
+    rpc.request=async(method,...args)=>method==="getActionStatus" ?
+      {action:61,state:"completed",remainingMs:0,value:{}} : request(method,...args);
+    const result=use.requestPlayback(7,()=>true);
+    await flush();
+    if(mode==="測距") assert.ok(await use.command({命令:"角度を指定",角度:10}));
+    else if(mode==="次の操作") {
+      assert.ok(await use.command(start));
+      assert.ok(await use.command({命令:"停止"},{keepPlayback:true}));
+    } else assert.ok(await use.command({命令:mode}));
+    t.mock.timers.tick(251);
+    const expected=["測距","次の操作"].includes(mode);
+    assert.equal(await result,expected,mode);
+    assert.equal(log.some(x=>x.method==="cancelAction" && x.action===61),!expected,mode);
+    use.dispose();
+  }
+});
+
 test("WAVの転送中止は受理済みのスピーカー動作だけをcancelActionで中断する",async t=>{
   const {use,log}=fixture(t,{sound:["スピーカー"]});
   await use.start();
@@ -396,6 +443,27 @@ test("全ボタンとAIは同じ左右推力・時間なら通信内容も同一
     assert.equal(await ai.use.command({method:"renewAction"}),false);
     remote.use.dispose(); ai.use.dispose();
   }
+});
+
+test("AIの送信済みの一手は指令交代で直ちに停止し、取消済みなら送らない",async t=>{
+  const {use,log}=fixture(t);
+  await use.start();
+  use.acknowledge(1);
+  await flush();
+  const current=new AbortController(),old=new AbortController();
+  old.abort("指令変更");
+  assert.equal(await use.observe({指示:true,signal:old.signal}).実行(step),false);
+  assert.equal(use.pendingMotion(),false);
+  assert.equal(await use.observe({指示:true,signal:current.signal}).実行({...step,操縦秒数:.8}),true);
+  assert.equal(use.pendingMotion(),true);
+  current.abort("音声指令");
+  await flush();
+  const commands=log.filter(x=>x.method==="executeCommand" && x.device==="操縦部");
+  assert.deepEqual(commands.map(x=>x.command),["操縦","停止"]);
+  assert.equal(commands[0].params.操縦秒数,.8);
+  assert.equal(commands[1].priority,true);
+  assert.deepEqual(commands[1].params,{});
+  assert.equal(use.pendingMotion(),false);
 });
 
 test("AI と共通の入口で左右別の範囲・欠測・前方の近接を検査する",async t=>{
@@ -728,7 +796,8 @@ test("初期化応答待ちの停止・切断後に以前の応答を採用し�
 });
 
 test("近接の実測、未取得、ライン検出を区別し、減速しても左右比を保つ",async t=>{
-  for(const [距離,ライン] of [[null,[0,0,0,0,0]],[20,[0,0,0,0,0]],[22,[0,0,1,0,0]],[17,[1,1,1,1,1]]]) {
+  for(const [距離,ライン] of [[null,[0,0,0,0,0]],[20,[0,0,0,0,0]],[22,[0,0,1,0,0]],[17,[1,1,1,1,1]],
+      [38,[0,0,null,0,0]],[38,Array(5).fill(null)],[null,Array(5).fill(null)]]) {
     const {use,sample,log}=fixture(t);
     Object.assign(sample,{距離,ライン});
     await use.start();
@@ -754,7 +823,7 @@ test("センサー角度はリモコンとAIで同一の絶対角度。横向き
   const remote=fixture(t),ai=fixture(t);
   for(const f of [remote,ai]) {await f.use.start();f.use.acknowledge(1);await flush();}
   const input={命令:"角度を指定",角度:-15};
-  assert.equal(await remote.use.command({...input,角度:46}),false);
+  assert.equal(await remote.use.command({...input,角度:31}),false);
   assert.equal(await remote.use.command(input),true);
   assert.equal(await ai.use.observe().実行(input),true);
   assert.deepEqual(remote.log.find(x=>x.command===input.命令 && x.method==="executeCommand"),

@@ -1,0 +1,640 @@
+diff --git a/hermes_cli/cli_agent_setup_mixin.py b/hermes_cli/cli_agent_setup_mixin.py
+index a12c0a6432c4af2397e61182cba7837ef02fa817..bce6b723074d51622c8fa299da6fd626b3ac5c51 100644
+--- a/hermes_cli/cli_agent_setup_mixin.py
++++ b/hermes_cli/cli_agent_setup_mixin.py
+@@ -5,6 +5,7 @@ imported lazily inside each method (import cycle)."""
+ from __future__ import annotations
+ from typing import Any
+ 
++import os
+ import sys
+ 
+ from rich.markup import escape as _escape
+@@ -284,11 +285,12 @@ class CLIAgentSetupMixin:
+                 # or `hermes -m mimo-v2.5 --provider opencode-go` resolves an api_mode/base_url the
+                 # sent model cannot use (#112600).
+                 runtime = resolve_runtime_provider(
+-                    requested=self.requested_provider, explicit_api_key=self._explicit_api_key,
++                    requested=getattr(self, "_aidiy_provider_slug", None) or self.requested_provider,
++                    explicit_api_key=self._explicit_api_key,
+                     explicit_base_url=self._explicit_base_url, target_model=self.model or None)
+             except Exception as exc:
+                 _primary_exc = exc
+-            if _primary_exc is not None and allow_fallback:
++            if _primary_exc is not None and allow_fallback and self.requested_provider == "auto" and not getattr(self, "_aidiy_provider_slug", None):
+                 runtime = self._resolve_fallback_runtime(_primary_exc)
+                 if runtime is not None:
+                     _primary_exc = None
+@@ -347,6 +349,19 @@ class CLIAgentSetupMixin:
+             not self.model or self.model == self.provider or self.model == runtime.get("name")):
+             self.model = runtime_model
+ 
++        # auto で区分が確定した後、その区分の既定モデルを選ぶ。custom だけでは
++        # Google と FreeAI の区別がなく、本家のカタログに既定値がない。
++        if not self.model and hasattr(self, "_aidiy_provider_default_model"):
++            from cli import _parse_reasoning_config
++            from hermes_cli.aidiy_model_catalog import normalize_chat_provider, split_model_effort
++            slug = normalize_chat_provider(runtime.get("aidiy_provider_slug") or self._current_aidiy_provider_slug())
++            if slug in self._aidiy_provider_slugs() and slug:
++                self._aidiy_provider_slug = slug
++                self.model, effort = split_model_effort(self._aidiy_provider_default_model(slug))
++                if effort and self._explicit_reasoning_config is None:
++                    self._explicit_reasoning_config = self.reasoning_config = _parse_reasoning_config(effort)
++                    self._explicit_reasoning = effort
++
+         # Still empty (e.g. `hermes auth add` without `hermes model`): fall back to the
+         # provider's first catalog model so the API doesn't reject an empty model.
+         if not self.model and resolved_provider:
+@@ -435,7 +450,8 @@ class CLIAgentSetupMixin:
+         try:
+             with deferred_token_mint():  # a readiness probe never needs a live token
+                 runtime = resolve_runtime_provider(
+-                    requested=self.requested_provider, explicit_api_key=self._explicit_api_key,
++                    requested=getattr(self, "_aidiy_provider_slug", None) or self.requested_provider,
++                    explicit_api_key=self._explicit_api_key,
+                     explicit_base_url=self._explicit_base_url)
+         except Exception as exc:
+             return False, exc
+@@ -651,25 +667,23 @@ class CLIAgentSetupMixin:
+         """Build the agent on first use; when resuming, restore history from SQLite.
+         Returns True on success."""
+         from cli import ChatConsole, _cprint, logger
+-        from hermes_cli.gateway_agent import GatewayAgent as AIAgent  # the gateway runs the turn
++        from cli import AIAgent  # AiDiy uses the on-demand, in-process agent.
+         if self.agent is not None:
+             return True
+ 
+         # Join the background preloaded-skills load (--skills/-s) BEFORE the agent
+         # snapshots self.system_prompt below. No-op when nothing was requested.
+         self.finalize_preloaded_skills()
+-        # No deferred plugin discovery either: the gateway that runs the turn loads the plugins (PLG-7).
+         self._install_tool_callbacks()
+         credentials_ready = (self._ensure_runtime_credentials() if allow_fallback
+                              else self._ensure_runtime_credentials(allow_fallback=False))
+         if not credentials_ready:
+             return False
+-        # No MCP discovery here: the gateway session that runs the turn owns its MCP servers.
+         from hermes_cli.cli_chat_error_copy import agent_init_failure_message
+-        if self._session_db is None:
++        if self._session_db is None and os.environ.get("AIDIY_HERMES_READ_ONLY") != "1":
+             try:
+-                from hermes_cli.gateway_session_store import session_store
+-                self._session_db = session_store()
++                from hermes_cli.aidiy_session_store import AiDiySessionStore
++                self._session_db = AiDiySessionStore()
+             except Exception as e:
+                 logger.warning("SQLite session store not available — session will NOT be indexed: %s", e)
+         try:
+@@ -688,10 +702,6 @@ class CLIAgentSetupMixin:
+         try:
+             runtime = runtime_override or _current_runtime(self)
+             effective_model = model_override or self.model
+-            # ``/model --once`` has already staged the pick on the CLI and saved the restore
+-            # snapshot. chat retires the previous agent, so the pick has to be on this one.
+-            pending_one_turn = getattr(self, "_pending_one_turn_model_restore", None)
+-            one_turn = pending_one_turn is not None
+             # -q never builds the prompt_toolkit app, so the clarify modal can't be
+             # answered — answer headless instead of polling until clarify_timeout.
+             single_query_mode = getattr(self, "_single_query_mode", False)
+@@ -701,22 +711,28 @@ class CLIAgentSetupMixin:
+                 if single_query_mode
+                 else self._clarify_callback)
+             connection_callback = None if single_query_mode else self._connection_callback
++            from hermes_cli.aidiy_model_catalog import catalog_path, reasoning_for_model, runtime_catalog_key
++            catalog_provider = runtime_catalog_key(runtime.get("provider") or "", runtime.get("base_url") or "")
++            if runtime.get("provider") == "openai-codex":
++                catalog_provider = "openai_oauth"
++            elif catalog_provider == "google_chat" and getattr(self, "_aidiy_provider_slug", None) == "freeai":
++                catalog_provider = "freeai_chat"
+             self.agent = AIAgent(
+                 model=effective_model, api_key=runtime.get("api_key"),
+                 base_url=runtime.get("base_url"), provider=runtime.get("provider"),
+                 requested_provider=runtime.get("requested_provider"),
+                 api_mode=runtime.get("api_mode"), acp_command=runtime.get("command"),
+                 acp_args=runtime.get("args"), credential_pool=runtime.get("credential_pool"),
+-                max_iterations=self.max_turns,
++                max_iterations=self.max_turns, max_tokens=getattr(self, "max_tokens", None),
+                 run_budget_seconds=getattr(self, "run_budget_seconds", None),
+                 enabled_toolsets=self.enabled_toolsets, disabled_toolsets=self.disabled_toolsets,
+                 verbose_logging=self.verbose, quiet_mode=not self.verbose,
+                 tool_progress_mode=getattr(self, "tool_progress_mode", "all"),
+                 ephemeral_system_prompt=self.system_prompt if self.system_prompt else None,
+                 prefill_messages=self.prefill_messages or None,
+-                reasoning_config=self.reasoning_config, service_tier=self.service_tier,
+-                # A --once level rides the admission; a session /reasoning is committed by the next rebuild.
+-                push_reasoning=getattr(self, "_reasoning_user_set", False) and not one_turn,
++                reasoning_config=reasoning_for_model(
++                    catalog_path(), catalog_provider, effective_model, self.reasoning_config
++                ), service_tier=self.service_tier,
+                 request_overrides=request_overrides, providers_allowed=self._providers_only,
+                 providers_ignored=self._providers_ignore, providers_order=self._providers_order,
+                 provider_sort=self._provider_sort,
+@@ -726,16 +742,8 @@ class CLIAgentSetupMixin:
+                 session_id=self.session_id, platform="cli", session_db=self._session_db,
+                 persistence=getattr(self._session_db, "persistence", None),
+                 clarify_callback=clarify_callback, connection_callback=connection_callback,
+-                connection_update_callback=None if single_query_mode else self._connection_on_change,
+-                # The gateway's model-guard refusal is asked like main's own guard; -q cannot answer it.
+-                model_confirm_callback=None if single_query_mode else self._confirm_owner_model_switch,
+-                # Another viewer answering the gateway's clarify/sudo/secret request closes this modal.
+-                modal_withdraw_callback=None if single_query_mode else self._withdraw_gateway_modal,
+-                one_turn=one_turn,
+-                one_turn_reasoning=(pending_one_turn or {}).get("one_turn_reasoning") if one_turn else None,
+-                one_turn_alias=(pending_one_turn or {}).get("one_turn_alias", "") if one_turn else "",
+                 reasoning_callback=self._current_reasoning_callback(),
+-                fallback_model=self._fallback_model, thinking_callback=self._on_thinking,
++                fallback_model=None, thinking_callback=self._on_thinking,
+                 checkpoints_enabled=self.checkpoints_enabled,
+                 checkpoint_max_snapshots=self.checkpoint_max_snapshots,
+                 checkpoint_max_total_size_mb=self.checkpoint_max_total_size_mb,
+@@ -748,6 +756,9 @@ class CLIAgentSetupMixin:
+                 tool_gen_callback=self._on_tool_gen_start if self.streaming_enabled else None,
+                 notice_callback=self._on_notice, notice_clear_callback=self._on_notice_clear,
+                 reaction_callback=self._on_reaction)
++            slug = self._current_aidiy_provider_slug()
++            if slug:
++                self.agent._session_init_model_config["aidiy_provider"] = slug
+             # Reference for atexit memory-provider shutdown: ``_run_cleanup`` in cli.py
+             # reads ``cli._active_agent_ref``, so this MUST write the ``cli`` module's
+             # global — a ``global`` statement here would bind this module's namespace.
+@@ -758,8 +769,6 @@ class CLIAgentSetupMixin:
+             _cli_mod: Any = _cli
+             _cli_mod._active_agent_ref = self.agent
+             self.agent.control_update_callback = self._mark_automation_stale
+-            from hermes_cli.gateway_tools_notify import paint_viewer_turn
+-            self.agent.viewer_turn_callback = lambda event: paint_viewer_turn(self, event)
+             self.agent.reply_before_card_callback = getattr(self, "_reply_before_card", None)
+             self.agent.inline_diff_callback = self._print_inline_diff  # ty: ignore[missing-attribute]
+             # Direct, like the cache repaint timer: -q and partial hosts have no app to repaint.
+@@ -776,16 +785,6 @@ class CLIAgentSetupMixin:
+             # patch_stdout's StdoutProxy (#2262), holding lines while a response box streams so a
+             # subagent/background completion notice never splits the reply mid-paragraph.
+             self.agent._print_fn = self._worker_status_print  # ty: ignore[missing-attribute]
+-            self.agent._finite = single_query_mode  # -q/-Q: a finite gateway admission (headless clarify)
+-            # Only the interactive client knows that -t was typed. A profile default,
+-            # a resumed chat or a finite query is not permission for a startup image.
+-            self.agent._observe_computer = (
+-                getattr(self, "_typed_toolsets", None) == ["computer_use"]
+-                and not single_query_mode and not getattr(self, "_resumed", False)
+-                and sys.stdin.isatty() and sys.stdout.isatty()
+-            )
+-            from hermes_cli.gateway_tools import bind
+-            bind(self.agent)  # main's dock / status bar / /stop read this session's gateway processes
+             # Hydrate credits notices at session OPEN (parity with the TUI) so a depletion
+             # warning shows before the first message. Idempotent + fail-open in the helper.
+             try:
+@@ -924,7 +923,7 @@ class CLIAgentSetupMixin:
+ 
+         # role -> (label, label style, body style, continuation indent)
+         you_label = f"  {t('cli.resume.label_you')} "
+-        assistant_label = f"  {t('cli.resume.label_assistant', agent_name='Hermes')} "
++        assistant_label = f"  {t('cli.resume.label_assistant', agent_name='AiDiy Hermes')} "
+         role_styles = {
+             "user": (you_label, f"dim bold {_session_label_c}", "dim", " " * len(you_label)),
+             "assistant": (assistant_label, f"dim bold {_assistant_label_c}", "dim", " " * len(assistant_label)),
+diff --git a/hermes_cli/cli_chat_turn_mixin.py b/hermes_cli/cli_chat_turn_mixin.py
+index 49cbaa80219280491faae2b5b02183927bd8f155..2cb2b5ac47d6cec415d97a01c38d50c18fb4243c 100644
+--- a/hermes_cli/cli_chat_turn_mixin.py
++++ b/hermes_cli/cli_chat_turn_mixin.py
+@@ -486,7 +486,7 @@ class CLIChatTurnMixin:
+                     _cprint(answer_label())
+                 if not turn.box_opened:
+                     turn.box_opened = True
+-                    label = " ☤ Hermes "
++                    label = " ☤ AiDiy Hermes "
+                     if self.show_timestamps:
+                         label = f"{label}{datetime.now().strftime(self.timestamp_format)} "
+                     w = self._scrollback_box_width(getattr(self.console, "width", 80))
+@@ -1037,19 +1037,19 @@ class CLIChatTurnMixin:
+ 
+ 
+ def print_reply_box(cli, response, *, mode=None):
+-    """The settled reply in the active layout's answer box (``☤ Hermes``): a reply this terminal did
++    """The settled reply in the active layout's answer box (``☤ AiDiy Hermes``): a reply this terminal did
+     not stream, its own or one another surface's turn produced (``gateway_tools_notify``)."""
+     from cli import ChatConsole, _cprint, _maybe_remap_for_light_mode, _render_final_assistant_content
+     mode = cli.final_response_markdown if mode is None else mode
+     try:
+         from hermes_cli.skin_engine import get_active_skin
+         _skin = get_active_skin()
+-        label = _skin.get_branding("response_label", "☤ Hermes")
++        label = _skin.get_branding("response_label", "☤ AiDiy Hermes")
+         _resp_color = _maybe_remap_for_light_mode(_skin.get_color("response_border", "#CD7F32"))
+         _resp_text = _maybe_remap_for_light_mode(_skin.get_color("banner_text", "#FFF8DC"))
+     except Exception:
+         logging.getLogger(__name__).debug("reply box skin unreadable; default colours", exc_info=True)
+-        label = "☤ Hermes"
++        label = "☤ AiDiy Hermes"
+         _resp_color = _maybe_remap_for_light_mode("#CD7F32")
+         _resp_text = _maybe_remap_for_light_mode("#FFF8DC")
+     if getattr(cli, "_modern_layout", False):
+diff --git a/hermes_cli/cli_commands_mixin.py b/hermes_cli/cli_commands_mixin.py
+index ba534b593d7731eb57e25c8bd59f3cf5bf2c40c7..698d30defd3a1a78cc0c3343fbcd450e082accac 100644
+--- a/hermes_cli/cli_commands_mixin.py
++++ b/hermes_cli/cli_commands_mixin.py
+@@ -205,11 +205,11 @@ def _print_side_result_panel(cli, *, header_lines, body, title_suffix, empty_not
+     try:
+         from hermes_cli.skin_engine import get_active_skin
+         _skin = get_active_skin()
+-        label = _skin.get_branding("response_label", "☤ Hermes")
++        label = _skin.get_branding("response_label", "☤ AiDiy Hermes")
+         _resp_color = _maybe_remap_for_light_mode(_skin.get_color("response_border", "#CD7F32"))
+         _resp_text = _maybe_remap_for_light_mode(_skin.get_color("banner_text", "#FFF8DC"))
+     except Exception:
+-        label, _resp_color, _resp_text = "☤ Hermes", "#CD7F32", "#FFF8DC"
++        label, _resp_color, _resp_text = "☤ AiDiy Hermes", "#CD7F32", "#FFF8DC"
+     rich_console.print(Panel(
+         _render_final_assistant_content(body, mode=cli.final_response_markdown),
+         title=f"[{_resp_color} bold]{label} {title_suffix}[/]", title_align="left",
+@@ -685,15 +685,21 @@ class CLICommandsMixin(CLICommandsSessionToolsMixin, CLIHandoffMixin):
+             return _cp(f"  {_gt('resume.switch_failed')} {target_id} ({refusal})")
+         if target_id == self.session_id:
+             return _cp(f"  {_t('resume.already_on')}")
++        # 切り替え前に履歴を取得・検証する。失敗時には元のセッションを閉じない。
++        try:
++            model_history, display_history = self._session_db.get_resume_conversations(read_id)
++            model_history = _without_session_meta(model_history)
++            display_history = _without_session_meta(display_history)
++        except Exception:
++            return _cp(f"  Could not restore session history for {read_id}.")
+         old_session_id = self.session_id
+         _end_current_session(self, "resumed_other")
+         self.session_id, self._resumed, self._pending_title = target_id, True, None
+         _sync_process_session_id(target_id)
+         # One lineage SELECT, two projections: model_history is alternation-repaired for live
+         # replay (heals a durable user;user once); display_history is verbatim (as startup --resume).
+-        model_history, display_history = self._session_db.get_resume_conversations(read_id)
+-        self.conversation_history = _without_session_meta(model_history)
+-        self._resume_display_history = _without_session_meta(display_history)
++        self.conversation_history = model_history
++        self._resume_display_history = display_history
+         with suppress(Exception):  # re-open the target session so it's not marked as ended
+             self._session_db.reopen_session(target_id)
+         _sync_agent_to_session(self, target_id, parent_session_id=old_session_id, reason="resume")
+@@ -781,7 +787,8 @@ class CLICommandsMixin(CLICommandsSessionToolsMixin, CLIHandoffMixin):
+             self._session_db.create_session(
+                 session_id=new_session_id, source=os.environ.get("HERMES_SESSION_SOURCE", "cli"),
+                 model=self.model, parent_session_id=parent_session_id, system_prompt=parent_prompt or None,
+-                model_config=with_session_yolo({"max_iterations": self.max_turns, "reasoning_config":
++                model_config=with_session_yolo({"aidiy_provider": self._current_aidiy_provider_slug(),
++                                                "max_iterations": self.max_turns, "reasoning_config":
+                                                 self.reasoning_config, "_branched_from": parent_session_id}, parent_session_id))
+         except Exception as e:
+             return _cp(f"  {_gt('branch.create_failed', error=e)}")
+diff --git a/hermes_cli/cli_init_mixin.py b/hermes_cli/cli_init_mixin.py
+index ea5df79386155b26f5340efceb9205797d7febac..ad3911235a4946a43b9686c963817ca148975c81 100644
+--- a/hermes_cli/cli_init_mixin.py
++++ b/hermes_cli/cli_init_mixin.py
+@@ -265,7 +265,7 @@ class CLIInitMixin:
+ 
+         # --api-key wins; otherwise a URL-bearing startup alias carries its own credential.
+         # See #28660.
+-        self._explicit_api_key = api_key or _startup_api_key_override or None
++        self._explicit_api_key = api_key or None
+         self._typed_api_key = api_key or None  # a startup resume it cannot bind is refused; an alias's falls back
+         self._explicit_base_url = base_url or _startup_base_url_override or None
+         # A URL-bearing `model.default` alias already sends its endpoint (and key) as launch policy, so its
+@@ -310,21 +310,8 @@ class CLIInitMixin:
+             base_url or _startup_base_url_override or _model_config.get("base_url", "")
+             or os.getenv("OPENROUTER_BASE_URL", "")
+         ) or None
+-        # Key matches the resolved base_url; re-resolved by _ensure_runtime_credentials().
+-        # This seed can reach /model before the first turn, so openrouter.ai never gets a real OpenAI key here.
+-        _keys = [os.getenv("OPENROUTER_API_KEY"), os.getenv("OPENAI_API_KEY")]
+-        if not self.base_url:
+-            _keys = _keys[::-1]
+-        elif not base_url_host_matches(self.base_url, "openrouter.ai"):
+-            # Any other endpoint gets OPENAI_API_KEY only where the runtime resolver sends it, and
+-            # never OPENROUTER_API_KEY: a custom host must not receive another vendor's key.
+-            from hermes_cli.runtime_provider import openai_env_key_authoritative_for
+-            _openai_ok = openai_env_key_authoritative_for(self.base_url, os.getenv("OPENAI_BASE_URL", ""))
+-            _keys = [_keys[1] if _openai_ok else None, None]
+-        else:
+-            from hermes_cli.auth import looks_like_openrouter_key
+-            _keys[1] = _keys[1] if looks_like_openrouter_key(_keys[1]) else None
+-        self.api_key = api_key or _keys[0] or _keys[1]
++        # AiDiy resolves credentials from the common JSON or a shared login only.
++        self.api_key = api_key
+ 
+     def _init_turn_limits(self, max_turns, run_budget):
+         """max_turns: CLI arg > config > env var > default; run budget: CLI flag > config."""
+@@ -452,13 +439,13 @@ class CLIInitMixin:
+         """Open the session store early (so /title works before the first message)."""
+         self._session_db = None
+         self._session_db_unavailable = False
++        if os.environ.get("AIDIY_HERMES_READ_ONLY") == "1":
++            return
+         try:
+-            # Registry handle, not a bare SessionDB(): goals/loops/heartbeat acquire the same
+-            # path a moment later from the REPL thread, and a second writer repeats the full
+-            # open (the /proc-wide deleted-WAL scan, ~4k readlinks) while the render thread
+-            # holds the GIL — that repeat was the post-banner freeze before the first prompt.
+-            from hermes_cli.gateway_session_store import session_store
+-            self._session_db = session_store()  # the gateway is the single writer
++            # Share the v1.1 persistence backend within this invocation. Starting a
++            # separate gateway would lose AiDiy's model, redaction and read-only policy.
++            from hermes_cli.aidiy_session_store import AiDiySessionStore
++            self._session_db = AiDiySessionStore()
+         except Exception as e:
+             # Without a store the transcript is NOT persisted while the chat looks healthy,
+             # so surface it prominently rather than only logging.
+@@ -471,11 +458,12 @@ class CLIInitMixin:
+             from storage_user_copy import describe_storage_failure, storage_failure_details
+             from agent.i18n import t
+             failure = describe_storage_failure(e)
++            details = storage_failure_details(e)
+             def _present_store_warning():
+                 try:
+                     Console(stderr=True).print(t(
+                         "cli.session_store.unavailable_rich",
+-                        reason=failure.gloss, action=failure.action, details=storage_failure_details(e)))
++                        reason=failure.gloss, action=failure.action, details=details))
+                 except Exception:
+                     print(t("cli.session_store.unavailable_plain", reason=failure.gloss, action=failure.action))
+             # Same automatic diagnostic the gateway gates for its home channel (run_notifications).
+diff --git a/hermes_cli/cli_modern_layout.py b/hermes_cli/cli_modern_layout.py
+index 360fb41edc99a2978a0fcae5b058186349ed566d..93d4d5939b1db704e4f810aeb490ac76dfa44801 100644
+--- a/hermes_cli/cli_modern_layout.py
++++ b/hermes_cli/cli_modern_layout.py
+@@ -212,9 +212,9 @@ def _fg(hex_color: str, bold: bool = False) -> str:
+ 
+ 
+ def _brand_glyph() -> tuple[str, str]:
+-    """(glyph, name) from the skin's response label, e.g. ``" ☤ Hermes "`` → ("☤", "Hermes")."""
++    """(glyph, name) from the skin's response label, e.g. ``" ☤ AiDiy Hermes "`` → ("☤", "Hermes")."""
+     from hermes_cli.skin_engine import get_active_skin
+-    label = get_active_skin().get_branding("response_label", " ☤ Hermes ")
++    label = get_active_skin().get_branding("response_label", " ☤ AiDiy Hermes ")
+     parts = label.split(None, 1)
+     return (parts[0], parts[1].strip()) if len(parts) == 2 else ("☤", label.strip() or "Hermes")
+ 
+diff --git a/hermes_cli/cli_render.py b/hermes_cli/cli_render.py
+index 2996092b903a7ec89b7d2706260d5da1990224a9..feba6205f6b085fc22e5b58a357d638a01832a7f 100644
+--- a/hermes_cli/cli_render.py
++++ b/hermes_cli/cli_render.py
+@@ -944,30 +944,31 @@ def _build_compact_banner() -> str:
+     title_color = _color("banner_title", "#FFBF00")
+     dim_color = _color("banner_dim", "#B8860B")
+ 
+-    if (getattr(_skin, "name", "default") if _skin else "default") == "default":
+-        tiny_line = "☤ NOUS HERMES"
+-    else:
+-        tiny_line = _skin.get_branding("agent_name", "Hermes Agent") if _skin else "Hermes Agent"
+-    line1 = t("cli.render.banner_tagline", name=tiny_line)
+-
+-    if os.environ.get("HERMES_FAST_STARTUP_BANNER") == "1":
+-        from hermes_cli import __release_date__ as _release_date
+-        from hermes_cli.version_info import get_version_info
+-
+-        version_line = t("cli.render.banner_version", version=get_version_info().derived_version, date=_release_date)
+-    else:
+-        version_line = format_banner_version_label()
+-
+-    w = min(shutil.get_terminal_size().columns - 2, 88)
+-    if w < 30:
+-        return f"\n[{title_color}]{tiny_line}[/] [dim {dim_color}]- Nous Research[/]\n"
++    from hermes_cli import AIDIY_DISPLAY_VERSION
++    from rich.cells import cell_len, set_cell_size
++
++    tiny_line = "AiDiy Hermes"
++    columns = max(1, shutil.get_terminal_size().columns)
++    w = min(columns - 2, 88)
++    if w < 30 or len(AIDIY_DISPLAY_VERSION) > w - 2:
++        version = AIDIY_DISPLAY_VERSION
++        if len(version) > columns:
++            number, _, rest = version.partition(" ")
++            if len(rest) > columns:
++                rest = rest.replace(" + ", "\n+ ", 1)
++            version = f"{number}\n{rest}"
++        return f"\n[{title_color}]{tiny_line}[/]\n[dim {dim_color}]{version}[/]\n"
+ 
+-    inner = w - 2  # inside the box border
+     bar = "═" * w
+-    content_width = inner - 2
+-
+-    line1 = line1[:content_width].ljust(content_width)
+-    line2 = version_line[:content_width].ljust(content_width)
++    content_width = w - 2  # one space inside each border
++    tagline = t("cli.render.banner_tagline", name=tiny_line)
++    version_line = format_banner_version_label()
++    if cell_len(tagline) > content_width:
++        tagline = tiny_line
++    if cell_len(version_line) > content_width:
++        version_line = AIDIY_DISPLAY_VERSION
++    line1 = set_cell_size(tagline, content_width)
++    line2 = set_cell_size(version_line, content_width)
+ 
+     return (
+         f"\n[bold {border_color}]╔{bar}╗[/]\n"
+diff --git a/hermes_cli/cli_session_mixin.py b/hermes_cli/cli_session_mixin.py
+index bacc197f8124dd7ec7ea4777181c327377b0983b..d5ae0e74638637738aed575aafd20b7aa4aaa874 100644
+--- a/hermes_cli/cli_session_mixin.py
++++ b/hermes_cli/cli_session_mixin.py
+@@ -491,7 +491,7 @@ class CLISessionMixin:
+                 continue
+ 
+             _cli_visible_print(
+-                f"\n  {t('cli.session.history_assistant_header', agent_name='Hermes', index=visible_index)}{_ts_suffix(msg)}")
++                f"\n  {t('cli.session.history_assistant_header', agent_name='AiDiy Hermes', index=visible_index)}{_ts_suffix(msg)}")
+             n_calls = len(msg.get("tool_calls") or [])
+             if not content_text:
+                 suffix = ""
+@@ -650,6 +650,7 @@ class CLISessionMixin:
+                         source=os.environ.get("HERMES_SESSION_SOURCE", "cli"),
+                         model=self.model,
+                         model_config={
++                            "aidiy_provider": self._current_aidiy_provider_slug(),
+                             "max_iterations": self.max_turns, "reasoning_config": self.reasoning_config,
+                         })
+                     self.agent._session_db_created = True
+@@ -1262,14 +1263,6 @@ def _print_resume_hint(cli, session_title):
+         print(unsaved_exit_notice(cause))
+         return
+     print(t("cli.session.exit_resume_hint"))
+-    # Session IDs are profile-constrained: non-default profiles need `-p <profile>` in
+-    # the hint ("default"/"custom" use the standard HERMES_HOME).
+-    try:
+-        from hermes_cli.profiles import get_active_profile_name
+-        _active_profile = get_active_profile_name()
+-    except Exception:  # health: allow BLE001 -- moved from _print_exit_summary: the epilogue never fails on it
+-        _active_profile = "default"
+-    profile_flag = "" if _active_profile in ("default", "custom") else f" -p {_active_profile}"
+-    print(f"  hermes --resume {cli.session_id}{profile_flag}")
+-    if session_title:
+-        print(f"  hermes -c \"{session_title}\"{profile_flag}")
++    print(f"  aidiy_hermes --resume {cli.session_id}")
++    if session_title and not any(ch in session_title for ch in '"\n\r$&|%\x60'):
++        print(f'  aidiy_hermes -c "{session_title}"')
+diff --git a/hermes_cli/cli_single_query.py b/hermes_cli/cli_single_query.py
+index f6c0b3b2f12fac926ede0e143e258a18ec160b82..a835c6197126914df422846d0e34c3efb1525af5 100644
+--- a/hermes_cli/cli_single_query.py
++++ b/hermes_cli/cli_single_query.py
+@@ -336,6 +336,8 @@ def _run_quiet_single_query(cli, effective_query, emitter=None):
+     # that reads as a protocol violation. Computed BEFORE goal continuation — the
+     # post-recovery disposition must be authoritative for the rest of the driver.
+     _exit_code = _single_query_exit_code(result)
++    if progress := getattr(cli, "_aidiy_progress", None):
++        progress.finished(failed=_exit_code != 0)
+ 
+     # Kanban goal_mode: keep working in THIS session until a judge agrees the card is
+     # done, the worker terminates it, or the turn budget runs out (sticky block).
+@@ -546,6 +548,7 @@ def _run_single_query_mode(cli, query, image, quiet, oneshot, stream_json: bool
+         record_cli_one_shot_ready()
+         if quiet:
+             # Quiet mode: suppress banner, spinner, tool previews.
++            from cli import _OneShotStderrProgress, _run_aidiy_cli_quiet, provider_entry_is_cli
+             cli.tool_progress_mode = "off"
+             emitter = None
+             if stream_json:
+@@ -553,6 +556,11 @@ def _run_single_query_mode(cli, query, image, quiet, oneshot, stream_json: bool
+                 # (init + result) instead of exiting 1 with an empty stdout.
+                 from hermes_cli.stream_json import StreamJsonEmitter
+                 emitter = StreamJsonEmitter(model=getattr(cli, "model", "") or "", session_id=cli.session_id or "")
++            if provider_entry_is_cli(getattr(cli, "_aidiy_provider_slug", "") or ""):
++                exit_single_query(_run_aidiy_cli_quiet(cli, query, single_query_images, emitter=emitter))
++            progress = None if stream_json else _OneShotStderrProgress()
++            if progress:
++                progress.waiting_for_agent()
+             if cli._ensure_runtime_credentials():
+                 effective_query: Any = _route_single_query_images(
+                     cli, query, query, single_query_images, single_query_image_urls
+@@ -568,6 +576,13 @@ def _run_single_query_mode(cli, query, image, quiet, oneshot, stream_json: bool
+                     _configure_quiet_agent(cli.agent)
+                     if emitter is not None:
+                         emitter.attach(cli.agent)
++                    elif progress:
++                        cli.agent.tool_gen_callback = progress.tool_generating
++                        cli.agent.thinking_callback = progress.thinking
++                        cli.agent.tool_progress_callback = progress.tool_progress
++                        cli.agent.status_callback = progress.status
++                        cli._aidiy_progress = progress
++                        progress.waiting_for_ai()
+                     _run_quiet_single_query(cli, effective_query, emitter=emitter)
+ 
+             fail_code = _single_query_exit_code(
+diff --git a/hermes_cli/cli_stream_mixin.py b/hermes_cli/cli_stream_mixin.py
+index b3d27835da3a39f5df93008029fc1c661353f295..ded0db6979e45f06211ba4cd45e39db742437942 100644
+--- a/hermes_cli/cli_stream_mixin.py
++++ b/hermes_cli/cli_stream_mixin.py
+@@ -535,10 +535,10 @@ class CLIStreamMixin:
+             try:
+                 from hermes_cli.skin_engine import get_active_skin
+                 _skin = get_active_skin()
+-                label = _skin.get_branding("response_label", "☤ Hermes")
++                label = _skin.get_branding("response_label", "☤ AiDiy Hermes")
+                 _text_hex = _skin.get_color("banner_text", "#FFF8DC")
+             except Exception:
+-                label = "☤ Hermes"
++                label = "☤ AiDiy Hermes"
+                 _text_hex = "#FFF8DC"
+             try:  # true-color escape so streamed text matches the Rich Panel appearance
+                 _r, _g, _b = (int(_text_hex[i:i + 2], 16) for i in (1, 3, 5))
+diff --git a/hermes_cli/cli_terminal_input.py b/hermes_cli/cli_terminal_input.py
+index 0a163091ece4b318cd9c3102408d40063acf0e7b..3d8b4654ea324678d6ca9e565305ae6387db79c0 100644
+--- a/hermes_cli/cli_terminal_input.py
++++ b/hermes_cli/cli_terminal_input.py
+@@ -445,6 +445,8 @@ def _preserve_ctrl_enter_newline() -> bool:
+ 
+     See issue #22379.
+     """
++    if os.environ.get("AIDIY_TERM_INPUT") == "1":
++        return True
+     env = os.environ
+     if (
+         sys.platform == "win32"
+diff --git a/hermes_cli/cli_tui_mixin.py b/hermes_cli/cli_tui_mixin.py
+index b56deaccb9ebc00ce112a2c3c58023eeb49a2a4a..38f206eec635cf0bab56d6194315ae226625b32b 100644
+--- a/hermes_cli/cli_tui_mixin.py
++++ b/hermes_cli/cli_tui_mixin.py
+@@ -65,7 +65,7 @@ _TYPING_CHARS = string.digits + string.ascii_letters + "-_.:/ "
+ def _agent_name() -> str:
+     try:
+         from hermes_cli.skin_engine import get_active_skin
+-        return get_active_skin().get_branding("agent_name", "Hermes")
++        return get_active_skin().get_branding("agent_name", "AiDiy Hermes")
+     except Exception:
+         return "Hermes"
+ 
+@@ -526,6 +526,11 @@ class CLITuiMixin:
+             hint = t("cli.tui.picker_current_hint",
+                      model=state.get('current_model', _unknown),
+                      provider=state.get('current_provider', _unknown))
++        elif state.get("stage") == "effort":
++            title = t("cli.tui.picker_title_effort", model=state["effort_model"])
++            default_label = "CLI default" if state["provider_data"].get("is_cli") else "Model default"
++            choices = [default_label, *state["effort_levels"], t("cli.shared.back"), t("cli.shared.cancel")]
++            hint = t("cli.tui.picker_effort_hint")
+         elif state.get("stage") == "reasoning":
+             from hermes_cli.cli_model_switch_mixin import _picker_reasoning_rows
+             result = state.get("switch_result")
+@@ -548,7 +553,7 @@ class CLITuiMixin:
+             _query = state.get("filter", "") or ""
+             filtered_pairs = self._filter_model_picker_entries(model_list, _query)
+             state["_filtered_pairs"] = filtered_pairs
+-            model_labels = [e for (_i, e) in filtered_pairs]
++            model_labels = [self._model_picker_entry_label(e) for (_i, e) in filtered_pairs]
+             from hermes_cli.model_picker_usage import annotate_window_plan_rows
+             row_labels, limit_line = annotate_window_plan_rows(provider_data, model_labels)
+             choices = row_labels + [t("cli.shared.back"), t("cli.shared.cancel")]
+@@ -1065,7 +1070,7 @@ class CLITuiMixin:
+         import signal as _sig
+         from prompt_toolkit.application import run_in_terminal
+         from hermes_cli.skin_engine import get_active_skin
+-        agent_name = get_active_skin().get_branding("agent_name", "Hermes Agent")
++        agent_name = get_active_skin().get_branding("agent_name", "AiDiy Hermes")
+         msg = "\n" + t("cli.tui.suspended", agent_name=agent_name)
+ 
+         def _suspend():
+@@ -1176,6 +1181,8 @@ class CLITuiMixin:
+             return
+         if state.get("stage") == "provider":
+             max_idx = len(state.get("providers") or [])
++        elif state.get("stage") == "effort":
++            max_idx = len(state["effort_levels"]) + 2
+         elif state.get("stage") == "reasoning":
+             from hermes_cli.cli_model_switch_mixin import _picker_reasoning_rows
+             max_idx = len(_picker_reasoning_rows(state.get("switch_result"))) + 1  # + Back + Cancel
+@@ -1205,6 +1212,10 @@ class CLITuiMixin:
+             self._tui_set_filter(st, "")
+             event.app.invalidate()
+             return
++        if st and st.get("stage") == "effort":
++            st.update(stage="model", selected=st["model_selected"], _scroll_offset=0)
++            event.app.invalidate()
++            return
+         if st and st.get("stage") == "reasoning":
+             st.update(stage="model", selected=0, _scroll_offset=0, switch_result=None)
+             event.app.invalidate()
+diff --git a/hermes_cli/cli_tui_runtime_mixin.py b/hermes_cli/cli_tui_runtime_mixin.py
+index f41ab7d26c7158e9b53887a387688afc98eec7a1..fee026ad1d2f88b7d9f4f5be428d8a22e1203d84 100644
+--- a/hermes_cli/cli_tui_runtime_mixin.py
++++ b/hermes_cli/cli_tui_runtime_mixin.py
+@@ -363,7 +363,13 @@ class CLITuiRuntimeMixin:
+         # a chat that spins ~30s and fails with a provider-specific error. TTY only. A
+         # configured profile whose credential is benched or signed out gets the reason instead.
+         try:
+-            self._maybe_offer_first_run_setup()
++            from cli import _should_start_aidiy_openai_oauth, _should_start_aidiy_grok_oauth
++            slug = (getattr(self, "_aidiy_provider_slug", None) or "").strip().lower()
++            requested = (self.requested_provider or "").strip().lower()
++            if _should_start_aidiy_openai_oauth(slug, requested):
++                self._ensure_openai_oauth_auth()
++            elif _should_start_aidiy_grok_oauth(slug, requested):
++                self._ensure_grok_oauth_auth()
+         except Exception:
+             logger.debug("first-run setup offer failed", exc_info=True)
+         # A persisted Docker sandbox on the previous default image is kept until the user says
+@@ -389,12 +395,11 @@ class CLITuiRuntimeMixin:
+             self._display_resumed_history()
+ 
+         _welcome_skin = None  # stays None when the skin engine failed
+-        _welcome_text = t("cli.tui.welcome")
++        from cli import _AIDIY_WELCOME_TEXT as _welcome_text
+         _welcome_color = "#FFF8DC"
+         try:
+             from hermes_cli.skin_engine import get_active_skin
+             _welcome_skin = get_active_skin()
+-            _welcome_text = _welcome_skin.get_branding("welcome", _welcome_text)
+             _welcome_color = _welcome_skin.get_color("banner_text", _welcome_color)
+         except Exception:
+             pass

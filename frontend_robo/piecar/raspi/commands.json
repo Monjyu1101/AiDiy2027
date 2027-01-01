@@ -15,8 +15,8 @@
       },
       "returns": {"type":"object","properties":{},"required":[],"additionalProperties":false},
       "uses": ["左右車輪","測距サーボ"],
-      "conditions": "両輪0には停止を使用。測距姿勢は正面か操縦連動。ライン測定、停止後の休止、Wi-Fi初回映像表示が必要です。前方20cm以内・距離未取得・黒線は左右比を保ち最大0.05。映像遅延650msで最大0.10、1秒で最大0.05。renewActionは増速せず期限を更新します。",
-      "onStop": "両輪の駆動を直ちに止めます。左右の推力差に応じて最大45度まで向けた距離計は最後の停止から2秒後に正面へ戻します。全体停止・強制停止と切断時は復帰を取り消します。",
+      "conditions": "両輪0には停止を使用。測距姿勢は正面か操縦連動。停止後の休止、Wi-Fi初回映像表示が必要です。前方20cm以内・距離未取得・黒線・床面センサーの一部または全点未取得は左右比を保ち最大0.05。映像遅延650msで最大0.10、1秒で最大0.05。renewActionは増速せず期限を更新します。",
+      "onStop": "両輪の駆動を直ちに止めます。左右の推力差に応じて最大30度まで向けた距離計は最後の停止から2秒後に正面へ戻します。全体停止・強制停止と切断時は復帰を取り消します。",
       "renewable": true,
       "autoStopMs": 2000
     },
@@ -59,7 +59,7 @@
         "type": "object",
         "properties": {
           "距離": {"type":["number","null"],"minimum":0,"maximum":515,"x-unit":"cm"},
-          "角度": {"type":["integer","null"],"minimum":-45,"maximum":45,"x-unit":"deg","description":"移動完了後の指令角度。変更中・中断時はnull。実測角度ではありません。"},
+          "角度": {"type":["integer","null"],"minimum":-30,"maximum":30,"x-unit":"deg","description":"移動完了後の指令角度。変更中・中断時はnull。実測角度ではありません。"},
           "角度変更中": {"type":"boolean"},
           "近接": {"type":"boolean","description":"直近の有効な実測が2cm以内。平均と独立して微速に制限。"},
           "経過時間": {"type":["integer","null"],"minimum":0,"maximum":1250,"x-unit":"ms"}
@@ -73,8 +73,8 @@
     "角度を指定": {
       "kind": "action",
       "summary": "超音波センサーの向きを絶対角度で指定します。車体の左が負、正面が0、右が正です。",
-      "params": {"type":"object","properties":{"角度":{"type":"integer","minimum":-45,"maximum":45,"x-unit":"deg"}},"required":["角度"],"additionalProperties":false},
-      "returns": {"type":"object","properties":{"角度":{"type":"integer","minimum":-45,"maximum":45,"x-unit":"deg"}},"required":["角度"],"additionalProperties":false},
+      "params": {"type":"object","properties":{"角度":{"type":"integer","minimum":-30,"maximum":30,"x-unit":"deg"}},"required":["角度"],"additionalProperties":false},
+      "returns": {"type":"object","properties":{"角度":{"type":"integer","minimum":-30,"maximum":30,"x-unit":"deg"}},"required":["角度"],"additionalProperties":false},
       "uses": ["測距サーボ"],
       "conditions": "車輪とサーボが停止中のみ。手動指定は操縦連動の復帰予約を取り消します。手動で横向きにした場合と移動中断後は0度を指定してから操縦してください。",
       "onStop": "サーボのパルスを切り、移動途中なら角度と距離を未取得にします。",
@@ -116,6 +116,31 @@
     }
   },
   "車体": {
+    "リモコン設定を反映": {
+      "kind": "set",
+      "summary": "この接続の設定を掲示板に反映します。顔追従の稼働中だけ顔を検出し、設定だけでは車体を動かしません。",
+      "params": {
+        "type":"object",
+        "properties":{
+          "前進速度":{"type":"string","enum":["微速","低速","中速","高速"]},"PC再生":{"type":"boolean"},
+          "自律操縦":{"type":"boolean"},"顔追従":{"type":"boolean"},"ジェスチャー操作":{"type":"boolean"},
+          "音声解析":{"type":"string","enum":["オフ","AI自律"]},"反復継続":{"type":"boolean"}
+        },
+        "required":["前進速度","PC再生","自律操縦","顔追従","ジェスチャー操作","音声解析","反復継続"],"additionalProperties":false
+      },
+      "returns": {
+        "type":"object",
+        "properties":{
+          "前進速度":{"type":"string","enum":["微速","低速","中速","高速"]},"PC再生":{"type":"boolean"},
+          "自律操縦":{"type":"boolean"},"顔追従":{"type":"boolean"},"ジェスチャー操作":{"type":"boolean"},
+          "音声解析":{"type":"string","enum":["オフ","AI自律"]},"反復継続":{"type":"boolean"},
+          "画像認識":{"type":"boolean"},"切替番号":{"type":"integer","minimum":0,"maximum":4294967295,"x-unit":"1"}
+        },
+        "required":["前進速度","PC再生","自律操縦","顔追従","ジェスチャー操作","音声解析","反復継続","画像認識","切替番号"],"additionalProperties":false
+      },
+      "uses":["解析設定"],
+      "conditions":"Wi-Fi の画像認識対応接続専用。AI自律中は顔追従とジェスチャー操作を併用せず、反復継続はAI自律でのみ選択できます。"
+    },
     "タイヤを設定": {
       "kind": "set",
       "summary": "モーター出力だけを切り替えます。オフでも操縦指令・距離計連動・表示は続きます。",
@@ -160,7 +185,7 @@
           "オウム返し": {"type":"string","enum":["未接続","オフ","準備中","待機中","録音中","再生中","利用不可"]},
           "再生レベル": {"type":["array","null"],"items":{"type":"integer","minimum":0,"maximum":255,"x-unit":"1"},"minItems":64,"maxItems":64},
           "距離": {"type":["number","null"],"minimum":0,"maximum":515,"x-unit":"cm"},
-          "角度": {"type":["integer","null"],"minimum":-45,"maximum":45,"x-unit":"deg","description":"移動完了後の指令角度。変更中・中断時はnull。実測角度ではありません。"},
+          "角度": {"type":["integer","null"],"minimum":-30,"maximum":30,"x-unit":"deg","description":"移動完了後の指令角度。変更中・中断時はnull。実測角度ではありません。"},
           "角度変更中": {"type":"boolean"},
           "近接": {"type":"boolean","description":"直近の有効な実測が2cm以内。平均と独立して微速に制限。"},
           "経過時間": {"type":["integer","null"],"minimum":0,"maximum":1250,"x-unit":"ms"},

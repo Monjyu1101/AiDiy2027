@@ -1,6 +1,7 @@
 """Model assignment shared by profile clients without a web server."""
 
 import logging
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -198,3 +199,29 @@ def _write_profile_model(profile_dir: Path, provider: str, model: str) -> None:
         save_config(cfg)
     finally:
         reset_hermes_home_override(token)
+
+def _resolve_profile_dir(name: str) -> Path:
+    """CLI と同じ名前検査を行い、既存プロファイルのディレクトリを返す。"""
+    from hermes_cli import profiles
+    profiles.validate_profile_name(name)
+    if not profiles.profile_exists(name):
+        raise ValueError(f"Profile {name!r} does not exist.")
+    return profiles.get_profile_dir(name)
+
+
+@contextmanager
+def _config_profile_scope(profile: str | None):
+    """共有ログインを使用し、別プロファイルの環境変数や .env は読み込まない。"""
+    from agent.secret_scope import reset_secret_scope, set_secret_scope
+    from hermes_constants import get_hermes_home, set_hermes_home_override, reset_hermes_home_override
+
+    directory = get_hermes_home() if not profile or profile == "current" else _resolve_profile_dir(profile)
+    home_token = set_hermes_home_override(str(directory))
+    try:
+        secret_token = set_secret_scope({}, profile_home=str(directory))
+        try:
+            yield directory
+        finally:
+            reset_secret_scope(secret_token)
+    finally:
+        reset_hermes_home_override(home_token)

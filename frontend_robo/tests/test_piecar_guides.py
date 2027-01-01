@@ -59,11 +59,17 @@ class PieCarGuides(unittest.TestCase):
 
     def test_remote_assets(self):
         remote = HOME.parent / "aidiy_piecar/remote/index.html"
-        for tag, link in Guide(remote).links:
+        links = Guide(remote).links
+        for tag, link in links:
             if tag not in {"link", "script", "img"}:
                 continue
             with self.subTest(link=link):
                 target = (remote.parent / unquote(link)).resolve()
+                # 製品写真は setup 時の任意取得。cleanup 後も同梱のイラストを表示できる。
+                if tag == "img" and target == HOME.parent / ".piecar/assets/piecar-product.jpg":
+                    self.assertIn(("img", "../../assets/piecar-product.svg"), links)
+                    if not target.exists():
+                        continue
                 self.assertTrue(target.is_relative_to(ROBO) and target.is_file(), target)
 
     def test_document_links(self):

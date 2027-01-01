@@ -259,7 +259,7 @@ class Devices(ModuleUpdates):
         self.app, self.session, self.ident = app, session, session.id
         self.closing = set()
         self.superseded = []
-        self.board = state_board(session.clock, session.audio.devices if session.audio else ())
+        self.board = session.faces.board if session.faces else state_board(session.clock, session.audio.devices if session.audio else ())
         self.sampling = asyncio.Lock()
         super().__init__({k: Target(self, k) for k in available_devices(session)}, session.clock)
         self.pilot = None
@@ -333,7 +333,11 @@ class Devices(ModuleUpdates):
     async def collect(self):
         # 1 回の物理観測を全機器で共有する。通信時の個別取得と定期表示の完了順をそろえる。
         async with self.sampling:
-            for _ in range(2):
+            # 設定の連続変更で無効になった観測は取得失敗に数えない。
+            # 取り直しを始められる期間は最初の観測の有効期間内に限る。
+            deadline = self.board.clock() + self.board.valid_ms / 1000
+            attempts = 0
+            while attempts < 2:
                 if self.session.id != self.ident:
                     raise RuntimeError("closed control session")
                 ticket = self.board.begin()
@@ -344,13 +348,17 @@ class Devices(ModuleUpdates):
                               else await self.one(name, command, {}, sample)
                               for name, command in PARTS.items()}
                 except Fault as exc:
-                    if ticket[0] != self.board.generation and exc.error["code"] == "MODULE_CONFLICT":
+                    if (ticket[0] != self.board.generation and exc.error["code"] == "MODULE_CONFLICT"
+                            and self.board.clock() < deadline):
                         continue
                     raise
                 if self.session.id != self.ident:
                     raise RuntimeError("closed control session")
                 if ticket[0] != self.board.generation:
+                    if self.board.clock() >= deadline:
+                        break
                     continue  # 翻訳中に休止や再開があれば、旧観測との照合より先に破棄する。
+                attempts += 1
                 frame = publish(self.board, ticket, sample, {**values, **meters})
                 if frame:
                     # BT のカメラ仕様照会は計測開始より前。意図的な未取得を欠測として記録しない。

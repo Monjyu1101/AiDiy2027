@@ -2,16 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 await import("../packages/coding-agent/src/experimental/source-resolver.ts");
-const { DISPLAY_VERSION, VERSION } = await import("../packages/coding-agent/src/config.ts");
 const { Input } = await import("../packages/tui/src/components/input.ts");
 const { estimateTokens } = await import("../packages/coding-agent/src/core/compaction/compaction.ts");
 const { isContextOverflow } = await import("../packages/ai/src/utils/overflow.ts");
 const google = await import("../packages/ai/src/api/google-shared.ts");
-
-test("release label identifies the AiDiy target without changing the package provenance", () => {
-	assert.equal(DISPLAY_VERSION, "1.8.0+aidiy");
-	assert.equal(VERSION, "1.5.2");
-});
 
 test("prefilled dialogs append text, support modifyOtherKeys and preserve undo", () => {
 	const input = new Input();

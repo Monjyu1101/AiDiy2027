@@ -7,6 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import headless from '@xterm/headless';
+import {ProcessTerminal} from '../packages/tui/src/terminal.ts';
 import {TuiMainScreen} from '../packages/tui/src/tui-main-screen.ts';
 import {TuiAltScreen} from '../packages/tui/src/tui-alt-screen.ts';
 import {Input} from '../packages/tui/src/components/input.ts';
@@ -44,7 +45,7 @@ const windowsDefault=hardwareCursor('win32',undefined);
 for(const Renderer of [TuiMainScreen,TuiAltScreen])for(const visible of [false,windowsDefault]){
  test(`${Renderer.name}: 1往復・差分・縮小後も同期終了時に入力カーソルを確定（可視=${visible}）`,async()=>{
   const output=[];
-  const terminal=new Proxy({columns:40,rows:14,write:s=>output.push(s),hideCursor:()=>output.push('\x1b[?25l'),showCursor:()=>output.push('\x1b[?25h')},{get:(o,k)=>k in o?o[k]:()=>{}});
+  const terminal=new Proxy({columns:40,rows:14,cursorVisibilitySequence:ProcessTerminal.prototype.cursorVisibilitySequence,write:s=>output.push(s),hideCursor:()=>output.push('\x1b[?25l'),showCursor:()=>output.push('\x1b[?25h')},{get:(o,k)=>k in o?o[k]:()=>{}});
   const tui=new Renderer(terminal,visible);
   const emulator=new headless.Terminal({cols:40,rows:14,allowProposedApi:true});
   let conversation=['ready'],tail=['F'.repeat(40)];
@@ -102,7 +103,7 @@ for(const Renderer of [TuiMainScreen,TuiAltScreen])for(const visible of [false,w
 
 test('MainScreen: 1 MiB境界直前でもIME復帰制御列を分割しない',()=>{
  const output=[];
- const terminal=new Proxy({columns:40,rows:14,write:s=>output.push(s),hideCursor:()=>output.push('\x1b[?25l'),showCursor:()=>output.push('\x1b[?25h')},{get:(o,k)=>k in o?o[k]:()=>{}});
+ const terminal=new Proxy({columns:40,rows:14,cursorVisibilitySequence:ProcessTerminal.prototype.cursorVisibilitySequence,write:s=>output.push(s),hideCursor:()=>output.push('\x1b[?25l'),showCursor:()=>output.push('\x1b[?25h')},{get:(o,k)=>k in o?o[k]:()=>{}});
  const tui=new TuiMainScreen(terminal,false);
  let padding='';
  const editor=new CustomEditor(tui,{borderColor:s=>s,selectList:{}},{matches:()=>false});
@@ -126,4 +127,15 @@ test('MainScreen: 1 MiB境界直前でもIME復帰制御列を分割しない',(
   assert.equal(writes[1],tail);
   assert.ok(writes.every(value=>value.length<=1024*1024));
  }finally{tui.stop();}
+});
+
+test('独自端末では可視性を ANSI 出力に埋め込まず端末のカーソル操作を呼ぶ', () => {
+ const writes=[];
+ const terminal={columns:40,rows:14,write:data=>writes.push(data),hideCursor:()=>writes.push('hide'),showCursor:()=>writes.push('show')};
+ const tui=new TuiMainScreen(terminal,true);
+ tui.addChild({render:()=>['hello'],invalidate(){}});
+ tui.renderNow();
+ assert.equal(writes.at(-1),'hide');
+ assert.ok(writes.at(-2).endsWith('\x1b[?2026l'));
+ assert.ok(!writes.join('').includes('\x1b[?25'));
 });

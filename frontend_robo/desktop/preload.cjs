@@ -23,7 +23,7 @@ if (piecar) ipcRenderer.on('wifi:decodeSpeech', async (event, bytes) => {
   finally { port.close() }
 })
 if (piecar) contextBridge.exposeInMainWorld('piecar', {
-  connect: (recover=false,camera=true,mic=true,wheels=true) => ipcRenderer.invoke('wifi:connect',recover===true,camera===true,mic===true,wheels===true),
+  connect: (recover=false,camera=true,mic=true,wheels=true,preferences) => ipcRenderer.invoke('wifi:connect',recover===true,camera===true,mic===true,wheels===true,preferences),
   wheels: enabled => ipcRenderer.invoke('wifi:wheels',enabled),
   media: (device,enabled) => ipcRenderer.invoke('wifi:media',device,enabled),
   disconnect: () => ipcRenderer.invoke('wifi:disconnect'),
@@ -32,12 +32,12 @@ if (piecar) contextBridge.exposeInMainWorld('piecar', {
   btProof: challenge => ipcRenderer.invoke('wifi:btProof',challenge),
   btLog: (stage,value) => ipcRenderer.send('piecar:btLog',stage,value),
   frame: after => ipcRenderer.invoke('wifi:frame', after), shown: id => ipcRenderer.invoke('wifi:shown', id),
-  track: enabled => ipcRenderer.invoke('wifi:track',enabled),
+  preference: (key,value) => ipcRenderer.invoke('wifi:preference',key,value),
   pilot: (enabled,holdOnly=false,gestures=true,audioMode,follow=true) => ipcRenderer.invoke('wifi:pilot',enabled,holdOnly===true,gestures===true,audioMode,follow===true),
   echo: enabled => ipcRenderer.invoke('wifi:echo',enabled),
   follow: enabled => ipcRenderer.invoke('wifi:follow',enabled),
   gesture: enabled => ipcRenderer.invoke('wifi:gesture',enabled),
-  audioMode: mode => ipcRenderer.invoke('wifi:audioMode',mode),
+  audioMode: (mode,preferenceOnly=false) => ipcRenderer.invoke('wifi:audioMode',mode,preferenceOnly===true),
   autonomyAvailable: () => ipcRenderer.invoke('wifi:autonomyAvailable'),
   ask: (text,autonomous) => ipcRenderer.invoke('wifi:ask',text,autonomous),
   依頼結果: 受信('wifi:pilotReport'),

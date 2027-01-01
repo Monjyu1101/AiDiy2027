@@ -1,8 +1,8 @@
 ---
 source: tui/src/chatwidget/tests/slash_commands.rs
-expression: "whole_status.replace(&directory,\n\"[[workspace]]\").replace(crate::version::CODEX_CLI_VERSION, \"VERSION\")"
+expression: "whole_status.replace(&directory,\n\"[[workspace]]\").replace(crate::version::AIDIY_DISPLAY_VERSION, \"VERSION\")"
 ---
->_ AiDiy CODEX (vVERSION)
+>_ AiDiy CODEX VERSION
 
   Visit https://chatgpt.com/settings/usage for up-to-date
   information on rate limits and credits

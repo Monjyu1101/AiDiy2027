@@ -76,6 +76,7 @@ async fn retries_on_early_close() {
         location: None,
         credential_file: None,
         include_internal_metadata: false,
+        aidiy_local_catalog: false,
     };
 
     let TestCodex { codex, .. } = test_codex()

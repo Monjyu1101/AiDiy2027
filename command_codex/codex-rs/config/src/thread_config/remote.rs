@@ -207,6 +207,7 @@ fn model_provider_from_proto(
         location: provider.location,
         credential_file: provider.credential_file.map(Into::into),
         include_internal_metadata: false,
+        aidiy_local_catalog: false,
     };
     Ok((id, info))
 }
@@ -241,6 +242,7 @@ fn model_provider_to_proto(
         supports_websockets,
         supports_standalone_web_search,
         include_internal_metadata: _,
+        aidiy_local_catalog: _,
         credential_file,
         capabilities,
     } = provider;
@@ -640,6 +642,7 @@ mod tests {
             location: None,
             credential_file: None,
             include_internal_metadata: false,
+            aidiy_local_catalog: false,
         }
     }
 

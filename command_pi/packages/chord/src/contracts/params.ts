@@ -38,10 +38,12 @@ export type ParamsData = {
 export function readParams(declared: readonly [string, unknown][], path: string): ParamsData {
 	const fields = declared.map(([field, schema]) => {
 		const fieldPath = `${path}.${field}`;
-		const refused = new Error(`${fieldPath}: a param is a required str(), int(), bool() or oneOf(...) of strings`);
-		if (isOptional(schema)) throw refused;
+		// Made only to be thrown: a page declares hundreds of params, and an Error captures its stack.
+		const refused = () =>
+			new Error(`${fieldPath}: a param is a required str(), int(), bool() or oneOf(...) of strings`);
+		if (isOptional(schema)) throw refused();
 		const snapshot = snapshotSchema(schema, fieldPath);
-		if (!isParamSchema(snapshot.normal)) throw refused;
+		if (!isParamSchema(snapshot.normal)) throw refused();
 		return [field, snapshot] as const;
 	});
 	const schema = {
@@ -62,10 +64,15 @@ const SPECIAL = /[\\|]/;
 
 /** Joins key parts with `|`, each escaped (`\\` and `|`), so two different part lists never join to one key. */
 export function joinKey(parts: readonly string[]): string {
-	// Most parts have nothing to escape: no copy for them.
-	return parts
-		.map((part) => (SPECIAL.test(part) ? part.replaceAll("\\", "\\\\").replaceAll("|", "\\|") : part))
-		.join("|");
+	// Most keys have nothing to escape: joined as they are, no list mapped (a key is made per get and per hold).
+	for (let index = 0; index < parts.length; index++) {
+		if (SPECIAL.test(parts[index]!)) return parts.map(escapedPart).join("|");
+	}
+	return parts.join("|");
+}
+
+function escapedPart(part: string): string {
+	return SPECIAL.test(part) ? part.replaceAll("\\", "\\\\").replaceAll("|", "\\|") : part;
 }
 
 type SchemaNode = { readonly [keyword: string]: JsonValue };

@@ -1,4 +1,4 @@
-import { backgroundAnsi, foregroundAnsi, isAppleTerminalSession, rgbColor } from "@earendil-works/pi-tui";
+import { backgroundAnsi, foregroundAnsi, isAppleTerminalSession, rgbColor, visibleWidth } from "@earendil-works/pi-tui";
 import { theme } from "../theme/theme.ts";
 
 const CORAL = rgbColor(228, 138, 122);
@@ -116,4 +116,18 @@ export function aidiyPiWordmark(): string {
 	const mode = theme.getColorMode();
 	const gold = foregroundAnsi(GOLD, mode);
 	return `${gold}AiDiy${RESET}${foregroundAnsi(GRAY, mode)}-${RESET}${piWordmark()}`;
+}
+
+/** Keep the two rows of the logo together as the terminal resizes. Width excludes header padding. */
+export function aidiyPiHeader(version: string, hints: string, width: number, showLogo: boolean): string {
+	const label = theme.fg("dim", version);
+	const wrapped = width < visibleWidth(version) ? theme.fg("dim", version.replace(" + ", "\n+ ")) : label;
+	if (showLogo && width >= AIDIY_PI_LOGO_PI_OFFSET + 4) {
+		const [top, bottom] = aidiyPiLogoLines();
+		if (visibleWidth(top) + 1 + visibleWidth(version) <= width) return `${top} ${label}\n${bottom} ${hints}`;
+		return `${top}\n${bottom}\n${wrapped}\n${hints}`;
+	}
+	const name = aidiyPiWordmark();
+	const separator = visibleWidth(name) + 1 + visibleWidth(version) <= width ? " " : "\n";
+	return `${name}${separator}${wrapped}\n${hints}`;
 }

@@ -1,0 +1,127 @@
+diff --git a/command_codex/codex-rs/config/src/types.rs b/command_codex/codex-rs/config/src/types.rs
+index c08278e74e38e8d6085a01ad5433f1cf5b98fcdd..842b67597f7840d11a2e9299e69f486f132c123d 100644
+--- a/command_codex/codex-rs/config/src/types.rs
++++ b/command_codex/codex-rs/config/src/types.rs
+@@ -874,11 +874,12 @@ pub enum TuiPetAnchor {
+ #[serde(rename_all = "lowercase")]
+ pub enum RightClickPaste {
+     /// Enable on Windows/WSL/Linux, except recognized terminal-owned paste paths.
+-    #[default]
+     Auto,
+     /// Enable on supported local platforms; selection and terminal-owned paste still win.
+     On,
+     /// Leave right-click paste to the terminal.
++    // AiDiy: let the terminal own right-click paste unless the user opts in.
++    #[default]
+     Off,
+ }
+
+@@ -1097,7 +1098,7 @@ pub struct Tui {
+     #[serde(default)]
+     pub copy_on_select_clear_selection: bool,
+
+-    /// Right-click text paste fallback. Defaults to `auto` (Windows/WSL/Linux).
++    /// Right-click text paste fallback. Defaults to `off`, leaving paste to the terminal.
+     /// `on` also enables macOS; neither mode reads over SSH or in recognized VS Code terminals.
+     /// This controls the fullscreen fallback, not the terminal's own paste binding.
+     #[serde(default)]
+diff --git a/command_codex/codex-rs/config/src/types_tests.rs b/command_codex/codex-rs/config/src/types_tests.rs
+index cefa2f3c2601816454f18f64a8bcdd158eceb2ac..24b2d6c553c26e3719df82849c910f8ab555ec35 100644
+--- a/command_codex/codex-rs/config/src/types_tests.rs
++++ b/command_codex/codex-rs/config/src/types_tests.rs
+@@ -1,6 +1,23 @@
+ use super::*;
+ use pretty_assertions::assert_eq;
+
++#[test]
++fn right_click_paste_defaults_to_off_and_keeps_explicit_settings() {
++    assert_eq!(RightClickPaste::default(), RightClickPaste::Off);
++    assert_eq!(Tui::default().right_click_paste, RightClickPaste::Off);
++    let omitted: Tui = toml::from_str("").expect("parse omitted right_click_paste");
++    assert_eq!(omitted.right_click_paste, RightClickPaste::Off);
++    for (value, expected) in [
++        ("auto", RightClickPaste::Auto),
++        ("on", RightClickPaste::On),
++        ("off", RightClickPaste::Off),
++    ] {
++        let tui: Tui = toml::from_str(&format!("right_click_paste = \"{value}\""))
++            .expect("parse explicit setting");
++        assert_eq!(tui.right_click_paste, expected);
++    }
++}
++
+ #[test]
+ fn plugin_activation_inherits_defaults_without_explicit_enablement() {
+     for default_enabled in [None, Some(false), Some(true)] {
+diff --git a/command_codex/codex-rs/core/config.schema.json b/command_codex/codex-rs/core/config.schema.json
+index b55511f2400aa76354d1dcec1b493f6afb59b616..58c05242f987efbfaa961722b9f774ad9d51fbc4 100644
+--- a/command_codex/codex-rs/core/config.schema.json
++++ b/command_codex/codex-rs/core/config.schema.json
+@@ -6268,8 +6268,8 @@
+               "$ref": "#/definitions/RightClickPaste"
+             }
+           ],
+-          "default": "auto",
+-          "description": "Right-click text paste fallback. Defaults to `auto` (Windows/WSL/Linux). `on` also enables macOS; neither mode reads over SSH or in recognized VS Code terminals. This controls the fullscreen fallback, not the terminal's own paste binding."
++          "default": "off",
++          "description": "Right-click text paste fallback. Defaults to `off`, leaving paste to the terminal. `on` also enables macOS; neither mode reads over SSH or in recognized VS Code terminals. This controls the fullscreen fallback, not the terminal's own paste binding."
+         },
+         "screen_reader_detection_done": {
+           "description": "Records the one-time screen-reader detection attempt. Either value skips detection.",
+diff --git a/command_codex/codex-rs/tui/src/config_panel/config_panel_tests.rs b/command_codex/codex-rs/tui/src/config_panel/config_panel_tests.rs
+index f1c4c48f6e2a6abbf3045efb340bb51928fa3c50..d0eb42b14aec202a621439fed959d0ed6bb56b24 100644
+--- a/command_codex/codex-rs/tui/src/config_panel/config_panel_tests.rs
++++ b/command_codex/codex-rs/tui/src/config_panel/config_panel_tests.rs
+@@ -472,7 +472,7 @@ fn unavailable_right_click_paste_remains_editable() {
+-    picker.handle_key_event(KeyCode::Down.into());
++    picker.handle_key_event(KeyCode::Up.into());
+     picker.handle_key_event(KeyCode::Enter.into());
+     assert!(matches!(
+         rx.try_recv().expect("save choice event"),
+         AppEvent::SaveConfigPreference(ConfigPreference::RightClickPaste(RightClickPaste::On))
+     ));
+ }
+diff --git a/command_codex/codex-rs/tui/src/config_panel/render.rs b/command_codex/codex-rs/tui/src/config_panel/render.rs
+index a9571705eb6f0f4d03043b341e3c3b226ef826df..04b4c065c7cd39fe247fe4938fbc415e142816ae 100644
+--- a/command_codex/codex-rs/tui/src/config_panel/render.rs
++++ b/command_codex/codex-rs/tui/src/config_panel/render.rs
+@@ -289,9 +289,9 @@ pub(crate) fn right_click_paste(
+
+     let current = tui.right_click_paste;
+     let modes = [
+-        ("Auto (default)", RightClickPaste::Auto),
++        ("Auto", RightClickPaste::Auto),
+         ("On", RightClickPaste::On),
+-        ("Off", RightClickPaste::Off),
++        ("Off (default)", RightClickPaste::Off),
+     ];
+     SelectionViewParams {
+         title: Some("Right-click paste".to_string()),
+diff --git a/command_codex/codex-rs/tui/src/config_panel/snapshots/codex_tui__config_panel__tests__config_Text selection.snap b/command_codex/codex-rs/tui/src/config_panel/snapshots/codex_tui__config_panel__tests__config_Text selection.snap
+index 3579361ccb79fd2afadf41f145c0813cca0d4940..692a32e1f142f9a7a237613e3a6e9d654b2633ec 100644
+--- a/command_codex/codex-rs/tui/src/config_panel/snapshots/codex_tui__config_panel__tests__config_Text selection.snap
++++ b/command_codex/codex-rs/tui/src/config_panel/snapshots/codex_tui__config_panel__tests__config_Text selection.snap
+@@ -10,7 +10,7 @@ expression: "render(&panel, 140)"
+
+ › Copy on select           Auto · On ›          Copy transcript, footer, and composer selections on release; Auto follows terminal defaults
+   Deselect after copy      [ ] Off              Remove read-only transcript and footer highlights after automatic copy succeeds
+-  Right-click paste        Auto · Off ›         Paste when nothing is selected, with Auto following platform defaults and On also enabling …
++  Right-click paste        Off ›                Paste when nothing is selected, with Auto following platform defaults and On also enabling …
+
+
+
+diff --git a/command_codex/codex-rs/tui/src/config_panel/snapshots/codex_tui__config_panel__tests__config_right_click_paste_choice.snap b/command_codex/codex-rs/tui/src/config_panel/snapshots/codex_tui__config_panel__tests__config_right_click_paste_choice.snap
+index 1e04e5db588909dd67316009cdc788390a170aa9..e1228d5fc629b4af6f7d85942ced982dce1361a6 100644
+--- a/command_codex/codex-rs/tui/src/config_panel/snapshots/codex_tui__config_panel__tests__config_right_click_paste_choice.snap
++++ b/command_codex/codex-rs/tui/src/config_panel/snapshots/codex_tui__config_panel__tests__config_right_click_paste_choice.snap
+@@ -7,8 +7,8 @@ expression: "render(&picker, 100)"
+   Paste when nothing is selected, with Auto following platform defaults and On also enabling macOS
+
+
+-› 1. Auto (default) (current)
++  1. Auto
+   2. On
+-  3. Off
++› 3. Off (default) (current)
+
+   enter select · esc back

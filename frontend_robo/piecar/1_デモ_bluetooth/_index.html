@@ -50,7 +50,7 @@ aidiy_piecar --diagnostics</code></pre>
         <tr><th scope="row"><code>?1798190100000+540#</code></th><td>PC の時計と日本時間の時差を送ります。認証後の識別応答と <code>V4#</code> で通信形式を確認します。</td></tr>
         <tr><th scope="row"><code>F,30,60#</code></th><td>右輪 30％、左輪 60％で緩やかに右へ曲がります。左右を同じ値にすると直進します。</td></tr>
         <tr><th scope="row"><code>KEEP#</code> ／ <code>STOP#</code></th><td>長押し中の更新と停止です。通信確認 <code>PING#</code> だけでは操縦は延長されません。</td></tr>
-        <tr><th scope="row"><code>J+15#</code></th><td>停止中に前方距離計を右 15 度に向けます。左は負の角度です。</td></tr>
+        <tr><th scope="row"><code>J+10#</code></th><td>停止中に前方距離計を右 10 度に向けます。左は負の角度で、指定範囲は −30～＋30 度です。</td></tr>
         <tr><th scope="row"><code>INIT#</code></th><td>停止して機器を初期化します。結果は <code>INIT,OK#</code> または <code>INIT,NG#</code> です。</td></tr>
         <tr><th scope="row"><code>LOG,01,01#</code></th><td>停止中にログを取得します。取得番号 01 の 1 ページ目です。</td></tr>
         <tr><th scope="row"><code>S,37.00,10000,+00#</code></th><td>車体からの通知です。前方 37 cm、ラインは左端のみ黒、距離計は正面です。</td></tr>
