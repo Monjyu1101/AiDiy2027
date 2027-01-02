@@ -17,6 +17,8 @@ SAMPLES = Path(__file__).resolve().parent
 GEMINI = SAMPLES.parent
 ROOT = GEMINI.parent
 OAUTH = "packages/core/src/code_assist/oauth2.ts"
+ENV_FIXTURES = "packages/core/src/services/environmentSanitization.test.ts"
+SANDBOX_FIXTURES = "packages/core/src/services/sandboxManager.test.ts"
 WORKSPACES = ("", "packages/cli", "packages/core", "packages/devtools", "packages/test-utils")
 
 
@@ -95,6 +97,69 @@ def redact_oauth(source):
         pattern, lambda m: b"// AiDiy: upstream OAuth client " + m[1].lower() + b" removed.", source
     )
     return clean, [value for _, value in pairs]
+
+
+def redact_environment_fixtures(source):
+    # 上流の検査用リテラルも削除行に含めない。検査目的と形式は維持する。
+    rules = {}
+    for name, prefix in (
+        (b"GITHUB_TOKEN_GHP", b"ghp_"),
+        (b"GITHUB_TOKEN_GHO", b"gho_"),
+        (b"GITHUB_TOKEN_GHU", b"ghu_"),
+        (b"GITHUB_TOKEN_GHS", b"ghs_"),
+        (b"GITHUB_TOKEN_GHR", b"ghr_"),
+        (b"GITHUB_PAT", b"github_pat_"),
+        (b"GH_TOKEN", b"ghp_"),
+        (b"HOME", b"ghp_"),
+        (b"MY_SAFE_VAR", b"ghp_"),
+        (b"GEMINI_CLI_INTERNAL", b"ghp_"),
+    ):
+        rules[name] = (prefix, b"'" + prefix + b"' + 'x'.repeat(36)")
+    rules[b"GOOGLE_KEY"] = (b"AIza", b"'AIza' + 'x'.repeat(35)")
+    rules[b"AWS_KEY"] = (b"AKIA", b"'AKIA' + 'X'.repeat(16)")
+    for name, prefix in (
+        (b"STRIPE_SK_LIVE", b"sk_live_"),
+        (b"STRIPE_RK_LIVE", b"rk_live_"),
+        (b"STRIPE_SK_TEST", b"sk_test_"),
+        (b"STRIPE_RK_TEST", b"rk_test_"),
+    ):
+        rules[name] = (prefix, b"'" + prefix + b"' + 'x'.repeat(24)")
+    for name, prefix in (
+        (b"SLACK_XOXB", b"xoxb-"),
+        (b"SLACK_XOXA", b"xoxa-"),
+        (b"SLACK_XOXP", b"xoxp-"),
+        (b"SLACK_XOXB_2", b"xoxr-"),
+    ):
+        rules[name] = (
+            prefix,
+            b"'" + prefix + b"' + ['x'.repeat(12), 'x'.repeat(12), 'x'.repeat(8)].join('-')",
+        )
+    removed = []
+    for name, (prefix, replacement) in rules.items():
+        pattern = rb"(?m)^([ \t]*" + name + rb":[ \t]*)'(" + re.escape(prefix) + rb"[^'\r\n]+)'(,)"
+        def replace(match):
+            removed.append(match[2])
+            return match[1] + replacement + match[3]
+        source, count = re.subn(pattern, replace, source)
+        expected = 2 if name == b"GITHUB_TOKEN_GHP" else 1
+        check(count == expected, "上流の検査用キー形式が変わりました。対象: " + name.decode())
+    check(
+        all(value not in source for value in removed),
+        "上流の検査用キーが残っています。変換方法を再確認してください。",
+    )
+    return source, removed
+
+
+def redact_sandbox_fixtures(source):
+    pattern = rb"(?m)^([ \t]*GITHUB_TOKEN:[ \t]*)'(ghp_[^'\r\n]+)'(,)"
+    removed = []
+    def replace(match):
+        removed.append(match[2])
+        return match[1] + b"'ghp_' + 'x'.repeat(36)" + match[3]
+    clean, count = re.subn(pattern, replace, source)
+    check(count == 1 and all(value not in clean for value in removed),
+          "上流の Sandbox 検査用キー形式が変わりました。")
+    return clean, removed
 
 
 def index(directory):
@@ -246,16 +311,24 @@ def reproduce(args, temp, pin, version, patches, output):
         len(set(excluded)) == len(excluded) and set(excluded) <= base.keys(),
         "軽量化除外一覧に重複または上流に存在しないパスがあります。",
     )
-    original = git(temp, "show", ":" + OAUTH)
-    masked, credentials = redact_oauth(original)
-    safe_oid = git(temp, "hash-object", "-w", "--stdin", data=masked).decode().strip()
-    git(temp, "update-index", "--cacheinfo", f"100644,{safe_oid},{OAUTH}")
+    safe_oids = {}
+    credentials = []
+    for path, redact in (
+        (OAUTH, redact_oauth),
+        (ENV_FIXTURES, redact_environment_fixtures),
+        (SANDBOX_FIXTURES, redact_sandbox_fixtures),
+    ):
+        masked, removed = redact(git(temp, "show", ":" + path))
+        credentials.extend(removed)
+        safe_oid = git(temp, "hash-object", "-w", "--stdin", data=masked).decode().strip()
+        safe_oids[path] = safe_oid
+        git(temp, "update-index", "--cacheinfo", f"100644,{safe_oid},{path}")
     if args.write_patches:
         patches = regenerate(temp, patches, excluded, args.assign)
     for value in credentials:
         check(
-            value not in masked and all(value not in p.read_bytes() for p in patches),
-            "上流の OAuth 固定値が残っています。配布しないでください。",
+            all(value not in p.read_bytes() for p in patches),
+            "上流の OAuth または検査用キーが残っています。配布しないでください。",
         )
     check_reverse(patches)
     for patch in patches:
@@ -280,8 +353,10 @@ def reproduce(args, temp, pin, version, patches, output):
     git(temp, "read-tree", patched)
     for patch in reversed(patches):
         git(temp, "apply", "--cached", "--reverse", "--whitespace=nowarn", str(patch))
-    check(index(temp)[OAUTH][1] == safe_oid, "OAuth の逆適用が一致しません。")
-    git(temp, "update-index", "--cacheinfo", f"100644,{base[OAUTH][1]},{OAUTH}")
+    reversed_index = index(temp)
+    for path, safe_oid in safe_oids.items():
+        check(reversed_index[path][1] == safe_oid, f"固定値除去済み基準への逆適用が一致しません。{path}")
+        git(temp, "update-index", "--cacheinfo", f"{base[path][0]},{base[path][1]},{path}")
     check(
         git(temp, "write-tree") == git(temp, "rev-parse", pin + "^{tree}"),
         "逆適用後のツリーが上流と一致しません。",
