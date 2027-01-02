@@ -148,7 +148,7 @@
   "executionReferenceCount": 10439,
   "literalCandidateCount": 321,
   "uniqueSelectedBlobs": 3283,
-  "catalogSha256": "a51be08c486e874f28c902a5c0ff6ac66058f2c6b42d727829ed6cb584e93636",
+  "catalogSha256": "b06c178d8e5cb79d2f67a0d1ee1c3158f4b8321a236794d67579fc0c85c48435",
   "shellAudit": {
     "shellBatchDockerfileFiles": 66,
     "makefiles": 1,
@@ -393,7 +393,7 @@
   },
   "localCatalogVerification": {
     "date": "2027-01-02",
-    "previousSha256": "504086f3ea033fbed3b26dc1370b5cf28012b3bf3cec8347b61f86d3d55ae2f7",
+    "previousSha256": "a51be08c486e874f28c902a5c0ff6ac66058f2c6b42d727829ed6cb584e93636",
     "entries": 33,
     "evidencePathsVerified": 98,
     "note": "現行カタログのLF正規化後のハッシュを同期。参照98件の実在を確認。元コミットの全ソース走査記録は保持し、現行全ソースを再走査したとは扱わない。"

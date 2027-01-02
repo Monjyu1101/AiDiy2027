@@ -1,6 +1,5 @@
 """全3機種のキャッシュ選択と npm パッケージの版一致を回帰確認する。"""
 import json
-import importlib.util
 from pathlib import Path
 import sys
 import tempfile
@@ -12,7 +11,8 @@ ROBO = Path(__file__).resolve().parents[1]
 ROOT = ROBO.parent
 sys.path.insert(0, str(ROBO))
 sys.path.insert(0, str(ROOT / "scripts"))
-import _robo_electron as robo
+from desktop import electron as robo
+from tinybit import tools as tinybit
 import _setup_electron as shared
 
 
@@ -89,7 +89,7 @@ class SharedCacheTests(unittest.TestCase):
         work.mkdir()
         with patch.object(robo, "ROBO", self.root), patch.object(robo, "node_tools", return_value=("node","npm")), \
                 patch.object(robo, "prepare") as prepare:
-            robo.install_piecar(work)
+            robo.install_runtime(work, "PieCar", "aidiy-piecar-runtime")
         self.assertEqual(json.loads((work / "package.json").read_text())["devDependencies"], {"electron": ">=44.13.2"})
         prepare.assert_called_once_with(work,"PieCar","npm")
 
@@ -136,9 +136,7 @@ class SharedCacheTests(unittest.TestCase):
 
 class MakeCodeDependenciesTests(unittest.TestCase):
     def test_cached_setup_repairs_makecode_config_without_installing_modules(self):
-        spec = importlib.util.spec_from_file_location("robo_setup_fixture", ROBO / "_setup.py")
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        module = tinybit
         product = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         work = product / ".tinybit"
         modules = work / "node_modules"
@@ -178,9 +176,7 @@ class MakeCodeDependenciesTests(unittest.TestCase):
             cache.begin.assert_not_called()
 
     def test_tinybit_writes_makecode_config_after_npm_prunes_unmanaged_files(self):
-        spec = importlib.util.spec_from_file_location("robo_setup_fixture", ROBO / "_setup.py")
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        module = tinybit
         with tempfile.TemporaryDirectory() as folder:
             work = Path(folder)
             config = work / "node_modules/pxtcli.json"
@@ -198,9 +194,7 @@ class MakeCodeDependenciesTests(unittest.TestCase):
                 electron.assert_called_once_with(work, "Tiny:bit", "npm")
 
     def test_electron_update_does_not_reinstall_makecode_on_next_setup(self):
-        spec = importlib.util.spec_from_file_location("robo_setup_fixture", ROBO / "_setup.py")
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        module = tinybit
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             product, work = root / "source", root / "work"

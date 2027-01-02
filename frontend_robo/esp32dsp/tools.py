@@ -14,10 +14,9 @@ ROBO = ROOT.parent
 if str(ROBO) not in sys.path:
     sys.path.insert(0, str(ROBO))
 
-import _robo_electron as electron
-import _robo_launcher as launcher
-from _robo_messages import USB_PROGRAM_INFO, info, ok, warn
-from _robo_targets import remove_owned_workspace, workspace_lock
+from desktop import electron, launcher
+from desktop.cli import USB_PROGRAM_INFO, info, ok, warn
+from desktop.workspace import remove_owned_workspace, workspace_lock
 from esp32dsp import font_pack, usb_transfer
 
 PROGRAM = "aidiy_esp32dsp"

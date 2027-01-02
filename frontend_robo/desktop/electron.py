@@ -8,9 +8,9 @@ import shutil
 import subprocess
 import sys
 
-from _robo_messages import error, info
+from .cli import error, info
 
-ROBO = Path(__file__).resolve().parent
+ROBO = Path(__file__).resolve().parents[1]
 # 配布 lock と揃える。準備時に他機種のソースや生成環境は必要としない。
 ELECTRON_BASELINE = "45.8.3"
 
@@ -173,18 +173,12 @@ def install_runtime(work, label, package_name):
     prepare(work, label, npm)
 
 
-def install_piecar(work):
-    return install_runtime(work, "PieCar", "aidiy-piecar-runtime")
-
-
-def setup_reuse(root, work, *, outputs=()):
-    """Validate the build for this Robo product, not another product's workspace."""
+def setup_reuse(root, work, *, sources=(), outputs=()):
+    """機種の専用ソースと PC 側の依存だけで再利用を判定する。"""
     _shared_setup()
     from _setup_node_reuse import MESSAGE, SetupReuse, electron_files
 
-    inputs = (root, ROBO / "desktop", *sorted(ROBO.glob("_*.py")))
-    if root.name == "piecar":
-        inputs += (ROBO / "protocol",)
+    inputs = (root, ROBO / "desktop", *sources)
     cache = SetupReuse(work, sources=inputs, required_packages=False,
                        outputs=(work / "package.json", *electron_files(work), *outputs))
     return cache, MESSAGE

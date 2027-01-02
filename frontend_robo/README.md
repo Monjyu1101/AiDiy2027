@@ -35,11 +35,11 @@
 | `y` | 対象の中からビルドする機種を選択。対象が1機種ならそのままビルド |
 | `n` | セットアップだけで終了 |
 
-PieCar と esp32dsp の各フォルダの `_setup.py` でも最初にビルドを選べます。共通の `_setup.py --target …` と `_setup.py --auto` は確認を省き、セットアップだけを行います。
+各機種のフォルダにある `_setup.py` でも最初にビルドを選べます。共通の `_setup.py --target …` と `_setup.py --auto` は確認を省き、セットアップだけを行います。
 
 PieCar はセットアップとビルドのたびに、Bluetooth と Wi-Fi Direct 共通の接続設定と PC 用認証キーを確認します。モジュールや起動イメージを再利用するときも、未登録の PC でキーがなければ作成します。車体への登録は [新しい SD の初回設定](./piecar/準備と更新.html#sd) または [設定済み SD への 2 台目の PC 登録](./piecar/準備と更新.html#second-pc) で行います。
 
-自動実行では `--auto` または `--target all` で全対象、`--target tinybit` / `--target piecar` / `--target esp32dsp` で個別を確認なしで実行します。AiDiy本体の標準setupとは独立しています。本体ルートの `_cleanup.py` は専用作業環境か機種別ランチャーの `bin/` があるときに Robo の削除選択を表示し、`--auto` ではそのまま実行します。空になった機種別の `bin/` と親フォルダは削除します。接続設定と `~/.aidiy/bin/` の成果物は残します。
+自動実行では `--auto` または `--target all` で全対象、`--target tinybit` / `--target piecar` / `--target esp32dsp` で個別を確認なしで実行します。AiDiy本体の標準setupとは独立しています。本体ルートの `_cleanup.py` は専用作業環境か機種別ランチャーの `bin/` があるときに Robo の削除選択を表示し、`--auto` ではそのまま実行します。登録先の `_AIDIY/aidiy_機種名/bin/` と親フォルダは、空になった場合だけ削除します。各機種に同梱した `bin/`、接続設定、`~/.aidiy/bin/` の成果物は残します。
 
 | 対象 | 準備・生成 | ビルド操作 |
 | --- | --- | --- |
@@ -83,15 +83,18 @@ npm run check:panel
 
 ## PC リモコンの共通操作と機種別の違い
 
-`frontend_robo` で対象を選んでセットアップします。`--target all` は esp32dsp を含む3機種すべてが対象です。車体2機種の個別準備と起動方法は下表を参照してください。初回の準備後は新しいターミナルからコマンドを使えます。起動だけで車体に接続することはありません。
+`frontend_robo` で対象の機種をセットアップします。初回の準備後は新しいターミナルでコマンド名を入力するか、各機種の `bin/` から直接起動できます。起動だけで機器に接続することはありません。
+
+| 機種 | 準備 | 登録コマンド | Windows で直接起動 | POSIX シェルで直接起動 |
+| --- | --- | --- | --- | --- |
+| Tiny:bit / Tiny:bit Plus | `python _setup.py --target tinybit` | `aidiy_tinybit` | [tinybit/bin/aidiy_tinybit.cmd](./tinybit/bin/aidiy_tinybit.cmd) | `./tinybit/bin/aidiy_tinybit` |
+| PieCar | `python _setup.py --target piecar` | `aidiy_piecar` | [piecar/bin/aidiy_piecar.cmd](./piecar/bin/aidiy_piecar.cmd) | `./piecar/bin/aidiy_piecar` |
+| ESP32 Display | `python _setup.py --target esp32dsp` | `aidiy_esp32dsp` | [esp32dsp/bin/aidiy_esp32dsp.cmd](./esp32dsp/bin/aidiy_esp32dsp.cmd) | `./esp32dsp/bin/aidiy_esp32dsp` |
+
+`--check` を付けると起動ファイルを確認し、`--diagnostics` を付けると機器に接続せず PC を診断します。たとえば `aidiy_piecar --check` と `aidiy_tinybit --diagnostics` です。
 
 | 操作 | Tiny:bit / Tiny:bit Plus | PieCar |
 | --- | --- | --- |
-| 片方だけ準備 | `python _setup.py --target tinybit` | `python _setup.py --target piecar` |
-| 起動 | `aidiy_tinybit` | `aidiy_piecar` |
-| Windows で直接起動 | [aidiy_tinybit.cmd](./aidiy_tinybit.cmd) | [aidiy_piecar.cmd](./aidiy_piecar.cmd) |
-| 起動ファイルの確認 | `aidiy_tinybit --check` | `aidiy_piecar --check` |
-| 車体に接続せず診断 | `aidiy_tinybit --diagnostics` | `aidiy_piecar --diagnostics` |
 | 車体側 | micro:bit V2 に TB9 の HEX を USB 転送 | Raspberry Pi 4B と [専用 microSD](./piecar/準備と更新.html#sd) |
 | 初回の接続 | リモコンで「AiDiy Tiny Bit」を選択。Windows では選んだ機体を初回に自動登録 | Bluetooth か Wi-Fi Direct を選び「接続」。Windows の承認画面が出たら機器名を確認 |
 | 起動モーション | 同梱の TB9 は光と音の後、距離・黒線に関係なく左右へ短く回転 | 車両ブート時に少し車輪が動きます。接続時に距離計が左・右・中央に動きます |
@@ -119,18 +122,18 @@ npm run check:panel
 | 目的 | Windows の操作 |
 | --- | --- |
 | 初回の準備 | Node.js 24（npm 付き）と Python 3.10 以上（Tkinter 付き）を用意し、`python _setup.py --target tinybit` |
-| リモコン起動 | 新しいターミナルで `aidiy_tinybit`、または [aidiy_tinybit.cmd](./aidiy_tinybit.cmd) をダブルクリック |
+| リモコン起動 | 新しいターミナルで `aidiy_tinybit`、または [tinybit/bin/aidiy_tinybit.cmd](./tinybit/bin/aidiy_tinybit.cmd) をダブルクリック |
 | テスト一覧を出さず、複合版を作成 | `python _build.py --target tinybit` |
 | 自己テスト成功後に転送用の複合版も更新 | `python _build.py --apply` |
 | 専用環境と一時ビルドの削除 | `python _cleanup.py --target tinybit` |
 
 MakeCode のネイティブ HEX をまだ取得していない環境では、ビルド時に外部接続が必要です。接続がタイムアウトする場合は、Node.js 24.5 以上を使い、必要な環境ではシェルに組織指定の `HTTPS_PROXY` と `NO_PROXY` を設定してください。ビルドは既存のプロキシ設定を子プロセスに渡します。同梱済みの転送用 HEX をそのまま使う場合は再ビルド不要です。
 
-起動時に PC 環境を自動確認します。リモコンからの USB 自動転送は Windows 専用です。起動後 30 秒以内に右下の赤い「プログラム転送」を押し、USB の接続先と上書きを確認してから書き込みます。Bluetooth 接続や映像表示を始めるとボタンは消えます。ほかの OS では [メーカーの USB 転送手順](https://microbit.org/get-started/user-guide/transfer-code-to-the-microbit/) を参照してください。POSIX シェルの起動入口は `./aidiy_tinybit` です（実機での利用可否は OS・機器によります）。
+起動時に PC 環境を自動確認します。リモコンからの USB 自動転送は Windows 専用です。起動後 30 秒以内に右下の赤い「プログラム転送」を押し、USB の接続先と上書きを確認してから書き込みます。Bluetooth 接続や映像表示を始めるとボタンは消えます。ほかの OS では [メーカーの USB 転送手順](https://microbit.org/get-started/user-guide/transfer-code-to-the-microbit/) を参照してください。POSIX シェルの起動入口は `./tinybit/bin/aidiy_tinybit` です（実機での利用可否は OS・機器によります）。
 
 **初めての方へ**　[写真付きの日本語ガイド](./tinybit/_index.html)を開いてください。Windows では [かんたん起動.cmd](./tinybit/aidiy_tinybit/かんたん起動.cmd) をダブルクリックすると、接続確認と書き込みができます。カメラ付きの Tiny:bit Plus にも対応しています。
 
-**パソコンで操縦するとき**は「リモコン複合版」を書き込み、[aidiy_tinybit.cmd](./aidiy_tinybit.cmd) を開きます。[操作方法](./tinybit/aidiy_tinybit/_index.html#remote)と[プログラムの構成](./tinybit/aidiy_tinybit/remote/README.md)を参照してください。[男性音声での読み上げと短い音声ファイルの再生](./tinybit/aidiy_tinybit/_index.html#voice)にも対応しています。手動操作には Bluetooth を使います。[車載カメラ（Wi-Fi）と外部カメラの映像を切り替えられます](./tinybit/aidiy_tinybit/_index.html#camera)。[TB9 は起動時に車輪が回ります](./tinybit/aidiy_tinybit/_index.html#start)。最初は両輪を浮かせてください。車載カメラの映像を受信中は Bluetooth 未接続なら通常起動後に、Bluetooth 接続中なら操作が 5 秒途切れたときに自動で[顔追跡](./tinybit/aidiy_tinybit/_index.html#face)を行います。[両車共通の BT 操縦コマンド](./protocol/Bluetooth操縦コマンド.md) を使います。手動操縦は[黒線](./tinybit/aidiy_tinybit/_index.html#edge)・[前方 20 cm 以内](./tinybit/aidiy_tinybit/_index.html#near)・距離未取得で減速し、2 cm 以内でも指定した向きで微速を保ちます。自動退避は顔追跡中に働きます。2 cm は超音波センサーの公称測定範囲外です。転落や接触を防げる保証はありません。
+**パソコンで操縦するとき**は「リモコン複合版」を書き込み、[tinybit/bin/aidiy_tinybit.cmd](./tinybit/bin/aidiy_tinybit.cmd) を開きます。[操作方法](./tinybit/aidiy_tinybit/_index.html#remote)と[プログラムの構成](./tinybit/aidiy_tinybit/remote/README.md)を参照してください。[男性音声での読み上げと短い音声ファイルの再生](./tinybit/aidiy_tinybit/_index.html#voice)にも対応しています。手動操作には Bluetooth を使います。[車載カメラ（Wi-Fi）と外部カメラの映像を切り替えられます](./tinybit/aidiy_tinybit/_index.html#camera)。[TB9 は起動時に車輪が回ります](./tinybit/aidiy_tinybit/_index.html#start)。最初は両輪を浮かせてください。車載カメラの映像を受信中は Bluetooth 未接続なら通常起動後に、Bluetooth 接続中なら操作が 5 秒途切れたときに自動で[顔追跡](./tinybit/aidiy_tinybit/_index.html#face)を行います。[両車共通の BT 操縦コマンド](./protocol/Bluetooth操縦コマンド.md) を使います。手動操縦は[黒線](./tinybit/aidiy_tinybit/_index.html#edge)・[前方 20 cm 以内](./tinybit/aidiy_tinybit/_index.html#near)・距離未取得で減速し、2 cm 以内でも指定した向きで微速を保ちます。自動退避は顔追跡中に働きます。2 cm は超音波センサーの公称測定範囲外です。転落や接触を防げる保証はありません。
 
 Electron は AiDiy 共通のセットアップ処理で、同じバージョンと OS・CPU に対応した `~/.aidiy/cache/electron` の ZIP を再利用します。展開先は `tinybit/.tinybit` です。`_cleanup.py` は共有 ZIP を残します。`frontend_robo` のみを別の PC にコピーし、共通スクリプトがない場合は Electron 標準のインストーラーを使います。
 

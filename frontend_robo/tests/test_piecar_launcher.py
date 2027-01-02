@@ -13,8 +13,8 @@ from unittest.mock import Mock, patch
 
 ROBO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROBO))
-import _robo_launcher as launcher
-import _robo_targets as common
+from desktop import electron, launcher
+from piecar import tools as car
 
 
 class Launcher(unittest.TestCase):
@@ -30,11 +30,11 @@ class Launcher(unittest.TestCase):
             shutil.copytree(ROBO / "piecar", root,
                             ignore=shutil.ignore_patterns(".piecar", ".piecar.lock", "__pycache__", "node_modules"))
             work = root / ".piecar"
-            exe = common._python(work, root)
+            exe = car._python(work, root)
             exe.parent.mkdir(parents=True)
             exe.touch()
             (work / "venv/pyvenv.cfg").touch()
-            (work / ".owner").write_text(common.OWNER, encoding="utf-8")
+            (work / ".owner").write_text(car.OWNER, encoding="utf-8")
             helper = launcher._helper()
             helper.launcher_directory = lambda name: home / "_AIDIY" / name / "bin"
             helper.ensure_launcher_path = Mock(return_value=True)
@@ -45,7 +45,7 @@ class Launcher(unittest.TestCase):
                     return subprocess.CompletedProcess(cmd, 0)
                 return real_run(cmd, **kwargs)
 
-            def mock_electron(work):
+            def mock_electron(work, label, package_name):
                 runtime = work / "node_modules/electron"
                 (runtime / "dist").mkdir(parents=True)
                 (runtime / "dist/mock-electron").touch()
@@ -54,10 +54,10 @@ class Launcher(unittest.TestCase):
 
             with patch.object(Path, "home", return_value=home), patch.object(launcher, "_helper", return_value=helper):
                 with patch.object(subprocess, "run", side_effect=mocked_pip), \
-                        patch.object(common, "install_piecar", side_effect=mock_electron), \
-                        patch.object(common, "prepare_piecar_hands", return_value=False), \
-                        patch.object(common, "prepare_piecar_photo", return_value=False):
-                    common.setup_piecar(root)
+                        patch.object(electron, "install_runtime", side_effect=mock_electron), \
+                        patch.object(car, "prepare_piecar_hands", return_value=False), \
+                        patch.object(car, "prepare_piecar_photo", return_value=False):
+                    car.setup(root)
                 shared = home / ".local/bin/aidiy_piecar"
                 project = helper.launcher_directory("aidiy_piecar") / "aidiy_piecar"
                 for path in (project, shared):
@@ -67,19 +67,27 @@ class Launcher(unittest.TestCase):
                     self.assertFalse(json.loads(result.stdout)["vehicle_control"])
                 # A command replaced by a different checkout must not be removed.
                 shared.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-                common.cleanup_piecar(root)
+                car.cleanup(root)
                 self.assertFalse(project.exists())
                 self.assertTrue(shared.exists())
                 self.assertFalse(work.exists())
 
-    def test_tinybit_repo_launchers_use_renamed_directory(self):
-        batch = (ROBO / "aidiy_tinybit.cmd").read_text(encoding="utf-8")
-        entry, = re.findall(r'node\.exe "%~dp0([^"]+)" %\*', batch)
-        expected = ROBO / "tinybit/aidiy_tinybit/remote/launch.cjs"
-        self.assertEqual(ROBO / entry.replace("\\", "/"), expected)
-        shell = (ROBO / "aidiy_tinybit").read_text(encoding="utf-8")
-        self.assertIn(')/tinybit/aidiy_tinybit/remote/launch.cjs" "$@"', shell)
-        self.assertTrue(expected.is_file())
+    def test_repository_launchers_are_local_to_each_product(self):
+        for program in launcher.PROGRAMS:
+            root = ROBO / program.removeprefix("aidiy_")
+            directory = root / "bin"
+            with self.subTest(program=program):
+                self.assertFalse((ROBO / program).exists())
+                self.assertFalse((ROBO / f"{program}.cmd").exists())
+                batch = (directory / f"{program}.cmd").read_text(encoding="utf-8")
+                entry, = re.findall(r'node\.exe "%~dp0([^"]+)" %\*', batch)
+                expected = root / program / "remote/launch.cjs"
+                self.assertEqual((directory / entry.replace("\\", "/")).resolve(), expected)
+                self.assertIn("exit /b %errorlevel%", batch.splitlines())
+                shell = (directory / program).read_bytes()
+                self.assertNotIn(b"\r", shell)
+                self.assertIn(f'/{program}/remote/launch.cjs" "$@"', shell.decode("utf-8"))
+                self.assertTrue(expected.is_file())
 
     def test_windows_command_is_ascii_and_restores_unicode_path(self):
         helper = launcher._helper()
@@ -129,6 +137,13 @@ class Launcher(unittest.TestCase):
                     (runtime / "dist/mock-electron").touch()
                     (runtime / "path.txt").write_text("mock-electron", encoding="utf-8")
                     (runtime / "package.json").write_text('{"version":"44.13.2"}', encoding="utf-8")
+                    # 配布元の起動コマンドも別機種のないディレクトリから確認する。
+                    shutil.copytree(ROBO / product / "bin", root / "bin")
+                    command = root / "bin" / program
+                    local = [str(command.with_suffix(".cmd"))] if os.name == "nt" else ["sh", str(command)]
+                    checked = subprocess.run([*local, "--check"], cwd=home, check=True, capture_output=True)
+                    self.assertEqual(checked.stdout.strip().decode(), program + " / Electron 44.13.2")
+                    self.assertEqual(subprocess.run([*local, "--invalid"], cwd=home, capture_output=True).returncode, 2)
                     helper.launcher_directory.reset_mock()
                     launcher.install(root, program, helper=helper)
                     helper.launcher_directory.assert_called_once_with(program)
@@ -190,7 +205,5 @@ class Launcher(unittest.TestCase):
                 self.assertEqual(profile.read_text(encoding="utf-8"), "{}")
 
     def test_single_pc_launcher_points_to_local_electron(self):
-        shell = (ROBO / "aidiy_piecar").read_text(encoding="utf-8")
-        self.assertIn(')/piecar/aidiy_piecar/remote/launch.cjs" "$@"', shell)
         self.assertEqual([p for p in launcher.PROGRAMS if p.startswith("aidiy_piecar")], ["aidiy_piecar"])
         self.assertTrue(launcher._entry(ROBO / "piecar", "aidiy_piecar").is_file())

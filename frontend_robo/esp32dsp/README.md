@@ -22,7 +22,7 @@
 
 PC画面のタイトルは **AiDiy ESP32 Display Control** です。本体の待受画面とBluetoothの機器名は **AiDiy ESP32 Display** です。Windowsの一覧に見当たらないときは[Bluetoothの確認手順](./1_デモ_bluetooth/_index.html#check)を参照してください。
 
-`frontend_robo` から `python _setup.py --target esp32dsp` を実行し、`aidiy_esp32dsp` でPC画面を開きます。Windowsの直接起動は [aidiy_esp32dsp.cmd](../aidiy_esp32dsp.cmd) です。初回と旧版からの更新時は本体をUSBでつなぎ、右下の [プログラム転送](./3_プログラムガイド/_index.html) から「転送する」を選びます。変更された領域だけを書き込み、4領域を照合します。自動バックアップは行いません。同梱のZIPを使う場合、Arduino IDEやmicroSDは不要です。
+`frontend_robo` から `python _setup.py --target esp32dsp` を実行し、`aidiy_esp32dsp` でPC画面を開きます。Windowsの直接起動は [esp32dsp/bin/aidiy_esp32dsp.cmd](./bin/aidiy_esp32dsp.cmd) です。初回と旧版からの更新時は本体をUSBでつなぎ、右下の [プログラム転送](./3_プログラムガイド/_index.html) から「転送する」を選びます。変更された領域だけを書き込み、4領域を照合します。自動バックアップは行いません。同梱のZIPを使う場合、Arduino IDEやmicroSDは不要です。
 
 BIZ UDゴシック・BIZ UD明朝・Zen 丸ゴシックは[公式TTFとライセンスを同梱](../fonts/)しています。アプリは `frontend_robo/fonts/` 内のTTFと字形表をSHA-256で照合して直接読みます。セットアップにフォントの取得・コピー処理はありません。背景画像なしの対応文字は本体で描画します。Windows ではリモコンで機器名を選ぶと、初回は登録を行い、2回目からは登録を確認します。番号の入力は不要です。OS の承認画面が出たときだけ機器名を確認してください。初回の番号照合がないため、手元の本体を区別できる場所で接続します。
 

@@ -21,8 +21,8 @@
 # Tiny:bit の配布 HEX は原本の SHA-256 照合のため改行を変換しない。
 /frontend_robo/tinybit/**/*.hex -text
 /frontend_robo/tinybit/aidiy_tinybit/firmware/tinybit-plus-ble.hex -diff
-/frontend_robo/aidiy_tinybit text eol=lf
-/frontend_robo/aidiy_piecar text eol=lf
+/frontend_robo/*/bin/aidiy_* text eol=lf
+/frontend_robo/*/bin/aidiy_*.cmd text eol=crlf
 
 # esp32dsp 付属microSDの案内原文は末尾の CRLF を含めて保存する。
 /frontend_robo/esp32dsp/0_hardware/Document.txt -text whitespace=cr-at-eol

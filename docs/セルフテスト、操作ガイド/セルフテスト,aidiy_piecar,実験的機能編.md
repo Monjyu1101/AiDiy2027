@@ -7,7 +7,7 @@
 `frontend_robo` で `python _setup.py --target piecar` を済ませ、新しい Windows ターミナルから実行します。次の確認では実際の無線接続、操縦、SD カードへの書き込みは行いません。
 
 ```powershell
-.\aidiy_piecar.cmd --check
+.\piecar\bin\aidiy_piecar.cmd --check
 .\piecar\.piecar\venv\Scripts\python.exe -B -X utf8 -m unittest discover -s piecar/tests
 .\piecar\.piecar\venv\Scripts\python.exe -B -X utf8 -m unittest discover -s tests
 $files = Get-ChildItem -Path piecar/tests,desktop,protocol -Filter *.test.cjs -File | Select-Object -ExpandProperty FullName

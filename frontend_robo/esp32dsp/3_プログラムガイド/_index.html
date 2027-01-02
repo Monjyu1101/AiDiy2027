@@ -29,7 +29,7 @@
 <aside class="caution"><b>本体のプログラムが置き換わります。</b> 自動バックアップはありません。元に戻したい場合は、転送前に<a href="#backup">手元の本体のバックアップ</a>を取ります。<a href="../0_hardware/初回設定メモ.html#backup">出荷時の控え</a>は記録した個体専用です。</aside>
 <ol>
   <li>初めてのPCでは<a href="../aidiy_esp32dsp/_index.html#pc">セットアップ</a>を済ませます。<a href="../0_hardware/_index.html">ideaspark 2.8インチ Touch版</a>をデータ通信対応のUSBケーブルでPCに直接つなぎます。通常はSDカードやボタン操作は不要です。</li>
-  <li>シリアルモニターを閉じ、Bluetooth接続中なら切断します。<code>frontend_robo\aidiy_esp32dsp.cmd</code> を開きます。</li>
+  <li>シリアルモニターを閉じ、Bluetooth接続中なら切断します。<code>frontend_robo\esp32dsp\bin\aidiy_esp32dsp.cmd</code> を開きます。</li>
   <li>画面下の「USB 接続」に <b>COM番号 · CH340</b> が出るのを確認します。複数の機器がある場合は、本体のCOM番号を選びます。</li>
   <li>右下の<b>「プログラム転送」</b>を押します。確認画面でCOM番号を確かめ、<b>「転送する」</b>を押します。現在のプログラムがAiDiy版に置き換わります。</li>
   <li>「転送・照合完了」が出るまでUSBを抜かずに待ちます。本体の再起動後、液晶に <b>AiDiy ESP32 Display</b> と「Bluetooth ready」が出たら、<a href="../1_デモ_bluetooth/_index.html">Bluetoothで接続</a>します。</li>

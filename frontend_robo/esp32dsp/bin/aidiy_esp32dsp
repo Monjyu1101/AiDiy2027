@@ -1,0 +1,3 @@
+#!/usr/bin/env sh
+product=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd) || exit 1
+exec node "$product/aidiy_esp32dsp/remote/launch.cjs" "$@"

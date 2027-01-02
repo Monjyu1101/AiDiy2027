@@ -8,7 +8,7 @@ OSOYOO Raspberry Pi Robot Car V4.0（Model X ＋ PWM HAT）に Raspberry Pi 4B �
 
 ## Windows
 
-`frontend_robo` で `python _setup.py --target piecar` を実行し、新しいターミナルから `aidiy_piecar` を開きます。[aidiy_piecar.cmd](../aidiy_piecar.cmd) からも起動できます。`aidiy_piecar --check` は起動ファイル、`aidiy_piecar --diagnostics` は PC の環境を車体に接続せず調べます。
+`frontend_robo` で `python _setup.py --target piecar` を実行し、新しいターミナルから `aidiy_piecar` を開きます。[piecar/bin/aidiy_piecar.cmd](./bin/aidiy_piecar.cmd) からも起動できます。`aidiy_piecar --check` は起動ファイル、`aidiy_piecar --diagnostics` は PC の環境を車体に接続せず調べます。
 
 セットアップとビルドでは、モジュールやイメージを再利用するときも接続設定と Bluetooth・Wi-Fi Direct 共通の PC 用認証キーを確認します。未登録の PC でキーがなければ作成し、[新規 SD の初回設定](./準備と更新.html#sd) または [設定済み SD への 2 台目の PC 登録](./準備と更新.html#second-pc) でそのキーを車体に登録します。登録待ちのキーと登録済みの認証情報は再実行しても変わりません。
 

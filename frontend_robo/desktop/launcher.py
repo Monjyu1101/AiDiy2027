@@ -6,11 +6,10 @@ import shlex
 import subprocess
 from tempfile import NamedTemporaryFile
 
-from _robo_messages import info, ok, warn
+from .cli import info, ok, warn, 機種名
 
-PIECAR = "aidiy_piecar"
-PROGRAMS = (PIECAR, "aidiy_tinybit", "aidiy_esp32dsp")
-PROJECT = Path(__file__).resolve().parents[1]
+PROGRAMS = tuple(f"aidiy_{name}" for name in 機種名)
+PROJECT = Path(__file__).resolve().parents[2]
 
 
 def _helper():

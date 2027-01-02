@@ -19,10 +19,10 @@
 | パス | 役割 |
 |---|---|
 | `_setup.py` / `_build.py` / `_cleanup.py` | Tiny:bit・PieCar・esp32dspの共通入口。各機種を個別選択、`--auto` は全対象 |
-| `_robo_targets.py` / `piecar/.piecar/` | 対象振り分け・PieCar専用ビルド環境。配布ファイル、OSキャッシュと分離 |
-| `_robo_launcher.py` / `aidiy_tinybit` / `aidiy_piecar` / `aidiy_esp32dsp` | 共通のランチャー登録と各機種の起動入口。Windows のローカル起動は同名の `.cmd`。Windows のリモコンから Tiny:bit と esp32dsp に USB 転送可能。esp32dsp は変更された領域だけを書き込み、4領域を照合する。全体バックアップは独立した操作 |
+| [`tinybit/tools.py`](./tinybit/tools.py) / [`piecar/tools.py`](./piecar/tools.py) / [`esp32dsp/tools.py`](./esp32dsp/tools.py) | 機種ごとの準備・ビルド・片付け。選択された機種だけを読み込む |
+| `tinybit/bin/` / `piecar/bin/` / `esp32dsp/bin/` | 各機種の直接起動用コマンド。Windows は `aidiy_機種名.cmd`、POSIX シェルは拡張子なし |
 | [`piecar/`](./piecar/AGENTS.md) | Bluetooth と Wi-Fi Direct の共通リモコン、車体モジュール、SD ビルド、メーカー資料 |
-| `desktop/`, `_robo_electron.py` | Electron の起動・IPC・ウィンドウ制御・Bluetooth 候補通知・PieCar の SD 書き込み処理・Electron 配布 |
+| `desktop/` | Electron の起動・IPC・ウィンドウ制御・Bluetooth 候補通知・PieCar の SD 書き込み処理・Electron 配布 |
 | `tinybit/aidiy_tinybit/remote/`, `piecar/aidiy_piecar/remote/`, `esp32dsp/aidiy_esp32dsp/remote/` | 機種ごとに `launch.cjs`、Vue の `App.vue`・`components/`・画面の生成と検証を置く |
 | `tinybit/aidiy_tinybit/firmware/` | 車体側 TypeScript と配布用 HEX、照合値。照合対象の HEX は Git の改行変換なしで保持する |
 | `tinybit/aidiy_tinybit/tinybit_plus.py` / `音声合成.py` | PC 側のファームウェア転送・音声処理 |
@@ -40,7 +40,11 @@
 
 ### リモコンの PC 起動
 
-`_setup.py` は `_robo_launcher.py` 経由で各機種の `remote/launch.cjs` を登録する。機器名・起動コマンド・設定の保存先は現行のものだけを使い、改名前のランチャーや設定を自動で参照・移行・削除しない。クリーンアップは同じ配置元の現行コマンドと専用環境だけを削除し、生成済みイメージは残す。
+各機種の `_setup.py`、`_build.py`、`_cleanup.py` はその機種だけを処理する。`desktop/cli.py` は対象選択とメッセージ、`desktop/workspace.py` は専用環境の排他と片付け、`desktop/electron.py` は Electron の導入と停止を扱う。セットアップは `desktop/launcher.py` 経由で各機種の `remote/launch.cjs` を登録する。各機種の `bin/` はソースであり、登録先の `_AIDIY/aidiy_機種名/bin/` と区別する。
+
+Windows のリモコンから Tiny:bit と esp32dsp に USB 転送できる。esp32dsp は変更された領域だけを書き込み、4領域を照合する。全体バックアップは独立した操作。
+
+機器名・起動コマンド・設定の保存先は現行のものだけを使い、改名前のランチャーや設定を自動で参照・移行・削除しない。クリーンアップは同じ配置元の現行コマンドと専用環境だけを削除し、生成済みイメージは残す。
 
 PC リモコンの画面は機種ごとに独立させる。`remote/main.js` と `App.vue` を入口とし、各パネルの Vue ファイル、表示状態、専用 CSS を `components/機能名/` に置く。タイトルバー、機器選択、ログも各機種で管理し、他機種のファイルや共通の Vue 部品を参照しない。画面の変更時は対象の機種だけで [生成と照合](./README.md#リモコンの画面を変更する場合) を行う。
 

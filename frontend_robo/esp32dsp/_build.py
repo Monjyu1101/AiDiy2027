@@ -1,11 +1,10 @@
-import subprocess
-from tools import build
-from _robo_messages import error, header
+from pathlib import Path
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).parents[1].resolve()))
+from desktop.cli import 単独実行
+
 
 if __name__ == "__main__":
-    header("esp32dsp ビルド")
-    try:
-        build()
-    except (OSError, ValueError, subprocess.CalledProcessError) as problem:
-        error(str(problem))
-        raise SystemExit(1) from None
+    単独実行("esp32dsp", "build")

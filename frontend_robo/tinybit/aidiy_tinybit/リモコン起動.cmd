@@ -1,2 +1,3 @@
 @echo off
-call "%~dp0..\..\aidiy_tinybit.cmd"
+call "%~dp0..\bin\aidiy_tinybit.cmd" %*
+exit /b %errorlevel%

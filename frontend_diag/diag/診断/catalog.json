@@ -1747,8 +1747,7 @@
     ],
     "sources": [
       "frontend_robo/tinybit/package.json",
-      "frontend_robo/_setup.py",
-      "frontend_robo/_build.py"
+      "frontend_robo/tinybit/tools.py"
     ],
     "notes": "この作業コピーの frontend_robo/tinybit/.tinybit/node_modules を確認します。準備する場合はリポジトリのルートで python frontend_robo/_setup.py --target tinybit を実行してください。ブラウザー版やグローバルの pxt は対象外です。",
     "priority": 42,
@@ -1771,23 +1770,23 @@
         "kind": "source_text_reference"
       },
       {
-        "path": "frontend_robo/_setup.py",
-        "line": 62,
+        "path": "frontend_robo/tinybit/tools.py",
+        "line": 61,
         "kind": "source_text_reference"
       },
       {
-        "path": "frontend_robo/_setup.py",
+        "path": "frontend_robo/tinybit/tools.py",
         "line": 71,
         "kind": "source_text_reference"
       },
       {
-        "path": "frontend_robo/_build.py",
-        "line": 22,
+        "path": "frontend_robo/tinybit/tools.py",
+        "line": 119,
         "kind": "source_text_reference"
       },
       {
-        "path": "frontend_robo/_build.py",
-        "line": 57,
+        "path": "frontend_robo/tinybit/tools.py",
+        "line": 154,
         "kind": "source_text_reference"
       }
     ],

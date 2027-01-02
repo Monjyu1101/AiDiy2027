@@ -4,6 +4,7 @@ import io
 import os
 from pathlib import Path
 import runpy
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -12,23 +13,76 @@ from unittest.mock import Mock, patch
 
 ROBO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROBO))
-import _robo_targets as common
-import _robo_electron as electron
-import _build as tinybit_build
+from desktop import cli, electron, launcher, workspace
+from piecar import tools as car
+from tinybit import tools as tinybit
 
 
 class Targets(unittest.TestCase):
+    def test_single_product_checkout(self):
+        # 他機種を配置しない。起動元の Python に読み込み済みのモジュールも使わない。
+        script = """
+import importlib, runpy, sys
+from pathlib import Path
+from unittest.mock import patch
+
+root = Path.cwd()
+sys.path.insert(0, str(root))
+name = sys.argv[1]
+tools = importlib.import_module(f"{name}.tools")
+assert Path(tools.__file__).resolve() == root / name / "tools.py"
+for action in ("setup", "build", "cleanup"):
+    entry = root / f"_{action}.py"
+    with patch.object(tools, action) as run, patch.object(sys, "argv", [str(entry), "--target", name]):
+        runpy.run_path(str(entry), run_name="__main__")
+        run.assert_called_once()
+    if action == "build" and name == "piecar":
+        continue  # PieCar の _build.py は SD 専用の入口。test_piecar_build.py で別途確認。
+    entry = root / name / f"_{action}.py"
+    apply = name == "tinybit" and action == "build"
+    args = [str(entry), "--apply"] if apply else [str(entry)]
+    with patch.object(tools, action) as run, patch.object(sys, "argv", args), patch("builtins.input", return_value="n"):
+        runpy.run_path(str(entry), run_name="__main__")
+        run.assert_called_once_with(**({"反映": True} if apply else {}))
+for sibling in {"tinybit", "piecar", "esp32dsp"} - {name}:
+    assert sibling not in sys.modules
+"""
+        for name in cli.機種名:
+            with self.subTest(product=name), tempfile.TemporaryDirectory(prefix="Robo 単独 ") as folder:
+                root = Path(folder).resolve()
+                for source in (ROBO, ROBO / "desktop", ROBO / name):
+                    target = root / source.relative_to(ROBO)
+                    target.mkdir(exist_ok=True)
+                    for path in source.glob("*.py"):
+                        shutil.copyfile(path, target / path.name)
+                result = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", "-c", script, name],
+                                        cwd=root, capture_output=True, encoding="utf-8")
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_missing_or_linked_product_is_not_loaded_from_elsewhere(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        with (patch.object(cli, "ROBO", root), patch.object(cli, "import_module") as load):
+            with self.assertRaisesRegex(ValueError, "見つかりません"):
+                cli.選択処理("tinybit", "cleanup")
+            with patch.object(Path, "resolve", return_value=root / "other/tools.py"):
+                with self.assertRaisesRegex(ValueError, "リンク"):
+                    cli.選択処理("piecar", "cleanup")
+            load.assert_not_called()
+
     def test_dispatch_and_report_both(self):
         order = []
         def fail():
             order.append("tinybit")
             raise ValueError("Tiny:bit fixture")
-        with self.assertRaisesRegex(ValueError, "Tiny:bit fixture"):
-            common.選択処理("all", fail, lambda: order.append("piecar"), lambda: order.append("esp32dsp"))
-        self.assertEqual(order, ["tinybit", "piecar", "esp32dsp"])
-        order.clear()
-        common.選択処理("piecar", fail, lambda: order.append("piecar"), lambda: order.append("esp32dsp"))
-        self.assertEqual(order, ["piecar"])
+        with (patch.object(tinybit, "cleanup", side_effect=fail),
+              patch.object(car, "cleanup", side_effect=lambda: order.append("piecar")),
+              patch("esp32dsp.tools.cleanup", side_effect=lambda: order.append("esp32dsp"))):
+            with self.assertRaisesRegex(ValueError, "Tiny:bit fixture"):
+                cli.選択処理("all", "cleanup")
+            self.assertEqual(order, ["tinybit", "piecar", "esp32dsp"])
+            order.clear()
+            cli.選択処理("piecar", "cleanup")
+            self.assertEqual(order, ["piecar"])
 
     def test_entrypoint_targets(self):
         for filename in ("_setup.py", "_build.py", "_cleanup.py"):
@@ -36,7 +90,7 @@ class Targets(unittest.TestCase):
                 for args, expected in ((["--auto"], "all"), (["--target", "all"], "all"),
                                        (["--target", "piecar"], "piecar"),
                                        (["--target", "tinybit"], "tinybit"), (["--target", "esp32dsp"], "esp32dsp")):
-                    with (patch.object(sys, "argv", [filename, *args]), patch.object(common, "選択処理") as run,
+                    with (patch.object(sys, "argv", [filename, *args]), patch.object(cli, "選択処理") as run,
                           patch("builtins.input") as ask):
                         runpy.run_path(str(ROBO / filename), run_name="__main__")
                         ask.assert_not_called()
@@ -68,7 +122,7 @@ class Targets(unittest.TestCase):
                 if confirm_build:
                     answers = [*answers, "n"]
                 with self.subTest(filename=filename, answers=answers), contextlib.redirect_stdout(io.StringIO()):
-                    with patch.object(sys, "argv", [filename]), patch("builtins.input", side_effect=answers) as ask, patch.object(common, "選択処理") as run:
+                    with patch.object(sys, "argv", [filename]), patch("builtins.input", side_effect=answers) as ask, patch.object(cli, "選択処理") as run:
                         if expected is None:
                             with self.assertRaises(SystemExit) as stopped:
                                 runpy.run_path(str(ROBO / filename), run_name="__main__")
@@ -102,13 +156,13 @@ class Targets(unittest.TestCase):
         ]
         for answers, setup_target, build_target in cases:
             calls = []
-            def record(target, *callbacks, operation):
+            def record(target, action, **options):
                 self.assertEqual(ask.call_count, len(answers))
-                calls.append((operation, target))
+                calls.append((cli.操作名[action], target))
             with (self.subTest(answers=answers), contextlib.redirect_stdout(io.StringIO()),
                   patch.object(sys, "argv", ["_setup.py"]),
                   patch("builtins.input", side_effect=answers) as ask,
-                  patch.object(common, "選択処理", side_effect=record)):
+                  patch.object(cli, "選択処理", side_effect=record)):
                 runpy.run_path(str(ROBO / "_setup.py"), run_name="__main__")
                 expected = [("セットアップ", setup_target)]
                 if build_target:
@@ -124,8 +178,8 @@ class Targets(unittest.TestCase):
                   contextlib.redirect_stderr(io.StringIO()) as errors,
                   patch.object(sys, "argv", ["_setup.py"]),
                   patch("builtins.input", side_effect=["y", "n", "", "n", ""]),
-                  patch.object(common, "setup_piecar") as setup,
-                  patch.object(common, "build_piecar") as build):
+                  patch.object(car, "setup") as setup,
+                  patch.object(car, "build") as build):
                 if failure:
                     (setup if failure == "setup" else build).side_effect = ValueError("fixture")
                     with self.assertRaises(SystemExit) as stopped:
@@ -140,28 +194,23 @@ class Targets(unittest.TestCase):
                 if failure == "setup":
                     build.assert_not_called()
                 else:
-                    build.assert_called_once_with(False)
+                    build.assert_called_once_with(replace=False)
 
     def test_setup_and_build_display_each_heading_before_running_module(self):
         for filename, operation in (("_setup.py", "セットアップ"), ("_build.py", "ビルド")):
             for flags, labels in (([], ["Tiny:bit", "PieCar", "esp32dsp"]),
                                   (["--target", "piecar"], ["PieCar"])):
-                actual_dispatch = common.選択処理
                 with self.subTest(filename=filename, flags=flags), contextlib.redirect_stdout(io.StringIO()) as output:
                     with (
                         patch.object(sys, "argv", [filename, *flags]),
                         patch("builtins.input", return_value=""),
-                        patch.object(common, "setup_piecar", side_effect=lambda: print("処理: PieCar")),
-                        patch.object(common, "build_piecar", side_effect=lambda *_: print("処理: PieCar")),
-                        patch("esp32dsp.tools.setup"),
-                        patch("esp32dsp.tools.build"),
-                        patch.object(common, "選択処理") as dispatch,
+                        patch.object(car, "setup", side_effect=lambda: print("処理: PieCar")),
+                        patch.object(car, "build", side_effect=lambda **_: print("処理: PieCar")),
+                        patch.object(tinybit, "setup", side_effect=lambda: print("処理: Tiny:bit")),
+                        patch.object(tinybit, "build", side_effect=lambda **_: print("処理: Tiny:bit")),
+                        patch("esp32dsp.tools.setup", side_effect=lambda: print("処理: esp32dsp")),
+                        patch("esp32dsp.tools.build", side_effect=lambda **_: print("処理: esp32dsp")),
                     ):
-                        # 親自身が定義している Tiny:bit の処理は起動せず、表示と振り分けだけを確認する。
-                        def simulate(target, tinybit, piecar, esp32dsp, *, operation):
-                            actual_dispatch(target, lambda: print("処理: Tiny:bit"), piecar,
-                                                 lambda: print("処理: esp32dsp"), operation=operation)
-                        dispatch.side_effect = simulate
                         runpy.run_path(str(ROBO / filename), run_name="__main__")
                     log = output.getvalue()
                     for label in labels:
@@ -177,7 +226,7 @@ class Targets(unittest.TestCase):
             with (
                 self.subTest(filename=filename),
                 patch.object(sys, "argv", [filename, "--auto"]),
-                patch.object(common, "選択処理"),
+                patch.object(cli, "選択処理"),
                 contextlib.redirect_stdout(io.StringIO()) as output,
             ):
                 runpy.run_path(str(ROBO / filename), run_name="__main__")
@@ -185,29 +234,33 @@ class Targets(unittest.TestCase):
                           output.getvalue())
 
     def test_apply_and_replace_routing(self):
-        for flag, expected, callback in (("--apply", "tinybit", 1), ("--replace-piecar", "piecar", 2)):
-            with patch.object(sys, "argv", ["_build.py", flag]), patch.object(common, "選択処理") as run:
+        for flag, expected in (("--apply", "tinybit"), ("--replace-piecar", "piecar")):
+            with (patch.object(sys, "argv", ["_build.py", flag]),
+                  patch.object(tinybit, "build") as tiny_build,
+                  patch.object(car, "build") as car_build,
+                  patch("esp32dsp.tools.build") as esp_build):
                 runpy.run_path(str(ROBO / "_build.py"), run_name="__main__")
-                self.assertEqual(run.call_args.args[0], expected)
-                self.assertTrue(callable(run.call_args.args[callback]))
+                if expected == "tinybit":
+                    tiny_build.assert_called_once_with(反映=True)
+                    car_build.assert_not_called()
+                else:
+                    car_build.assert_called_once_with(replace=True)
+                    tiny_build.assert_not_called()
+                esp_build.assert_not_called()
 
     def test_build_summary_separates_failed_products_from_optional_skip(self):
         from esp32dsp import tools as esp32
 
-        dispatch = common.選択処理
-
         def _optional_skip(*, optional):
             self.assertTrue(optional)
-            common.info("esp32dsp ファームウェアのビルドをスキップ: Arduino CLI が見つかりません。")
+            cli.info("esp32dsp ファームウェアのビルドをスキップ: Arduino CLI が見つかりません。")
 
         with (
             patch.object(sys, "argv", ["_build.py", "--auto"]),
-            patch.object(common, "build_piecar", side_effect=ValueError(
+            patch.object(car, "build", side_effect=ValueError(
                 "Linux / WSL のビルドに失敗しました。\nディストリビューションがインストールされていません。\n追加詳細")),
             patch.object(esp32, "build", side_effect=_optional_skip),
-            # The script defines Tiny:bit's build locally; bypass only that callback.
-            patch.object(common, "選択処理", wraps=lambda target, tiny, piecar, esp, **kw:
-                         dispatch(target, lambda: None, piecar, esp, **kw)),
+            patch.object(tinybit, "build"),
             contextlib.redirect_stdout(io.StringIO()) as progress,
             contextlib.redirect_stderr(io.StringIO()) as output,
         ):
@@ -236,13 +289,13 @@ class TinyBitBuild(unittest.TestCase):
         modules = work / "node_modules"
         (modules / "pxt").mkdir(parents=True)
         (modules / "pxt/cli.js").touch()
-        tinybit_build._shared_setup()
-        with (patch.multiple(tinybit_build, 製品=product, 環境=work, モジュール=modules),
-              patch.object(tinybit_build, "専用か確認"),
+        tinybit._shared_setup()
+        with (patch.multiple(tinybit, 製品=product, 環境=work, モジュール=modules),
+              patch.object(tinybit, "専用か確認"),
               patch("_build_reuse.BuildReuse") as reuse,
-              patch.object(tinybit_build, "実行") as run):
+              patch.object(tinybit, "実行") as run):
             reuse.return_value.ready.return_value = True
-            tinybit_build.build()
+            tinybit.build()
             self.assertIn("pxt-microbit", (modules / "pxtcli.json").read_text(encoding="utf-8"))
             reuse.return_value.begin.assert_not_called()
             run.assert_not_called()
@@ -271,19 +324,19 @@ class TinyBitBuild(unittest.TestCase):
                         (cwd / "built").mkdir()
                         (cwd / "built/binary.hex").write_bytes(b":" + b"0" * 100000 + b"\n:00000001FF\n")
                 with (
-                    patch.multiple(tinybit_build, 製品=product, 環境=work, モジュール=modules),
-                    patch.object(tinybit_build, "専用か確認"),
+                    patch.multiple(tinybit, 製品=product, 環境=work, モジュール=modules),
+                    patch.object(tinybit, "専用か確認"),
                     patch.object(Path, "home", return_value=path),
                     patch.dict(os.environ, {"HTTPS_PROXY": "http://proxy.invalid:8080", "NO_PROXY": "localhost"}, clear=True),
-                    patch.object(tinybit_build, "実行", side_effect=run) as execute,
+                    patch.object(tinybit, "実行", side_effect=run) as execute,
                     contextlib.redirect_stderr(io.StringIO()) as errors,
                     contextlib.redirect_stdout(io.StringIO()),
                 ):
                     if fail:
                         with self.assertRaisesRegex(ValueError, "配布用 HEX は更新しません"):
-                            tinybit_build.build(apply)
+                            tinybit.build(apply)
                     else:
-                        tinybit_build.build(apply)
+                        tinybit.build(apply)
                 self.assertEqual(any("--test" in c.args for c in execute.call_args_list), apply)
                 self.assertEqual(any("build" in c.args for c in execute.call_args_list), not fail)
                 self.assertEqual("FAILED fixture" in errors.getvalue(), fail)
@@ -308,15 +361,15 @@ class PieCarWork(unittest.TestCase):
 
     def make_owned(self):
         self.work.mkdir()
-        (self.work / ".owner").write_text(common.OWNER, encoding="utf-8")
+        (self.work / ".owner").write_text(car.OWNER, encoding="utf-8")
 
     def test_unowned_is_not_deleted_and_lock_is_released(self):
         self.work.mkdir()
         important = self.work / "data.txt"
         important.touch()
-        with patch.object(common, "stop_for_cleanup") as stop:
+        with patch.object(workspace, "stop_for_cleanup") as stop:
             with self.assertRaisesRegex(ValueError, "所有印"):
-                common.cleanup_piecar(self.root)
+                car.cleanup(self.root)
             stop.assert_not_called()
         self.assertTrue(important.exists())
         self.assertFalse((self.root / ".piecar.lock").exists())
@@ -326,24 +379,24 @@ class PieCarWork(unittest.TestCase):
         (self.work / "temp.bin").touch()
         (self.root / "README.md").touch()
         (self.root / "piecar-fat32.img").touch()
-        with patch.object(common.launcher, "remove"):
-            common.cleanup_piecar(self.root)
-            common.cleanup_piecar(self.root)
+        with patch.object(launcher, "remove"):
+            car.cleanup(self.root)
+            car.cleanup(self.root)
         self.assertFalse(self.work.exists())
         self.assertTrue((self.root / "README.md").exists())
         self.assertTrue((self.root / "piecar-fat32.img").exists())
 
     def test_busy_refuses_cleanup(self):
         self.make_owned()
-        with common._排他(self.root), patch.object(common, "stop_for_cleanup") as stop:
+        with car._排他(self.root), patch.object(workspace, "stop_for_cleanup") as stop:
             with self.assertRaisesRegex(ValueError, "別の処理"):
-                common.cleanup_piecar(self.root)
+                car.cleanup(self.root)
             stop.assert_not_called()
         self.assertTrue(self.work.exists())
 
     def test_interrupted_lock_is_reusable_for_both_products(self):
         from esp32dsp import tools
-        for name, clean, owner in (("piecar", common.cleanup_piecar, common.OWNER),
+        for name, clean, owner in (("piecar", car.cleanup, car.OWNER),
                                    ("esp32dsp", tools.cleanup, tools.OWNER)):
             with self.subTest(name=name):
                 root = self.root.parent / name
@@ -352,12 +405,12 @@ class PieCarWork(unittest.TestCase):
                 (work / ".owner").write_text(owner, encoding="utf-8")
                 lock = root / f".{name}.lock"
                 # 模擬的な異常終了。finally を通らず、OS だけがロックを解放する。
-                script = ("from _robo_targets import workspace_lock; import os,sys; from pathlib import Path\n"
+                script = ("from desktop.workspace import workspace_lock; import os,sys; from pathlib import Path\n"
                           "with workspace_lock(Path(sys.argv[1]), 'test'): os._exit(0)")
                 subprocess.run([sys.executable, "-B", "-c", script, str(lock)], cwd=ROBO, check=True)
                 self.assertTrue(lock.is_dir())
                 with patch.object(electron._process_helper(), "list_processes", return_value=[]), \
-                        patch.object(common.launcher, "remove"):
+                        patch.object(launcher, "remove"):
                     clean(root)
                 self.assertFalse(lock.exists())
                 self.assertFalse(work.exists())
@@ -367,21 +420,21 @@ class PieCarWork(unittest.TestCase):
         other = dict(ProcessId=20780, ParentProcessId=1, Name="electron.exe",
                      ExecutablePath=str(self.root / "unrelated/electron.exe"))
         with patch.object(helper, "list_processes", return_value=[other]), \
-                patch.object(helper.subprocess, "run") as kill, patch.object(common.launcher, "remove"):
+                patch.object(helper.subprocess, "run") as kill, patch.object(launcher, "remove"):
             for value in ("", "invalid", "1234", "20780"):
                 with self.subTest(value=value):
                     self.make_owned()
                     (self.work / "running").write_text(value, encoding="utf-8")
-                    common.cleanup_piecar(self.root)
+                    car.cleanup(self.root)
                     self.assertFalse(self.work.exists())
             kill.assert_not_called()
 
     def test_stop_failure_keeps_owned_work_and_launcher(self):
         self.make_owned()
         with patch.object(electron._process_helper(), "list_processes", side_effect=PermissionError()), \
-                patch.object(common.launcher, "remove") as remove:
+                patch.object(launcher, "remove") as remove:
             with self.assertRaisesRegex(ValueError, "終了を確認できない"):
-                common.cleanup_piecar(self.root)
+                car.cleanup(self.root)
             remove.assert_not_called()
         self.assertTrue((self.work / ".owner").is_file())
         self.assertFalse((self.root / ".piecar.lock").exists())
@@ -389,7 +442,7 @@ class PieCarWork(unittest.TestCase):
     def test_build_prepares_pc_even_if_dedicated_runtime_is_missing(self):
         from piecar import pc_auth
         with self.assertRaisesRegex(ValueError, "_setup.py"):
-            common.build_piecar(root=self.root)
+            car.build(root=self.root)
         self.assertTrue((self.home / ".aidiy/frontend_robo" / pc_auth.PENDING).is_file())
         self.assertTrue((self.home / "_AIDIY/aidiy_piecar/piecar_wifi.json").is_file())
         self.assertFalse(self.work.exists())
@@ -397,7 +450,7 @@ class PieCarWork(unittest.TestCase):
     def test_build_delegates_verification_without_second_full_read(self):
         from piecar import pc_auth
         self.make_owned()
-        exe = common._python(self.work, self.root)
+        exe = car._python(self.work, self.root)
         exe.parent.mkdir(parents=True)
         exe.touch()
         builder = self.root / "_build.py"
@@ -408,7 +461,7 @@ class PieCarWork(unittest.TestCase):
             cmd = [exe, "-B", "-X", "utf8", builder, "--image-only"] + (["--replace"] if replace else [])
             result = subprocess.CompletedProcess(cmd, 0, stderr="")
             with patch.object(subprocess, "run", return_value=result) as run:
-                common.build_piecar(replace, self.root)
+                car.build(replace, self.root)
             run.assert_called_once_with(cmd, cwd=self.root, stderr=subprocess.PIPE, encoding="utf-8", errors="replace")
             self.assertTrue(profile.is_file())
             self.assertTrue(pending.is_file())
@@ -420,14 +473,14 @@ class PieCarWork(unittest.TestCase):
 
     def test_build_passes_child_stderr_to_caller(self):
         self.make_owned()
-        exe = common._python(self.work, self.root)
+        exe = car._python(self.work, self.root)
         exe.parent.mkdir(parents=True)
         exe.touch()
         (self.root / "_build.py").touch()
         result = subprocess.CompletedProcess([], 1, stderr="piecar: Linux / WSL のビルドに失敗しました。\nディストリビューションがインストールされていません。\n")
         with patch.object(subprocess, "run", return_value=result):
             with self.assertRaisesRegex(ValueError, "^Linux / WSL"):
-                common.build_piecar(root=self.root)
+                car.build(root=self.root)
 
 
 class IndependentPieCar(unittest.TestCase):
@@ -447,9 +500,9 @@ class IndependentPieCar(unittest.TestCase):
                 namespace = {"__builtins__": {"__import__": load}}
                 if required:
                     with self.assertRaisesRegex(ModuleNotFoundError, "mediapipe"):
-                        exec(common.PIECAR_IMPORTS, namespace)
+                        exec(car.PIECAR_IMPORTS, namespace)
                 else:
-                    exec(common.PIECAR_IMPORTS, namespace)
+                    exec(car.PIECAR_IMPORTS, namespace)
                 self.assertEqual("numpy" in loaded, required)
                 self.assertIn("PIL", loaded)
                 self.assertIn("dbus_next", loaded)
@@ -459,7 +512,7 @@ class IndependentPieCar(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder).resolve() / "piecar"
             work = root / ".piecar"
-            python = common._python(work, root)
+            python = car._python(work, root)
             python.parent.mkdir(parents=True)
             python.touch()
             requirements = root / "requirements-build.txt"
@@ -467,11 +520,11 @@ class IndependentPieCar(unittest.TestCase):
             config = work / "venv/pyvenv.cfg"
             config.touch()
             def prepare():
-                common.prepare_python(work, python, requirements, "import edge_tts", label="PieCar", reused=True)
+                workspace.prepare_python(work, python, requirements, "import edge_tts", label="PieCar", reused=True)
 
-            with (patch.object(common, "check_closed") as closed,
-                  patch.object(common.venv, "create") as create,
-                  patch.object(common.subprocess, "run") as run):
+            with (patch.object(workspace, "check_closed") as closed,
+                  patch.object(workspace.venv, "create") as create,
+                  patch.object(subprocess, "run") as run):
                 run.return_value.returncode = 1
                 closed.side_effect = ValueError("リモコンが起動中")
                 with self.assertRaisesRegex(ValueError, "起動中"):
@@ -502,35 +555,35 @@ class IndependentPieCar(unittest.TestCase):
         project = home / "project"
         root = project / "frontend_robo/piecar"
         work = root / ".piecar"
-        python = common._python(work, root)
+        python = car._python(work, root)
         python.parent.mkdir(parents=True)
         python.touch()
         (work / "venv/pyvenv.cfg").touch()
         (root / "requirements-build.txt").touch()
-        (work / ".owner").write_text(common.OWNER, encoding="utf-8")
+        (work / ".owner").write_text(car.OWNER, encoding="utf-8")
         profile = project / "_AIDIY/aidiy_piecar/piecar_wifi.json"
         pending = home / ".aidiy/frontend_robo" / pc_auth.PENDING
         with (patch.object(Path, "home", return_value=home),
-              patch.object(common, "setup_reuse") as reuse,
-              patch.object(common, "prepare_piecar_hands") as hands,
-              patch.object(common, "prepare_piecar_photo") as photo,
-              patch.object(common, "install_piecar") as electron_install,
-              patch.object(common.launcher, "install") as install,
-              patch.object(common.launcher, "remove"),
-              patch.object(common, "stop_for_cleanup"),
-              patch.object(common.subprocess, "run") as run):
+              patch.object(electron, "setup_reuse") as reuse,
+              patch.object(car, "prepare_piecar_hands") as hands,
+              patch.object(car, "prepare_piecar_photo") as photo,
+              patch.object(electron, "install_runtime") as electron_install,
+              patch.object(launcher, "install") as install,
+              patch.object(launcher, "remove"),
+              patch.object(workspace, "stop_for_cleanup"),
+              patch.object(subprocess, "run") as run):
             run.return_value.returncode = 0
             cache = reuse.return_value
             cache.ready.return_value = True
             reuse.return_value = cache, "cache"
-            common.setup_piecar(root)
+            car.setup(root)
             self.assertTrue(profile.is_file())
             original = pending.read_bytes()
             profile.unlink()
-            common.setup_piecar(root)
+            car.setup(root)
             self.assertTrue(pending.read_bytes() == original)
             pending.unlink()
-            common.setup_piecar(root)
+            car.setup(root)
             self.assertTrue(pending.read_bytes() != original)
             original = pending.read_bytes()
             self.assertEqual(install.call_count, 3)
@@ -541,8 +594,8 @@ class IndependentPieCar(unittest.TestCase):
             cache.save.assert_not_called()
             self.assertEqual(run.call_count, 3)
             self.assertTrue(all("-c" in c.args[0] and "pip" not in c.args[0] for c in run.call_args_list))
-            self.assertEqual(run.call_args.args[0][-1], common.PIECAR_IMPORTS)
-            common.cleanup_piecar(root)
+            self.assertEqual(run.call_args.args[0][-1], car.PIECAR_IMPORTS)
+            car.cleanup(root)
         self.assertFalse(work.exists())
         self.assertTrue(profile.is_file())
         self.assertTrue(pending.read_bytes() == original)
@@ -554,11 +607,11 @@ class IndependentPieCar(unittest.TestCase):
             for product in (piecar, other):
                 work = product / ".piecar"
                 work.mkdir(parents=True)
-                (work / ".owner").write_text(common.OWNER, encoding="utf-8")
+                (work / ".owner").write_text(car.OWNER, encoding="utf-8")
                 (work / "fixture").write_text("preserve", encoding="utf-8")
-            with patch.object(common.launcher, "remove") as remove, \
-                    patch.object(common, "stop_for_cleanup") as check:
-                common.cleanup_piecar(piecar)
+            with patch.object(launcher, "remove") as remove, \
+                    patch.object(workspace, "stop_for_cleanup") as check:
+                car.cleanup(piecar)
                 check.assert_called_once_with(piecar / ".piecar", "PieCar")
                 remove.assert_called_once_with(piecar, "aidiy_piecar")
                 self.assertFalse((piecar / ".piecar").exists())
@@ -567,22 +620,22 @@ class IndependentPieCar(unittest.TestCase):
     def test_standalone_scripts_route_to_piecar(self):
         for action in ("setup","cleanup"):
             with self.subTest(action=action), patch.object(sys,"argv",[f"_{action}.py"]), \
-                 patch.object(common, action + "_piecar") as run, patch("builtins.input", return_value="n"):
+                 patch.object(car, action) as run, patch("builtins.input", return_value="n"):
                 runpy.run_path(str(ROBO / "piecar" / f"_{action}.py"),run_name="__main__")
                 run.assert_called_once_with()
 
     def test_standalone_setup_asks_before_setup_then_runs_its_own_build(self):
         from esp32dsp import tools
-        for product, module, suffix in (("piecar", common, "_piecar"), ("esp32dsp", tools, "")):
+        for product, module in (("tinybit", tinybit), ("piecar", car), ("esp32dsp", tools)):
             for answer in ("", "y", "n"):
                 events = []
                 def ask(prompt):
                     events.append(prompt)
                     return answer
-                with (self.subTest(product=product, answer=answer), patch.dict(sys.modules, {"tools": tools}),
+                with (self.subTest(product=product, answer=answer),
                       patch.object(sys, "argv", ["_setup.py"]), patch("builtins.input", side_effect=ask),
-                      patch.object(module, "setup" + suffix, side_effect=lambda: events.append("setup")),
-                      patch.object(module, "build" + suffix, side_effect=lambda: events.append("build"))):
+                      patch.object(module, "setup", side_effect=lambda: events.append("setup")),
+                      patch.object(module, "build", side_effect=lambda: events.append("build"))):
                     runpy.run_path(str(ROBO / product / "_setup.py"), run_name="__main__")
                     self.assertEqual(events, ["ビルドしますか？ y/n/[a]auto ? ", "setup"] +
                                      (["build"] if answer != "n" else []))
@@ -677,16 +730,15 @@ class RemoteCleanup(unittest.TestCase):
             stop.assert_not_called()
 
     def test_tinybit_cleanup_stops_before_deleting(self):
-        import _setup as setup
         root = self.root / "tinybit"
         work = root / ".tinybit"
         work.mkdir(parents=True)
         marker = work / ".owner"
-        marker.write_text(setup.識別子, encoding="utf-8")
-        with patch.multiple(setup, 製品=root, 環境=work, 所有印=marker), \
-                patch.object(common, "stop_for_cleanup", side_effect=lambda *_: self.assertTrue(marker.exists())) as stop, \
-                patch.object(common.launcher, "remove") as remove:
-            runpy.run_path(str(ROBO / "_cleanup.py"))["cleanup"]()
+        marker.write_text(tinybit.識別子, encoding="utf-8")
+        with patch.multiple(tinybit, 製品=root, 環境=work, 所有印=marker), \
+                patch.object(workspace, "stop_for_cleanup", side_effect=lambda *_: self.assertTrue(marker.exists())) as stop, \
+                patch.object(launcher, "remove") as remove:
+            tinybit.cleanup()
             stop.assert_called_once_with(work, "Tiny:bit")
             remove.assert_called_once_with(root, "aidiy_tinybit")
         self.assertFalse(work.exists())
@@ -701,8 +753,8 @@ class esp32dsp(unittest.TestCase):
             (work / "node_modules").mkdir(parents=True)
             marker = work / ".owner"
             marker.write_text(tools.OWNER, encoding="utf-8")
-            with patch.object(common, "stop_for_cleanup"), patch.object(tools.launcher, "remove") as remove:
-                with patch.object(common.shutil, "rmtree", side_effect=PermissionError("locked")):
+            with patch.object(workspace, "stop_for_cleanup"), patch.object(tools.launcher, "remove") as remove:
+                with patch.object(workspace.shutil, "rmtree", side_effect=PermissionError("locked")):
                     with self.assertRaises(PermissionError):
                         tools.cleanup(root)
                 self.assertEqual(marker.read_text(encoding="utf-8"), tools.OWNER)
@@ -748,7 +800,7 @@ class esp32dsp(unittest.TestCase):
                 (output / "esp32dsp.ino.map").write_bytes(b"map")
             with patch.object(tools.electron, "check_closed"), \
                  patch.object(usb, "BUILD", published), \
-                 patch.object(common, "stop_for_cleanup") as stop, \
+                 patch.object(workspace, "stop_for_cleanup") as stop, \
                  patch.object(tools, "firmware_font", return_value=(manifest, bundled)) as font, \
                  patch.object(tools, "setup_usb") as prepare_usb, \
                  patch.object(tools.electron, "setup_reuse") as reuse, \

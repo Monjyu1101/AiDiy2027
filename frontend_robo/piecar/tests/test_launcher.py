@@ -14,16 +14,17 @@ from unittest.mock import Mock, patch
 CAR = Path(__file__).resolve().parents[1]
 ROBO = CAR.parent
 sys.path.insert(0, str(ROBO))
-import _robo_launcher as launcher
+from desktop import launcher
+from piecar.tools import PROGRAM
 
 
 class PieCarLauncherTest(unittest.TestCase):
     def test_repo_cmd_forwards_to_piecar(self):
-        batch = (ROBO / "aidiy_piecar.cmd").read_text(encoding="utf-8")
+        batch = (CAR / "bin/aidiy_piecar.cmd").read_text(encoding="utf-8")
         entry, = re.findall(r'node\.exe "%~dp0([^"]+)" %\*', batch)
-        self.assertEqual(ROBO / entry.replace("\\", "/"),
-                         launcher._entry(CAR, launcher.PIECAR))
-        self.assertTrue((ROBO / entry.replace("\\", "/")).is_file())
+        self.assertEqual((CAR / "bin" / entry.replace("\\", "/")).resolve(),
+                         launcher._entry(CAR, PROGRAM))
+        self.assertTrue((CAR / "bin" / entry.replace("\\", "/")).is_file())
         self.assertIn("exit /b %errorlevel%", batch.splitlines())
 
     @unittest.skipUnless(shutil.which("node"), "Node.js required")
@@ -38,7 +39,7 @@ class PieCarLauncherTest(unittest.TestCase):
             (runtime / "dist/mock-electron").touch()
             (runtime / "path.txt").write_text("mock-electron", encoding="utf-8")
             (runtime / "package.json").write_text('{"version":"44.13.2"}', encoding="utf-8")
-            entry = launcher._entry(root / CAR.name, launcher.PIECAR)
+            entry = launcher._entry(root / CAR.name, PROGRAM)
             pc = subprocess.run(["node", str(entry), "--check"], capture_output=True, text=True, check=True)
             self.assertIn("aidiy_piecar / Electron", pc.stdout)
             pi = subprocess.run([sys.executable, "-E", "-B", "-X", "utf8", str(root / CAR.name / "raspi/serve.py"), "--help"],
@@ -57,7 +58,7 @@ class PieCarLauncherTest(unittest.TestCase):
             helper.launcher_directory = lambda command: home / "_AIDIY" / command / "bin"
             helper.ensure_launcher_path = Mock(return_value=True)
             helper.remove_launcher_path = Mock(return_value=True)
-            name = launcher.PIECAR
+            name = PROGRAM
             shared = home / ".local/bin" / (name + ".cmd")
             project = helper.launcher_directory(name) / shared.name
             root = home / "frontend_robo/piecar"
