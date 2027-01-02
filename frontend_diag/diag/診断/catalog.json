@@ -450,6 +450,52 @@
     "usageTier": "integration"
   },
   {
+    "id": "wsl",
+    "name": "WSL",
+    "category": "Windows の Linux 環境",
+    "commands": [
+      "wsl.exe"
+    ],
+    "version_args": [
+      "--version"
+    ],
+    "description": "Windows で PieCar の起動用 SD イメージを新規作成する際に使います。WSL 本体の版と Linux ディストリビューションの登録状況を確認します。",
+    "required_by": [
+      "PieCar の起動用 SD イメージ作成（Windows）"
+    ],
+    "sources": [
+      "frontend_robo/piecar/sd_image.py"
+    ],
+    "notes": "Windows 専用の任意機能です。確認では Linux を起動せず、停止中の環境も登録数に含めます。Linux 内の Python やビルドツールは確認しません。",
+    "paths": {
+      "win32": [
+        "$SystemRoot/Sysnative/wsl.exe",
+        "$SystemRoot/System32/wsl.exe",
+        "$PROGRAMFILES/WSL/wsl.exe"
+      ]
+    },
+    "platforms": [
+      "win32"
+    ],
+    "hideOnUnsupportedPlatform": true,
+    "priority": 9,
+    "wholeSystemRequired": false,
+    "diagnosticsRequired": false,
+    "featureRequired": true,
+    "scope": "optional_feature",
+    "allow_version": true,
+    "kind": "external_executable",
+    "evidence": [
+      {
+        "path": "frontend_robo/piecar/sd_image.py",
+        "line": 379,
+        "kind": "source_text_reference"
+      }
+    ],
+    "menuGroup": "ベース",
+    "usageTier": "integration"
+  },
+  {
     "id": "claude",
     "name": "Claude Code",
     "category": "AI CLI",
@@ -1681,6 +1727,67 @@
       {
         "path": "command_codex/codex-rs/.cargo/config.toml",
         "line": 26,
+        "kind": "source_text_reference"
+      }
+    ],
+    "menuGroup": "開発環境等",
+    "usageTier": "integration"
+  },
+  {
+    "id": "makecode",
+    "name": "MakeCode（micro:bit）",
+    "category": "Tiny:bit 開発環境",
+    "commands": [
+      "pxt/cli.js"
+    ],
+    "version_args": null,
+    "description": "Tiny:bit / Tiny:bit Plus の車体プログラムをソースから .hex にビルドするときに使います。同梱の .hex の転送には不要です。",
+    "required_by": [
+      "Tiny:bit / Tiny:bit Plus の MakeCode ファームウェア開発"
+    ],
+    "sources": [
+      "frontend_robo/tinybit/package.json",
+      "frontend_robo/_setup.py",
+      "frontend_robo/_build.py"
+    ],
+    "notes": "この作業コピーの frontend_robo/tinybit/.tinybit/node_modules を確認します。準備する場合はリポジトリのルートで python frontend_robo/_setup.py --target tinybit を実行してください。ブラウザー版やグローバルの pxt は対象外です。",
+    "priority": 42,
+    "wholeSystemRequired": false,
+    "diagnosticsRequired": false,
+    "featureRequired": true,
+    "scope": "optional_feature",
+    "allow_version": false,
+    "installAction": false,
+    "kind": "package_executable",
+    "evidence": [
+      {
+        "path": "frontend_robo/tinybit/package.json",
+        "line": 11,
+        "kind": "source_text_reference"
+      },
+      {
+        "path": "frontend_robo/tinybit/package.json",
+        "line": 12,
+        "kind": "source_text_reference"
+      },
+      {
+        "path": "frontend_robo/_setup.py",
+        "line": 62,
+        "kind": "source_text_reference"
+      },
+      {
+        "path": "frontend_robo/_setup.py",
+        "line": 71,
+        "kind": "source_text_reference"
+      },
+      {
+        "path": "frontend_robo/_build.py",
+        "line": 22,
+        "kind": "source_text_reference"
+      },
+      {
+        "path": "frontend_robo/_build.py",
+        "line": 57,
         "kind": "source_text_reference"
       }
     ],

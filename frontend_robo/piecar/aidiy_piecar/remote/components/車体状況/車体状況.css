@@ -1,0 +1,194 @@
+.view{grid-template-rows:auto auto minmax(0,1fr) auto;gap:14px}
+.sources{display:flex;gap:3px;background:#0d1826;border-radius:11px;padding:4px}
+.sources button{padding:8px 15px;font-size:15px;background:transparent;border:1px solid transparent;color:var(--dim)}
+.sources button[aria-pressed=true]{color:#8ff7e9;background:#204046;border-color:#32635e}
+.sources svg{width:18px;height:18px}
+#pc-device{min-width:0;flex:1;height:44px;font:inherit;color:var(--ink);background:#101926;border-radius:9px;border:1px solid var(--border);padding:0 10px}
+#pc-device:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+#pc-hint{margin:10px 0 0}
+.wheel-option{display:inline-flex;align-items:center;gap:5px;font-size:14px;margin-right:auto;white-space:nowrap;cursor:pointer}
+.wheel-option input{appearance:auto;accent-color:var(--cyan);width:16px;height:16px;margin:0;padding:0;cursor:pointer}
+.wheel-option:has(input:not(:checked)){color:#ffc36b}
+.monitor{position:relative;background:radial-gradient(ellipse,#12223366,#080f1cbb),linear-gradient(#213448 1px,transparent 1px) center /36px 36px,linear-gradient(90deg,#213448 1px,transparent 1px) center /36px 36px,#0a1421;min-height:0;border-radius:10px;border:1px solid #35485e;overflow:hidden;display:grid;place-items:center}
+.monitor:before,.monitor:after{content:"";position:absolute;inset:17px;pointer-events:none;background:linear-gradient(#537291 0 0) top left/25px 2px,linear-gradient(#537291 0 0) top left/2px 25px,linear-gradient(#537291 0 0) bottom left/25px 2px,linear-gradient(#537291 0 0) bottom left/2px 25px;background-repeat:no-repeat}
+.monitor:after{transform:rotate(180deg);z-index:0}
+.camera-wait{text-align:center;padding:24px}
+.camera-wait strong{font-size:clamp(16px,1.5vw,21px)}
+#photo-hint{margin:10px 0 0}
+@media(max-width:960px),(max-height:710px){
+ .view{gap:10px}
+ .sources button{font-size:13px;gap:6px;padding:7px 9px}
+ #camera{gap:8px}#camera input,#camera select,#camera button{height:38px;padding:6px 10px}
+ #camera label{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ .camera-wait{padding:15px}#photo-hint{font-size:13px}
+}
+@media(max-height:710px){
+  #photo-hint,#pc-hint{line-height:1.5}
+  .camera-wait{padding:28px 8px 8px}#photo-hint,#pc-hint{font-size:13px;margin-top:6px}
+}
+.monitor{
+  container-type:size;
+  /* 待機画面は「写真＋製品情報」と「説明」を一組にして中央に置く。 */
+  --product-gap:clamp(12px,calc(8cqw - 19px),42px);
+  --product-inset:clamp(10px,3cqw,22px);
+  --product-copy:clamp(160px,37cqw,234px);
+  --product-caption:clamp(11px,2.7cqw,12px);
+  --product-heading:clamp(12px,3.2cqw,15px);
+  --product-hint:clamp(11px,2cqw,12px);
+}
+.camera-wait{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;width:100%;height:100%;min-height:0;position:relative;z-index:1}
+.camera-product{position:relative;height:min(43cqh,60cqw,360px);flex:none;border-radius:12px;background:#fff;overflow:hidden}
+.cameraHelp{max-width:100%}
+@container (max-height:340px) {
+  .camera-wait{gap:7px;padding:24px 10px 10px}
+  .camera-product{height:min(38cqh,50cqw);border-radius:8px}
+  #photo-hint,
+  .camera-wait strong{font-size:15px}
+}
+
+.camera-examples{display:grid;grid-template-columns:1fr 1fr;align-items:end;width:min(92%,560px,142cqh);gap:8%;margin:0 auto 6px}
+.camera-examples figure{margin:0;min-width:0;display:grid;justify-items:center;gap:6px}
+.camera-examples img{width:100%;display:block}
+.camera-examples figcaption{font-weight:600;color:#8ae9de;font-size:clamp(13px,2.3cqw,16px)}
+.camera-wait:has(.camera-examples:not([hidden])) .cameraHelp{padding-top:14px;border-top:1px solid #304358}
+@container (max-height:340px) {
+  .camera-examples{width:min(96%,116cqh);gap:4%;margin-bottom:3px}
+  .camera-examples figure{gap:0}
+  .camera-wait:has(.camera-examples:not([hidden])) .cameraHelp{padding-top:8px}
+  #pc-hint{font-size:12px;line-height:1.5}
+}
+.piecar .sources{flex-wrap:wrap}
+.piecar.direct .camera-state{margin-left:auto;min-width:0}
+.piecar.direct .media-options{display:flex;align-items:center;gap:11px;margin-left:4px;font-size:14px;flex-shrink:0}
+.piecar.direct .wheel-option{margin:0}
+.piecar.direct .wheel-option:has(input:not(:checked)){color:#ffc36b}
+.piecar.direct .media-options .check-control{gap:5px}
+.piecar.direct #echo-state{font-size:12px;white-space:nowrap;color:var(--cyan);margin-left:-5px}
+.piecar.direct #echo-state.warn{color:#ffbe7a}
+@media(max-width:1100px){
+  .piecar.direct .cameraTop:has(#echo-state:not([hidden])) .camera-state{display:none}
+  .piecar.direct .cameraTop:has(#echo-state:not([hidden])){justify-content:flex-start}
+  .piecar.direct #echo-state{margin-left:1px}
+}
+@media(max-width:940px){.piecar.direct .media-options{gap:7px;margin-left:2px;font-size:12px}}
+.piecar.direct .view{grid-area:view}
+@media(max-height:650px){
+  .piecar.direct .view{gap:6px;padding-block:10px}
+}
+@media(max-width:960px){
+  .piecar.direct .cameraTop{gap:5px}
+  .piecar.direct .camera-state{font-size:11px}
+}
+@media(max-width:880px){
+  .piecar.direct .sources button{padding-inline:6px}
+}
+@media(max-width:845px){
+  /* 最小幅でも「タイヤ」から「オウム返し」までを一行に収める。 */
+  .piecar.direct #vehicle-title{font-size:16px;white-space:nowrap;flex:none}
+  .piecar.direct #vehicle-title svg{display:none}
+  .piecar.direct .media-options{gap:6px;margin-left:0}
+  .piecar.direct .media-options .check-control{font-size:inherit;gap:3px}
+  .piecar.direct .camera-state{line-height:1.1;overflow-wrap:anywhere}
+  .piecar.direct .camera-state::before{display:none}
+}
+@media(max-width:800px){.piecar.direct .sources svg{display:none}}
+.piecar.direct #onboard-source{font-variant-numeric:tabular-nums;min-width:0;overflow:hidden;line-height:1.25;font-size:clamp(11px,1.15vw,15px)}
+.piecar.direct #camera{min-width:0;gap:10px}
+.piecar.direct #camera .sources{flex:none;flex-wrap:nowrap}
+.piecar.direct #camera .sources button{height:36px;padding-block:0}
+.piecar.direct #camera :is(#onboard-label,#pc-label){display:none}
+.piecar.direct #camera .sources button:not([aria-pressed=true]){color:var(--dim)}
+.piecar.direct #camera .sources button[aria-pressed=true]{color:#8ff7e9}
+#bt-colors{display:flex;flex:none;gap:clamp(5px,.8vw,12px);align-items:center;font-size:clamp(12px,1.15vw,15px)}
+#camera #bt-colors label{position:static;clip-path:none;width:auto;height:auto;overflow:visible;display:inline-flex;align-items:center;gap:3px;white-space:nowrap;cursor:pointer;color:var(--dim)}
+#camera #bt-colors label:has(:checked){color:#8ff7e9}
+#camera #bt-colors label:has(:disabled){opacity:.55;cursor:default}
+#camera #bt-colors input{flex:none;width:14px;height:14px;padding:0;margin:0;accent-color:var(--cyan)}
+#tracking-tools{display:flex;gap:6px;flex:none}
+#track{white-space:nowrap;font-size:clamp(11px,1.1vw,14px);color:var(--dim)}
+#track.active{color:var(--cyan);font-weight:600}
+#pilot-start{min-height:0;font-size:13px;padding:3px 10px;color:var(--cyan)}
+#tracking-overlay{position:absolute;inset:0;pointer-events:none;z-index:2}
+#tracking-overlay svg{position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 0 2px #001a24)}
+#tracking-box{fill:none;stroke:#46ffd1;stroke-width:2.5px}
+#tracking-state{position:absolute;top:10px;left:10px;max-width:calc(100% - 20px);color:#7af2d4;background:#091420e8;border:1px solid #37605f;padding:4px 9px;border-radius:7px;font-weight:600;font-size:13px}
+#tracking-state.auto{color:#ffd071;border-color:#906c29}
+@media(max-width:960px),(max-height:710px){
+  .piecar.direct #camera .sources button{height:30px;padding-inline:9px}
+  .piecar.direct #camera output{height:38px}
+}
+@media(max-width:930px){
+  #camera #tracking-tools{gap:4px}
+  .piecar.direct #camera #onboard-source{padding:0 4px;font-size:11px}
+}
+@media(max-width:880px){
+  .piecar.direct #camera{gap:5px}
+  .piecar.direct #camera .sources button{padding-inline:6px}
+}
+.piecar.direct .view{min-width:0;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto}
+.camera-panel{position:absolute;inset:0;display:grid;place-items:center;isolation:isolate}
+.camera-panel.onboard-inset{inset:auto 10px 10px auto;width:min(27cqw,41cqh,240px);aspect-ratio:8/5;z-index:2;overflow:hidden;border:1px solid #b8ede2;border-radius:8px;box-shadow:0 3px 12px #0009;pointer-events:none}
+.onboard-inset #inset-label{position:absolute;bottom:0;left:0;padding:2px 6px;z-index:2;border-radius:0 5px 0 0;color:white;background:#07101cce;font-size:11px}
+#camera output{flex:1;display:flex;align-items:center;height:44px;padding:0 10px;color:var(--ink);background:#101926;border-radius:9px;border:1px solid var(--border)}
+.camera-state{justify-content:flex-end;text-align:right}
+.camera-product{aspect-ratio:1}
+.camera-product img{display:block;width:100%;height:100%;object-fit:contain}
+.camera-product #product-photo{position:absolute;inset:0;background:#fff;transform:scale(1.075)}
+/* 写真と映像のどちらでも同じ車体説明を残し、残りの高さに映像と検出枠を収める。 */
+#camera-panel{margin:0;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;place-items:stretch}
+#camera-panel:has(#photo-image:not([hidden])):not(.onboard-inset){z-index:1}
+#photo-placeholder{display:contents}
+.onboard-media{position:relative;min-width:0;min-height:0}
+#kit-caption{display:flex;align-items:center;justify-content:center;gap:2px 12px;flex-wrap:wrap;font-size:clamp(11px,1.65cqw,12px);line-height:1.35;padding:4px 8px;background:#0c1623;position:relative;z-index:1}
+#kit-caption .kit-details,#kit-caption .kit-guide{display:contents}
+#kit-caption .kit-details>*,#kit-caption button{white-space:nowrap}
+#camera-panel:has(#photo-placeholder[hidden]) #connection-help{display:none}
+#kit-caption .kit-details span{color:#8ae9de}
+#kit-caption .kit-details .raspi-model{color:var(--ink)}
+#kit-caption button{padding:1px 0;gap:2px;border:0;background:transparent;font-size:inherit;color:var(--cyan);text-decoration:underline;text-underline-offset:3px}
+#kit-caption button svg{width:1em;height:1em}
+.onboard-inset #kit-caption{display:none}
+#camera-panel:has(#photo-placeholder:not([hidden])){
+  --photo-side:min(294px,calc(100cqh - 76px));
+  grid-template:"photo help" auto "caption help" auto / minmax(0,max(180px,var(--photo-side),var(--product-copy))) minmax(0,var(--product-copy));
+  place-content:center;gap:6px var(--product-gap);padding:8px var(--product-inset);
+}
+#camera-panel:has(#photo-placeholder:not([hidden])) .onboard-media{display:none}
+#photo-placeholder .camera-product{grid-area:photo;place-self:center;width:min(100%,var(--photo-side));height:auto}
+#camera-panel:has(#photo-placeholder:not([hidden])) #kit-caption{display:contents;font-size:var(--product-caption)}
+#camera-panel:has(#photo-placeholder:not([hidden])) .kit-details{
+  grid-area:caption;display:grid;justify-items:center;line-height:1.4;font-weight:600;
+}
+#camera-panel:has(#photo-placeholder:not([hidden])) .kit-guide{
+  grid-area:help;place-self:center;display:grid;justify-items:center;gap:clamp(6px,1.7cqw,12px);
+  text-align:center;min-width:0;max-width:100%;overflow-wrap:anywhere;
+}
+#connection-help strong{font-size:var(--product-heading);line-height:1.45}
+#connection-help #photo-hint{font-size:var(--product-hint);line-height:1.55;margin:6px 0 0}
+#connection-help .device-hint{display:inline-block;max-width:100%}
+#kit-caption strong{font-size:1.08em}
+#kit-caption .raspi-model{font-size:.94em}
+#sd-hint{margin:8px 0 0;white-space:pre-line;font-size:clamp(13px,2.2cqw,15px);line-height:1.5}
+@container (max-width:569px){
+  #kit-caption{gap:1px 10px;padding:3px 6px}
+}
+/* 応答が表示されて高さが小さくなっても製品情報とリンクを残す。 */
+@container (max-height:208px){
+  #camera-panel:has(#photo-placeholder:not([hidden])){--photo-side:calc(100cqh - 60px);row-gap:4px;padding-block:5px}
+  #camera-panel:has(#photo-placeholder:not([hidden])) .kit-details{line-height:1.22}
+  #camera-panel:has(#photo-placeholder:not([hidden])) .kit-guide{gap:5px}
+  #connection-help #photo-hint{line-height:1.36;margin-top:4px}
+  #connection-help .boot-note{margin-top:4px}
+}
+.camera-media{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#030609;z-index:1}
+#pc-image[data-waiting]{width:1px;height:1px;opacity:.01}
+@media(max-width:740px){
+  .piecar .sources button{min-height:38px}
+}
+
+#camera-pan{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:0 12px;pointer-events:none}
+#camera-pan[hidden]{display:none}
+#camera-pan button{pointer-events:auto;display:grid;place-items:center;width:42px;height:52px;padding:0;border-radius:10px;border:1px solid #ffffff70;background:#07101c55;color:#fff;font-size:34px;line-height:1;text-shadow:0 1px 4px #000}
+#camera-pan button:not(:disabled):is(:hover,:focus-visible){background:#07101ca0;border-color:#fff}
+#camera-pan button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#camera-pan button:disabled{opacity:.55;cursor:wait}

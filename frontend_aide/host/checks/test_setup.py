@@ -68,16 +68,18 @@ class ElectronSetupTest(unittest.TestCase):
     def make_ready(self, root=None, version='44.5.1'):
         electron = (root or self.root) / 'node_modules' / 'electron'
         executable = common.electron_executable_name()
-        binary = electron / 'dist' / executable
-        binary.parent.mkdir(parents=True, exist_ok=True)
-        binary.write_bytes(b'binary')
+        for name in common.electron_runtime_names():
+            binary = electron / 'dist' / name
+            binary.parent.mkdir(parents=True, exist_ok=True)
+            binary.write_bytes(b'binary')
         (electron / 'dist' / 'version').write_text(version, encoding='utf-8')
         (electron / 'path.txt').write_text(executable, encoding='utf-8')
 
     def zip_bytes(self, version='44.5.1'):
         archive = io.BytesIO()
         with zipfile.ZipFile(archive, 'w') as zipped:
-            zipped.writestr(common.electron_executable_name(), b'binary')
+            for name in common.electron_runtime_names():
+                zipped.writestr(name, b'binary')
             zipped.writestr('version', version)
         return archive.getvalue()
 

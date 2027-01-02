@@ -37,7 +37,7 @@
 
 PieCar と esp32dsp の各フォルダの `_setup.py` でも最初にビルドを選べます。共通の `_setup.py --target …` と `_setup.py --auto` は確認を省き、セットアップだけを行います。
 
-PieCar のセットアップでは Bluetooth と Wi-Fi Direct 共通の接続設定と PC 用認証キーを準備します。起動イメージの作成はビルド、車体への登録は [SD の初回設定または 2 台目の PC 登録](./piecar/準備と更新.html) で行います。
+PieCar はセットアップとビルドのたびに、Bluetooth と Wi-Fi Direct 共通の接続設定と PC 用認証キーを確認します。モジュールや起動イメージを再利用するときも、未登録の PC でキーがなければ作成します。車体への登録は [新しい SD の初回設定](./piecar/準備と更新.html#sd) または [設定済み SD への 2 台目の PC 登録](./piecar/準備と更新.html#second-pc) で行います。
 
 自動実行では `--auto` または `--target all` で全対象、`--target tinybit` / `--target piecar` / `--target esp32dsp` で個別を確認なしで実行します。AiDiy本体の標準setupとは独立しています。本体ルートの `_cleanup.py` は専用作業環境か機種別ランチャーの `bin/` があるときに Robo の削除選択を表示し、`--auto` ではそのまま実行します。空になった機種別の `bin/` と親フォルダは削除します。接続設定と `~/.aidiy/bin/` の成果物は残します。
 
@@ -56,6 +56,30 @@ Tiny:bit と esp32dsp はビルドの成功記録と成果物の日付を確認�
 クリーンアップでは、この配置元で選択した機種のリモコンと子プロセスを強制終了します。実機を使っているときは先に操縦を停止し、切断してください。SD・USB への書き込みを検出した場合は、書き込み完了後に再実行してください。異常終了で起動記録だけが残った場合は、そのままクリーンアップを再実行できます。セットアップとビルドではリモコンを強制終了しません。
 
 Windows の PieCar リモコンで、車体から切断して「SD書き込み」を開きます。対象ドライブを選んで書き込むと **カード全体のデータが消えます**。[生成先、書き込みと照合の手順](./piecar/README.md#起動用sdの作成) を参照してください。
+
+Tiny:bit の MakeCode 環境は AiDiy Diag の「導入状況」→「開発環境等」→「MakeCode（micro:bit）」で確認できます。専用環境の CLI と micro:bit ターゲット、コンパイラー、設定が対象です。同梱の `.hex` を転送するだけなら MakeCode は不要です。
+
+## リモコンの画面を変更する場合
+
+通常の起動には各機種に同梱した `view.js` と `view.css` を使います。Vue の開発環境は画面を変更する機種だけに用意します。
+
+| 機種 | 画面の入口 | パネル |
+|---|---|---|
+| Tiny:bit / Tiny:bit Plus | [App.vue](./tinybit/aidiy_tinybit/remote/App.vue) | [車体状況、車体操作、顔追跡、光と音、PC 環境など](./tinybit/aidiy_tinybit/remote/components/) |
+| PieCar | [App.vue](./piecar/aidiy_piecar/remote/App.vue) | [車体状況、車体操作、自律操縦、テキスト入力、機器更新、SD 書き込みなど](./piecar/aidiy_piecar/remote/components/) |
+| ESP32 Display | [App.vue](./esp32dsp/aidiy_esp32dsp/remote/App.vue) | [入力編集、本体表示、USB 転送など](./esp32dsp/aidiy_esp32dsp/remote/components/) |
+
+各 `remote/` の `components/` にパネル単位で Vue 3 の部品を置いています。タイトルバー、機器選択、ログ画面も機種別です。他機種の画面・依存パッケージ・生成物は使いません。
+
+該当する `remote/` で次のコマンドを実行します。`npm ci` は初回と依存変更時に必要です。
+
+```sh
+npm ci
+npm run build:panel
+npm run check:panel
+```
+
+変更したソースと一緒に `view.js`、`view.css`、`build-manifest.json` を更新します。照合だけなら Node.js で `node scripts/verify-panel.mjs` を実行できます。ファームウェアや SD イメージの再作成は不要です。
 
 ## PC リモコンの共通操作と機種別の違い
 

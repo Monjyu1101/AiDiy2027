@@ -235,6 +235,8 @@ class CodeAgents:
                     timeout=_VERSION_CHECK_TIMEOUT,
                     **kwargs,
                 )
+                if result.returncode != 0:
+                    return {**info, "version": f"バージョン確認失敗（終了コード {result.returncode}）"}
                 stdout = (result.stdout or b"").decode("utf-8", errors="replace").strip()
                 stderr = (result.stderr or b"").decode("utf-8", errors="replace").strip()
                 lines = (stdout or stderr).splitlines()

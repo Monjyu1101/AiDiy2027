@@ -170,6 +170,32 @@ class ChannelsGroupTests(unittest.TestCase):
         self.assertNotIn('フロントエンド(Slack) のクリーンアップ', self.output.getvalue())
         self.assertEqual(self.output.getvalue().count('Channels (Discord / Slack) のクリーンアップ完了'), 1)
 
+    def test_root_build_creates_only_missing_file_and_setup_supplements_fields(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = Path(temporary).resolve()
+            source = project / 'backend_server/conf/conf_json.py'
+            source.parent.mkdir(parents=True)
+            source.write_bytes((ROOT / 'backend_server/conf/conf_json.py').read_bytes())
+            config = project / '_config/AiDiy_key.json'
+            with patch.object(self.setup, 'BASE_DIR', project), \
+                    patch.dict(sys.modules, {'log_config': SimpleNamespace(get_logger=logging.getLogger)}):
+                self.assertTrue(self.setup.setup_common_config(missing_only=True))
+                self.assertIn('PORT_CORE', json.loads(config.read_text(encoding='utf-8')))
+                custom = b'{"discord_bot_token":"synthetic-value","custom":true}'
+                config.write_bytes(custom)
+                self.assertTrue(self.setup.setup_common_config(missing_only=True))
+                self.assertEqual(config.read_bytes(), custom)
+                self.assertTrue(self.setup.setup_common_config())
+                saved = json.loads(config.read_text(encoding='utf-8'))
+                self.assertTrue(saved['custom'])
+                self.assertEqual(saved['discord_bot_token'], 'synthetic-value')
+                self.assertIn('PORT_CORE', saved)
+                config.write_bytes(b'{broken')
+                with self.assertLogs(level='ERROR'):
+                    self.assertFalse(self.setup.setup_common_config())
+                self.assertEqual(config.read_bytes(), b'{broken')
+                self.assertNotIn('synthetic-value', self.output.getvalue())
+
     def test_channels_config_check_does_not_claim_a_write(self):
         for folder in FOLDERS:
             with self.subTest(folder=folder), tempfile.TemporaryDirectory() as temporary:

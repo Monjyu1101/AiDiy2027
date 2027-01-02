@@ -63,7 +63,9 @@ class PosixPathTests(unittest.TestCase):
         def action(label):
             events.append(label)
             return False if label == 'frontend_diag' else True
-        def folder(name):
+        def folder(name, entry='_setup.py'):
+            if name == 'command_codex':
+                self.assertEqual(entry, '_build.py')
             return SimpleNamespace(
                 setup=lambda **_: action(name),
                 install_standalone_launcher=lambda: action(name),
@@ -71,7 +73,7 @@ class PosixPathTests(unittest.TestCase):
         with patch.object(root, '_load_folder_module', side_effect=folder), patch.object(root.subprocess, 'run') as process:
             self.assertEqual(root.setup_launchers_only(), ['Diag'])
             process.assert_not_called()
-        self.assertEqual(events, ['frontend_diag', 'frontend_avatar', 'command_hermes', 'command_pi', 'command_gemini',
+        self.assertEqual(events, ['frontend_diag', 'frontend_avatar', 'command_hermes', 'command_pi', 'command_gemini', 'command_codex',
                                   'frontend_aide/viewer', 'frontend_aide/aidiy_term',
                                   'frontend_aide/aidiy_browser', 'frontend_aide/aidiy_navi',
                                   'frontend_aide/host', 'frontend_aide/aidiy_hub', 'frontend_aide/aidiy_task',

@@ -74,6 +74,34 @@ def print_info(message):
     print(f"{Colors.OKGREEN}[INFO] {message}{Colors.ENDC}")
 
 
+def license_outputs():
+    return tuple(THIS_DIR / name for name in (
+        'LICENSE', 'web/LICENSE.txt', 'web/THIRD_PARTY_NOTICES.txt', 'web/licenses.html',
+    ))
+
+
+def ensure_licenses(npm, *, force=False):
+    """配布用のライセンスは、依存の再導入や共通 UI のビルドとは別に補う。"""
+    files = license_outputs()
+    sources = (THIS_DIR.parent / 'LICENSE', THIS_DIR / 'scripts/licenses.mjs',
+               THIS_DIR.parent / 'scripts/icon-notices.mjs')
+    try:
+        if any(path.resolve() != path.absolute() or path.is_symlink() for path in files):
+            raise ValueError('ライセンスの出力先にリンクがあります。')
+        newest = max((path.stat().st_mtime_ns for path in sources if path.is_file()), default=0)
+        if not force and all(path.is_file() and path.stat().st_size and path.stat().st_mtime_ns >= newest
+                             for path in files):
+            return True
+        print_info('AIDE Viewer の配布用ライセンスを同期します。')
+        subprocess.run([npm, 'run', 'licenses'], cwd=THIS_DIR, check=True)
+        if not all(path.is_file() and path.stat().st_size for path in files):
+            raise ValueError('配布用ライセンスが揃っていません。')
+        return True
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        print_error(f'AIDE Viewer のライセンスを準備できません: {exc}')
+        return False
+
+
 def setup(choices=None) -> bool:
     if not (choices and choices.get("aide")):
         print_header("AIDE セットアップ")
@@ -95,16 +123,14 @@ def setup(choices=None) -> bool:
                 or (sys.platform.startswith('linux') and not (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')))
                 or os.environ.get('ELECTRON_SKIP_BINARY_DOWNLOAD') == '1')
     shared_outputs, generated = aide_generated(vue)
-    # licenses.mjs が postinstall で書く配布物。共通側 LICENSE や生成スクリプトはソースのまま。
-    license_outputs = tuple(THIS_DIR / name for name in (
-        'LICENSE', 'web/LICENSE.txt', 'web/THIRD_PARTY_NOTICES.txt', 'web/licenses.html',
-    ))
     host_locks = (vue / 'host/package-lock.json', vue / 'host/aidiy_live/package-lock.json')
-    cache = SetupReuse(THIS_DIR, sources=(vue,), excludes=(*generated, *host_locks), dependency_roots=(vue,),
-                       outputs=(*electron_files(THIS_DIR, binary=not web_only), *shared_outputs, *license_outputs),
+    cache = SetupReuse(THIS_DIR, sources=(vue,), excludes=(*generated, *host_locks, *license_outputs()),
+                       dependency_roots=(vue,), outputs=(*electron_files(THIS_DIR, binary=not web_only), *shared_outputs),
                        extra=web_only)
     if cache.ready():
-        print_reused()
+        print_reused("ソース変更なし。依存と共通 UI を再利用し、配布用ライセンスと起動コマンドを確認します。")
+        if not ensure_licenses(npm):
+            return False
         if choices and choices.get("_defer_aide_launchers"):
             return True
         try:
@@ -150,9 +176,8 @@ def setup(choices=None) -> bool:
                     print_info("導入済みバージョンに一致する配置済み本体・共有 ZIP から復旧します（ダウンロードなし）。")
                 if not prepare_electron_binary(THIS_DIR, 'AIDE', allow_download=updated, info=print_info, error=print_error):
                     return False
-        if reuse is True:
-            # 使用中の依存は触らず、postinstall で作る配布用ライセンスだけ同期する。
-            subprocess.run([npm, 'run', 'licenses'], cwd=THIS_DIR, check=True)
+        if not ensure_licenses(npm, force=reuse is True):
+            return False
         vue = THIS_DIR.parent.parent / 'frontend_aide'
         if not prepare_shared_ui(vue):
             return False
@@ -204,6 +229,7 @@ def _setup_best_effort(npm, choices):
             )
             return ready or len(copy_warnings) > before
         attempt('Electron 配置', place_electron)
+    attempt('配布用ライセンス', lambda: ensure_licenses(npm))
     vue = THIS_DIR.parent.parent / 'frontend_aide'
     attempt('共通UI依存', lambda: prepare_shared_ui(vue, continue_on_error=True))
     attempt('共通UI生成', lambda: subprocess.run([npm, 'run', 'build'], cwd=vue, check=True))

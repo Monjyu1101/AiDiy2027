@@ -1,4 +1,4 @@
-const {readFileSync} = require('node:fs')
+const {readFileSync,realpathSync} = require('node:fs')
 const vm = require('node:vm')
 const {EventEmitter} = require('node:events')
 const path = require('node:path')
@@ -42,7 +42,7 @@ for (const kind of ['tinybit','piecar','esp32dsp']) test(kind+' uses the shared 
     destroy(){records.closed++; this.emit('closed')}
     isDestroyed(){return false}
   }
-  const prefix = '../tinybit/aidiy_tinybit/remote/デスクトップ/'
+  const prefix = './ウィンドウ/'
   records.sent=[]
   const launcher = Object.assign(new EventEmitter(),{pid:123,platform:'win32',connected:true,
     send(message,callback){records.launchMessage=message;callback()}})
@@ -186,9 +186,37 @@ for (const kind of ['tinybit','piecar','esp32dsp']) test(kind+' uses the shared 
   assert.equal(records.files.size,0)
 })
 
+test('パネルの Vue・状態・CSS は各機種の remote 内で完結し、画像も自機種から読む', () => {
+  for (const kind of ['tinybit','piecar','esp32dsp']) {
+    const product = realpathSync(path.resolve(__dirname,'..',kind))
+    const remote = path.join(product,'aidiy_'+kind,'remote')
+    const files = JSON.parse(readFileSync(path.join(remote,'build-manifest.json'),'utf8'))
+    const sources = Object.keys(files).filter(file => ['App.vue','main.js','style.css'].includes(file) || file.startsWith('components/'))
+    assert.ok(sources.includes('components/ウィンドウ/タイトルバー.vue'))
+    assert.ok(sources.includes('components/機器選択/機器選択パネル.vue'))
+    assert.ok(sources.includes('components/ログ/ログパネル.vue'))
+    for (const file of sources) {
+      const fullPath = realpathSync(path.join(remote,file))
+      assert.ok(fullPath.startsWith(remote+path.sep),fullPath)
+      const source = readFileSync(fullPath,'utf8')
+      // Vue のビルド時にローカルの部品・スタイルを取り込む。機種間の相対 import も禁止。
+      for (const [,spec] of source.matchAll(/(?:\bfrom\s+|\bimport\s*\(?\s*|@import\s+)['"]([^'"]+)['"]/g)) {
+        if (spec === 'vue') continue
+        const target = realpathSync(path.resolve(path.dirname(fullPath),spec))
+        assert.ok(target.startsWith(remote+path.sep),file+' → '+spec)
+        assert.ok(sources.includes(path.relative(remote,target).replaceAll('\\','/')),spec)
+      }
+      // テンプレートの静的な画像は index.html からの相対パス。任意の製品写真も含む。
+      for (const [,src] of source.matchAll(/\ssrc="([^"]+)"/g)) {
+        assert.ok(path.resolve(remote,src).startsWith(product+path.sep),file+' → '+src)
+      }
+    }
+  }
+})
+
 test('Tiny:bit と PieCar は製品紹介に同じ起動案内を表示する',()=>{
   const notes=['tinybit','piecar'].map(kind=>{
-    const html=readFileSync(path.join(__dirname,'..',kind,'aidiy_'+kind,'remote','index.html'),'utf8')
+    const html=readFileSync(path.join(__dirname,'..',kind,'aidiy_'+kind,'remote','components','車体状況','車体状況パネル.vue'),'utf8')
     const note=html.match(/<span class="boot-note">([^]*?)<\/span>/)?.[1]
     assert.match(note,/起動時.*車輪.*<br>.*止まってから接続/)
     assert.doesNotMatch(html,/車輪を浮かせ|両輪を浮かせ/)
@@ -361,43 +389,41 @@ test('Windows の ESP32 登録は中止を標準入力で通知し、遅れた�
   assert.equal(close,1)
 })
 
-test('both renderers can select and cancel explicitly, without automatic device selection', async()=>{
-  const context={setTimeout(){},clearTimeout(){}}
-  vm.createContext(context)
-  vm.runInContext(readFileSync(path.join(__dirname,'device-picker.js'),'utf8'),context)
-  const choices=[]
-  const items={
-    set textContent(value){this.text=value;this.buttons=[]},
-    get textContent(){return this.text},
-    replaceChildren(...buttons){this.buttons=buttons;this.text=''}
-  }
-  const dialog={open:false,showModal(){this.open=true},close(){this.open=false},addEventListener(){}}
-  const cancel={}
-  const doc={getElementById:key=>({select:dialog,devices:items,cancel})[key],createElement:()=>({})}
-  let notify,resolve,reject
-  const api={機器一覧:fn=>{notify=fn},機器選択:id=>{choices.push(id); if (id) resolve(id); else reject(Error('cancelled'))}}
-  const bluetooth={requestDevice:()=>new Promise((yes,no)=>{resolve=yes;reject=no})}
-  const pick=context.setupRoboPicker(doc,api)
-  let request=pick(bluetooth,{})
-  const devices=[{deviceName:'Robo',deviceId:'device-id'}]
-  notify(devices)
-  const button=items.buttons[0]
-  notify(devices)
-  assert.equal(items.buttons[0],button)
-  assert.deepEqual(choices,[])
-  notify([])
-  assert.deepEqual(Array.from(items.buttons),[])
-  assert.equal(items.textContent,'近くの機器を探しています…')
-  assert.equal(dialog.open,true)
-  assert.deepEqual(choices,[])
-  notify([{deviceName:'Next',deviceId:'next-id'}])
-  assert.equal(items.buttons.length,1)
-  items.buttons[0].onclick()
-  assert.equal(await request,'next-id')
-  assert.equal(dialog.open,false)
-  request=pick(bluetooth,{})
-  cancel.onclick()
-  await assert.rejects(request,/cancelled/)
-  assert.equal(dialog.open,false)
-  assert.deepEqual(choices,['next-id',''])
-})
+for (const kind of ['tinybit', 'piecar', 'esp32dsp']) {
+  test(kind + ' の機器選択は通知だけで接続せず、明示選択と中止を区別する', async () => {
+    const dir = path.join(__dirname, '..', kind, 'aidiy_' + kind, 'remote', 'components', '機器選択')
+    const { 機器選択を作成 } = require(path.join(dir, '機器選択.mjs'))
+    assert.match(readFileSync(path.join(dir, '機器選択パネル.vue'), 'utf8'), /:key="機器.deviceId"/)
+    const choices = []
+    const dialog = { open: false, showModal() { this.open = true }, close() { this.open = false } }
+    let notify, resolve, reject, items
+    const api = {
+      機器一覧(fn) { notify = fn; return () => { notify = null } },
+      機器選択(id) { choices.push(id); if (id) resolve(id); else reject(Error('cancelled')) },
+    }
+    const bluetooth = { requestDevice: () => new Promise((yes, no) => { resolve = yes; reject = no }) }
+    const panel = 機器選択を作成(api, dialog, devices => { items = devices })
+    const request = panel.選択(bluetooth, {})
+    const devices = [{deviceName: 'Robo', deviceId: 'device-id'}]
+    notify(devices)
+    notify(devices)
+    assert.deepEqual(items, devices)
+    notify([])
+    assert.deepEqual(items, [])
+    assert.equal(dialog.open, true)
+    assert.deepEqual(choices, [])
+    notify([{deviceName: 'Next', deviceId: 'next-id'}])
+    panel.決定(items[0].deviceId)
+    assert.equal(await request, 'next-id')
+    assert.equal(dialog.open, false)
+    const next = panel.選択(bluetooth, {})
+    request.cancel()
+    assert.equal(dialog.open, true)
+    next.cancel()
+    await assert.rejects(next, /cancelled/)
+    assert.equal(dialog.open, false)
+    assert.deepEqual(choices, ['next-id', ''])
+    panel.終了()
+    assert.equal(notify, null)
+  })
+}

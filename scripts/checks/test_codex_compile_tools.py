@@ -93,7 +93,7 @@ class ReuseTests(unittest.TestCase):
                 exe = ".exe" if windows else ""
                 with patch.multiple(compile, CODEX_DIR=root, WORKSPACE_DIR=workspace, INSTALL_DIR=install,
                                     BUILD_DIR=root / "build", IS_WINDOWS=windows, EXE=exe), \
-                     patch.dict(os.environ, {"PATH": "", "CARGO_HOME": str(root / "no-cargo"),
+                     patch.object(os, "environ", {**os.environ, "PATH": "", "CARGO_HOME": str(root / "no-cargo"),
                                              "AIDIY_FORCE_BUILD": "0"}), \
                      patch.object(compile, "ensure_prerequisites", return_value=(None, None)) as prerequisites, \
                      patch.object(compile, "prepare_install") as setup_runtime, \
@@ -116,7 +116,7 @@ class ReuseTests(unittest.TestCase):
 
                     # Explicit rebuild, profile mismatch, absent support artifact, and changed
                     # sources all take the normal prerequisite path rather than returning success.
-                    with patch.dict(os.environ, {"AIDIY_FORCE_BUILD": "1"}):
+                    with patch.object(os, "environ", {**os.environ, "AIDIY_FORCE_BUILD": "1"}):
                         self.assertIsNone(compile.compile_codex())
                     self.assertIsNone(compile.compile_codex(release=False))
                     cache.outputs[-1].unlink()

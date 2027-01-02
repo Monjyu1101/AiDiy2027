@@ -19,7 +19,7 @@ from cli_main import _bind_prompt_newline_keys, _bind_prompt_submit_keys
 class PromptEnterTests(unittest.TestCase):
     def test_modified_enter_keeps_draft_and_plain_enter_submits(self):
         for sequence in ("\x1b[13;2u", "\x1b[13;3u", "\x1b[13;5u", "\x1b\r", "\n"):
-            with self.subTest(sequence=sequence), patch.dict(os.environ, {"AIDIY_TERM_INPUT": "1"}):
+            with self.subTest(sequence=sequence), patch.object(os, "environ", {**os.environ, "AIDIY_TERM_INPUT": "1"}):
                 draft = TextArea(multiline=True)
                 bindings = KeyBindings()
 

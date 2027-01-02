@@ -387,7 +387,7 @@ index 0000000..4b52a35
 +        sys.exit(1)
 diff --git a/_setup.py b/_setup.py
 new file mode 100644
-index 0000000..c7eeefb
+index 0000000..bdb470a
 --- /dev/null
 +++ b/_setup.py
 @@ -0,0 +1,294 @@
@@ -638,8 +638,8 @@ index 0000000..c7eeefb
 +                                   for name in ("cli", "core", "test-utils")),
 +                                 GEMINI_DIR / "evals/logs", GEMINI_DIR / "temp_agents"))
 +    if not force and cache.ready():
-+        print_reused()
-+        return install_standalone_launcher()
++        print_reused("ソース変更なし。Gemini の既存バンドルを再利用し、起動コマンドを確認します。")
++        return verify_cli() and install_standalone_launcher()
 +    cache.begin()
 +    env = {**os.environ, "GIT_COMMIT": PIN}
 +    if not run_command([npm, "ci", "--ignore-scripts", "--no-fund", "--no-audit"], cwd=GEMINI_DIR, env=env):

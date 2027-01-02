@@ -1,5 +1,7 @@
 const test=require('node:test'), assert=require('node:assert/strict')
 const p=require('./ble.js')
+const { 初期状態, 表示操作を作成 } = require('./components/本体表示/表示操作.mjs')
+const readPanel = name => require('node:fs').readFileSync(require('node:path').join(__dirname, name + '.vue'), 'utf8')
 function simulated({cap=128, corrupt=false, afterWrite=()=>{},lostAck=false,legacy=false}={}){
   let size,mode,crc,state=0,pos=0,buffer,stops=0
   const offsets=[]
@@ -96,8 +98,8 @@ test('6〜526バイトの高速文字、短文1回、長文と小MTUの分割、
 })
 test('旧版のPIN入力フォームは持たず、暗号化した接続でのみ読み書きする',()=>{
   const fs=require('node:fs'),path=require('node:path')
-  const html=fs.readFileSync(path.join(__dirname,'index.html'),'utf8')
-  assert.doesNotMatch(html,/pinCode|pairForm|確認コード/)
+  const picker=readPanel('components/機器選択/機器選択パネル')
+  assert.doesNotMatch(picker,/pinCode|pairForm|確認コード/)
   const ino=fs.readFileSync(path.join(__dirname,'../firmware/esp32dsp/esp32dsp.ino'),'utf8')
   assert.doesNotMatch(ino,/onPassKeyDisplay|pinCode|isAuthenticated|_AUTHEN/)
   for(const token of ['setSecurityAuth(true,false,true)','BLE_HS_IO_NO_INPUT_OUTPUT','info.isEncrypted()','WRITE_ENC','READ_ENC']){
@@ -140,7 +142,7 @@ test('Bluetoothの選択候補は本体の機器名と完全に一致するも�
   assert.ok(fs.existsSync(desktop.guide))
   const html=fs.readFileSync(path.join(__dirname,'index.html'),'utf8')
   assert.equal(html.match(/<title>(.*?)<\/title>/)[1],desktop.title)
-  assert.equal(html.match(/<strong>(.*?)<\/strong>/)[1].replace(/<\/?b>/g,''),desktop.title)
+  assert.equal(readPanel('components/ウィンドウ/タイトルバー').match(/<strong>(.*?)<\/strong>/)[1].replace(/<\/?b>/g,''),desktop.title)
   const ino=fs.readFileSync(path.join(__dirname,'../firmware/esp32dsp/esp32dsp.ino'),'utf8')
   assert.ok(ino.includes('DEVICE_NAME[]="'+name+'"'))
   assert.ok(ino.includes('#include <esp32-hal-alloc-ble-mem.h>'))
@@ -249,34 +251,20 @@ test('表示保存・復元 IPC は製品のメイン画面だけに許可',()=>
 
 test('表示リモコンの接続・復元・自動送信とログ操作',async t=>{
   const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path')
-  const renderer=['../../../protocol/robo_logs.js','../../../desktop/log-panel.js','../../../desktop/reconnect.js','remote.js']
-    .map(name=>fs.readFileSync(path.join(__dirname,name),'utf8')).join('\n')
+  const reconnect=fs.readFileSync(path.join(__dirname,'../../../desktop/reconnect.js'),'utf8')
   const fontData=await require('./fonts.cjs').load()
   const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVQIHWP4DwABBAEAIKgedQAAAABJRU5ErkJggg=='
   const flush=()=>new Promise(resolve=>setImmediate(resolve))
   function boot(saved){
-    const control=(props={})=>Object.assign(new EventTarget(),{dataset:{},children:[],
-      showModal(){this.open=true},close(){this.open=false;this.dispatchEvent(new Event('close'))},
-      append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items},...props})
-    const landscape=control({value:'landscape',checked:true}),portrait=control({value:'portrait',checked:false})
-    const input=[landscape,portrait], fields=new Map(),canvases=[],bands=[]
+    const bands=[]
+    const dialog={open:false, showModal(){this.open=true},close(){this.open=false}}
     function canvas(){
-      return control({getContext(){return {putImageData(data,...region){if(region.length===6)bands.push(region.slice(2))},fillRect(){},fillText(){},
+      return { getContext(){return {putImageData(data,...region){if(region.length===6)bands.push(region.slice(2))},fillRect(){},fillText(){},
         drawImage(){},measureText(text){return {width:text.length*8}},
-        getImageData(_x,_y,w,h){return {data:new Uint8ClampedArray(w*h*4)}}}},toDataURL:()=>`data:image/png;base64,${png}`})
+        getImageData(_x,_y,w,h){return {data:new Uint8ClampedArray(w*h*4)}}}},toDataURL:()=>'data:image/png;base64,'+png}
     }
-    const field=id=>{
-      if(!fields.has(id))fields.set(id,['sent','preview'].includes(id)?canvas():control())
-      return fields.get(id)
-    }
-    Object.assign(field('message'),{value:'Hello World!'})
-    Object.assign(field('background'),{value:'#000000'})
-    Object.assign(field('foreground'),{value:'#ffffff'})
-    const font=field('font-size');Object.defineProperty(font,'valueAsNumber',{get(){return Number(font.value)}})
-    font.value='28';field('sent').hidden=true
-    const document=Object.assign(new EventTarget(),{fonts:new Set(),hidden:false,getElementById:field,querySelector:()=>input.find(item=>item.checked),
-      querySelectorAll:selector=>selector.includes('data-window')?[]:input,
-      createElement:()=>{const item=canvas();canvases.push(item);return item}})
+    const preview=canvas(),sent=canvas()
+    const document=Object.assign(new EventTarget(),{fonts:new Set(),hidden:false,createElement:canvas})
     const writes=[],saves=[],records=[]
     const options={wait:null,fail:false,picks:0,connects:0,versions:0,pairingEnded:0}
     const gatt={connected:false,async connect(){
@@ -319,28 +307,39 @@ test('表示リモコンの接続・復元・自動送信とログ操作',async 
       selected.dispatchEvent(new Event('gattserverdisconnected'))
     }
     api.ログ保存=async rows=>{options.savedLog=rows;return 'saved'}
-    vm.runInNewContext(renderer,{document,window,navigator:{bluetooth:{}},performance:{now:()=>now},
-      FontFace:class{async load(){return this}},esp32dsp_text:require('./text.js'),
-      setupRoboPicker:()=>async(_,request)=>{
+    const host={ document,window,navigator:{bluetooth:{}},performance:{now:()=>now},
+      setTimeout(fn,ms){const id=++seq;timers.set(id,{at:now+ms,fn});return id},
+      clearTimeout:id=>timers.delete(id),
+      ImageData:class{constructor(data,w,h){Object.assign(this,{data,w,h})}},
+      createImageBitmap:async()=>({width:16,height:16,close(){}}),
+      FontFace:class{async load(){return this}},
+    }
+    vm.runInNewContext(reconnect,host)
+    const 画面=初期状態()
+    const 操作=表示操作を作成(画面,{
+      esp32dsp_text:require('./text.js'), RoboLogs:require('../../../protocol/robo_logs.js'),
+      preview:()=>preview,sentCanvas:()=>sent,選択中:()=>dialog.open,
+      chooseDevice:async(_,request)=>{
         options.search=structuredClone(request)
         options.picks++
         return selected
-      },esp32dsp_protocol:{...p,send:async request=>{
+      },protocol:{...p,send:async request=>{
         writes.push(request.mode)
         options.progress?.(request.progress)
         if(options.wait)await options.wait
         if(options.denied)throw new DOMException('permission denied','NetworkError')
         if(options.fail)throw Error('fixture')
-      }}, ImageData:class{constructor(data,w,h){Object.assign(this,{data,w,h})}},
-      setTimeout(fn,ms){const id=++seq;timers.set(id,{at:now+ms,fn});return id},
-      clearTimeout:id=>timers.delete(id),AbortController,DOMException,Blob,atob,btoa,TextEncoder,TextDecoder,
-      createImageBitmap:async()=>({width:16,height:16,close(){}})})
-    return {field,landscape,portrait,writes,saves,options,bands,selected,gatt,advance,drop,document,window,records,api,
+      }},
+    },host)
+    操作.開始()
+    const ログを開く=()=>操作.ログ.開く({isTrusted:true},dialog)
+    const ログを閉じる=()=>{dialog.close();操作.ログ.閉じる()}
+    return {画面,操作,sent,ログを開く,ログを閉じる,writes,saves,options,bands,selected,gatt,advance,drop,document,window,records,api,
       delayCallbacks:ms=>{now+=ms}}
   }
   await t.test('Windows は選択済みの本体だけを先に登録し、復旧時は承認を繰り返さない',async()=>{
     for(const result of ['paired','registered']){
-      const {api,field,options,writes,advance,drop,records}=boot(null)
+      const {api,画面,操作,options,writes,advance,drop,records}=boot(null)
       await flush()
       let accept,calls=0
       api.本体登録=(...args)=>{
@@ -348,9 +347,9 @@ test('表示リモコンの接続・復元・自動送信とログ操作',async 
         calls++
         return new Promise(resolve=>{accept=resolve})
       }
-      const task=field('connect').onclick()
+      const task=操作.接続切替()
       await flush()
-      assert.match(field('detail').textContent,/登録を確認/)
+      assert.match(画面.案内,/登録を確認/)
       assert.equal(options.connects,0)
       assert.equal(options.versions,0)
       assert.deepEqual(writes,[])
@@ -370,7 +369,7 @@ test('表示リモコンの接続・復元・自動送信とログ操作',async 
   })
   await t.test('Windows の登録失敗・拒否・中止・時間切れのあとは接続も表示もせず、遅い成功を無視する',async()=>{
     for(const result of ['mismatch','unavailable','failed','cancelled','timeout','unknown','busy','denied','rejected','authentication','other','abort','late','reject']){
-      const {api,field,options,writes,records,advance}=boot(null)
+      const {api,画面,操作,options,writes,records,advance}=boot(null)
       await flush()
       let finish
       api.本体登録=async()=>{
@@ -378,16 +377,16 @@ test('表示リモコンの接続・復元・自動送信とログ操作',async 
         if(result==='late'||result==='abort')return new Promise(resolve=>{finish=resolve})
         return result
       }
-      const task=field('connect').onclick()
+      const task=操作.接続切替()
       await flush()
-      if(result==='abort')field('connect').onclick()
+      if(result==='abort')操作.接続切替()
       await advance(90000)
       finish?.('registered')
       await task;await flush()
       assert.equal(options.pairingEnded,1)
       assert.equal(options.picks,1)
       assert.equal(options.connects,0)
-      assert.equal(field('status').textContent,'未接続')
+      assert.equal(画面.接続状態,'未接続')
       assert.deepEqual(writes,[])
       assert.equal(records.some(([s])=>s==='retry'),false)
       if(result!=='abort'){
@@ -397,7 +396,7 @@ test('表示リモコンの接続・復元・自動送信とログ操作',async 
     }
   })
   await t.test('機器選択は1回。探索中の切断と遅れた失敗は重複させず、初回表示も1回',async()=>{
-    const {field,options,writes,advance,drop,records}=boot(null)
+    const {画面,操作,options,writes,advance,drop,records}=boot(null)
     await flush()
     options.discover=async()=>{
       if(options.connects===1){
@@ -406,12 +405,12 @@ test('表示リモコンの接続・復元・自動送信とログ操作',async 
       }
       if(options.connects===2)throw new DOMException('GATT disconnected','InvalidStateError')
     }
-    await field('connect').onclick()
-    assert.match(field('detail').textContent,/4秒後.*1\/3/)
-    assert.equal(field('connect').textContent,'中止')
-    assert.equal(field('send').disabled,true)
+    await 操作.接続切替()
+    assert.match(画面.案内,/4秒後.*1\/3/)
+    assert.equal(画面.接続ボタン,'中止')
+    assert.equal(画面.送信不可,true)
     await advance(3999);assert.equal(options.connects,1)
-    await advance(1);assert.match(field('detail').textContent,/8秒後.*2\/3/)
+    await advance(1);assert.match(画面.案内,/8秒後.*2\/3/)
     await advance(7999);assert.equal(options.connects,2)
     await advance(1);assert.equal(options.connects,3)
     assert.equal(options.picks,1)
@@ -419,15 +418,15 @@ test('表示リモコンの接続・復元・自動送信とログ操作',async 
     assert.deepEqual(writes,[6])
     assert.deepEqual(records.filter(([stage])=>stage==='retry'),[['retry','4'],['retry','8']])
     drop()
-    assert.equal(field('status').textContent,'再接続待ち')
+    assert.equal(画面.接続状態,'再接続待ち')
     await advance(16000)
     assert.equal(options.versions,2)
-    assert.equal(field('status').textContent,'接続中')
+    assert.equal(画面.接続状態,'接続中')
     assert.deepEqual(writes,[6])
   })
   await t.test('探索は4、8、16秒の3回で終了。認証拒否・特性欠落・版不一致・状態読取失敗では繰り返さない',async()=>{
     for(const [name,count] of [['NetworkError',4],['SecurityError',1],['NotFoundError',1],['read',1],['auth',1],['version',1]]){
-      const {field,gatt,options,writes,advance,records}=boot(null)
+      const {画面,操作,gatt,options,writes,advance,records}=boot(null)
       await flush()
       if(name==='read')options.verify=async()=>{throw new DOMException('read','NetworkError')}
       else if(name==='version')options.version=p.VERSION+1
@@ -435,32 +434,32 @@ test('表示リモコンの接続・復元・自動送信とログ操作',async 
         if(name==='auth')throw new DOMException('authentication failed','NetworkError')
         throw new DOMException('failed',name)
       }
-      await field('connect').onclick()
+      await 操作.接続切替()
       await advance(90000)
       assert.equal(options.connects,count,name)
       assert.equal(options.picks,1)
       assert.equal(options.pairingEnded,1)
       assert.equal(gatt.connected,false)
       assert.deepEqual(writes,[])
-      assert.equal(field('status').textContent,'未接続')
-      if(name==='NotFoundError')assert.match(field('detail').textContent,/表示機能/)
+      assert.equal(画面.接続状態,'未接続')
+      if(name==='NotFoundError')assert.match(画面.案内,/表示機能/)
       if(name==='NetworkError'){
         assert.deepEqual(records.filter(([s])=>s==='retry').map(([,v])=>v),['4','8','16'])
-        assert.match(field('detail').textContent,/自動復旧を終了/)
-        await field('connect').onclick()
-        assert.match(field('detail').textContent,/4秒後.*1\/3/)
+        assert.match(画面.案内,/自動復旧を終了/)
+        await 操作.接続切替()
+        assert.match(画面.案内,/4秒後.*1\/3/)
       }
     }
   })
   await t.test('待機中は終了・手動中止・Esc・画面非表示・機器変更のいずれでも復旧を打ち切る',async()=>{
     for(const action of ['close','click','escape','hidden','different','unidentified']){
-      const {field,selected,options,writes,advance,drop,document,window}=boot(null)
+      const {画面,操作,selected,options,writes,advance,drop,document,window}=boot(null)
       await flush()
       if(action==='unidentified')selected.id=''
-      await field('connect').onclick()
+      await 操作.接続切替()
       drop()
       if(action==='close')options.close()
-      if(action==='click')field('connect').onclick()
+      if(action==='click')操作.接続切替()
       if(action==='escape')window.dispatchEvent(Object.assign(new Event('keydown'),{code:'Escape'}))
       if(action==='hidden'){
         document.hidden=true
@@ -472,19 +471,19 @@ test('表示リモコンの接続・復元・自動送信とログ操作',async 
       assert.equal(options.connects,1,action)
       assert.equal(options.picks,1)
       assert.deepEqual(writes,[6])
-      assert.equal(field('status').textContent,'未接続')
+      assert.equal(画面.接続状態,'未接続')
     }
   })
   await t.test('時間切れ後に遅れたGATT成功が、同じ機器への再接続を切断しない',async()=>{
-    const {field,gatt,options,writes,advance}=boot(null)
+    const {画面,操作,gatt,options,writes,advance}=boot(null)
     await flush()
     let late
     options.connect=()=>new Promise(resolve=>{late=resolve})
-    const first=field('connect').onclick()
+    const first=操作.接続切替()
     await flush()
     await advance(45000)
     await first
-    assert.match(field('detail').textContent,/時間切れ.*4秒後/)
+    assert.match(画面.案内,/時間切れ.*4秒後/)
     assert.deepEqual(writes,[])
     options.connect=null
     await advance(4000)
@@ -493,89 +492,89 @@ test('表示リモコンの接続・復元・自動送信とログ操作',async 
     assert.equal(gatt.connected,true)
     assert.deepEqual(writes,[6])
     assert.equal(options.versions,1)
-    assert.equal(field('connect').textContent,'接続を切る')
+    assert.equal(画面.接続ボタン,'接続を切る')
   })
   await t.test('タイマーより先に45秒後の完了が届いても、表示を送信しない',async()=>{
-    const {field,options,writes,advance,delayCallbacks}=boot(null)
+    const {画面,操作,options,writes,advance,delayCallbacks}=boot(null)
     await flush()
     let clocks=0
     options.log={writeValueWithResponse:async()=>{clocks++},readValue:assert.fail}
     options.verify=()=>delayCallbacks(45000)
-    await field('connect').onclick()
+    await 操作.接続切替()
     assert.deepEqual(writes,[])
     assert.equal(clocks,0)
-    assert.match(field('detail').textContent,/時間切れ/)
+    assert.match(画面.案内,/時間切れ/)
     await advance(90000)
     assert.equal(options.connects,1)
   })
   await t.test('表示送信とログの日時同期に対する権限拒否で自動再接続しない',async()=>{
     for(const op of ['send','clock']){
-      const {field,options,advance,writes,records}=boot(null)
+      const {画面,操作,options,advance,writes,records}=boot(null)
       await flush()
       if(op==='send')options.denied=true
       else options.log={
         async writeValueWithResponse(){throw new DOMException('authentication required','NetworkError')},
         readValue:assert.fail
       }
-      await field('connect').onclick()
+      await 操作.接続切替()
       await advance(60000)
       assert.equal(options.connects,1)
       assert.equal(writes.length,op==='send'?1:0)
-      assert.equal(field('status').textContent,'未接続')
+      assert.equal(画面.接続状態,'未接続')
       assert.equal(records.some(([s])=>s==='retry'),false)
     }
   })
   await t.test('確認済み接続が15秒続いた後だけ、再試行の間隔を4秒に戻す',async()=>{
-    const {field,options,advance,drop,writes,records}=boot(null)
+    const {画面,操作,options,advance,drop,writes,records}=boot(null)
     await flush()
-    await field('connect').onclick()
+    await 操作.接続切替()
     drop();await advance(4000)
     await advance(14999);drop()
-    assert.match(field('detail').textContent,/8秒後.*2\/3/)
+    assert.match(画面.案内,/8秒後.*2\/3/)
     await advance(8000);await advance(15000);drop()
-    assert.match(field('detail').textContent,/4秒後.*1\/3/)
+    assert.match(画面.案内,/4秒後.*1\/3/)
     await advance(4000)
     assert.deepEqual(records.filter(([s])=>s==='retry').map(([,v])=>v),['4','8','4'])
-    await field('connect').onclick();await advance(60000)
+    await 操作.接続切替();await advance(60000)
     assert.equal(options.connects,4)
     assert.equal(options.versions,4)
     assert.equal(options.picks,1)
     assert.deepEqual(writes,[6])
-    assert.equal(field('status').textContent,'未接続')
+    assert.equal(画面.接続状態,'未接続')
   })
   await t.test('転送が途切れたら旧データと編集中の画面を自動送信せず、古い完了も無視する',async()=>{
-    const {field,writes,saves,options,advance,drop}=boot(null)
+    const {画面,操作,writes,saves,options,advance,drop}=boot(null)
     await flush()
-    await field('connect').onclick()
+    await 操作.接続切替()
     let complete,progress
     options.wait=new Promise(resolve=>{complete=resolve})
     options.progress=fn=>{progress=fn}
-    const first=field('send').onclick()
+    const first=操作.送信()
     await flush()
-    assert.equal(field('status').textContent,'送信中')
+    assert.equal(画面.接続状態,'送信中')
     drop()
     await first
     options.wait=null;options.progress=null
-    field('message').value='未送信'
-    field('font-size').dispatchEvent(new Event('change'))
+    画面.編集.テキスト='未送信'
+    操作.入力.文字サイズを確定()
     await advance(4000)
     assert.equal(options.versions,2)
     assert.equal(options.pairingEnded,1)
-    assert.equal(field('sent-size').textContent,'表示未確認')
-    assert.equal(field('progress').hidden,true)
+    assert.equal(画面.表示寸法,'表示未確認')
+    assert.equal(画面.進捗,null)
     assert.deepEqual(writes,[6,6])
     assert.deepEqual(saves,[])
-    await field('send').onclick()
-    const after=field('sent-size').textContent
+    await 操作.送信()
+    const after=画面.表示寸法
     assert.equal(saves.length,1)
     assert.equal(saves[0].scene.text,'未送信')
     complete();progress(250,28802,2);await flush()
-    assert.equal(field('sent-size').textContent,after)
+    assert.equal(画面.表示寸法,after)
     assert.equal(saves.length,1)
     assert.equal(writes.length,3)
   })
   await t.test('ログの表示中と読取中に切断。承認済みの新しい接続でだけ再取得する',async()=>{
-    const {field,writes,options,advance,drop}=boot(null)
+    const {画面,操作,ログを開く,writes,options,advance,drop}=boot(null)
     await flush()
     let clocks=0,pages=0,late
     const rows=()=>new TextEncoder().encode(JSON.stringify({page:1,next:null,entries:[
@@ -584,94 +583,91 @@ test('表示リモコンの接続・復元・自動送信とログ操作',async 
       async writeValueWithResponse(data){if(data.length===20)clocks++;else pages++},
       async readValue(){if(pages===2)return new Promise(resolve=>{late=resolve});return rows()}
     }
-    await field('connect').onclick()
-    await field('log-open').onclick({isTrusted:true})
-    assert.equal(field('log-rows').children.length,1)
+    await 操作.接続切替()
+    await ログを開く()
+    assert.equal(画面.ログ.行.length,1)
     drop()
-    assert.equal(field('log-reload').disabled,true)
+    assert.equal(画面.ログ.再取得不可,true)
     await advance(4000)
-    assert.match(field('log-info').textContent,/再接続.*前の接続/)
-    assert.equal(field('log-reload').disabled,false)
+    assert.match(画面.ログ.案内,/再接続.*前の接続/)
+    assert.equal(画面.ログ.再取得不可,false)
     assert.equal(clocks,2);assert.equal(pages,1)
-    const pending=field('log-reload').onclick()
+    const pending=操作.ログ.取得()
     await flush()
     drop()
     await pending
     await advance(8000)
     assert.equal(clocks,3);assert.equal(pages,2)
-    assert.match(field('log-info').textContent,/再接続.*現在のログ/)
-    await field('log-reload').onclick()
-    const loaded=field('log-info').textContent
+    assert.match(画面.ログ.案内,/再接続.*現在のログ/)
+    await 操作.ログ.取得()
+    const loaded=画面.ログ.案内
     assert.equal(pages,3)
     late(rows());await flush()
     assert.match(loaded,/1 件/)
-    assert.equal(field('log-info').textContent,loaded)
-    assert.equal(field('status').textContent,'接続中')
+    assert.equal(画面.ログ.案内,loaded)
+    assert.equal(画面.接続状態,'接続中')
     assert.deepEqual(writes,[6])
   })
   await t.test('接続準備中の認証取り消しと状態照合中の切断では自動復帰しない',async()=>{
     for(const how of ['version','update','cancel']){
-      const {field,options,writes,advance,drop}=boot(null)
+      const {画面,操作,options,writes,advance,drop}=boot(null)
       await flush()
       let resume
       options.verify=()=>new Promise(resolve=>{resume=resolve})
-      const task=field('connect').onclick()
+      const task=操作.接続切替()
       await flush()
       if(how==='version')drop()
       if(how==='update')options.update()
-      if(how==='cancel')field('connect').onclick()
+      if(how==='cancel')操作.接続切替()
       await task
       resume();await flush()
       await advance(90000)
       assert.equal(options.connects,1,how)
       assert.equal(options.pairingEnded,1)
       assert.deepEqual(writes,[])
-      assert.equal(field('status').textContent,'未接続')
-      if(how==='update')assert.match(field('detail').textContent,/更新が必要/)
+      assert.equal(画面.接続状態,'未接続')
+      if(how==='update')assert.match(画面.案内,/更新が必要/)
     }
   })
   // 縦表示の手動送信後も、再起動時は内容を復元して横表示でプレビュー・自動送信する。
   const app=boot(null)
   await flush()
-  assert.equal(app.field('connect').disabled,false)
-  assert.equal(app.landscape.checked,true)
-  assert.equal(app.field('log-open').disabled,true)
+  assert.equal(app.画面.接続不可,false)
+  assert.equal(app.画面.編集.向き,'landscape')
+  assert.equal(app.画面.ログ不可,true)
   let logReads=0
   app.options.log={
     async writeValueWithResponse(data){assert.ok(data.length===20 || data.length===1 && data[0]===1)},
     async readValue(){return new TextEncoder().encode(JSON.stringify({page:1,next:null,entries:[
       {時刻:++logReads,レベル:'INFO',機器名:'本体',イベント:'接続初期化'}]}))}
   }
-  assert.equal(app.field('draft-size').textContent,'横 · 320 × 240')
-  await app.field('connect').onclick()
+  assert.equal(app.画面.入力寸法,'横 · 320 × 240')
+  await app.操作.接続切替()
   assert.deepEqual(app.options.search,{filters:[{services:[p.SERVICE]}]})
   assert.deepEqual(app.writes,[6]);assert.deepEqual(app.saves,[])
-  assert.equal(app.field('status').textContent,'接続中')
-  const click=id=>app.field(id).onclick({isTrusted:true})
-  const load=click('log-open')
-  assert.equal(app.field('send').disabled,true)
-  assert.equal(app.field('status').textContent,'ログ取得中')
-  await click('send')
+  assert.equal(app.画面.接続状態,'接続中')
+  const load=app.ログを開く()
+  assert.equal(app.画面.送信不可,true)
+  assert.equal(app.画面.接続状態,'ログ取得中')
+  await app.操作.送信()
   await load
-  assert.equal(app.field('log-rows').children.length,1)
-  await click('log-reload');await click('log-save')
+  assert.equal(app.画面.ログ.行.length,1)
+  await app.操作.ログ.取得();await app.操作.ログ.保存({isTrusted:true})
   assert.equal(app.options.savedLog[0].時刻,2)
   assert.deepEqual(app.writes,[6])
-  await click('log-close')
-  assert.equal(app.field('send').disabled,false)
-  assert.match(app.field('sent-size').textContent,/320 × 240/)
-  app.field('image').files=[{type:'image/png',name:'色.png',size:100}]
-  app.field('image').onchange();await flush()
-  app.landscape.checked=false;app.portrait.checked=true
-  // Remote normally rebuilds on DOM input; firing font change takes the same path.
-  app.field('message').value='保存する文'
-  app.field('font-size').value='42'
-  // Loading a replacement image triggers an update after the same input values.
-  app.field('image').onchange();await flush()
+  app.ログを閉じる()
+  assert.equal(app.画面.送信不可,false)
+  assert.match(app.画面.表示寸法,/320 × 240/)
+  const file={type:'image/png',name:'色.png',size:100}
+  await app.操作.入力.背景選択(file)
+  app.画面.編集.向き='portrait'
+  app.画面.編集.テキスト='保存する文'
+  app.画面.編集.文字サイズ=42
+  await app.操作.入力.背景選択(file)
   let resolve
   app.options.wait=new Promise(r=>{resolve=r})
-  const send=app.field('send').onclick()
-  app.field('message').value='まだ送ってない文'
+  const send=app.操作.送信()
+  app.画面.編集.テキスト='まだ送ってない文'
   resolve();await send
   assert.equal(app.saves[0].scene.text,'保存する文')
   assert.equal(app.saves[0].scene.image,png)
@@ -680,71 +676,73 @@ test('表示リモコンの接続・復元・自動送信とログ操作',async 
   assert.equal(app.saves[0].frame.mode,3)
   app.options.fail=true
   // 送信中は右枠の受信済みの行だけが変わり、照合エラー時に直前の縦表示へ戻る。
-  app.landscape.checked=true;app.portrait.checked=false
-  app.field('image').onchange();await flush()
+  app.画面.編集.向き='landscape'
+  await app.操作.入力.背景選択(file)
   app.options.progress=progress=>{
     progress(125,28802,0)
-    assert.equal(app.field('sent').width,240)
+    assert.equal(app.sent.width,240)
     progress(250,28802,2);progress(375,28802,2);progress(500,28802,4)
     assert.deepEqual(app.bands,[[0,0,320,2],[0,2,320,2]])
-    assert.equal(app.field('sent').width,320)
-    assert.match(app.field('sent-size').textContent,/転送中/)
+    assert.equal(app.sent.width,320)
+    assert.match(app.画面.表示寸法,/転送中/)
   }
-  await app.field('send').onclick()
-  assert.match(app.field('detail').textContent,/fixture/)
-  assert.equal(app.field('sent-size').textContent,'縦 · 240 × 320')
-  assert.equal(app.field('sent').width,240)
+  await app.操作.送信()
+  assert.match(app.画面.案内,/fixture/)
+  assert.equal(app.画面.表示寸法,'縦 · 240 × 320')
+  assert.equal(app.sent.width,240)
   assert.equal(app.saves.length,1)
   const restarted=boot(app.saves[0])
   await flush()
-  assert.equal(restarted.field('message').value,'保存する文')
-  assert.equal(restarted.field('image-name').textContent,'色.png')
-  assert.equal(restarted.field('font-size').value,'42')
-  assert.equal(restarted.landscape.checked,true)
-  assert.equal(restarted.portrait.checked,false)
-  assert.equal(restarted.field('draft-size').textContent,'横 · 320 × 240')
-  assert.equal(restarted.field('sent').hidden,true)
+  assert.equal(restarted.画面.編集.テキスト,'保存する文')
+  assert.equal(restarted.画面.画像名,'色.png')
+  assert.equal(restarted.画面.編集.文字サイズ,42)
+  assert.equal(restarted.画面.編集.向き,'landscape')
+  assert.equal(restarted.画面.入力寸法,'横 · 320 × 240')
+  assert.equal(restarted.画面.表示済み,false)
   const firstFailed=boot(app.saves[0])
   await flush()
   firstFailed.options.progress=progress=>progress(250,28802,2)
   firstFailed.options.fail=true
-  await firstFailed.field('connect').onclick()
-  assert.equal(firstFailed.field('sent').hidden,true)
-  assert.equal(firstFailed.field('product-view').hidden,false)
-  assert.equal(firstFailed.field('sent-size').textContent,'未表示')
+  await firstFailed.操作.接続切替()
+  assert.equal(firstFailed.画面.表示済み,false)
+  assert.equal(firstFailed.画面.表示済み,false)
+  assert.equal(firstFailed.画面.表示寸法,'未表示')
   assert.deepEqual(firstFailed.saves,[])
-  await restarted.field('connect').onclick()
+  await restarted.操作.接続切替()
   assert.deepEqual(restarted.writes,[4])
-  assert.equal(restarted.field('status').textContent,'接続中')
-  await restarted.field('log-open').onclick({isTrusted:true})
-  assert.match(restarted.field('log-info').textContent,/再取得.*接続を切る.*プログラム転送/)
+  assert.equal(restarted.画面.接続状態,'接続中')
+  await restarted.ログを開く()
+  assert.match(restarted.画面.ログ.案内,/再取得.*接続を切る.*プログラム転送/)
   restarted.options.log=app.options.log
-  await restarted.field('log-reload').onclick()
-  assert.equal(restarted.field('status').textContent,'接続中')
-  assert.equal(restarted.field('log-rows').children.length,1)
-  await restarted.field('log-close').onclick()
+  await restarted.操作.ログ.取得()
+  assert.equal(restarted.画面.接続状態,'接続中')
+  assert.equal(restarted.画面.ログ.行.length,1)
+  await restarted.ログを閉じる()
   assert.deepEqual(restarted.writes,[4])
-  assert.equal(restarted.field('sent-size').textContent,'横 · 320 × 240')
+  assert.equal(restarted.画面.表示寸法,'横 · 320 × 240')
   assert.deepEqual(restarted.saves,[])
   assert.equal(app.saves[0].scene.orientation,'portrait')
-  assert.equal(restarted.field('product-view').hidden,true)
-  await restarted.field('connect').onclick()
-  assert.equal(restarted.field('product-view').hidden,false)
-  assert.equal(restarted.field('sent').hidden,true)
-  assert.equal(restarted.field('status').textContent,'未接続')
+  assert.equal(restarted.画面.表示済み,true)
+  await restarted.操作.接続切替()
+  assert.equal(restarted.画面.表示済み,false)
+  assert.equal(restarted.画面.表示済み,false)
+  assert.equal(restarted.画面.接続状態,'未接続')
 })
 
 test('入力プレビューと本体表示が上段、編集欄は下段、送信ボタンは案内と進捗の右端',()=>{
   const fs=require('node:fs'),path=require('node:path')
-  const html=fs.readFileSync(path.join(__dirname,'index.html'),'utf8')
-  const left=html.indexOf('id="preview"'),right=html.indexOf('id="sent"'),connect=html.indexOf('id="connect"')
-  const editor=html.indexOf('id="editor-controls"')
-  assert.ok(left>0&&left<right&&right<connect&&connect<editor)
-  assert.match(html.slice(right,editor),/id="connect"[\s\S]*?<\/section>/)
-  assert.match(html,/id="product-image".*?src="assets\/ideaspark-esp32-touch.svg"/)
-  assert.match(html,/<input[^>]*name="orientation"[^>]*value="landscape"[^>]*checked/)
-  assert.doesNotMatch(html,/<input[^>]*name="orientation"[^>]*value="portrait"[^>]*checked/)
-  const bar=html.match(/<div class="send-bar">([\s\S]*?)<\/div>/)
+  const root=readPanel('App').split('<template>')[1]
+  const order=['入力プレビュー','本体表示パネル','入力編集パネル','送信パネル','USB転送パネル']
+  const panels=order.map(name=>root.indexOf(':is="'+name+'"'))
+  assert.ok(panels.every((position,i)=>position>=0&&(!i||panels[i-1]<position)))
+  assert.match(readPanel('components/入力編集/入力プレビュー'),/id="preview"/)
+  const sent=readPanel('components/本体表示/本体表示パネル')
+  assert.match(sent,/id="sent"[\s\S]*?id="connect"/)
+  assert.match(sent,/id="product-image".*?src="assets\/ideaspark-esp32-touch.svg"/)
+  const editor=readPanel('components/入力編集/入力編集パネル')
+  for (const value of ['landscape','portrait']) assert.ok(editor.includes('value="'+value+'" v-model="編集.向き"'))
+  assert.equal(初期状態().編集.向き,'landscape')
+  const bar=readPanel('components/本体表示/送信パネル').match(/<div class="send-bar">([\s\S]*?)<\/div>/)
   assert.deepEqual([...bar[1].matchAll(/id="([^"]+)"/g)].map(match=>match[1]),['detail','progress','log-open','send'])
 })
 
@@ -753,13 +751,14 @@ test('PCのメーカー資料は付属カードのURL、横向きの待受はAiD
   const read=name=>fs.readFileSync(path.join(__dirname,name),'utf8')
   const url=read('../../0_hardware/Document.txt').trim().split(/\s+/).at(-1)
   assert.equal(url,'www.github.com/GJKJ/ESP3228LCD')
-  const html=read('index.html')
-  const product=html.match(/<div id="product-view">([\s\S]*?)<\/div>/)
+  const html=readPanel('components/本体表示/本体表示パネル')
+  const product=html.match(/<div id="product-view"[^>]*>([\s\S]*?)<\/div>/)
   assert.ok(html.indexOf('id="sent-title"')<product.index)
   assert.match(product[1],/id="product-image"[\s\S]*data-window="メーカー資料"/)
   const link=html.match(/<button[^>]+data-window="メーカー資料"[^>]*>([\s\S]*?)<\/button>/)
   assert.ok(link?.[1].includes(url))
-  assert.match(html,/<textarea[^>]+id="message"[^>]*>Hello World!<\/textarea>/)
+  assert.match(readPanel('components/入力編集/入力編集パネル'),/<textarea[^>]+id="message"[^>]+v-model="編集.テキスト"/)
+  assert.equal(初期状態().編集.テキスト,'Hello World!')
   const sketch=read('../firmware/esp32dsp/esp32dsp.ino')
   const idle=sketch.match(/static void idleScreen\([^)]*\)\s*\{([\s\S]*?)\n\}/)
   assert.ok(idle?.[1].includes('panel.orient(tft,true)'))

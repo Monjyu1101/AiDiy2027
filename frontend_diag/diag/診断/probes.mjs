@@ -15,6 +15,7 @@ import {applySecurityVersionWarning} from './セキュリティバージョン.m
 import {windowsAppRegistration, linuxGrokWebApp} from './デスクトップアプリ.mjs';
 import {resolveMuseInstallation} from '../../../scripts/muse-installation.mjs';
 export {resolveMuseInstallation};
+import {inspectMakeCode} from './makecode.mjs';
 import {inspectMuse} from './muse.mjs';
 
 const activeProbes = new Set();
@@ -24,7 +25,10 @@ export const TIMEOUT = 15000;
 export const OUTPUT_LIMIT = 16384;
 const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 export const CATALOG_PATH = fileURLToPath(new URL('./catalog.json', import.meta.url));
-export async function catalog() { return JSON.parse(await readFile(CATALOG_PATH, 'utf8')); }
+export async function catalog(platform = process.platform) {
+  const entries = JSON.parse(await readFile(CATALOG_PATH, 'utf8'));
+  return entries.filter(entry => !entry.hideOnUnsupportedPlatform || entry.platforms.includes(platform));
+}
 const versionPattern = /(?:^|[^\w.])v?(\d+\.\d+(?:\.\d+){0,3}(?:\.windows\.\d+)?(?:[-+][\w.-]+)?)(?![\w.])/;
 
 export function expandPath(value, env = process.env, home = os.homedir(), platform = process.platform) {
@@ -117,7 +121,7 @@ export async function resolveProgram(entry, options = {}) {
 
 // 管理対象は Windows の固定配置のみ。PATH の他の agy を検出・操作対象にしない。
 export function installProbeEntry(entry, platform = process.platform) {
-  if (entry.id === 'aidiy_codex') return {...entry, commands:[]};
+  if (entry.id === 'aidiy_codex' || entry.id === 'wsl') return {...entry, commands:[]};
   return entry.id === 'agy' && entry.managedStandardOnly === true && platform === 'win32'
     ? {...entry, commands:[], paths:{win32:['$LOCALAPPDATA/agy/bin/agy.exe']}} : entry;
 }
@@ -142,6 +146,10 @@ function logProbeFailure(id, reason, details = {}) {
 }
 
 export function runVersion(executable, args, directory, options = {}) {
+  return runProbeCommand(executable, args, directory, options);
+}
+
+function runProbeCommand(executable, args, directory, options, parseOutput) {
   if (shuttingDown) return Promise.resolve({状態:'ERR', 説明:'診断を終了しました。'});
   return new Promise(resolve => {
     let child, ended = false, bytes = 0, chunks = [], timer;
@@ -177,6 +185,7 @@ export function runVersion(executable, args, directory, options = {}) {
     child.on('exit', killGroup);
     child.on('close', (code, signal) => {
       if (ended) return;
+      if (parseOutput && code !== null) return finish(parseOutput(code, Buffer.concat(chunks)));
       if (code !== 0) return finish({状態:code === null ? 'ERR' : 'NG', 説明:`ファイルはありますが正常終了しませんでした (終了コード ${code}${safeCode(signal) ? ` / ${safeCode(signal)}` : ''})。`}, 'nonzero_exit', {exitCode:code, signal:safeCode(signal)});
       const match = Buffer.concat(chunks).toString('utf8').match(versionPattern);
       finish({状態:'OK', バージョン:match?.[1] || null,
@@ -200,6 +209,40 @@ export async function versionInvocation(entry, executable, options = {}) {
   return {executable, args:entry.version_args};
 }
 
+// wsl.exe は未導入の Windows にも存在する。Linux を起動せず、登録状況だけを確認する。
+// バージョン出力は UTF-16LE の場合がある。環境名・生の出力は画面、保存、ログに渡さない。
+function wslOutput(code, bytes) {
+  const text = bytes.toString(bytes.includes(0) ? 'utf16le' : 'utf8').replace(/^\uFEFF/, '').trim();
+  return {code, text};
+}
+
+export async function inspectWsl(query) {
+  const version = await query(['--version']);
+  if (version.状態 === 'ERR') return version;
+  const number = version.code === 0
+    ? version.text.match(/^WSL(?:\s+[^:：\r\n]+)?[:：]\s*(\d+\.\d+\.\d+(?:\.\d+)?)/im)?.[1] ?? null
+    : null;
+  // 従来の Windows 同梱版は --version に対応しない。登録一覧が取れれば導入済み。
+  const list = await query(['--list', '--verbose']);
+  const result = {バージョン:number};
+  if (list.状態 === 'ERR') return {...result, ...list};
+  const rows = list.code === 0 ? [...list.text.matchAll(/^[ \t]*(\*)?[ \t]*\S.*?[ \t]+\S.*?[ \t]+([12])[ \t]*\r?$/gm)] : [];
+  if (rows.length) {
+    const v2 = rows.filter(row => row[2] === '2').length;
+    const selected = rows.find(row => row[1])?.[2];
+    const summary = 'Linux ディストリビューション ' + rows.length + ' 件（WSL 2 が ' + v2 + ' 件、WSL 1 が ' + (rows.length - v2) + ' 件）。';
+    return {...result, 状態:'OK', 説明:summary + (selected ? '既定は WSL ' + selected + ' です。' : '')};
+  }
+  if ((number && list.code === 0 && !list.text) ||
+      /WSL_E_(?:DEFAULT_)?DISTRO_NOT_FOUND|no installed distributions|ディストリビューションがインストールされていません|インストールされているディストリビューションはありません/i.test(list.text)) {
+    return {...result, 状態:'注意', 説明:'WSL は導入済みですが、Linux ディストリビューションが登録されていません。'};
+  }
+  if (!number && /WSL_E_WSL_OPTIONAL_COMPONENT_REQUIRED|subsystem for linux (?:is not|has not been) installed|(?:WSL|サブシステム).{0,16}インストールされていません/i.test(list.text)) {
+    return {...result, 状態:'未検出', 説明:'wsl.exe はありますが、WSL は未導入または無効です。'};
+  }
+  return {...result, 状態:'ERR', 説明:(number ? 'WSL 本体は導入済みです。' : '') + 'Linux ディストリビューションの登録状況を確認できませんでした。'};
+}
+
 // F文書印刷（core_filing/devices.py）と同じ順序で、実行せず配置だけ確認する。
 async function probeSumatra(entry, options, result) {
   const env = options.env || process.env;
@@ -220,6 +263,7 @@ async function probeSumatra(entry, options, result) {
 export async function probe(entry, options = {}) {
   const result = {id:entry.id, 状態:'未検出', パス:null, バージョン:null, 説明:'PATH / 標準配置先に見つかりません。', 確認日時:new Date().toISOString()};
   if (entry.platforms?.length && !entry.platforms.includes(options.platform || process.platform)) return {...result,状態:'未確認',説明:'対象外: この OS では使用しないため確認していません。'};
+  if (entry.id === 'makecode') return {...result, ...await inspectMakeCode(options.repoRoot || REPO_ROOT)};
   if (entry.id === 'sumatra-pdf') return probeSumatra(entry, options, result);
   if (entry.id === 'agy-exe') {
     try {
@@ -270,6 +314,12 @@ export async function probe(entry, options = {}) {
   let directory;
   try {
     directory = await mkdtemp(path.join(os.tmpdir(), 'aidiy-diag-'));
+    if (entry.id === 'wsl') {
+      const deadline = Date.now() + (options.timeout ?? TIMEOUT);
+      const checked = await inspectWsl(args => runProbeCommand(executable, args, directory,
+        {probeId:entry.id, timeout:Math.max(1, deadline - Date.now())}, wslOutput));
+      return {...result, ...checked};
+    }
     const checked = {...result, ...await runVersion(invocation.executable, invocation.args, directory, {...options, probeId:entry.id})};
     if (checked.状態 === 'OK' && checked.バージョン && entry.minimumVersion) {
       const found = checked.バージョン.split(/[.-]/).slice(0,3).map(Number);

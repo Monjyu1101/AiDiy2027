@@ -1,0 +1,57 @@
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#eff6ff;--dim:#a3b4ca;--cyan:#57dfd0;--border:#2e4055;--panel:#172230}
+[hidden]{display:none!important}
+body{margin:0;background:#0d141f;color:var(--ink);font:15px "Yu Gothic UI",Meiryo,sans-serif;user-select:none;height:100vh;display:grid;grid-template-rows:31px 1fr auto}
+svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+header,.row,h1,h2,button,.speed,form,footer,.state{display:flex;align-items:center;gap:9px}
+button,input{border-radius:9px;border:1px solid var(--border);font:inherit;color:inherit;background:#213044;padding:10px 16px}
+button{justify-content:center;font-weight:600;cursor:pointer;touch-action:none}
+button:hover:enabled{background:#31445b}
+button:disabled{cursor:default;color:#93a4ba;background:#1b2839}
+button:focus-visible,input:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+main{padding:22px 24px 16px;display:grid;grid-template-columns:1fr clamp(320px,32vw,424px);gap:20px;min-height:0;animation:open .16s ease-out}
+@keyframes open{from{transform:scale(.985)}to{transform:scale(1)}}
+section{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:20px;min-height:0;min-width:0;display:grid;gap:18px}
+.row,.speed{justify-content:space-between}
+h1,h2{font-size:18px;margin:0}
+.state{color:var(--dim);font-size:13px;gap:7px}
+.state:before{content:"";background:#75879f;width:8px;height:8px;border-radius:50%}
+.live{color:var(--cyan)}
+.live:before{background:var(--cyan)}
+p{color:var(--dim);font-size:14px;line-height:1.9}
+input{min-width:0;flex:1;background:#101926;font:16px Consolas,monospace;height:44px}
+form{color:var(--dim);font-size:14px;gap:12px}
+form button{color:var(--ink);height:44px}
+.primary{background:var(--cyan);border-color:transparent;color:#082a2c;height:47px;font-size:16px}
+.primary:hover:enabled{background:#8df1e3}
+.primary.active{background:#243649;color:var(--ink);border-color:var(--border)}
+kbd{font:13px Consolas,monospace;border:1px solid #47586c;background:#222f42;padding:2px 5px;border-radius:4px;color:var(--ink)}
+dialog{background:var(--panel);border:1px solid #485c72;color:var(--ink);border-radius:15px;padding:26px;max-width:480px}
+dialog::backdrop{background:#0008}
+@media(max-width:960px),(max-height:710px){
+ main{padding:12px;gap:12px}section{padding:14px;gap:12px}
+ .primary{height:40px}
+}
+
+.piecar .controller h2,.piecar .sources button{white-space:nowrap}
+.piecar.direct .check-control{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;cursor:pointer;line-height:1.4}
+.piecar.direct .check-control input{width:16px;height:16px;padding:0;margin:0;flex:none;cursor:inherit;accent-color:var(--cyan)}
+.piecar.direct .check-control:has(:checked){color:var(--cyan);font-weight:600}
+.piecar.direct .check-control:has(:disabled){color:var(--dim);cursor:default}
+.piecar.direct main{
+  grid-template-areas:"view controls" "pilot text";
+  grid-template-columns:minmax(0,1fr) clamp(320px,37vw,540px);
+  grid-template-rows:minmax(0,1fr) auto;
+  gap:clamp(12px,1.3vw,18px)
+}
+@media(max-width:960px),(max-height:710px){
+  .piecar.direct main{gap:12px}
+}
+@media(max-width:960px){
+  .piecar.direct .check-control{gap:4px}
+}
+.piecar.direct main>section>.row{height:26px;min-width:0}
+@media(max-width:1000px),(max-height:710px){
+  .piecar.direct main>section>.row{height:23px}
+}
+.piecar #status::before,.piecar .camera-state::before{flex:none}

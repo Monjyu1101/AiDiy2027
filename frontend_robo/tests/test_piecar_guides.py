@@ -60,6 +60,9 @@ class PieCarGuides(unittest.TestCase):
     def test_remote_assets(self):
         remote = HOME.parent / "aidiy_piecar/remote/index.html"
         links = Guide(remote).links
+        for component in (remote.parent / "components").rglob("*.vue"):
+            links.extend(Guide(component).links)
+        self.assertIn(("img", "../../assets/piecar-product.svg"), links)
         for tag, link in links:
             if tag not in {"link", "script", "img"}:
                 continue

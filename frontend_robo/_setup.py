@@ -7,14 +7,13 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-import venv
 
 sys.dont_write_bytecode = True
 from _robo_electron import check_closed, node_tools, prepare, setup_reuse
 import _robo_launcher as launcher
 from _robo_messages import ROBO_TITLE, USB_PROGRAM_INFO, error, header, info, ok, warn
 from esp32dsp.tools import setup as setup_esp32dsp
-from _robo_targets import 対象引数, 対象確認, ビルド確認, 選択処理, setup_piecar
+from _robo_targets import 対象引数, 対象確認, ビルド確認, 選択処理, prepare_python, setup_piecar
 製品 = Path(__file__).resolve().parent / "tinybit"
 環境 = 製品 / ".tinybit"
 所有印 = 環境 / ".owner"
@@ -58,13 +57,26 @@ def prepare_makecode_dependencies(product, work, npm, run):
         run(npm, "ci", "--include=dev", "--ignore-scripts", "--prefer-offline", "--no-audit", "--no-fund")
         stamp.write_text(json.dumps(fingerprint), encoding="utf-8")
 
+def prepare_makecode_config(work):
+    """npm が除去することのある CLI 設定だけを、再インストールせずに補う。"""
+    path = work / "node_modules/pxtcli.json"
+    if path.resolve() != path.absolute() or path.is_symlink():
+        raise ValueError("MakeCode の設定先にリンクがあります。")
+    try:
+        settings = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (FileNotFoundError, ValueError):
+        settings = {}
+    if not isinstance(settings, dict):
+        settings = {}
+    if settings.get("targetdir") != "pxt-microbit":
+        settings["targetdir"] = "pxt-microbit"
+        path.write_text(json.dumps(settings), encoding="utf-8")
+
+
 def prepare_tinybit_runtime(product, work, npm, run):
     prepare_makecode_dependencies(product, work, npm, run)
     prepare(work, "Tiny:bit", npm)
-    # npm update electron は管理外の設定を削除するため、最後に CLI 設定を書く。
-    (work / "node_modules/pxtcli.json").write_text(
-        json.dumps({"targetdir": "pxt-microbit"}), encoding="utf-8",
-    )
+    prepare_makecode_config(work)
 
 
 def setup():
@@ -75,28 +87,29 @@ def setup():
         環境.mkdir()
         所有印.write_text(識別子, encoding="utf-8")
     専用か確認()
-    cache, message = setup_reuse(製品, 環境, outputs=(
-        環境 / "venv/pyvenv.cfg", モジュール / "pxt/cli.js", モジュール / "pxt-microbit/package.json",
-        モジュール / "pxtcli.json", モジュール / ".package-lock.json",
+    cache, _ = setup_reuse(製品, 環境, outputs=(
+        モジュール / "pxt/cli.js", モジュール / "pxt-microbit/package.json",
+        モジュール / ".package-lock.json",
     ))
-    if 専用Python.is_file() and cache.ready():
-        warn(message)
-        launcher.install(製品, "aidiy_tinybit")
-        info(USB_PROGRAM_INFO)
-        return
-    停止を確認()
-    cache.begin()
-    info("1/3 音声・USB 転送用の Python を準備しています。")
-    if not 専用Python.is_file():
-        venv.create(環境 / "venv", with_pip=True)
-    実行(専用Python, "-B", "-X", "utf8", "-m", "pip", "install", "--disable-pip-version-check",
-       "-q", "-r", 製品 / "requirements.txt")
-    実行(専用Python, "-B", "-c", "import tkinter, edge_tts, imageio_ffmpeg; imageio_ffmpeg.get_ffmpeg_exe()")
-    info("2/3 Electron と MakeCode を準備しています。")
-    prepare_tinybit_runtime(製品, 環境, npm, 実行)
-    info("3/3 aidiy_tinybit の起動確認とランチャー登録を実行します。")
+    reused = cache.ready()
+    if reused:
+        warn("ソース変更なし。既存のモジュールを再利用し、Python・MakeCode 設定・起動コマンドを確認します。")
+    else:
+        停止を確認()
+        cache.begin()
+        info("1/3 音声・USB 転送用の Python を準備しています。")
+    prepare_python(環境, 専用Python, 製品 / "requirements.txt",
+                   "import tkinter, edge_tts, imageio_ffmpeg; imageio_ffmpeg.get_ffmpeg_exe()",
+                   label="Tiny:bit", reused=reused)
+    if reused:
+        prepare_makecode_config(環境)
+    else:
+        info("2/3 Electron と MakeCode を準備しています。")
+        prepare_tinybit_runtime(製品, 環境, npm, 実行)
+        info("3/3 aidiy_tinybit の起動確認とランチャー登録を実行します。")
     launcher.install(製品, "aidiy_tinybit")
-    cache.save()
+    if not reused:
+        cache.save()
     info(USB_PROGRAM_INFO)
 
 

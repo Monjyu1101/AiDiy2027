@@ -28,7 +28,8 @@
     <p>起動イメージを新規に作る場合は WSL と Linux 環境も必要です。エクスプローラーで <b>frontend_robo</b> を開き、空いているところを右クリックして「ターミナルで開く」を選びます。インターネットにつないで 1 行ずつ実行します。</p>
     <pre><code>python _setup.py --target piecar
 python _build.py --target piecar</code></pre>
-    <p>1 行目でリモコン、接続設定、PC 用の認証キーを準備し、2 行目で起動イメージを作ります。<code>python _setup.py</code> を引数なしで起動すると、機種とビルドの有無を最初に選べます。この段階ではカードに書き込みません。<b>aidiy_piecar.cmd</b> をダブルクリックしてリモコンを開きます。</p>
+    <p>1 行目でリモコンを準備し、2 行目で起動イメージを作ります。どちらも、モジュールやイメージを再利用するときに接続設定と PC 用の認証キーを確認し、未登録の PC でキーがなければ作成します。カードへの書き込みや車体への登録はまだ行いません。設定済みのカードを別の PC から使うときは、<a href="#second-pc">2 台目の PC の登録</a>に進んでください。</p>
+    <p><code>python _setup.py</code> を引数なしで起動すると、機種とビルドの有無を最初に選べます。<b>aidiy_piecar.cmd</b> をダブルクリックしてリモコンを開きます。</p>
     <p><b>別の PC でビルド済みの場合</b>は、同じ版の <code>piecar.img</code>、<code>piecar.img.sha256</code>、<code>piecar.manifest.json</code>、<code>piecar.txt</code> を操作 PC の <code>~/.aidiy/bin/piecar/</code> にまとめてコピーし、上の 1 行目だけを実行します。認証キーは PC ごとに作成します。</p>
     <details>
       <summary>起動イメージの場所と WSL の確認</summary>

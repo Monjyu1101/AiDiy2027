@@ -5,6 +5,13 @@
   "main": "main.cjs",
   "scripts": {
     "start": "node launch.cjs",
-    "test": "node --test test.cjs"
+    "test": "node --test test.cjs",
+    "build:panel": "node scripts/build-panel.mjs",
+    "check:panel": "node scripts/verify-panel.mjs"
+  },
+  "devDependencies": {
+    "@vue/compiler-sfc": "3.5.43",
+    "esbuild": "0.27.0",
+    "vue": "3.5.43"
   }
 }

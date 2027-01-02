@@ -1,5 +1,5 @@
 """BT / Direct の変更判定を、小さな生成物と実際の機種別エントリーで検査する。"""
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from hashlib import sha256
 from io import StringIO
 import json
@@ -42,6 +42,64 @@ class BuildReuse(unittest.TestCase):
         manifest.write_text(json.dumps(info), encoding="utf-8")
         sd.publish(self.home, image, manifest, sources=self.sources.return_value, replace=True)
         return image
+
+    def test_standalone_build_prepares_missing_pc_files_even_when_image_is_reused(self):
+        from _build_environment import run_build
+        import pc_auth
+        entry = self.home / "project/frontend_robo/piecar/_build.py"
+        profile = self.home / "project/_AIDIY/aidiy_piecar/piecar_wifi.json"
+        pc = self.home / ".aidiy/frontend_robo"
+        pending = pc / pc_auth.PENDING
+        image = self.publish("piecar")
+        before = {p: p.stat().st_mtime_ns for p in image.parent.iterdir()}
+
+        def run(*args):
+            with (patch.object(Path, "home", return_value=self.home),
+                  patch.object(sys, "argv", [str(entry), "--aidiy", str(self.home), *args])):
+                self.assertEqual(run_build(entry, "piecar", "data.img", None, None), 0)
+
+        run("--check")
+        run("--image-only")
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as invalid:
+            run("--fat32", "--output", str(image))
+        self.assertEqual(invalid.exception.code, 2)
+        self.assertFalse(profile.exists())
+        self.assertFalse(pc.exists())
+        run()
+        self.assertTrue(profile.is_file())
+        token = pending.read_bytes()
+        self.assertNotIn(token.strip(), profile.read_bytes())
+        self.assertNotIn(token.strip().decode("ascii"), sys.stdout.getvalue())
+        self.assertIn("--add-pc", sys.stdout.getvalue())
+        run()
+        self.assertTrue(pending.read_bytes() == token)
+        pending.unlink()
+        run()
+        self.assertTrue(pending.is_file())
+        self.assertEqual(before, {p: p.stat().st_mtime_ns for p in image.parent.iterdir()})
+        self.create.assert_not_called()
+
+    def test_reused_fat32_prepares_pc_only_for_a_build_and_outside_output(self):
+        from _build_environment import run_build
+        import pc_auth
+        entry = self.home / "project/frontend_robo/piecar/_build.py"
+        pending = self.home / ".aidiy/frontend_robo" / pc_auth.PENDING
+        output = self.home / "delivery/bin/piecar/data.img"
+        output.parent.mkdir(parents=True)
+        output.write_bytes(b"data")
+        verified = []
+        for check in (True, False):
+            args = [str(entry), "--aidiy", str(self.home / "delivery"), "--fat32"]
+            if check:
+                args.append("--check")
+            with (patch.object(Path, "home", return_value=self.home),
+                  patch.object(sys, "argv", args),
+                  patch.dict(os.environ, AIDIY_FORCE_BUILD="0")):
+                self.assertEqual(run_build(entry, "piecar", output.name, self.fail, verified.append), 0)
+            self.assertEqual(pending.is_file(), not check)
+        self.assertEqual(verified, [output, output])
+        self.assertFalse((self.home / "delivery/frontend_robo").exists())
+        self.assertEqual(output.read_bytes(), b"data")
 
     def test_no_full_read_or_wsl_until_check_requested(self):
         for product in sd.PRODUCTS:

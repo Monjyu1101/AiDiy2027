@@ -141,6 +141,12 @@ def is_astra_model(model: Optional[str]) -> bool:
     return (model or "").strip().lower().rsplit("/", 1)[-1] in ASTRA_MODEL_IDS
 
 
+def is_gpt61_terra_model(model: Optional[str]) -> bool:
+    """Accept the AiDiy Terra slug, dated snapshots and their picker-only 900k aliases."""
+    bare = (model or "").strip().lower().rsplit("/", 1)[-1].removesuffix("-900k")
+    return re.fullmatch(r"gpt-6\.1-terra(?:-\d{4}-\d{2}-\d{2})?", bare) is not None
+
+
 def is_gpt62_model(model: Optional[str]) -> bool:
     """A GPT-6.2 wire slug or its Hermes-side ``-900k`` picker alias, with or without ``vendor/``.
     Request-contract checks key off this; pricing keys off the wire slugs in ``GPT62_MODEL_IDS``."""
@@ -200,7 +206,7 @@ def codex_supported_efforts(model: Optional[str]) -> tuple[str, ...]:
         return CODEX_ASTRA_EFFORTS
     return (
         CODEX_GPT56_EFFORTS
-        if "gpt-5.6" in bare or bare.startswith(GPT6_TIER_PREFIXES) or bare in DAYBREAK_MODEL_IDS
+        if "gpt-5.6" in bare or bare.startswith(GPT6_TIER_PREFIXES) or is_gpt61_terra_model(bare) or bare in DAYBREAK_MODEL_IDS
         else CODEX_LEGACY_EFFORTS
     )
 

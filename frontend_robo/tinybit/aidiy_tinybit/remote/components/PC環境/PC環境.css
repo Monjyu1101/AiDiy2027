@@ -1,0 +1,15 @@
+#pcReport{width:min(590px,94vw);max-width:none;max-height:92vh;padding:22px}
+#pcReport button{padding:7px 14px;flex:none}
+.tinybit :is(#pcReport,#effects)>.row>div{display:flex;gap:8px}
+#pcReport p,#pcReport small{color:var(--dim);font-size:13px}
+#pcResults{font-size:14px;margin:16px 0 20px}
+#pcResults h3{margin:15px 0 4px;color:var(--cyan);font-size:14px}
+#pcResults div{display:grid;grid-template-columns:138px 1fr;padding:6px 0;border-bottom:1px solid var(--border)}
+#pcResults span{color:var(--dim)}
+#pcResults .warn{color:#ffc28f}
+@media(max-height:660px){
+ #pcReport{padding:14px 20px}
+ #pcResults{margin:10px 0 12px}
+ #pcResults div{padding:4px 0}
+ #pcResults h3{margin:10px 0 4px}
+}

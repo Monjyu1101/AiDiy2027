@@ -11,7 +11,15 @@ import {createHash} from 'node:crypto';
 
 test('AiDiy HTTP MCP runs a fixture read tool with approval; prediction exposes no tools', {timeout:75000}, async t=>{
  const dir=await mkdtemp(join(tmpdir(),'aidiy-gemini-check-'));
- t.after(()=>rm(dir,{recursive:true,force:true}));
+ let server;
+ // タイムアウト時も待受を先に閉じ、Windows で子が作業先を解放するのを待つ。
+ t.after(async()=>{
+   if(server?.listening) await new Promise(resolve=>{
+     server.close(resolve);
+     server.closeAllConnections();
+   });
+   await rm(dir,{recursive:true,force:true,maxRetries:8,retryDelay:200});
+ });
  const project=join(dir,'project'),home=join(dir,'home'),command=join(dir,'command_gemini');
  async function write(name, data){
    const path=join(dir,name);await mkdir(dirname(path),{recursive:true});
@@ -43,7 +51,7 @@ test('AiDiy HTTP MCP runs a fixture read tool with approval; prediction exposes 
    {形式:1,更新版:'fixture',文字列:[{id:'demo',ラベル:'テスト対象',値:marker}]});
  await write('home/.gemini/policies/fixture.toml','[[rule]]\nmcpName = "aidiy_logs"\ntoolName = "denied_fixture"\ndecision = "deny"\npriority = 100\n');
  let mode='normal',methods=[],requests=[],functionName;
- const server=createServer(async(req,res)=>{
+ server=createServer(async(req,res)=>{
    try{
      if(req.method==='GET' || req.method==='DELETE'){res.writeHead(405).end();return;}
      let buffer='';for await(const data of req)buffer+=data;
@@ -77,7 +85,6 @@ test('AiDiy HTTP MCP runs a fixture read tool with approval; prediction exposes 
    }catch(error){res.writeHead(500).end(String(error));}
  });
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
- t.after(()=>new Promise(resolve=>{server.closeAllConnections();server.close(resolve);}));
  const base='http://127.0.0.1:'+server.address().port;
  await write('_config/AiDiy_mcp.json',{mcpServers:{aidiy_logs:{url:base+'/aidiy_logs/sse'}}});
  // Preserve the production fixed Google URL. Redirect only inside this isolated test process.
@@ -100,15 +107,24 @@ test('AiDiy HTTP MCP runs a fixture read tool with approval; prediction exposes 
    ...(process.platform==='win32'?{SystemRoot:process.env.SystemRoot}:{}),
  };
  async function run(args,prompt='Read the constant fixture',expectedCode=0){
+   t.signal.throwIfAborted();
    const child=spawn(process.execPath,[entry,...args],{cwd:project,env,stdio:['pipe','pipe','pipe'],detached:process.platform!=='win32'});
    const done=new Promise((resolve,reject)=>{child.on('error',reject);child.on('close',resolve);});
    let out='',err='';child.stdout.setEncoding('utf8').on('data',s=>{out+=s;});child.stderr.setEncoding('utf8').on('data',s=>{err+=s;});
    child.stdin.on('error',()=>{});child.stdin.end(prompt);
-   const timer=setTimeout(()=>{
+   const stop=()=>{
      if(process.platform==='win32') child.kill('SIGKILL');
      else if(child.pid) {try{process.kill(-child.pid,'SIGKILL');}catch{}}
-   },20000);
-   let result;try{result=await done;}finally{clearTimeout(timer);}
+   };
+   const timer=setTimeout(stop,20000);
+   t.signal.addEventListener('abort',stop,{once:true});
+   let result;
+   try{result=await done;}finally{
+     clearTimeout(timer);
+     t.signal.removeEventListener('abort',stop);
+   }
+   t.signal.throwIfAborted();
+   assert.notEqual(result,null,'Gemini fixture child terminated by signal');
    if(expectedCode===null) return {out,err,code:result};
    assert.equal(result,expectedCode,err+'\n'+out+'\n'+JSON.stringify({methods,requests}));return out;
  }

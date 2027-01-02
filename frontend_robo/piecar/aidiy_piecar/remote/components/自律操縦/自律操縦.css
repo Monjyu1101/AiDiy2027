@@ -1,0 +1,36 @@
+.piecar.direct .pilot-options{grid-area:pilot;container-type:inline-size;grid-template-rows:auto 1fr;gap:10px;padding-block:12px}
+.piecar.direct .pilot-options>.row{justify-content:flex-start;gap:16px}
+.piecar.direct .pilot-settings{display:grid;grid-template-columns:minmax(0,1fr);align-items:center;gap:6px}
+.piecar.direct :is(.image-options,.audio-options){display:flex;align-items:center;gap:12px}
+.piecar.direct #pilot-state{display:block;margin-left:auto;color:#ffd071;font-weight:600;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.piecar.direct #pilot-state:before{display:inline-block;background:currentColor;margin-right:6px}
+.piecar.direct .pilot-options label{font-size:15px;padding-block:4px}
+.piecar.direct :is(#pilot,#pilot-repeat){accent-color:#ffd071}
+.piecar.direct :is(#pilot-label,#repeat-label){padding-block:1px}
+.piecar.direct #repeat-label[hidden]{display:none}
+.piecar.direct :is(#image-mode-label,#audio-mode-label){color:var(--dim);font-size:14px;white-space:nowrap}
+.piecar.direct .audio-options input{width:16px;height:16px}
+.piecar.direct .audio-options label{font-size:14px;gap:5px}
+.piecar.direct .audio-options label:has(:checked){font-weight:500}
+.piecar.direct .audio-options label:has(:disabled){color:var(--dim)}
+.piecar.direct #audio-note{color:#ffd071;font-size:12px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.piecar.direct #audio-note:empty{display:none}
+@container (max-width:725px) {
+  .piecar.direct .pilot-options label{font-size:13px;gap:4px}
+  .piecar.direct .pilot-options .check-control input{width:15px;height:15px}
+  .piecar.direct :is(#image-mode-label,#audio-mode-label){font-size:13px}
+}
+@container (max-width:470px) {
+  .piecar.direct .pilot-options>.row{gap:6px}
+  .piecar.direct .pilot-options .audio-options{gap:7px}
+  .piecar.direct .pilot-options .audio-options label{gap:3px;font-size:12px}
+}
+.piecar.direct :is(#pilot-label,#repeat-label):has(:checked){color:#ffd071}
+@media(max-width:960px),(max-height:710px){
+  .piecar.direct .pilot-options{padding-block:12px;gap:9px}
+  .piecar.direct .pilot-options label{padding-block:2px}
+}
+@media(max-height:650px){
+  .piecar.direct .pilot-options{padding-block:8px;gap:5px}
+  .piecar.direct .pilot-settings{row-gap:3px}
+}

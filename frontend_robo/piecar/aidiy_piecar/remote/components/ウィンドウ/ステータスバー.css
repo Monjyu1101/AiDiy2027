@@ -1,0 +1,20 @@
+footer{padding:2px 26px 18px;gap:15px;color:var(--dim);font-size:14px}
+#activity{color:var(--cyan);font-weight:bold;white-space:nowrap;border-right:1px solid var(--border);padding-right:15px}
+#transfer{margin:-6px 0 -6px 0;flex:none;padding:6px 13px;gap:6px;line-height:18px;background:#bf273b;border-color:#ff6776;color:white}
+#transfer svg{width:17px;height:17px}
+#transfer:hover:enabled{background:#d42d42}
+#transfer:focus-visible{outline-color:white}
+@media(max-width:960px),(max-height:710px){
+  footer{padding:0 16px 12px;font-size:13px}
+}
+.piecar.direct #program{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.piecar.direct #program.warn{color:#ffbe7a}
+.piecar.direct #modules{padding:5px 13px;color:var(--cyan);white-space:nowrap}
+.piecar.direct footer{height:52px;min-width:0;gap:12px;white-space:nowrap;padding-block:2px 14px}
+.piecar.direct #log-open{margin-left:auto;flex:none;color:var(--cyan);padding:5px 13px;font-size:14px}
+.piecar.direct #log-open:disabled{color:#8294a9}
+.piecar.direct #transfer{margin:0}
+@media(max-width:1000px),(max-height:710px){
+  .piecar.direct footer{height:48px;gap:8px;padding-block:2px 10px}
+  .piecar.direct #log-open,.piecar.direct #modules{padding:5px 9px;font-size:13px}
+}

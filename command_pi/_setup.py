@@ -283,6 +283,28 @@ def hydrate_model_data() -> bool:
     return False
 
 
+def prepare_model_data(*, reused: bool) -> bool:
+    """npm の成功記録とは別に、生成済みモデルの一覧・構造・各ファイルを照合する。"""
+    if MODEL_DATA_DIR.is_symlink() or MODEL_DATA_DIR.resolve() != MODEL_DATA_DIR.absolute():
+        print_error("Pi: 内部モデルデータの出力先にリンクがあります。")
+        return False
+    if reused and MODEL_DATA_DIR.is_dir():
+        try:
+            result = subprocess.run(
+                ["node", str(PI_DIR / "packages/ai/scripts/check-model-data.ts")],
+                cwd=PI_DIR, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                timeout=60,
+            )
+        except (OSError, subprocess.SubprocessError):
+            print_error("Pi: 内部モデルデータの確認処理を実行できません。")
+            return False
+        if result.returncode == 0:
+            return True
+    if reused:
+        print_info("Pi: 内部モデルデータを同梱カタログから再生成します。")
+    return hydrate_model_data()
+
+
 # ============================================================
 # セットアップ本体
 # ============================================================
@@ -306,24 +328,26 @@ def setup(choices: dict | None = None) -> bool:
         print_error(f"{label}: npm が見つかりません。")
         return False
 
-    cache = SetupReuse(PI_DIR, outputs=(MODEL_DATA_DIR,))
-    if not force and cache.ready():
-        print_reused()
-        return install_standalone_launcher()
-    cache.begin()
-    # lockfile が依存の正。lifecycle script は Pi の方針どおり実行しない。
-    if not run_command([npm_command(), "ci", "--ignore-scripts", "--no-fund", "--no-audit"], cwd=PI_DIR):
-        print_error(f"{label}: npm ci に失敗しました。")
-        return False
+    cache = SetupReuse(PI_DIR, excludes=(MODEL_DATA_DIR,))
+    reused = not force and cache.ready()
+    if reused:
+        print_reused("ソース変更なし。Pi の依存関係を再利用し、内部モデルデータと起動コマンドを確認します。")
+    else:
+        cache.begin()
+        # lockfile が依存の正。lifecycle script は Pi の方針どおり実行しない。
+        if not run_command([npm_command(), "ci", "--ignore-scripts", "--no-fund", "--no-audit"], cwd=PI_DIR):
+            print_error(f"{label}: npm ci に失敗しました。")
+            return False
 
-    if not hydrate_model_data():
+    if not prepare_model_data(reused=reused):
         return False
 
     if not install_standalone_launcher():
         return False
     if not verify_cli():
         return False
-    cache.save()
+    if not reused:
+        cache.save()
 
     print_success(f"{label}: セットアップが完了しました。")
     print_info(f"  起動: {PROGRAM_NAME}（Diag のモデル一覧と AiDiy の設定・共有ログインを使用）")

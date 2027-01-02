@@ -12,7 +12,7 @@ from _robo_messages import ROBO_TITLE, error, header, info, ok, warn
 from _robo_electron import _shared_setup
 from esp32dsp import tools as esp32dsp
 import _robo_targets as targets
-from _setup import 専用か確認, 実行, モジュール, 環境, 製品
+from _setup import 専用か確認, 実行, モジュール, 環境, 製品, prepare_makecode_config
 
 
 def build(反映=False):
@@ -22,6 +22,7 @@ def build(反映=False):
     cli = モジュール / "pxt/cli.js"
     if not cli.is_file():
         raise ValueError("先に python _setup.py --target tinybit を実行してください。")
+    prepare_makecode_config(環境)
     作業 = 環境 / "project"
     作業.mkdir(exist_ok=True)
     if 作業.resolve() != 作業:

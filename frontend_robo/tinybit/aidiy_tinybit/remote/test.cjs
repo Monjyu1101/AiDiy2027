@@ -1012,7 +1012,7 @@ test('サービス取得中に切れたら選択した機体に4秒後だけ再�
   const m=模擬リモコン(false,false)
   await 進める()
   m.evaluate(`
-    映像停止中=true
+    画面.映像.停止中=true
     let 選択回数=0, 回数=0, 通知
     const rx={properties:{notify:true},addEventListener(_,fn){通知=fn},async startNotifications(){}}
     const tx={properties:{write:true},async writeValueWithResponse(data){
@@ -1033,8 +1033,8 @@ test('サービス取得中に切れたら選択した機体に4秒後だけ再�
     let 検索条件
     navigator.bluetooth={async requestDevice(options){検索条件=options;選択回数++;return {id:'選択済み',gatt,addEventListener(){}}}}
   `)
-  await m.el('connect').onclick()
-  assert.match(m.el('status').textContent,/4秒後に再接続/)
+  await m.操作.接続切替()
+  assert.match(m.画面.接続案内,/4秒後に再接続/)
   m.時間(3999);await 進める()
   assert.equal(m.evaluate('回数'),1)
   assert.deepEqual(m.送信,[])
@@ -1044,7 +1044,7 @@ test('サービス取得中に切れたら選択した機体に4秒後だけ再�
   assert.deepEqual(JSON.parse(m.evaluate('JSON.stringify(検索条件)')),{
     filters:[{name:TINYBIT_NAME}],optionalServices:['6e400001-b5a3-f393-e0a9-e50e24dcca9e']
   })
-  assert.equal(m.el('carState').textContent,'接続済み')
+  assert.equal(m.画面.接続状態,'接続済み')
   assert.deepEqual(m.送信.map(cmd=>cmd.startsWith('?')?'?#':cmd),['?#','V4#','STOP#','WHEEL,ON#','K1#'])
   assert.deepEqual(m.記録.filter(([stage])=>stage==='retry'),[['retry','4']])
 })
@@ -1366,23 +1366,11 @@ function 模擬リモコン(転送対応, 機体あり=true) {
   class 要素 {
     constructor(name) {
       this.name = name
-      this.children = []
-      this.classList = {toggle(){},add(){},remove(){}}
-      this.dataset = {}
-      this.value = ''
       this.open = false
-      this.hidden = false
     }
-    addEventListener() {}
-    setAttribute() {}
-    removeAttribute(name) { delete this[name] }
-    hasAttribute() { return false }
-    append(...nodes) { this.children.push(...nodes) }
-    replaceChildren(...nodes) { this.children = nodes }
     showModal() { this.open = true }
     close() { this.open = false }
     getContext() { return {} }
-    querySelector() { return new 要素('span') }
     closest(selector) { return selector.split(',').map(s=>s.trim()).includes(this.name) ? this : null }
   }
   class 入力欄 extends 要素 {}
@@ -1404,8 +1392,7 @@ function 模擬リモコン(転送対応, 機体あり=true) {
     performance:{now:()=>now},
     setTimeout(fn,ms){const id=++nextTimer; 期限.set(id,{fn,at:now+ms});return id},
     clearTimeout(id){期限.delete(id)},setInterval(fn){return fn},clearInterval(){},
-    document:{getElementById:el,querySelector:()=>null,querySelectorAll:sel=>sel==='[data-speed]' ?
-      ['0','1','2','3'].map(speed=>Object.assign(el('speed'+speed),{dataset:{speed}})) : [],hasFocus:()=>true,
+    document:{hasFocus:()=>true,
       addEventListener(){},createElement:name=>new 要素(name),hidden:false},
     navigator:{},
     window:{リモコン:api,location:{search:転送対応 ? '?usbTransfer=1' : '?usbTransfer=0'},
@@ -1413,16 +1400,28 @@ function 模擬リモコン(転送対応, 機体あり=true) {
     HTMLInputElement:入力欄,HTMLSelectElement:選択欄,
     write(command){ 送信.push(command); b.send(command.slice(0,-1)) }
   })
-  for (const name of ['../../../desktop/drive-hold.js','../../../desktop/reconnect.js','../../../protocol/robo_time.js','../../../protocol/robo_vehicle_bt.js','../../../protocol/robo_logs.js','../../../desktop/log-panel.js','ble.js','step.js','pc-camera.js','../../../desktop/device-picker.js','remote.js','environment.js']) {
+  for (const name of ['../../../desktop/drive-hold.js','../../../desktop/reconnect.js','../../../protocol/robo_time.js','../../../protocol/robo_vehicle_bt.js','../../../protocol/robo_logs.js','ble.js','step.js','pc-camera.js','../../../desktop/device-picker.js']) {
     vm.runInContext(readFileSync(join(__dirname,name),'utf8'),context,{filename:name})
   }
-  if (機体あり) vm.runInContext(`本体 = new 車体(msg=>{throw Error(msg)})
-    Object.assign(本体,{接続済:true,顔状態:2,出力率:['30','60','90'],
+  const { 初期状態, リモコンを作成 } = require('./components/車体操作/リモコン状態.mjs')
+  const { 機器選択を作成 } = require('./components/機器選択/機器選択.mjs')
+  const 選択 = 機器選択を作成(api, el('select'), () => {})
+  const 画面 = 初期状態(), 通信 = { 本体: null }
+  const 操作 = リモコンを作成(画面, 通信, {
+    ...vm.runInContext('({ 車体, ステップ操作, 外部カメラ, 画像変換器, RoboVehicleBT, RoboLogs, TINYBIT_NAME, UART, 演出命令, 通信エラー, 通信エラー種別 })',context),
+    機器を選ぶ: 選択.選択, 選択画面: () => el('select').open,
+    環境画面: () => el('pcReport'), 演出画面: () => el('effects'), video: () => el('pcFeed'),
+  }, context)
+  Object.assign(context, { api, 画面, 操作, 通信 })
+  if (機体あり) vm.runInContext(`通信.本体 = new 車体(msg=>{throw Error(msg)})
+    Object.assign(通信.本体,{接続済:true,顔状態:2,出力率:['30','60','90'],
       tx:{properties:{write:true},writeValueWithResponse(data){write(new TextDecoder().decode(data))}}})`,context)
+  操作.起動()
   return {
-    b,el,送信,記録,転送画面:()=>転送画面,映像要求,
+    b,el,画面,通信,操作,送信,記録,転送画面:()=>転送画面,映像要求,
     evaluate:code=>vm.runInContext(code,context),
-    接続(device){ context.device=device; return vm.runInContext('車体接続(device)',context) },
+    接続:操作.車体接続,
+    ログ取得:()=>操作.ログ.開く({isTrusted:true},el('log-panel')),
     async 画像(id){await 画像通知(id,Uint8Array.of(255,216,255,217),Date.now())},
     タイマー遅延(ms) { now+=ms },
     時間(ms) {
@@ -1450,11 +1449,9 @@ const 進める = () => new Promise(resolve=>setImmediate(resolve))
 // 模擬 GATT の下で複合版そのものを実行。リモコンの要求と応答の順も検証する。
 async function 模擬接続({ログ通知なし=false,出力率,登録結果,タイヤ=true}={}) {
   const m=模擬リモコン(false,false)
-  const wheel=m.el('wheels-enabled')
-  assert.equal(wheel.checked,true)
+  assert.equal(m.画面.タイヤ,true)
   if(!タイヤ) {
-    wheel.checked=false
-    await wheel.onchange({isTrusted:true})
+    await m.操作.タイヤ変更({isTrusted:true,target:{checked:false}})
   }
   if (登録結果) m.evaluate(`
     let 登録回数=0, 確認終了=0
@@ -1483,9 +1480,9 @@ async function 模擬接続({ログ通知なし=false,出力率,登録結果,タ
     async getCharacteristics(){return [rx,tx]},
     disconnect(){this.connected=false;b.event.disconnect();切断?.()}
   }
-  m.evaluate('映像停止中=true')
+  m.evaluate('画面.映像.停止中=true')
   await m.接続({id:'車体1',gatt,addEventListener(_,fn){切断=fn},removeEventListener(){切断=null}})
-  assert.equal(m.el('carState').textContent,'接続済み')
+  assert.equal(m.画面.接続状態,'接続済み')
   assert.deepEqual(m.送信,['?#','V4#',タイヤ?'WHEEL,ON#':'WHEEL,OFF#','K1#'])
   m.送信.length=0
   return Object.assign(m,{gatt,回数:()=>回数})
@@ -1499,31 +1496,79 @@ function 標準基板(us=58*40) {
   return b
 }
 
+test('光と音パネルの照明・ドット絵・距離警告を個別に反映し、初期化を表示にも戻す', async () => {
+  const m = await 模擬接続()
+  const 操作 = m.操作.光と音, 表示 = m.画面.演出
+  操作.開く()
+  await 進める()
+  Object.assign(表示, {モード:'ハザード', 色:'#12adcf', 明るさ:28, 間隔:800})
+  操作.照明()
+  await 進める()
+  assert.equal(m.送信.at(-1),'IH12ADCF02808#')
+  assert.equal(表示.ハザード,true)
+  assert.match(表示.結果,/受け付けました/)
+  assert.ok(操作.送信({種類:'絵',点:(1<<24) | 1}))
+  await 進める()
+  assert.equal(m.送信.at(-1),'D1000001#')
+  Object.assign(表示,{警告距離:7,警告音:true})
+  操作.距離警告()
+  await 進める()
+  assert.equal(m.送信.at(-1),'W071#')
+  操作.送信({種類:'連動に戻す'})
+  await 進める()
+  assert.equal(表示.モード,'連動')
+  assert.equal(表示.ハザード,false)
+  assert.equal(表示.警告距離,0)
+  assert.equal(表示.警告音,false)
+})
+
+test('光と音パネルは応答待ちの多重送信を抑え、期限切れやキャンセルの後だけ再開する', async () => {
+  const m = await 模擬接続()
+  const 操作 = m.操作.光と音, 表示 = m.画面.演出
+  操作.開く()
+  await 進める()
+  m.応答なし = 'Z1#'
+  assert.ok(操作.送信({種類:'効果音',番号:1}))
+  await 進める()
+  assert.equal(操作.送信({種類:'効果音',番号:2}),false)
+  assert.equal(m.送信.at(-1),'Z1#')
+  m.時間(1600)
+  assert.match(表示.結果,/応答を確認できません/)
+  assert.equal(操作.処理中,false)
+  const ファイル = Promise.withResolvers()
+  m.evaluate('api').音声準備 = () => ファイル.promise
+  const 待ち = 操作.話す(null)
+  assert.equal(表示.音声処理中,true)
+  操作.閉じる()
+  ファイル.resolve({データ:[0,1,2]})
+  await 待ち
+  assert.equal(表示.音声処理中,false)
+  assert.equal(m.送信.at(-1),'STOP#')
+  assert.match(表示.音声状態,/停止しました/)
+})
+
 test('タイヤ設定は接続前と再接続時に確認し、オフでも前進ボタンは同じ指令を送る',async()=>{
   const m=await 模擬接続({タイヤ:false})
-  const wheel=m.el('wheels-enabled')
-  assert.equal(wheel.checked,false)
+  assert.equal(m.画面.タイヤ,false)
   m.b.wait(350)
   m.b.反射(58*40)
   m.b.wait(200)
-  assert.ok(m.evaluate('開始("F")'))
+  assert.ok(m.操作.開始('F'))
   await 進める()
   assert.ok(m.送信.some(x=>x.startsWith('F,')))
   assert.deepEqual(m.b.motor(),静止)
-  m.evaluate('停止(true)')
+  m.操作.停止(true)
   await 進める()
-  wheel.checked=true
-  await wheel.onchange({isTrusted:true})
+  await m.操作.タイヤ変更({isTrusted:true,target:{checked:true}})
   assert.equal(m.送信.at(-1),'WHEEL,ON#')
   assert.deepEqual(m.b.motor(),静止)
-  wheel.checked=false
-  await wheel.onchange({isTrusted:true})
+  await m.操作.タイヤ変更({isTrusted:true,target:{checked:false}})
   m.送信.length=0
   m.gatt.disconnect()
   m.時間(4000)
   await 進める()
   assert.deepEqual(m.送信,['?#','V4#','STOP#','WHEEL,OFF#','K1#'])
-  assert.equal(wheel.checked,false)
+  assert.equal(m.画面.タイヤ,false)
   assert.equal(m.b.drives().length,0)
 })
 
@@ -1639,10 +1684,10 @@ test('PieCar と同じキーと出力率で 方向を送信し、左右輪の正
   const m=await 模擬接続({出力率:['32','65','95']})
   const b=m.b
   b.反射(58*40)
-  assert.equal(m.evaluate('本体.接続済'),true)
-  assert.equal(m.evaluate('速さ'),'1')
-  assert.equal(m.el('speed3').title,'前進 95％')
-  assert.deepEqual([0,1,2,3].map(i=>m.el('speed'+i).dataset.percent),['5%','32%','65%','95%'])
+  assert.equal(m.evaluate('通信.本体.接続済'),true)
+  assert.equal(m.画面.速さ,'1')
+  assert.equal(m.画面.速度[3].説明,'前進 95％')
+  assert.deepEqual([0,1,2,3].map(i=>m.画面.速度[i].出力),['5%','32%','65%','95%'])
   for (const [stage,key,cmd,result] of [
     [0,'ArrowUp','F,05,05#',[77,0,77,0]],
     [0,'KeyS','B,05#',[0,77,0,77]],
@@ -1660,8 +1705,8 @@ test('PieCar と同じキーと出力率で 方向を送信し、左右輪の正
     [3,'KeyE','SR,32#',[116,0,0,116]]
   ]) {
     b.wait(160); m.時間(160)
-    m.evaluate('本体.受信(new TextEncoder().encode("S,40.00,00,---,24#"))')
-    m.el('speed'+stage).onclick()
+    m.evaluate('通信.本体.受信(new TextEncoder().encode("S,40.00,00,---,24#"))')
+    m.操作.速度切替(String(stage))
     assert.equal(m.キー(key),true)
     await 進める()
     assert.equal(m.送信.at(-1),cmd)
@@ -1732,24 +1777,24 @@ test('KEEPの映像上限はカーブの左右比を保ち、一度落とした�
 
 test('映像遅延時の手動操縦は、開始時と継続時に上限を送る。再受信で勝手に加速しない',async()=>{
   const m=await 模擬接続()
-  m.evaluate('映像停止中=false;受信中=true;描画通知(performance.now())')
+  m.evaluate('画面.映像.停止中=false;画面.映像.受信中=true;操作.映像.描画通知(performance.now())')
   m.時間(650)
-  m.evaluate('本体.受信(new TextEncoder().encode("S,60.00,00,---,24#"))')
+  m.evaluate('通信.本体.受信(new TextEncoder().encode("S,60.00,00,---,24#"))')
   m.b.反射(58*60)
-  m.el('speed3').onclick()
+  m.操作.速度切替('3')
   m.キー('ArrowUp');await 進める()
   assert.equal(m.送信.at(-1),'F,10,10#')
   m.b.wait(100)  // 基板の始動補正を終える。PCと基板の模擬時計は独立。
   m.時間(1000);await 進める()
   assert.equal(m.送信.at(-1),'KEEP,05#')
   assert.deepEqual(m.b.motor(),[61,0,61,0])
-  m.evaluate('センサー表示()')
-  assert.match(m.el('videoState').textContent,/微速/)
+  m.evaluate('操作.センサー表示()')
+  assert.match(m.画面.映像.状態,/微速/)
   m.時間(1000);await 進める()
   m.時間(1000);await 進める()
   assert.equal(m.送信.at(-1),'KEEP,05#')
-  m.evaluate('描画通知(performance.now())')
-  m.時間(500);m.evaluate('描画通知(performance.now())')
+  m.evaluate('操作.映像.描画通知(performance.now())')
+  m.時間(500);m.evaluate('操作.映像.描画通知(performance.now())')
   m.時間(500);await 進める()
   assert.equal(m.送信.at(-1),'KEEP#')
   assert.deepEqual(m.b.motor(),[61,0,61,0])
@@ -1876,14 +1921,14 @@ test('V4 の STEP は 200 ms。END と STOP は即停止し、休止・切断・
 test('PC は未取得時に微速を送り、近接時も押下を維持して微速と表示する',async()=>{
   const m=await 模擬接続()
   m.b.反射(116); m.b.wait(150)
-  m.el('speed3').onclick()
+  m.操作.速度切替('3')
   m.キー('ArrowUp'); await 進める()
   assert.deepEqual(m.送信,['F,05,05#'])
-  assert.ok(m.evaluate('操縦'))
-  m.evaluate('本体.受信(new TextEncoder().encode("S,2.00,01,---,24#")); センサー表示()')
-  assert.equal(m.el('drive-hint').textContent,'微速・指令上限 5％')
-  m.evaluate('本体.受信(new TextEncoder().encode("S,20.00,00,---,24#")); センサー表示()')
-  assert.equal(m.el('drive-hint').textContent,'微速・指令上限 5％')
+  assert.ok(m.画面.操縦)
+  m.evaluate('通信.本体.受信(new TextEncoder().encode("S,2.00,01,---,24#")); 操作.センサー表示()')
+  assert.equal(m.画面.操縦案内,'微速・指令上限 5％')
+  m.evaluate('通信.本体.受信(new TextEncoder().encode("S,20.00,00,---,24#")); 操作.センサー表示()')
+  assert.equal(m.画面.操縦案内,'微速・指令上限 5％')
   m.離す('ArrowUp'); await 進める()
   m.b.wait(160); m.時間(160)
   m.キー('ArrowDown'); await 進める()
@@ -1911,21 +1956,18 @@ test('旧版・能力の一部欠落では V4 に進まず、旧命令を送ら�
 
 test('接続欄と車体リセットを切り替え、STOP#・INIT# で停止・初期化する',async()=>{
   const m=await 模擬接続()
-  const reset=m.el('initialize')
-  assert.equal(m.el('status').hidden,true)
-  assert.equal(reset.hidden,false)
-  assert.equal(reset.disabled,false)
-  m.evaluate("速さ='3'")
-  const initializing=reset.onclick({isTrusted:true})
-  assert.equal(reset.hidden,true)
-  assert.equal(m.el('status').hidden,false)
-  assert.equal(m.evaluate('開始("F")'),false)
+  assert.equal(m.画面.接続済み,true)
+  assert.equal(m.画面.初期化不可,false)
+  m.操作.速度切替('3')
+  const initializing=m.操作.初期化({isTrusted:true})
+  assert.equal(m.画面.接続済み,false)
+  assert.equal(m.操作.開始('F'),false)
   await initializing
   assert.deepEqual(m.送信,['STOP#','INIT#'])
-  assert.equal(m.evaluate('速さ'),'1')
+  assert.equal(m.画面.速さ,'1')
   assert.equal(m.回数(),1)
-  assert.equal(m.el('status').hidden,true)
-  assert.equal(reset.disabled,false)
+  assert.equal(m.画面.接続済み,true)
+  assert.equal(m.画面.初期化不可,false)
   m.受信で顔確認()
   assert.deepEqual(m.b.motor(),静止)
   assert.deepEqual(m.b.drives(),[])
@@ -1934,12 +1976,12 @@ test('接続欄と車体リセットを切り替え、STOP#・INIT# で停止・
 test('停止・消灯失敗は再識別せず切断し、リセットを自動で再送しない',async()=>{
   const m=await 模擬接続()
   m.拒否=true
-  await m.el('initialize').onclick({isTrusted:true})
+  await m.操作.初期化({isTrusted:true})
   m.時間(30000)
   assert.deepEqual(m.送信,['STOP#','INIT#'])
   assert.equal(m.回数(),1)
   assert.equal(m.gatt.connected,false)
-  assert.match(m.el('status').textContent,/リセット失敗/)
+  assert.match(m.画面.接続案内,/リセット失敗/)
 })
 
 test('Windows では登録を先に確認。自動復旧は同じ機器で登録確認を繰り返さない',async()=>{
@@ -1953,7 +1995,7 @@ test('Windows では登録を先に確認。自動復旧は同じ機器で登録
     assert.equal(m.evaluate('登録回数'),1)
     assert.equal(m.evaluate('確認終了'),1)
     assert.deepEqual(m.送信,['?#','V4#','STOP#','WHEEL,ON#','K1#'])
-    assert.equal(m.el('carState').textContent,'接続済み')
+    assert.equal(m.画面.接続状態,'接続済み')
   }
 })
 
@@ -1974,8 +2016,8 @@ test('登録の拒否・不一致・時間切れ・手動中止では GATT と�
     const 接続=m.接続({id:'車体1',gatt:{connect(){回数++;throw Error('未登録')}}})
     await 進める()
     if (結果==='abort'||結果==='late') {
-      assert.match(m.el('status').textContent,/登録を確認/)
-      assert.equal(m.el('carState').textContent,'接続中')
+      assert.match(m.画面.接続案内,/登録を確認/)
+      assert.equal(m.画面.接続状態,'接続中')
       m.キー('ArrowUp')
       assert.equal(回数,0)
       if (結果==='abort') m.キー('Escape')
@@ -1989,7 +2031,7 @@ test('登録の拒否・不一致・時間切れ・手動中止では GATT と�
     const 理由=結果==='late'?'timeout':結果==='abort'?'cancelled':['throw','other'].includes(結果)?'failed':結果
     assert.deepEqual(m.記録.filter(([s])=>s==='pairing'),[['pairing','checking'],['pairing',理由]])
     assert.equal(m.evaluate('確認終了'),1)
-    assert.equal(m.el('carState').textContent,'未接続')
+    assert.equal(m.画面.接続状態,'未接続')
     assert.equal(回数,0)
     assert.deepEqual(m.送信,[])
     assert.ok(!m.記録.some(([s])=>s==='retry'))
@@ -2003,14 +2045,14 @@ test('操縦中の通信断は同じ機体だけに復旧し、前の操縦も�
   await 進める()
   assert.deepEqual(m.送信,['F,05,05#'])
   m.gatt.disconnect()
-  assert.match(m.el('status').textContent,/4秒後に再接続/)
-  assert.equal(m.el('initialize').hidden,true)
+  assert.match(m.画面.接続案内,/4秒後に再接続/)
+  assert.equal(m.画面.接続済み,false)
   m.時間(3999)
   assert.equal(m.回数(),1)
   m.時間(1)
   await 進める()
   assert.equal(m.回数(),2)
-  assert.equal(m.el('carState').textContent,'接続済み')
+  assert.equal(m.画面.接続状態,'接続済み')
   m.時間(5000)
   m.受信で顔確認()
   assert.deepEqual(m.b.motor(),静止)
@@ -2024,15 +2066,15 @@ test('ログの連続読取が3.5秒を超えても、書き込みの合間に P
     if(!cmd.startsWith('LOG,'))return
     m.b.wait(300)
     m.時間(300)
-    m.evaluate('本体.受信(new TextEncoder().encode("S,40.00,00,---,24#"));本体.監視()')
+    m.evaluate('通信.本体.受信(new TextEncoder().encode("S,40.00,00,---,24#"));通信.本体.監視()')
   }
-  const logs=await m.evaluate('本体.getLogs()')
+  const logs=await m.evaluate('通信.本体.getLogs()')
   assert.equal(logs.length,16)
   assert.equal(m.送信.filter(c=>c.startsWith('LOG,')).length,16)
   assert.ok(m.送信.filter(c=>c==='PING#').length>=4)
   assert.ok(m.送信.every(c=>c==='PING#'||c.startsWith('LOG,')))
   assert.equal(m.回数(),1)
-  assert.equal(m.el('carState').textContent,'接続済み')
+  assert.equal(m.画面.接続状態,'接続済み')
   assert.deepEqual(m.b.motor(),静止)
 })
 
@@ -2040,8 +2082,8 @@ test('監視より先に届く2.2秒後の応答で通信期限を延長しな�
   for(const [ms,frame,expected] of [[2199,'OK#',1],[2200,'S,20.00,00,---,24#',2],[2450,'OK#',2],[2450,'OK#LOCK#',0]]){
     const m=await 模擬接続()
     m.時間(ms)
-    m.evaluate('本体.受信(new TextEncoder().encode('+JSON.stringify(frame)+'))')
-    assert.equal(m.el('carState').textContent,expected===2?'復旧中':expected?'接続済み':'未接続')
+    m.evaluate('通信.本体.受信(new TextEncoder().encode('+JSON.stringify(frame)+'))')
+    assert.equal(m.画面.接続状態,expected===2?'復旧中':expected?'接続済み':'未接続')
     m.時間(4000);await 進める()
     assert.equal(m.回数(),expected||1)
     if(expected===2)assert.deepEqual(m.送信,['?#','V4#','STOP#','WHEEL,ON#','K1#'])
@@ -2065,7 +2107,7 @@ test('通信が不安定な間は1回ずつ4、8、16秒だけ待ち、権限エ
     assert.equal(count,waits.length)
     assert.deepEqual(m.記録.filter(([k])=>k==='retry').map(([,v])=>v),waits)
     assert.deepEqual(m.送信,[])
-    assert.equal(m.el('carState').textContent,'未接続')
+    assert.equal(m.画面.接続状態,'未接続')
   }
 })
 
@@ -2077,7 +2119,7 @@ test('タイマーが遅れていても復帰時の各期限に届いた応答�
     m.gatt.disconnect()
     m.時間(4000);await 進める()
     assert.equal(m.送信.at(-1),cmd)
-    assert.equal(m.el('carState').textContent,'未接続')
+    assert.equal(m.画面.接続状態,'未接続')
     assert.equal(m.gatt.connected,false)
     assert.deepEqual(m.記録.filter(([s])=>s==='error'),[['error',reason]])
     m.時間(90000);await 進める()
@@ -2092,10 +2134,10 @@ test('復帰時はV4と停止応答が必要。欠落なら操作を許可せず
     m.gatt.disconnect()
     m.時間(4000);await 進める()
     assert.equal(m.送信.at(-1),cmd)
-    assert.equal(m.el('initialize').hidden,true)
-    assert.equal(m.evaluate('開始("F")'),false)
+    assert.equal(m.画面.接続済み,false)
+    assert.equal(m.操作.開始('F'),false)
     m.時間(2500);await 進める()
-    assert.equal(m.el('carState').textContent,'未接続')
+    assert.equal(m.画面.接続状態,'未接続')
     assert.deepEqual(m.記録.filter(([stage])=>stage==='error'),[['error',理由]])
     m.時間(60000);await 進める()
     assert.equal(m.回数(),2)
@@ -2105,37 +2147,37 @@ test('復帰時はV4と停止応答が必要。欠落なら操作を許可せず
 
 test('復帰時に既存のログを残し、明示した再取得だけで新しい本体ログを読む',async()=>{
   const m=await 模擬接続()
-  await m.el('log-open').onclick({isTrusted:true})
-  const 前=m.el('log-rows').children
+  await m.ログ取得()
+  const 前=m.画面.ログ.行
   assert.ok(前.length)
   m.gatt.disconnect()
-  assert.equal(m.el('log-reload').disabled,true)
+  assert.equal(m.画面.ログ.再取得不可,true)
   m.送信.length=0
   m.時間(4000);await 進める()
   assert.deepEqual(m.送信,['?#','V4#','STOP#','WHEEL,ON#','K1#'])
-  assert.equal(m.el('log-rows').children,前)
-  assert.match(m.el('log-info').textContent,/再接続.*前の接続/)
-  assert.equal(m.el('log-reload').disabled,false)
-  await m.el('log-reload').onclick()
+  assert.equal(m.画面.ログ.行,前)
+  assert.match(m.画面.ログ.案内,/再接続.*前の接続/)
+  assert.equal(m.画面.ログ.再取得不可,false)
+  await m.操作.ログ.取得()
   assert.ok(m.送信.some(cmd=>cmd.startsWith('LOG,')))
-  assert.doesNotMatch(m.el('log-info').textContent,/前の接続|できません/)
+  assert.doesNotMatch(m.画面.ログ.案内,/前の接続|できません/)
 })
 
 test('再接続待ちの中止と本体の LOCK は再接続しない',async()=>{
   for (const action of ['中止','Escape','LOCK','切断']) {
     const m=await 模擬接続()
-    if (action==='LOCK') m.evaluate("本体.受信(new TextEncoder().encode('LOCK#'))")
+    if (action==='LOCK') m.evaluate("通信.本体.受信(new TextEncoder().encode('LOCK#'))")
     else {
       if (action!=='切断') m.gatt.disconnect()
       await 進める()
       if (action==='Escape') m.キー('Escape')
-      else await m.el('connect').onclick()
+      else await m.操作.接続切替()
     }
     await 進める()
     m.時間(30000)
     await 進める()
     assert.equal(m.回数(),1,action)
-    assert.equal(m.el('carState').textContent,'未接続',action)
+    assert.equal(m.画面.接続状態,'未接続',action)
   }
 })
 
@@ -2147,15 +2189,15 @@ test('Bluetooth Classic のみの PC ではスキャンせずに再確認し、�
     globalThis.attempts=0
     navigator.bluetooth.requestDevice=async()=>{attempts++;throw Error('mock')}
   `)
-  await m.el('pcRetry').onclick()
-  assert.match(m.evaluate("無線の問題[0]"),/BLE 非対応/)
-  await m.el('connect').onclick()
+  await m.操作.PC環境.確認()
+  assert.match(m.画面.環境.無線の問題[0],/BLE 非対応/)
+  await m.操作.接続切替()
   assert.equal(m.evaluate('attempts'),0)
   m.evaluate("api.Bluetooth確認=async()=>'ready'")
-  await m.el('connect').onclick()
+  await m.操作.接続切替()
   assert.equal(m.evaluate('attempts'),0)
-  assert.equal(m.evaluate('無線の問題'),null)
-  await m.el('connect').onclick()
+  assert.equal(m.画面.環境.無線の問題,null)
+  await m.操作.接続切替()
   assert.equal(m.evaluate('attempts'),1)
 })
 
@@ -2165,7 +2207,8 @@ for (const [入口,画面,停止] of [
   const m = 模擬リモコン(true)
   m.受信で顔確認()
   assert.notDeepEqual(m.b.motor(),静止)
-  m.el(入口).onclick()
+  if (入口==='effectsOpen') m.操作.光と音.開く()
+  else m.操作.PC環境.開く()
   assert.equal(m.el(画面).open,true)
   assert.deepEqual(m.送信,['STOP#'])
   assert.deepEqual(m.b.motor(),静止)
@@ -2175,7 +2218,8 @@ for (const [入口,画面,停止] of [
   assert.equal(m.キー('Space','input'),false)
   assert.equal(m.キー('Space','button'),false)
   assert.deepEqual(m.送信,['STOP#'])
-  m.el(停止).onclick()
+  if (停止==='effectsStop') m.操作.光と音.停止()
+  else m.操作.停止(true)
   assert.deepEqual(m.送信,['STOP#','STOP#'])
   await Promise.resolve()
   assert.equal(m.キー('Escape'),false)
@@ -2184,85 +2228,86 @@ for (const [入口,画面,停止] of [
 
 test('USB 自動転送を利用できない環境ではボタンも転送要求も有効にしない', async () => {
   const unsupported = 模擬リモコン(false)
-  assert.equal(unsupported.el('transfer').hidden,true)
-  await unsupported.el('transfer').onclick()
+  assert.equal(unsupported.画面.転送表示,false)
+  await unsupported.操作.プログラム転送()
   assert.equal(unsupported.転送画面(),0)
   const windows = 模擬リモコン(true,false)
-  assert.equal(windows.el('transfer').hidden,false)
-  await windows.el('transfer').onclick() // 実際の IPC は模擬する。
+  assert.equal(windows.画面.転送表示,true)
+  await windows.操作.プログラム転送() // 実際の IPC は模擬する。
   assert.equal(windows.転送画面(),1)
-  assert.equal(windows.el('transfer').hidden,true)
+  assert.equal(windows.画面.転送表示,false)
 })
 
 test('車載は初期選択・Bluetooth接続で自動表示し、3.5秒後も表示済みの車載画像と遅延表示を維持する',async()=>{
   const m=模擬リモコン(false,false)
-  m.el('ip').value='192.168.4.1'
+  m.画面.映像.IP='192.168.4.1'
   assert.deepEqual(m.映像要求,[])
-  m.evaluate('本体={接続済:true,センサー値:()=>null,切断する:async()=>true}; 映像開始()')
+  m.evaluate('通信.本体={接続済:true,センサー値:()=>null,切断する:async()=>true}; 操作.映像.映像開始()')
   const [id,ip]=m.映像要求.at(-1)
   assert.equal(ip,'192.168.4.1')
   await m.画像(id)
-  assert.equal(m.el('placeholder').hidden,true)
+  assert.equal(m.画面.映像.待機,false)
   m.時間(3499)
-  assert.equal(m.el('feed').hidden,false)
+  assert.equal(!!m.画面.映像.画像,true)
   m.時間(1)
-  assert.equal(m.el('placeholder').hidden,true)
-  assert.equal(m.el('feed').hidden,false)
-  assert.match(m.el('videoState').textContent,/微速/)
+  assert.equal(m.画面.映像.待機,false)
+  assert.equal(!!m.画面.映像.画像,true)
+  assert.match(m.画面.映像.状態,/微速/)
   await m.画像(id)
-  assert.equal(m.el('videoState').textContent,'受信中')
-  assert.equal(m.el('feed').hidden,false)
-  m.el('pauseVideo').onclick()
+  assert.equal(m.画面.映像.状態,'受信中')
+  assert.equal(!!m.画面.映像.画像,true)
+  m.操作.映像.一時停止()
   assert.equal(m.映像要求.at(-1)[1],null)
   await m.画像(id)
-  assert.equal(m.el('feed').hidden,true)
+  assert.equal(!!m.画面.映像.画像,false)
   assert.equal(m.映像要求.length,2)
-  assert.equal(m.el('videoMessage').textContent,'映像を停止中')
-  m.el('pauseVideo').onclick()
+  assert.equal(m.画面.映像.メッセージ,'映像を停止中')
+  m.操作.映像.一時停止()
   assert.equal(m.映像要求.at(-1)[1],'192.168.4.1')
 })
 
 test('外部入力の遅延も微速と表示し、切替後の遅い画像は使わない',async()=>{
   const m=模擬リモコン(false,false)
-  m.evaluate(`本体={接続済:true,センサー値:()=>null};
+  m.evaluate(`通信.本体={接続済:true,センサー値:()=>null};
     let cameraCallback, closeCount=0;
-    外部入力.開く=(_,frame)=>{cameraCallback=frame};
-    外部入力.閉じる=()=>{closeCount++}`)
-  m.el('pc').onclick()
+    通信.外部入力.開く=(_,frame)=>{cameraCallback=frame};
+    通信.外部入力.閉じる=()=>{closeCount++}`)
+  m.操作.映像.入力切替('pc')
   await m.evaluate('cameraCallback(performance.now())')
-  assert.equal(m.el('placeholder').hidden,true)
+  assert.equal(m.画面.映像.待機,false)
   m.時間(3000)
   await m.evaluate('cameraCallback(performance.now())')
   m.時間(3499)
-  assert.equal(m.el('placeholder').hidden,true)
+  assert.equal(m.画面.映像.待機,false)
   m.時間(1)
-  assert.equal(m.el('placeholder').hidden,true)
-  assert.match(m.el('videoState').textContent,/微速/)
-  m.el('pauseVideo').onclick()
+  assert.equal(m.画面.映像.待機,false)
+  assert.match(m.画面.映像.状態,/微速/)
+  m.操作.映像.一時停止()
   assert.equal(m.evaluate('closeCount'),2)
   await m.evaluate('cameraCallback(performance.now())')
-  assert.equal(m.el('placeholder').hidden,false)
+  assert.equal(m.画面.映像.待機,true)
 })
 
 test('映像を先に停止すればBluetooth接続後も受信しない',()=>{
   const m=模擬リモコン(false,false)
-  m.el('ip').value='192.168.4.1'
-  m.el('pauseVideo').onclick()
-  m.evaluate('本体={接続済:true,センサー値:()=>null}; 映像開始()')
+  m.画面.映像.IP='192.168.4.1'
+  m.操作.映像.一時停止()
+  m.evaluate('通信.本体={接続済:true,センサー値:()=>null}; 操作.映像.映像開始()')
   assert.deepEqual(m.映像要求,[])
-  m.el('pauseVideo').onclick()
+  m.操作.映像.一時停止()
   assert.equal(m.映像要求.at(-1)[1],'192.168.4.1')
 })
 
 test('起動画面は車載カメラ選択、映像入力元は車載・外部の2つだけ',()=>{
-  const html=readFileSync(join(__dirname,'index.html'),'utf8')
+  const html = ['車体状況/車体状況パネル', '顔追跡/フェイストラッキングパネル', '車体操作/車体操作パネル']
+    .map(name => readFileSync(join(__dirname, 'components', name+'.vue'), 'utf8')).join('\n')
   const sources=html.match(/<div class="sources"[^>]*>([\s\S]*?)<\/div>/)[1]
   assert.deepEqual([...sources.matchAll(/<button[^>]*id="([^"]+)"[^>]*aria-pressed="([^"]+)"/g)]
-    .map(match=>match.slice(1)), [['onboard','true'],['pc','false']])
+    .map(match=>match.slice(1)), [['onboard','!映像.外部選択'],['pc','映像.外部選択']])
   assert.match(html, /<button[^>]*id="pauseVideo"/)
   assert.doesNotMatch(html,/自律操縦/)
   assert.doesNotMatch(html,/id="logState"/)
-  assert.match(html,/車体状況[\s\S]*<form id="camera">[\s\S]*id="pauseVideo"[\s\S]*<\/form>/)
+  assert.match(html,/車体状況[\s\S]*<form id="camera"[^>]*>[\s\S]*id="pauseVideo"[\s\S]*<\/form>/)
   assert.match(html,/前方距離[\s\S]*ライン（左・右）[\s\S]*操縦応答[\s\S]*本体温度[\s\S]*フェイストラッキング[\s\S]*車体操作/)
   const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1])
   assert.equal(new Set(ids).size,ids.length)
@@ -2270,61 +2315,61 @@ test('起動画面は車載カメラ選択、映像入力元は車載・外部�
 
 test('ログ通知が欠けても通常の接続欄は共通で、取得できない理由はログ画面だけに表示する',async()=>{
   const m=await 模擬接続({ログ通知なし:true})
-  assert.equal(m.el('carState').textContent,'接続済み')
-  assert.equal(m.el('message').textContent,'Bluetooth で接続しました。')
-  assert.equal(m.el('log-open').disabled,false)
-  await m.el('log-open').onclick({isTrusted:true})
-  assert.match(m.el('log-info').textContent,/ログを取得できません。.*リモコン複合版/)
-  assert.equal(m.el('log-save').disabled,true)
-  assert.equal(m.el('carState').textContent,'接続済み')
+  assert.equal(m.画面.接続状態,'接続済み')
+  assert.equal(m.画面.案内,'Bluetooth で接続しました。')
+  assert.equal(m.画面.初期化不可,false)
+  await m.ログ取得()
+  assert.match(m.画面.ログ.案内,/ログを取得できません。.*リモコン複合版/)
+  assert.equal(m.画面.ログ.保存不可,true)
+  assert.equal(m.画面.接続状態,'接続済み')
   assert.deepEqual(m.送信,[])
 })
 
 test('車体状況は左右のラインと停止後の応答を表示し、次の操縦・リセット・切断で切り替わる',async()=>{
   const m=await 模擬接続()
-  const receive=s=>m.evaluate('本体.受信(new TextEncoder().encode('+JSON.stringify(s)+'));センサー表示()')
-  assert.equal(m.el('carState').textContent,'接続済み')
-  assert.equal(m.el('log-open').disabled,false)
+  const receive=s=>m.evaluate('通信.本体.受信(new TextEncoder().encode('+JSON.stringify(s)+'));操作.センサー表示()')
+  assert.equal(m.画面.接続状態,'接続済み')
+  assert.equal(m.画面.初期化不可,false)
   receive('S,26.00,10,---,23#M,999,0,0#')
-  assert.equal(m.el('leftLine').textContent,'黒')
-  assert.equal(m.el('rightLine').textContent,'白')
-  assert.equal(m.el('motion').textContent,'正常')
+  assert.equal(m.画面.センサー.左 || '—','黒')
+  assert.equal(m.画面.センサー.右 || '—','白')
+  assert.equal(m.画面.センサー.応答,'正常')
   receive('M,0,-1,0#')
-  assert.equal(m.el('motion').textContent,'駆動異常')
+  assert.equal(m.画面.センサー.応答,'駆動異常')
   receive('M,1,1,2#')
-  assert.equal(m.el('motion').textContent,'停止異常')
-  await m.el('initialize').onclick({isTrusted:true})
-  assert.equal(m.el('motion').textContent,'未取得')
+  assert.equal(m.画面.センサー.応答,'停止異常')
+  await m.操作.初期化({isTrusted:true})
+  assert.equal(m.画面.センサー.応答,'未取得')
   receive('M,2,0,0#')
   m.b.wait(500)
   m.キー('ArrowUp')
-  assert.equal(m.el('motion').textContent,'応答待ち')
+  assert.equal(m.画面.センサー.応答,'応答待ち')
   m.離す('ArrowUp')
   await 進める()
   receive('M,3,0,0#')
-  assert.equal(m.el('motion').textContent,'正常')
-  await m.el('connect').onclick()
-  assert.equal(m.el('motion').textContent,'未接続')
-  assert.equal(m.el('log-open').disabled,true)
-  assert.equal(m.el('leftLine').textContent,'—')
+  assert.equal(m.画面.センサー.応答,'正常')
+  await m.操作.接続切替()
+  assert.equal(m.画面.センサー.応答,'未接続')
+  assert.equal(m.画面.初期化不可,true)
+  assert.equal(m.画面.センサー.左 || '—','—')
 })
 
 test('フェイストラッキングは本体の通知で更新し、映像停止と追跡停止を区別する',async()=>{
   const m=await 模擬接続()
-  const face=n=>m.evaluate('本体.受信(new TextEncoder().encode("F'+n+'#"));センサー表示()')
+  const face=n=>m.evaluate('通信.本体.受信(new TextEncoder().encode("F'+n+'#"));操作.センサー表示()')
   face(2)
-  assert.equal(m.el('faceState').textContent,'顔を確認中')
-  assert.equal(m.el('faceStop').disabled,false)
+  assert.equal(m.画面.追跡.状態,'顔を確認中')
+  assert.equal(m.画面.追跡.停止不可,false)
   face(3)
-  assert.equal(m.el('faceState').textContent,'顔は左側')
-  assert.match(m.el('faceHelp').textContent,/映像は停止中/)
-  m.el('faceStop').onclick()
+  assert.equal(m.画面.追跡.状態,'顔は左側')
+  assert.match(m.画面.追跡.説明,/映像は停止中/)
+  m.操作.追跡停止()
   await 進める()
   assert.deepEqual(m.送信,['STOP#'])
   face(0)
-  assert.equal(m.el('faceState').textContent,'追跡オフ')
-  assert.equal(m.el('faceStop').disabled,true)
-  m.el('faceStop').onclick()
+  assert.equal(m.画面.追跡.状態,'追跡オフ')
+  assert.equal(m.画面.追跡.停止不可,true)
+  m.操作.追跡停止()
   assert.deepEqual(m.送信,['STOP#'])
   assert.deepEqual(m.b.drives(),[])
 })
@@ -2334,18 +2379,17 @@ test('遅い USB 診断の完了を待たずに無線確認を終え、接続案
   await 進める()
   m.evaluate(`api.Bluetooth確認=async()=>'ready'
     api.PC環境=()=>new Promise(res=>{globalThis.診断を返す=res})`)
-  const pending=m.el('pcRetry').onclick()
+  const pending=m.操作.PC環境.確認()
   await 進める()
-  assert.equal(m.evaluate('無線確認中'),false)
-  assert.equal(m.el('pcRetry').disabled,true)
+  assert.equal(m.画面.環境.無線確認中,false)
+  assert.equal(m.画面.環境.確認中,true)
   m.時間(10500)
-  m.evaluate(`案内('接続情報');診断を返す({Python:'3',Tk:'8.6',複合版:true,USB:'micro:bit V2'})`)
+  m.evaluate(`操作.案内('接続情報');診断を返す({Python:'3',Tk:'8.6',複合版:true,USB:'micro:bit V2'})`)
   await pending
-  assert.equal(m.el('pcRetry').disabled,false)
-  assert.equal(m.el('message').textContent,'接続情報')
-  assert.ok(m.el('pcResults').children.some(line=>line.children.includes('TB9 の .hex を照合済み')))
+  assert.equal(m.画面.環境.確認中,false)
+  assert.equal(m.画面.案内,'接続情報')
+  assert.ok(m.画面.環境.結果.some(line=>line.説明==='TB9 の .hex を照合済み'))
 })
-
 
 test('更新オンは約2秒で失効し、通信監視と遅いオンでは再発進しない',()=>{
   const b=基板()
@@ -2395,10 +2439,10 @@ test('BTの書き込みが継続時刻に重なってもボタンを保つ間は
   m.b.反射(58*40); m.b.wait(200)
   m.キー('KeyW'); await 進める()
   const tick=async ms=>{ m.b.wait(ms); m.時間(ms); await 進める() }
-  m.evaluate('本体.busy=true')
+  m.evaluate('通信.本体.busy=true')
   await tick(1000)
   for (let i=0;i<8;i++) await tick(25)
-  m.evaluate('本体.busy=false')
+  m.evaluate('通信.本体.busy=false')
   await tick(25)
   assert.deepEqual(m.送信,['F,05,05#','KEEP#'])
   assert.notDeepEqual(m.b.motor(),静止)
@@ -2425,7 +2469,7 @@ test('Tiny:bitの矢印キー操作は操縦開始、オン更新、離して停
 
 test('Tiny:bit の実装を通して起動・接続時刻の保持・直近の記録・JSONLを一括取得し表示する',async()=>{
   const m=await 模擬接続()
-  const command=async()=>m.evaluate('本体.getLogs()')
+  const command=async()=>m.evaluate('通信.本体.getLogs()')
   const before=await command()
   assert.equal(before[0].イベント,'起動')
   assert.equal(before[0].時刻補正,true)
@@ -2442,19 +2486,19 @@ test('Tiny:bit の実装を通して起動・接続時刻の保持・直近の�
   assert.deepEqual(after[1],before.find(row=>row.イベント==='接続初期化'))
   assert.ok(after.slice(2).every(row=>row.イベント==='停止要求' && !row.時刻補正))
   assert.equal(after.at(-1).時刻,'2026-12-25T18:15:00.460+09:00')
-  await m.el('log-open').onclick({isTrusted:true})
+  await m.ログ取得()
   assert.equal(m.el('log-panel').open,true)
-  assert.equal(m.el('log-rows').children.length,16)
-  assert.equal(m.el('log-save').disabled,false)
+  assert.equal(m.画面.ログ.行.length,16)
+  assert.equal(m.画面.ログ.保存不可,false)
   m.evaluate('api.ログ保存 = async rows=>{globalThis.保存件数=rows.length;return "saved"}')
-  await m.el('log-save').onclick({isTrusted:true})
+  await m.操作.ログ.保存({isTrusted:true})
   assert.equal(m.evaluate('保存件数'),16)
-  await m.el('log-reload').onclick()
-  assert.equal(m.el('log-rows').children.length,16)
-  assert.equal(m.evaluate('開始("F")'),false)
+  await m.操作.ログ.取得()
+  assert.equal(m.画面.ログ.行.length,16)
+  assert.equal(m.操作.開始('F'),false)
   assert.deepEqual(m.b.drives(),[])
   assert.ok(m.送信.every(cmd=>/^LOG,[0-9]{2},[0-9]{2}#$/.test(cmd)))
-  assert.equal(m.evaluate('本体.ログ取得中'),false)
+  assert.equal(m.evaluate('通信.本体.ログ取得中'),false)
   m.b.send('?1798190100000-210');m.b.send('V4')
   const latest=await command()
   assert.equal(latest.length,16)

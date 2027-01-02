@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import {probe,resolveProgram,resolveMuseInstallation,scan,catalog,expandPath} from '../diag/診断/probes.mjs';
+import {probe,resolveProgram,resolveMuseInstallation,scan,catalog,expandPath,inspectWsl,installProbeEntry} from '../diag/診断/probes.mjs';
 import {securityVersionWarning} from '../diag/診断/セキュリティバージョン.mjs';
 
 async function fixture(code,options={}) {
@@ -27,7 +27,10 @@ test('Muse Code は Grok Build の次にあり、公式ランチャーを起動�
  assert.equal(muse.id,'muse'); assert.equal(muse.name,'Muse Code'); assert.equal(muse.menuGroup,'CLI群');
  assert.equal(entries[index+2].id,'opencode'); assert.equal(muse.usageTier,'cli'); assert.equal(muse.featureRequired,true);
  const root = await mkdtemp(path.join(os.tmpdir(),'diag-muse-'));
- t.after(() => rm(root,{recursive:true,force:true}));
+ // Windows 上で POSIX の PATH を模擬するときは、区切り文字と衝突するドライブ文字を外す。
+ const cwd=process.cwd();
+ t.after(() => {process.chdir(cwd); return rm(root,{recursive:true,force:true});});
+ if (process.platform === 'win32') process.chdir(root);
  for(const platform of ['win32','darwin','linux']){
    const home = path.join(root,platform), windows = platform === 'win32';
    const directory = windows ? path.join(home,'Programs','muse') : path.join(home,'.local','bin');
@@ -54,7 +57,8 @@ test('Muse Code は Grok Build の次にあり、公式ランチャーを起動�
      assert.equal(await resolveProgram(muse,relativeOptions),null);
      assert.equal((await probe(muse,relativeOptions)).状態,'未検出');
    }
-   for(const variables of [{PATH:directory},{PATH:'',MUSE_INSTALL_DIR:directory}]){
+   const pathEntry=process.platform==='win32' && !windows ? directory.replace(/^[A-Za-z]:/,'') : directory;
+   for(const variables of [{PATH:pathEntry},{PATH:'',MUSE_INSTALL_DIR:directory}]){
      const alternate = await probe(muse,{platform,home:root,env:variables});
      assert.equal(alternate.状態,'OK'); assert.equal(alternate.パス,cli);
    }
@@ -182,13 +186,13 @@ test('coverage is pinned to complete selected-source manifest and exact catalog 
   groups[group]=(groups[group]??0)+1;
  }
  assert.deepEqual(groups,Object.fromEntries(Object.entries(coverage.groups).map(([name,group])=>[name,group.target])));
- assert.equal(JSON.parse(catalogBytes).length,31);assert.equal(createHash('sha256').update(catalogBytes).digest('hex'),coverage.catalogSha256);
+ assert.equal(JSON.parse(catalogBytes).length,33);assert.equal(createHash('sha256').update(catalogBytes).digest('hex'),coverage.catalogSha256);
  for (const entry of JSON.parse(catalogBytes)) assert.ok(entry.evidence?.length && entry.evidence.every(e=>e.path && Number.isInteger(e.line) && e.line>0));
 });
 
 test('menu classification keeps base minimal and all source evidence',async()=>{
- const entries=await catalog();
- assert.deepEqual(entries.filter(e=>e.menuGroup==='ベース').map(e=>e.id),['python','uv','node','npm','npx','git','electron','sumatra-pdf']);
+ const entries=await catalog('win32');
+ assert.deepEqual(entries.filter(e=>e.menuGroup==='ベース').map(e=>e.id),['python','uv','node','npm','npx','git','electron','sumatra-pdf','wsl']);
  assert.ok(entries.every(e=>!['optional','reference'].includes(e.usageTier)));
  assert.ok(entries.every(e=>!['pip','bash','docker','curl','winget'].includes(e.id)));
  for(const e of entries) {assert.ok(['ベース','開発環境等','CLI群','アプリ','その他拡張'].includes(e.menuGroup));assert.ok(e.usageTier);}
@@ -198,11 +202,61 @@ test('menu classification keeps base minimal and all source evidence',async()=>{
  assert.deepEqual(entries.filter(e=>e.menuGroup==='その他拡張').map(e=>e.id),['ffmpeg','ffprobe','ffplay','obs']);
  assert.equal(entries.find(e=>e.id==='codex').menuGroup,'CLI群');
  assert.deepEqual(entries.filter(e=>e.menuGroup==='CLI群').map(e=>e.id),['claude','codex','copilot','agy','agy-exe','grok','muse','opencode','ollama','aidiy_codex']);
- assert.deepEqual(entries.filter(e=>e.menuGroup==='開発環境等').map(e=>e.id),['chrome','code','rust','llvm-mingw']);
+ assert.deepEqual(entries.filter(e=>e.menuGroup==='開発環境等').map(e=>e.id),['chrome','code','rust','llvm-mingw','makecode']);
  // aidiy_codex は起動コマンドではなく、同梱ソースをビルドした実行ファイルの有無を診断する例外。
  assert.ok(entries.every(e=>(e.id==='aidiy_codex' || !e.id.startsWith('aidiy_')) && !['hermes','afplay','gst-launch','pwsh','edge','brave'].includes(e.id)));
  for(const entry of entries) assert.ok(entry.sources.every(s=>!s.startsWith('command_hermes/')) && entry.evidence.every(e=>!e.path.startsWith('command_hermes/')));
- assert.equal(entries.filter(e=>e.usageTier==='integration').length,9);
+ assert.equal(entries.filter(e=>e.usageTier==='integration').length,11);
+});
+
+test('WSL は Windows のみで標準配置を確認し、ほかの OS では探索しない', async () => {
+  const entry=(await catalog('win32')).find(row=>row.id==='wsl');
+  assert.equal(entry.wholeSystemRequired,false);
+  assert.deepEqual(installProbeEntry(entry,'win32').commands,[]);
+  assert.equal((await probe(entry,{platform:'win32',resolve:async()=>null})).状態,'未検出');
+  for (const platform of ['linux','darwin']) {
+    assert.equal((await catalog(platform)).some(row=>row.id==='wsl'),false);
+    const result=await probe(entry,{platform,resolve:()=>assert.fail('対象外の探索')});
+    assert.equal(result.状態,'未確認');
+  }
+});
+
+test('WSL 本体 3.x と実行方式 1/2 を区別し、停止中を含め、環境名を残さない', async () => {
+  const calls=[];
+  const result=await inspectWsl(async args=>{
+    calls.push(args);
+    return args[0]==='--version'
+      ? {code:0,text:'WSL バージョン: 3.0.5.0\r\nカーネル バージョン: 6.6.0'}
+      : {code:0,text:'  NAME  STATE  VERSION\r\n* private Linux   Stopped  2\r\n  private-old   実行中  1\r\n'};
+  });
+  assert.deepEqual(calls,[['--version'],['--list','--verbose']]);
+  assert.equal(result.状態,'OK');
+  assert.equal(result.バージョン,'3.0.5.0');
+  assert.match(result.説明,/2 件.*WSL 2 が 1 件.*WSL 1 が 1 件.*既定は WSL 2/);
+  assert.doesNotMatch(JSON.stringify(result),/private/);
+});
+
+test('WSL 旧版、配布環境なし、未導入、失敗、タイムアウトを区別する', async () => {
+  const old={code:1,text:'unknown option'};
+  const modern={code:0,text:'WSL version: 2.4.11.0'};
+  const inspect=(version,list)=>inspectWsl(async args=>args[0]==='--version'?version:list);
+  const inbox=await inspect(old,{code:0,text:'* test  Stopped  2'});
+  assert.equal(inbox.状態,'OK');
+  assert.equal(inbox.バージョン,null);
+  for (const text of ['Windows Subsystem for Linux has no installed distributions.',
+    'Linux 用 Windows サブシステムには、ディストリビューションがインストールされていません。']) {
+    assert.equal((await inspect(modern,{code:1,text})).状態,'注意');
+  }
+  assert.equal((await inspect(modern,{code:0,text:''})).状態,'注意');
+  assert.equal((await inspect(old,{code:1,text:'Linux 用 Windows サブシステムがインストールされていません。'})).状態,'未検出');
+  assert.equal((await inspect(old,{code:0,text:''})).状態,'ERR');
+  const denied=await inspect(modern,{code:1,text:'private error'});
+  assert.equal(denied.状態,'ERR');
+  assert.equal(denied.バージョン,'2.4.11.0');
+  assert.doesNotMatch(JSON.stringify(denied),/private/);
+  const timeout={状態:'ERR',説明:'タイムアウト'};
+  assert.equal((await inspect(modern,timeout)).状態,'ERR');
+  assert.deepEqual(await inspect(timeout,old),timeout);
 });
 
 test('version warning, NG command failure and ERR execution failures are distinct',async()=>{

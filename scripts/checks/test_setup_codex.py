@@ -14,6 +14,7 @@ import contextlib
 import os
 import importlib.util
 import io
+import json
 import re
 import types
 import tempfile
@@ -114,9 +115,24 @@ class CodexLauncherTests(unittest.TestCase):
         source = (ROOT / "_setup.py").read_text(encoding="utf-8")
         self.assertLess(source.index("if not setup_codex_launcher():"), source.index('if choices.get("codex"):'))
         setup = load("_setup.py")
-        stub = types.SimpleNamespace(install_standalone_launcher=lambda: True)
-        with patch.object(setup, "_load_folder_module", return_value=stub):
+        stub = load("command_codex/_build.py")
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()), \
+                patch.object(setup, "_load_folder_module", return_value=stub), \
+                patch.object(stub, "install_standalone_launcher", return_value=True), \
+                patch.object(stub, "INSTALL_DIR", Path(tmp)), \
+                patch.object(stub, "ensure_prerequisites", side_effect=AssertionError("toolchain")):
+            settings = Path(tmp) / stub.SETTINGS_FILE_NAME
             self.assertTrue(setup.setup_codex_launcher())
+            self.assertFalse(settings.exists())
+            (Path(tmp) / f"{stub.OBJECT_NAME}{stub.EXE}").touch()
+            self.assertTrue(setup.setup_codex_launcher(settings=False))
+            self.assertFalse(settings.exists())
+            self.assertTrue(setup.setup_codex_launcher())
+            self.assertEqual(json.loads(settings.read_text(encoding="utf-8"))["aidiy_root"], str(stub.PROJECT_ROOT))
+            settings.write_text('{"client_version":"manual","extra":true}', encoding="utf-8")
+            self.assertTrue(setup.setup_codex_launcher())
+            self.assertEqual(json.loads(settings.read_text(encoding="utf-8")),
+                             {"aidiy_root": str(stub.PROJECT_ROOT), "client_version": "manual", "extra": True})
 
 
 class StartGuidanceTests(unittest.TestCase):

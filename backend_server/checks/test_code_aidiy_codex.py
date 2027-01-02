@@ -215,6 +215,7 @@ class CommandVersionTest(unittest.TestCase):
             command._hermes直接実行コマンド.return_value = [__file__]
             command._pi直接実行コマンド.return_value = [__file__]
             command._gemini直接実行コマンド.return_value = [__file__]
+            run.return_value.returncode = 0
             run.return_value.stderr = b""
             for name, numeric in (
                     ("aidiy_hermes", "1.1.2"), ("aidiy_pi", "1.12.0"),
@@ -238,6 +239,14 @@ class CommandVersionTest(unittest.TestCase):
             error = target._probe_ai_version("aidiy_gemini", {})
             self.assertFalse(error["ok"])
             self.assertEqual(error["version"], "Error: test failure")
+            # 版のように見える出力や Traceback があっても、失敗の詳細は外部へ返さない。
+            run.return_value.returncode = 1
+            for stdout in (b"", b"1.1.2 (2026.12.31) + AiDiy\n"):
+                run.return_value.stdout = stdout
+                run.return_value.stderr = b"Traceback (most recent call last):\nprivate details"
+                info = target._probe_ai_version("aidiy_hermes", {})
+                self.assertFalse(info["ok"])
+                self.assertEqual(info["version"], "バージョン確認失敗（終了コード 1）")
 
 
 class AiDiyCodexAvailabilityTest(unittest.TestCase):

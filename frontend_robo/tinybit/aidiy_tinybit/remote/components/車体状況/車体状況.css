@@ -1,0 +1,135 @@
+.view{grid-template-rows:auto auto minmax(0,1fr) auto;gap:14px}
+.sources{display:flex;gap:3px;background:#0d1826;border-radius:11px;padding:4px}
+.sources button{padding:8px 15px;font-size:15px;background:transparent;border:1px solid transparent;color:var(--dim)}
+.sources button[aria-pressed=true]{color:#8ff7e9;background:#204046;border-color:#32635e}
+.sources svg{width:18px;height:18px}
+:is(#pcDevice,#pc-device){min-width:0;flex:1;height:44px;font:inherit;color:var(--ink);background:#101926;border-radius:9px;border:1px solid var(--border);padding:0 10px}
+:is(#pcDevice,#pc-device):focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+:is(#pcHint,#pc-hint){margin:10px 0 0}
+.sensors{display:grid;grid-template-columns:1.25fr 1fr 1fr 1.1fr;margin:0;padding:10px 0;border:1px solid var(--border);border-radius:10px;background:#101926;text-align:center}
+.sensors div+div{border-left:1px solid var(--border)}
+.sensors dt{font-size:13px;color:var(--dim)}
+.sensors dd{margin:4px 0 0;font-weight:650;font-size:18px;font-variant-numeric:tabular-nums;color:var(--cyan)}
+.tinybit .sensors [data-color]::before{content:"";display:inline-block;vertical-align:1px;width:10px;height:10px;margin-right:5px;border-radius:50%;border:1px solid #91a9be;background:#05080a}
+.tinybit .sensors [data-color="白"]::before{background:#fff}
+.wheel-option{display:inline-flex;align-items:center;gap:5px;font-size:14px;margin-right:auto;white-space:nowrap;cursor:pointer}
+.wheel-option input{appearance:auto;accent-color:var(--cyan);width:16px;height:16px;margin:0;padding:0;cursor:pointer}
+.wheel-option:has(input:not(:checked)){color:#ffc36b}
+.monitor{position:relative;background:radial-gradient(ellipse,#12223366,#080f1cbb),linear-gradient(#213448 1px,transparent 1px) center /36px 36px,linear-gradient(90deg,#213448 1px,transparent 1px) center /36px 36px,#0a1421;min-height:0;border-radius:10px;border:1px solid #35485e;overflow:hidden;display:grid;place-items:center}
+.monitor:before,.monitor:after{content:"";position:absolute;inset:17px;pointer-events:none;background:linear-gradient(#537291 0 0) top left/25px 2px,linear-gradient(#537291 0 0) top left/2px 25px,linear-gradient(#537291 0 0) bottom left/25px 2px,linear-gradient(#537291 0 0) bottom left/2px 25px;background-repeat:no-repeat}
+.monitor:after{transform:rotate(180deg);z-index:0}
+#feed,#pcFeed{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#030609;z-index:1}
+#fps{position:absolute;z-index:2;top:14px;left:14px;background:#091525c9;font:14px Consolas,monospace;padding:5px 9px;border-radius:6px}
+/* Keep the video composited while waiting for a fresh frame, not visible in the preview. */
+#pcFeed[data-waiting]{width:1px;height:1px;opacity:.01}
+:is(#placeholder,.camera-wait){text-align:center;padding:24px}
+:is(#placeholder,.camera-wait) strong{font-size:clamp(16px,1.5vw,21px)}
+:is(#videoHint,#photo-hint){margin:10px 0 0}
+@media(max-width:960px),(max-height:710px){
+ .view{gap:10px}
+ .sources button{font-size:13px;gap:6px;padding:7px 9px}
+ #camera{gap:8px}#camera input,#camera select,#camera button{height:38px;padding:6px 10px}
+ .sensors{padding:6px 0}.sensors dd{font-size:15px}.sensors dt{font-size:12px}
+ #camera label{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ :is(#placeholder,.camera-wait){padding:15px}:is(#videoHint,#photo-hint){font-size:13px}
+}
+@media(max-height:710px){
+  :is(#videoHint,#photo-hint),:is(#pcHint,#pc-hint){line-height:1.5}
+  :is(#placeholder,.camera-wait){padding:28px 8px 8px}:is(#videoHint,#photo-hint),:is(#pcHint,#pc-hint){font-size:13px;margin-top:6px}
+}
+
+/* ガイドの製品写真からカメラ付きの機種を表示。ライブ映像とは別の領域。 */
+.monitor{
+  container-type:size;
+  /* 待機画面は「写真＋製品情報」と「説明」を一組にして中央に置く。 */
+  --product-gap:clamp(12px,calc(8cqw - 19px),42px);
+  --product-inset:clamp(10px,3cqw,22px);
+  --product-copy:clamp(160px,37cqw,234px);
+  --product-caption:clamp(11px,2.7cqw,12px);
+  --product-heading:clamp(12px,3.2cqw,15px);
+  --product-hint:clamp(11px,2cqw,12px);
+}
+:is(#placeholder,.camera-wait){display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;width:100%;height:100%;min-height:0;position:relative;z-index:1}
+.camera-product{position:relative;height:min(43cqh,60cqw,360px);flex:none;border-radius:12px;background:#fff;overflow:hidden}
+#product img{position:absolute;top:0;left:0;width:160%;clip-path:polygon(0 0,62.5% 0,62.5% 47%,56% 47%,48% 54%,0 56%)}
+.cameraHelp{max-width:100%}
+@container (max-height:340px) {
+  :is(#placeholder,.camera-wait){gap:7px;padding:24px 10px 10px}
+  .camera-product{height:min(38cqh,50cqw);border-radius:8px}
+  :is(#videoHint,#photo-hint),
+  :is(#placeholder,.camera-wait) strong{font-size:15px}
+}
+
+:is(#pcExamples,.camera-examples){display:grid;grid-template-columns:1fr 1fr;align-items:end;width:min(92%,560px,142cqh);gap:8%;margin:0 auto 6px}
+:is(#pcExamples,.camera-examples) figure{margin:0;min-width:0;display:grid;justify-items:center;gap:6px}
+:is(#pcExamples,.camera-examples) img{width:100%;display:block}
+:is(#pcExamples,.camera-examples) figcaption{font-weight:600;color:#8ae9de;font-size:clamp(13px,2.3cqw,16px)}
+:is(#placeholder,.camera-wait):has(:is(#pcExamples,.camera-examples):not([hidden])) .cameraHelp{padding-top:14px;border-top:1px solid #304358}
+@container (max-height:340px) {
+  :is(#pcExamples,.camera-examples){width:min(96%,116cqh);gap:4%;margin-bottom:3px}
+  :is(#pcExamples,.camera-examples) figure{gap:0}
+  :is(#placeholder,.camera-wait):has(:is(#pcExamples,.camera-examples):not([hidden])) .cameraHelp{padding-top:8px}
+  :is(#pcHint,#pc-hint){font-size:12px;line-height:1.5}
+}
+.tinybit .view{grid-template-columns:minmax(0,1fr)}
+.tinybit #camera{gap:10px;min-width:0}
+.tinybit #camera label{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.tinybit #camera button{white-space:nowrap}
+.tinybit #camera .sources button{height:36px;padding-block:0}
+.tinybit #camera #pauseVideo{font-size:13px;padding:0 11px;flex:none}
+.tinybit #camera #pauseVideo.paused{color:var(--cyan);border-color:#32635e}
+.tinybit #camera #ip{padding-inline:10px}
+.tinybit #placeholder{
+  display:grid;place-content:center;gap:var(--product-gap);padding:8px var(--product-inset);
+  --product-fit:calc((100cqh - 75px) * 500 / 448);
+  grid-template-columns:minmax(0,min(50cqw,314px,max(175px,var(--product-fit)))) minmax(0,var(--product-copy));
+}
+.tinybit .kit-preview{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:7px;margin:0;min-width:0;width:100%}
+.tinybit .tinybit-product{position:relative;aspect-ratio:500 / 448;width:calc(min(100%,var(--product-fit)) * .94);border-radius:9px;background:white;overflow:hidden}
+.tinybit .kit-preview figcaption{font-size:var(--product-caption);font-weight:700;line-height:1.4;text-wrap:balance}
+.tinybit .kit-preview figcaption span{display:block;color:#8ae9de}
+.tinybit .kit-preview small{display:block;font-size:var(--product-hint);font-weight:500;color:var(--dim)}
+.tinybit .cameraHelp{min-width:0;justify-self:center;width:fit-content;text-align:left;overflow-wrap:anywhere}
+.tinybit #videoHint b{display:block;color:#8ae9de;font-weight:600}
+.cameraHelp .boot-note{display:block;margin-top:clamp(5px,1.7cqw,12px)}
+.tinybit #videoMessage{display:block;font-size:var(--product-heading);line-height:1.45;text-wrap:balance}
+.tinybit #placeholder .cameraHelp p{font-size:var(--product-hint);line-height:1.55;margin:6px 0 0}
+.tinybit #pcHint span{display:inline-block}
+.tinybit #placeholder #pcExamples{width:min(100%,105cqh);margin:0;gap:5%}
+.tinybit #pcExamples figcaption{font-size:clamp(11px,2.4cqw,13px)}
+.tinybit #placeholder:has(#pcExamples:not([hidden])) .cameraHelp{padding:0;border:0}
+.tinybit .sensors{align-items:center;grid-template-columns:1fr 1.18fr 1fr 1fr;padding:8px 0}
+.tinybit .sensors :is(dt,dd){white-space:nowrap}
+.tinybit .sensors .lines dd{display:flex;justify-content:center;gap:clamp(10px,1.8vw,22px)}
+.tinybit .sensors #motion.warn,.tinybit .sensors #distance.warn{color:#ff9298}
+@media(max-width:960px),(max-height:710px){
+  .tinybit #camera .sources button{height:30px;padding-inline:9px}
+  .tinybit #camera #ip{font-size:14px}
+  .tinybit .sensors{padding:6px 0}
+}
+@media(max-width:880px){
+  .tinybit #camera{gap:5px}
+  .tinybit #camera .sources button{padding-inline:5px;gap:3px}
+  .tinybit #camera #pauseVideo{padding-inline:6px;font-size:12px}
+  .tinybit #camera #ip{font-size:13px;padding-inline:5px}
+  .tinybit .sensors dt{font-size:11px}
+  .tinybit .sensors dd{font-size:14px}
+}
+@media(max-width:815px){.tinybit .sources svg{display:none}}
+@media(max-height:650px){
+  .tinybit .view{gap:6px;padding-block:10px}
+}
+@container (max-width:490px){
+  .monitor:has(:is(#product,#photo-placeholder):not([hidden]))::before,
+  .monitor:has(:is(#product,#photo-placeholder):not([hidden]))::after{
+    inset:6px;background-size:14px 1px,1px 14px,14px 1px,1px 14px;
+  }
+  .tinybit .kit-preview{gap:5px}
+  .tinybit #placeholder .cameraHelp p{line-height:1.45}
+  .tinybit #pcExamples figcaption{font-size:10px}
+}
+@container (max-height:205px){
+  .tinybit .tinybit-product{--product-fit:calc(100cqh - 63px)}
+  .tinybit .kit-preview{gap:4px}
+  .tinybit .kit-preview figcaption{line-height:1.25}
+}

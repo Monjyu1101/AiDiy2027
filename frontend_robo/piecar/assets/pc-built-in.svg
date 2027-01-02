@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 168" fill="none">
+  <title>ノートPCの画面上部にある内蔵カメラ</title>
+  <defs>
+    <linearGradient id="case" x2=".68" y2="1">
+      <stop stop-color="#def0ff"/><stop offset=".36" stop-color="#90aeca"/><stop offset="1" stop-color="#425e81"/>
+    </linearGradient>
+    <linearGradient id="base">
+      <stop stop-color="#718cab"/><stop offset=".12" stop-color="#d9e6f3"/><stop offset=".72" stop-color="#9eb9d4"/><stop offset="1" stop-color="#566c8a"/>
+    </linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2=".72" y2="1">
+      <stop stop-color="#14274e"/><stop offset=".52" stop-color="#18547a"/><stop offset="1" stop-color="#32aaab"/>
+    </linearGradient>
+    <linearGradient id="hill" x2=".2" y2="1">
+      <stop stop-color="#64e4cf"/><stop offset="1" stop-color="#236d93"/>
+    </linearGradient>
+    <radialGradient id="glow"><stop stop-color="#78fff2" stop-opacity=".6"/><stop offset="1" stop-color="#78fff2" stop-opacity="0"/></radialGradient>
+    <clipPath id="glass"><rect x="36" y="34" width="188" height="98" rx="3"/></clipPath>
+  </defs>
+  <ellipse cx="130" cy="151" rx="116" ry="7" fill="#010813" opacity=".66"/>
+  <rect x="26" y="19" width="208" height="126" rx="10" fill="url(#case)"/>
+  <rect x="29" y="22" width="202" height="122" rx="8" fill="#0a1526"/>
+  <g clip-path="url(#glass)">
+    <path fill="url(#sky)" d="M36 34h188v98H36z"/>
+    <circle cx="181" cy="67" r="32" fill="url(#glow)"/>
+    <circle cx="181" cy="67" r="14" fill="#d1ffef"/>
+    <path d="M36 101 77 70l24 19 21-12 24 15 38-13 40-20v73H36Z" fill="#358caa"/>
+    <path d="M36 82 75 96l24-4 26-13 19 9 19 15 61-25v54H36Z" fill="url(#hill)"/>
+    <path d="M36 95q45 2 74 14t66-7l48-15v45H36Z" fill="#165476"/>
+    <path d="m36 126 24-13 25-1 31 8 40 1q36-1 68-22v33H36Z" fill="#142e52"/>
+    <path d="M55 55h1m25 6h.2M111 48h.5m30 13h.5m67-18h.2M68 44h.5" stroke="#d0f3ff" stroke-width="2" stroke-linecap="round"/>
+    <path d="M36 34h65L36 122Z" fill="white" opacity=".045"/>
+  </g>
+  <path d="M9 141h242v4q-3 7-15 7H24q-12 0-15-7Z" fill="url(#base)"/>
+  <path d="M9 142h242" stroke="#eff9ff" stroke-width="2"/>
+  <path d="M103 141h54q0 5-6 5h-42q-6 0-6-5Z" fill="#617c99"/>
+  <circle cx="130" cy="27" r="26" fill="url(#glow)"/>
+  <circle cx="130" cy="27" r="13" fill="#081927" stroke="#53eedf" stroke-width="2.5"/>
+  <circle cx="130" cy="27" r="7" fill="#23587b" stroke="#8faec7"/>
+  <circle cx="130" cy="27" r="4" fill="#09162b"/>
+  <circle cx="132" cy="24" r="2.2" fill="#c9fff4"/>
+  <path d="M105 27h5m40 0h5" stroke="#59e9d8" stroke-width="2" stroke-linecap="round"/>
+</svg>

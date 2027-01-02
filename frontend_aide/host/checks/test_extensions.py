@@ -90,7 +90,7 @@ class ExtensionRemovalTest(unittest.TestCase):
 
     def test_aggregate_cleanup_can_leave_extensions_untouched_without_cli(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(Path, "home", return_value=Path(folder)), \
-                patch.dict(os.environ, {}, clear=True), patch.object(cleanup, "find_vscode_cli", return_value=None), \
+                patch.object(os, 'environ', {}), patch.object(cleanup, "find_vscode_cli", return_value=None), \
                 patch.object(cleanup.subprocess, "run") as command:
             self.assertEqual(cleanup.uninstall_extension(), (False, 0))
             self.assertEqual(cleanup.uninstall_extension(allow_missing_cli=True), (True, 0))

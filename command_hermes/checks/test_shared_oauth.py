@@ -20,7 +20,7 @@ from hermes_cli.runtime_provider import resolve_runtime_provider
 class SharedOAuthTest(unittest.TestCase):
     def setUp(self):
         home = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.enterContext(patch.dict(os.environ, {
+        self.enterContext(patch.object(os, "environ", {**os.environ,
             "HOME": str(home), "USERPROFILE": str(home), "HERMES_HOME": str(home / "hermes"),
             "CODEX_HOME": str(home / "codex"), "GROK_HOME": str(home / "grok"),
         }))

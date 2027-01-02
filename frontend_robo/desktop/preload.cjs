@@ -1,5 +1,9 @@
 const { contextBridge, ipcRenderer } = require('electron')
-const 受信 = key => fn => ipcRenderer.on(key, (_, ...args) => fn(...args))
+const 受信 = key => fn => {
+  const listener = (_, ...args) => fn(...args)
+  ipcRenderer.on(key, listener)
+  return () => { ipcRenderer.removeListener(key, listener) }
+}
 const piecar = process.argv.includes('--robo-product=piecar')
 if (piecar) ipcRenderer.on('wifi:decodeSpeech', async (event, bytes) => {
   const [port] = event.ports

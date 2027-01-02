@@ -1,0 +1,38 @@
+/* 返答の表示や送信先の変更で、上の操作ボタンを移動させない。 */
+.piecar.direct .text-panel{grid-area:text;container-type:inline-size;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(38px,1fr);gap:8px;padding-block:12px}
+.piecar.direct .pilot-text{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px}
+.piecar.direct #pilot-target{color:var(--cyan);font-size:14px;font-weight:600;cursor:text}
+.piecar.direct .text-panel:has(#pilot-input:disabled) #pilot-target{color:var(--dim);cursor:default}
+.piecar.direct #pilot-input{font:inherit;font-size:14px;line-height:1.35;user-select:text;min-width:0;box-sizing:border-box;width:100%;background:#0a1220;color:inherit;border:1px solid #40556d;border-radius:7px;padding:5px 9px;resize:none;overflow-y:auto;overflow-wrap:anywhere;scrollbar-width:thin}
+.piecar.direct .pilot-submit{display:grid;justify-items:center;gap:4px;color:var(--dim);font-size:11px;line-height:1.2;white-space:nowrap;text-align:center}
+.piecar.direct #pilot-input::placeholder{color:#94a8bd;font-size:min(14px,calc((100cqi - 100px) / 19))}
+.piecar.direct #pilot-input:disabled{opacity:.56}
+.piecar.direct #pilot-input:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
+.piecar.direct #pilot-send,.piecar.direct #codex-review{height:32px;min-height:0;font-size:13px;padding:0 14px;white-space:nowrap}
+.piecar.direct #pilot-send{width:64px;padding-inline:8px}
+.piecar.direct #pilot-send:enabled{background:#69ddd7;color:#071926;border-color:transparent;font-weight:700}
+.piecar.direct .pilot-feedback{display:flex;gap:6px;contain:size;min-width:0;min-height:0}
+.piecar.direct .codex-actions{display:flex;flex-direction:column;justify-content:center;align-items:end;flex:none;margin-left:auto;line-height:14px}
+.piecar.direct #pilot-answer{display:block;min-width:0;color:#bceeea;font-size:13px;line-height:1.45;min-height:0;overflow:auto;overflow-wrap:anywhere;user-select:text;scrollbar-width:thin}
+.piecar.direct #codex-busy{font-size:12px;color:var(--cyan)}
+.piecar.direct #codex-review{height:24px;color:var(--cyan);padding:0 8px}
+.piecar.direct #pilot-answer[hidden],.piecar.direct #codex-review[hidden],.piecar.direct #codex-busy[hidden]{display:none}
+.piecar.direct .text-panel>.row{gap:6px}
+.piecar.direct #text-title{flex-shrink:0;white-space:nowrap}
+.piecar.direct #prompt-shortcut{font-size:12px;color:var(--cyan);white-space:nowrap}
+.piecar.direct #prompt-shortcut kbd{font:inherit;padding:1px 5px;border:1px solid #477a86;border-radius:4px}
+.piecar.direct #pilot-input[aria-keyshortcuts="Tab"]::placeholder{color:#bacddb}
+.piecar.direct #repeat-note{font-size:12px;color:#ffd071;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
+@container (min-width:330px) {
+  .piecar.direct #repeat-note::after{content:" · 停止はEsc"}
+}
+@container (max-width:470px) {
+  .piecar.direct .pilot-text{gap:6px}
+  .piecar.direct #pilot-send{width:56px}
+}
+@media(max-width:960px),(max-height:710px){
+  .piecar.direct .text-panel{gap:6px;padding-block:12px 8px}
+}
+@media(max-height:650px){
+  .piecar.direct .text-panel{padding-block:8px;gap:5px}
+}

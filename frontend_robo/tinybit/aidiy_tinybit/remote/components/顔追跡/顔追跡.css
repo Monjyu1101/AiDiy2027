@@ -1,0 +1,21 @@
+.tinybit .face-panel{container-type:inline-size;gap:8px;padding-block:12px}
+.tinybit .face-panel .row{justify-content:start;gap:16px;white-space:nowrap}
+.tinybit .face-panel #faceStop{margin-left:auto;padding:6px 13px;font-size:13px}
+@container (max-width:448px){
+  .tinybit .face-panel .row{gap:8px}
+  .tinybit #face-title{font-size:15px;gap:5px}
+  .tinybit #faceState{font-size:12px;gap:4px}
+  .tinybit .face-panel #faceStop{padding-inline:7px;font-size:12px}
+}
+.tinybit #faceHint{font-size:14px;line-height:1.5;margin:0;text-wrap:pretty}
+.tinybit #faceHint b{color:var(--cyan);font-weight:600}
+@media(max-width:960px),(max-height:710px){
+  .tinybit .face-panel{gap:6px;padding-block:10px}
+  .tinybit #faceHint{font-size:13px}
+}
+@media(max-height:650px){
+  .tinybit .face-panel{gap:4px;padding-block:8px}
+}
+@container (max-width:490px){
+  .tinybit #faceHint{text-wrap:balance}
+}

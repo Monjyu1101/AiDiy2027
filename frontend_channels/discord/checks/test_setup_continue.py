@@ -27,6 +27,8 @@ class ContinueSetupTest(unittest.TestCase):
         name = '_slack_in_use' if hasattr(module, '_slack_in_use') else '_discord_in_use'
         with contextlib.ExitStack() as stack:
             output = stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+            cache = stack.enter_context(patch.object(module, 'SetupReuse')).return_value
+            cache.ready.return_value = False
             scan = stack.enter_context(patch.object(module, name, return_value=running))
             stack.enter_context(patch.object(module, 'check_project_node_runtime', return_value=(True, 'Node')))
             stack.enter_context(patch.object(module.shutil, 'which', return_value='npm'))
@@ -35,6 +37,30 @@ class ContinueSetupTest(unittest.TestCase):
             launcher = stack.enter_context(patch.object(module, 'install_launcher'))
             config = stack.enter_context(patch.object(module, '_supplement_config'))
             yield output, scan, run, prepare, launcher, config
+
+    def test_reuse_still_registers_launcher_and_supplements_config(self):
+        for module in MODULES:
+            with self.subTest(module=module.__name__), self.fixture(module) as (_, _, run, prepare, launcher, config):
+                cache = module.SetupReuse.return_value
+                cache.ready.return_value = True
+                self.assertTrue(module.setup())
+                config.assert_called_once_with()
+                launcher.assert_called_once_with(module.THIS_DIR)
+                for action in (run, prepare, cache.begin, cache.save):
+                    action.assert_not_called()
+
+    def test_reuse_reports_preparation_errors_and_respects_continue(self):
+        for module in MODULES:
+            with self.subTest(module=module.__name__), self.fixture(module) as (out, _, run, prepare, launcher, config):
+                module.SetupReuse.return_value.ready.return_value = True
+                launcher.side_effect = OSError("private")
+                config.side_effect = ValueError("private")
+                self.assertFalse(module.setup({"continue_on_error": True}))
+                config.assert_called_once_with()
+                self.assertIn("共通設定の補完", out.getvalue())
+                self.assertNotIn("private", out.getvalue())
+                run.assert_not_called()
+                prepare.assert_not_called()
 
     def test_running_default_still_holds(self):
         for module in MODULES:

@@ -3,6 +3,7 @@ import asyncio
 import base64
 from datetime import datetime
 import json
+import os
 from pathlib import Path
 import shutil
 import ssl
@@ -14,7 +15,7 @@ import unittest
 DIRECT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(DIRECT / "raspi"), str(DIRECT / "sd")]
 from direct_program import FORMAT, MAX_SOURCE, Programs, Worker, digest, factory_source, header
-from prepare_card import CERT, SIGNER, MONITOR, prepare_monitor, update_public_key
+from prepare_card import CERT, SIGNER, MONITOR, find_openssl, prepare_monitor, update_public_key
 from serve import Session, handler
 from piecar_control import Control, MockMotor, Reading
 from robo_protocol import MAX_LINE, PROTOCOL, VERSION, encode
@@ -36,6 +37,16 @@ class Fixture:
         loop.set_debug(False)
 
     def setUp(self):
+        # 車体コードと、そこから起動する子も openssl を直接実行する。
+        # Windows ではカード準備と同じ検出先を、この試験の間だけ追加する。
+        if sys.platform == "win32" and not shutil.which("openssl"):
+            folder = str(Path(find_openssl()).parent)
+            previous = os.environ.get("PATH")
+            if previous is None:
+                self.addCleanup(os.environ.pop, "PATH", None)
+            else:
+                self.addCleanup(os.environ.__setitem__, "PATH", previous)
+            os.environ["PATH"] = previous + os.pathsep + folder if previous else folder
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.pc = Path(tmp.name) / "pc"

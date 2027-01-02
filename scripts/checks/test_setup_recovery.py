@@ -63,17 +63,44 @@ class PiRecovery(unittest.TestCase):
             patch.object(pi, 'check_project_node_runtime', return_value=(True, 'test node')),
             patch.object(pi.shutil, 'which', return_value='npm'),
             patch.object(pi, 'run_command', return_value=True) as run,
-            patch.object(pi, 'hydrate_bundled_model_data', return_value=True) as bundle,
-            patch.object(pi, 'install_standalone_launcher', return_value=True),
-            patch.object(pi, 'verify_cli', return_value=True),
+            patch.object(pi, 'prepare_model_data', return_value=True) as models,
+            patch.object(pi, 'install_standalone_launcher', return_value=True) as launcher,
+            patch.object(pi, 'verify_cli', return_value=True) as verify,
         ):
             receipt = reuse.return_value
             receipt.ready.return_value = False
             self.assertTrue(pi.setup())
+            receipt.ready.return_value = True
+            self.assertTrue(pi.setup())
+            self.assertEqual(verify.call_count, 2)
+            self.assertEqual(launcher.call_count, 2)
+            verify.return_value = False
+            self.assertFalse(pi.setup())
             receipt.begin.assert_called_once_with()
-            bundle.assert_called_once_with()
+            self.assertEqual([item.kwargs for item in models.call_args_list],
+                             [{'reused': False}, {'reused': True}, {'reused': True}])
             run.assert_called_once_with([pi.npm_command(), 'ci', '--ignore-scripts', '--no-fund', '--no-audit'], cwd=pi.PI_DIR)
             receipt.save.assert_called_once_with()
+
+    def test_missing_or_invalid_model_data_only_rehydrates_the_bundled_catalog(self):
+        with (tempfile.TemporaryDirectory() as folder,
+              patch.object(pi, 'MODEL_DATA_DIR', Path(folder).resolve() / 'data'),
+              patch.object(pi, 'hydrate_model_data', return_value=True) as hydrate,
+              patch.object(pi.subprocess, 'run') as check):
+            self.assertTrue(pi.prepare_model_data(reused=True))
+            check.assert_not_called()
+            hydrate.assert_called_once_with()
+            pi.MODEL_DATA_DIR.mkdir()
+            check.return_value.returncode = 0
+            self.assertTrue(pi.prepare_model_data(reused=True))
+            hydrate.assert_called_once_with()
+            self.assertEqual(Path(check.call_args.args[0][1]).name, 'check-model-data.ts')
+            check.return_value.returncode = 1
+            self.assertTrue(pi.prepare_model_data(reused=True))
+            self.assertEqual(hydrate.call_count, 2)
+            check.side_effect = OSError('missing node')
+            self.assertFalse(pi.prepare_model_data(reused=True))
+            self.assertEqual(hydrate.call_count, 2)
 
     def test_setup_uses_bundle_without_online_generation(self):
         for success in (True, False):

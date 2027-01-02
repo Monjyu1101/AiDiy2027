@@ -69,13 +69,14 @@ def prepare_pc(profile, pc):
         _token(token)
         return "PieCar の登録済み証明書と認証キーを保持しました。"
     if pending.exists():
-        result = "登録待ちの PC 用認証キーを保持しました。"
+        result = "登録待ちの認証キーを保持しました。"
     else:
         _create(pending, (secrets.token_urlsafe(32) + "\n").encode("ascii"))
         result = "PC 用認証キーを作成しました。"
     _token(pending)
-    return (f"PieCar の {result}Bluetooth・Wi-Fi Direct ともに車体への登録はまだです。"
-            "新しい SD は初回設定、設定済みの SD は「2 台目の PC」の追加登録（--add-pc）を行ってください。")
+    return (f"PieCar　{result}この PC はまだ車体に登録されていません。"
+            "Bluetooth・Wi-Fi Direct を使うには、新しい SD は初回設定、"
+            "設定済みの SD は「2 台目の PC」の追加登録（--add-pc）を行ってください。")
 
 
 def registration_token(pc, previous):

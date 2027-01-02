@@ -1,4 +1,4 @@
-// Both Robo remotes use the same Electron executable lookup and invocation.
+// 3 機種とも対象の専用環境にある Electron から起動する。
 const {spawn} = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -58,7 +58,7 @@ async function launchDetached(electron, appDir, command, env, appArgs = []) {
   }
 }
 
-function launch({appDir, environment, command, checkFiles = [], appFiles = ["package.json","main.cjs","index.html","remote.js","title.js"], allowDiagnostics = true}) {
+function launch({appDir, environment, command, checkFiles = [], appFiles = ["package.json","main.cjs","index.html","view.js","view.css"], allowDiagnostics = true}) {
   const dir = path.resolve(environment,'node_modules/electron')
   try {
     const args = process.argv.slice(2)
@@ -81,10 +81,12 @@ function launch({appDir, environment, command, checkFiles = [], appFiles = ["pac
     const electron = path.join(dir,'dist',entry)
     if (!entry || path.isAbsolute(entry) || entry.split(/[\\/]/).includes('..') ||
         ![electron, ...appFiles.map(file => path.join(appDir,file)),
-          ...['main.cjs','preload.cjs','title.js','device-picker.js','bluetooth.cjs','reconnect.js',
-            'connection-log.cjs','save-logs.cjs','log-panel.js','log-panel.css','../protocol/robo_logs.js','../protocol/robo_time.js',
+          ...['main.cjs','preload.cjs','device-picker.js','bluetooth.cjs','reconnect.js',
+            'connection-log.cjs','save-logs.cjs','../protocol/robo_logs.js','../protocol/robo_time.js',
+            'ウィンドウ/最前面ピン.cjs','ウィンドウ/パネル折り畳み.cjs','ウィンドウ/長押し窓移動.cjs',
+            'ウィンドウ/code-drag.cjs','ウィンドウ/窓移動表示.cjs','ウィンドウ/全画面横断.cjs',
             ...(command === 'aidiy_piecar' ?
-              ['piecar-speed.cjs','sd-write.cjs','sd-dialog.js','sd_card.py','sd_windows.py','../piecar/sd_image.py'] : [])
+              ['piecar-speed.cjs','sd-write.cjs','sd_card.py','sd_windows.py','../piecar/sd_image.py'] : [])
           ].map(file => path.join(__dirname,file)),
           ...checkFiles].every(file => fs.statSync(file).isFile())) {
       throw Error('Electron または起動ファイルがありません。')

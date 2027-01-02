@@ -87,9 +87,9 @@ def _check_sse(home):
         assert server.started
         with patch.object(aidiy_mcp, "MCP_FILE", file):
             assert aidiy_mcp.merged_servers({"fixture": {"enabled": False}}, config={})["fixture"] == {"enabled": False}
-            with patch.dict(os.environ, {"AIDIY_HERMES_READ_ONLY": "1"}):
+            with patch.object(os, "environ", {**os.environ, "AIDIY_HERMES_READ_ONLY": "1"}):
                 assert not aidiy_mcp._load_aidiy_mcp_servers()
-            with patch.dict(os.environ, {"HERMES_SAFE_MODE": "1"}):
+            with patch.object(os, "environ", {**os.environ, "HERMES_SAFE_MODE": "1"}):
                 assert not transport._load_mcp_config()
             assert transport._load_mcp_config()["fixture"]["transport"] == "sse"
             manager.retry_mcp_connections_now()

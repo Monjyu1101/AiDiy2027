@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "raspi"))
 import piecar_camera as camera
 from piecar_devices import remote_defaults, state_board
 
-MODEL = (ROOT.parent / "esp32dsp/aidiy_esp32dsp/firmware/assets/facefinder.bin").read_bytes()
+MODEL = (ROOT / "assets/pico/facefinder.bin").read_bytes()
 CC = shutil.which("clang.exe") if sys.platform == "win32" else shutil.which("cc")
 
 

@@ -1,0 +1,81 @@
+.controller{grid-template-rows:auto auto auto auto 1fr auto}
+.speed{color:var(--dim);font-size:14px}
+.speed div{display:flex;padding:4px;border-radius:10px;background:#0f1927;width:calc(100% - 80px)}
+.steps{margin-top:-6px}
+.speed button{padding:7px 0;flex:1;background:transparent;border:0;border-radius:7px}
+.speed button[data-percent]{flex-direction:column;gap:1px;padding:2px 0;line-height:17px}
+.speed button[data-percent]::after{content:attr(data-percent);font:600 12px/13px Arial,sans-serif}
+.speed button[aria-pressed=true]{background:#28444c;color:#82f2e1}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:10px}
+.pad button{position:relative;flex-direction:column;padding:6px;gap:6px;border-radius:13px;font-size:14px}
+.pad svg{width:29px;height:29px}
+.pad small{position:absolute;top:6px;right:8px;color:var(--dim);font:12px Consolas,monospace}
+.pad button[data-dir="停止"]{color:#ff9298;border-color:#944653;background:#482733}
+.pad button[data-dir="停止"] svg{fill:currentColor}
+.pad button[data-dir="停止"]:hover:enabled{background:#862b40}
+.pad button.pressed:enabled{background:var(--cyan);color:#092429}
+.keys{text-align:center;color:var(--dim);font-size:13px}
+@media(max-width:960px),(max-height:710px){
+ .pad{gap:7px}.pad button{gap:3px}.pad svg{width:23px;height:23px}
+  .speed button{padding:5px 0}.keys{font-size:12px}
+}
+.piecar .controller{grid-template-rows:auto auto auto auto minmax(10rem,1fr) auto}
+.piecar.direct .controller{grid-area:controls;gap:clamp(8px,1.35vh,16px)}
+@media(max-height:650px){
+  .piecar.direct .controller{gap:6px;padding-block:10px}
+}
+.piecar.direct .controller{grid-template-rows:auto auto auto minmax(0,1fr) auto}
+/* 接続と切断、進捗とリセットは同一寸法の枠内で交代する。 */
+.piecar.direct .connection{display:grid;grid-template-rows:42px 46px;gap:7px;min-width:0}
+.piecar.direct .connect-options{display:grid;grid-template-columns:minmax(0,1fr) clamp(64px,6.6vw,88px);gap:8px;align-items:center}
+.piecar.direct .transport{display:flex;align-items:center;justify-content:space-around;min-width:0;gap:5px}
+.piecar.direct .transport label{display:flex;align-items:center;gap:5px;white-space:nowrap;cursor:pointer;font-size:clamp(13px,1.3vw,16px);color:var(--dim)}
+.piecar.direct .transport label:has(:checked){color:var(--cyan);font-weight:600}
+.piecar.direct .transport label:has(:disabled){cursor:default}
+.piecar.direct .transport input{appearance:none;width:16px;height:16px;flex:none;border:1.5px solid #8ba0b9;border-radius:50%;background:transparent;padding:0;margin:0;cursor:inherit}
+.piecar.direct .transport input:checked{border-color:var(--cyan);background:radial-gradient(circle,var(--cyan) 0 44%,transparent 49%)}
+.piecar.direct .connect-options button{min-width:0;padding:0 4px;gap:0;height:100%;font-size:15px;white-space:nowrap}
+.piecar.direct .connection-detail{min-width:0;display:grid;grid-template: minmax(0,1fr) / minmax(0,1fr)}
+.piecar.direct .connection-detail>*{grid-area:1/1;min-height:0}
+.piecar.direct #status{margin:0;background:#101926;color:var(--dim);border:1px solid #2b3b51;border-radius:9px;display:flex;align-items:safe center;overflow:auto;text-align:left;justify-content:start;min-width:0;font-size:13px;line-height:18px;padding:3px 10px;overflow-wrap:anywhere;user-select:text;scrollbar-width:thin}
+.piecar.direct #status:focus-visible{outline:1px solid var(--cyan)}
+.piecar.direct #initialize{padding:0;height:100%}
+.piecar.direct #bt-settings{font-size:13px;padding:0 10px;height:100%;white-space:nowrap;color:var(--cyan)}
+.piecar.direct #session-state{color:var(--cyan);min-width:0;display:block;white-space:nowrap;text-align:right;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.piecar.direct #session-state:before{display:inline-block;background:var(--cyan);margin-right:6px}
+.piecar.direct .controller{min-width:0;grid-template-columns:minmax(0,1fr)}
+.piecar.direct .controller .keys{min-width:0;line-height:1.35;padding-bottom:3px}
+.piecar.direct .controller .pad{container:drive-pad / size;grid-template-rows:repeat(3,minmax(0,1fr));gap:clamp(5px,1vh,10px)}
+.piecar.direct .pad button{min-height:0;line-height:1.25}
+@container drive-pad (max-height:228px){
+  .piecar.direct .pad button{padding:2px;gap:2px}
+  .piecar.direct .pad svg{width:23px;height:23px}
+}
+@container drive-pad (max-height:170px){
+  .piecar.direct .pad button{flex-direction:row;gap:4px;font-size:13px}
+  .piecar.direct .pad svg{width:20px;height:20px}
+  .piecar.direct .pad small{top:3px;right:5px;font-size:10px}
+}
+.piecar.direct .controller #drive-hint{height:1.55em;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:1000px),(max-height:710px){
+  .piecar.direct .connection{grid-template-rows:36px 42px;gap:5px}
+  .piecar.direct .transport label{font-size:13px;gap:4px}
+  .piecar.direct .transport input{width:14px;height:14px}
+  .piecar.direct .connect-options{gap:6px}
+  .piecar.direct #status{font-size:12px;line-height:16px;padding-inline:7px}
+}
+@media(max-height:680px){
+  .piecar.direct .connection button{padding-block:6px}
+  .piecar.direct .keys{font-size:12px}
+  .piecar.direct .keys kbd{padding-inline:3px;font-size:11px}
+}
+.piecar .connection button{width:100%}
+.piecar #drive-hint{display:block;line-height:1.45;margin-bottom:3px}
+.piecar #drive-hint.warn{color:#ffbe7a;font-weight:700}
+.piecar #disconnect:hover:enabled{background:#31445b;border-color:#6686a8}
+.piecar .connection:has(#disconnect:not(:disabled)) #connect,
+.piecar #disconnect:disabled{display:none}
+.piecar .pad :is([data-dir="B"],[data-dir="後退"]){grid-area:3 / 2}
+.piecar .pad button:disabled{opacity:.7}
+.piecar .pad button.pressed:disabled{opacity:1;background:var(--cyan);color:#092429}
+.piecar #status{justify-content:flex-end;text-align:right;overflow-wrap:anywhere}

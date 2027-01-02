@@ -27,6 +27,7 @@ install_launcher = _launcher.install_launcher
 sys.path.insert(0, str(THIS_DIR.parent.parent / 'scripts'))
 from _setup_electron import prepare_electron_binary, _runtime_in_use
 from _setup_node_reuse import SetupReuse, print_reused, electron_files
+from _setup_config import prepare_config
 from _runtime_requirements import check_project_node_runtime
 from _setup_processes import snapshot, process_role
 from _cleanup_processes import process_arguments
@@ -87,13 +88,7 @@ def _discord_in_use() -> bool:
 
 
 def _supplement_config():
-    # 共通設定は既存の補完・原子的保存を使い、独自に上書きしない。
-    backend_dir = THIS_DIR.parent.parent / "backend_server"
-    sys.path.insert(0, str(backend_dir))
-    spec = importlib.util.spec_from_file_location("_discord_conf_json", backend_dir / "conf" / "conf_json.py")
-    conf_json_mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(conf_json_mod)
-    conf_json_mod.conf_json()
+    prepare_config(THIS_DIR.parent.parent)
     print_success("共通設定を確認しました。")
 
 
@@ -112,16 +107,10 @@ def setup(choices=None, *, report=True) -> bool:
     effect_source = THIS_DIR.parent.parent / "frontend_aide/host/src/arrival-effect.ts"
     cache = SetupReuse(THIS_DIR, sources=(THIS_DIR, effect_source), outputs=(*electron_files(THIS_DIR),
                        THIS_DIR / "panel/view.js", THIS_DIR / "panel/build-manifest.json"))
-    if cache.ready():
-        print_reused()
-        try:
-            return install_launcher(THIS_DIR) is not False
-        except (OSError, ValueError) as exc:
-            print_error(f"Discord: ランチャー登録に失敗しました: {exc}")
-            return False
+    reused = cache.ready()
     # 続行を明示した場合だけ、稼働中でも停止せず可能な処理を試す。
     try:
-        if _discord_in_use():
+        if not reused and _discord_in_use():
             if not continue_on_error:
                 print_error('起動中の Discord は停止せず、この Discord の依存更新を保留しました。他項目だけ更新する場合は Channels (Discord / Slack) を選択しないでください。')
                 return False
@@ -132,17 +121,6 @@ def setup(choices=None, *, report=True) -> bool:
             return False
         failures.append('稼働状態の確認')
         print_info('[WARN] Discord の稼働状態を確認できません。エラーを記録してセットアップを続行します。')
-    ok, detail = check_project_node_runtime(THIS_DIR, fallback=">=22.12.0")
-    if detail.startswith("[WARN]"):
-        print(detail)
-    if not ok:
-        print_error(detail)
-        return False
-
-    npm = shutil.which("npm.cmd" if sys.platform == "win32" else "npm")
-    if not npm:
-        print_error("Node.js 22.12 以降と npm を導入してください。")
-        return False
 
     def attempt(label, action):
         try:
@@ -157,31 +135,48 @@ def setup(choices=None, *, report=True) -> bool:
             print_info('[WARN] エラーを記録して、後続のセットアップを試行します。')
         return continue_on_error
 
-    env = {**os.environ, 'ELECTRON_SKIP_BINARY_DOWNLOAD': '1'}
-    command = "ci"
-    commands = [
-        [npm, command, "--include=dev", "--no-fund", "--no-audit"],
-        [npm, "run", "update:electron"],
-        [npm, "run", "build:panel"],
-        [npm, "run", "check:panel"],
-    ]
-    cache.begin()
-    for args in commands:
-        print_info(f"実行中: {' '.join(args)}")
-        if not attempt(' '.join(args[1:]), lambda: subprocess.run(args, cwd=THIS_DIR, env=env, check=True)):
+    if reused:
+        print_reused("ソース変更なし。依存関係とパネルを再利用し、起動コマンドと共通設定を確認します。")
+    else:
+        ok, detail = check_project_node_runtime(THIS_DIR, fallback=">=22.12.0")
+        if detail.startswith("[WARN]"):
+            print(detail)
+        if not ok:
+            print_error(detail)
             return False
-    def prepare_electron():
-        ready = prepare_electron_binary(THIS_DIR, 'Discord', continue_on_error=continue_on_error,
-                                        copy_warnings=copy_warnings)
-        if not ready and continue_on_error and copy_warnings:
-            # コピー失敗だけは WARN。依存欠損等の準備失敗は通常の NG に残す。
-            if choices is not None:
-                choices.setdefault('_setup_warnings', []).extend(copy_warnings)
-            return True
-        return ready
 
-    if not attempt('Electron 本体の準備', prepare_electron):
-        return False
+        npm = shutil.which("npm.cmd" if sys.platform == "win32" else "npm")
+        if not npm:
+            print_error("Node.js 22.12 以降と npm を導入してください。")
+            return False
+
+        env = {**os.environ, 'ELECTRON_SKIP_BINARY_DOWNLOAD': '1'}
+        command = "ci"
+        commands = [
+            [npm, command, "--include=dev", "--no-fund", "--no-audit"],
+            [npm, "run", "update:electron"],
+            [npm, "run", "build:panel"],
+            [npm, "run", "check:panel"],
+        ]
+        cache.begin()
+        for args in commands:
+            print_info(f"実行中: {' '.join(args)}")
+            if not attempt(' '.join(args[1:]), lambda: subprocess.run(args, cwd=THIS_DIR, env=env, check=True)):
+                return False
+
+        def prepare_electron():
+            ready = prepare_electron_binary(THIS_DIR, 'Discord', continue_on_error=continue_on_error,
+                                            copy_warnings=copy_warnings)
+            if not ready and continue_on_error and copy_warnings:
+                # コピー失敗だけは WARN。依存欠損等の準備失敗は通常の NG に残す。
+                if choices is not None:
+                    choices.setdefault('_setup_warnings', []).extend(copy_warnings)
+                return True
+            return ready
+
+        if not attempt('Electron 本体の準備', prepare_electron):
+            return False
+
     if not attempt('ランチャー登録', lambda: install_launcher(THIS_DIR)):
         return False
     if not attempt('共通設定の補完', _supplement_config):
@@ -191,7 +186,7 @@ def setup(choices=None, *, report=True) -> bool:
         return False
     if copy_warnings:
         print_info('[WARN] Discord: 警告あり／Electron配置未確認。画面を閉じてセットアップを再実行してください。')
-    else:
+    elif not reused:
         cache.save()
     if not copy_warnings and report:
         print_success("Discord: aidiy_discord で起動できます。")

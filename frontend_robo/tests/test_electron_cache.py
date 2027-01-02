@@ -26,13 +26,14 @@ class SharedCacheTests(unittest.TestCase):
         self.enterContext(patch.object(shared.sys, "platform", "win32"))
         self.enterContext(patch.object(shared.platform, "machine", return_value="AMD64"))
         self.down = self.enterContext(patch.object(shared, "_download_archive"))
-        self.enterContext(patch.object(robo, "_baseline_version", return_value="44.13.2"))
+        self.enterContext(patch.object(robo, "ELECTRON_BASELINE", "44.13.2"))
 
     def archive(self, name_version, contents_version=None, platform="win32", arch="x64"):
         archive = self.cache / f"electron-v{name_version}-{platform}-{arch}.zip"
         with zipfile.ZipFile(archive, "w") as z:
             z.writestr("version", contents_version or name_version)
-            z.writestr("electron.exe", b"fixture")
+            for name in shared.electron_runtime_names():
+                z.writestr(name, b"fixture")
         return archive
 
     @staticmethod
@@ -44,8 +45,8 @@ class SharedCacheTests(unittest.TestCase):
 
     def test_all_three_use_newer_cache_and_matching_package(self):
         old = self.archive("44.13.2")
-        new = self.archive("44.13.3")
-        for name in ("tinybit/.tinybit", "piecar/.piecar"):
+        new = self.archive("45.8.3")
+        for name in ("tinybit/.tinybit", "piecar/.piecar", "esp32dsp/.esp32dsp"):
             work = self.root / name
             self.package(work, "44.13.2")
             with self.subTest(name=name), patch.object(robo.subprocess, "run") as run:
@@ -58,10 +59,10 @@ class SharedCacheTests(unittest.TestCase):
                 run.side_effect = npm
                 robo.prepare(work, name, "npm")
                 self.assertEqual(run.call_args_list[0].args[0][1:3], ["update", "electron"])
-                self.assertEqual(run.call_args.args[0][-1], "electron@44.13.3")
+                self.assertEqual(run.call_args.args[0][-1], "electron@45.8.3")
                 self.assertIn("--ignore-scripts", run.call_args.args[0])
                 self.assertTrue(shared.electron_binary_ready(work))
-                self.assertEqual(shared.get_electron_version(work), "44.13.3")
+                self.assertEqual(shared.get_electron_version(work), "45.8.3")
                 run.reset_mock()
                 robo.prepare(work, name, "npm")
                 self.assertEqual(run.call_count, 1)
@@ -83,12 +84,13 @@ class SharedCacheTests(unittest.TestCase):
         self.assertEqual(shared.get_electron_version(work), "44.14.2")
         self.assertTrue(shared.electron_binary_ready(work))
 
-    def test_piecar_manifest_contains_only_electron_matching_tinybit(self):
+    def test_piecar_manifest_only_needs_its_own_directory(self):
         work = self.root / "piecar"
         work.mkdir()
-        with patch.object(robo, "node_tools", return_value=("node","npm")), patch.object(robo, "prepare") as prepare:
+        with patch.object(robo, "ROBO", self.root), patch.object(robo, "node_tools", return_value=("node","npm")), \
+                patch.object(robo, "prepare") as prepare:
             robo.install_piecar(work)
-        self.assertEqual(json.loads((work / "package.json").read_text())["devDependencies"], {"electron":robo._electron_range()})
+        self.assertEqual(json.loads((work / "package.json").read_text())["devDependencies"], {"electron": ">=44.13.2"})
         prepare.assert_called_once_with(work,"PieCar","npm")
 
     def test_numeric_order_and_wrong_platform_or_invalid_archives(self):
@@ -98,11 +100,15 @@ class SharedCacheTests(unittest.TestCase):
         (self.cache / "electron-v44.13.12-win32-x64.zip").write_bytes(b"not a zip")
         self.archive("44.13.13", arch="arm64")
         self.archive("44.13.14", platform="linux")
-        self.archive("45.1.0")
         self.assertEqual(shared.latest_cached_compatible_version("44.13.2"), "44.13.10")
         self.assertEqual(shared.latest_cached_compatible_version("44.13.15"), "44.13.15")
         self.archive("44.14.0")
         self.assertEqual(shared.latest_cached_compatible_version("44.13.2"), "44.14.0")
+        self.archive("45.1.0")
+        self.archive("46.0.0-beta.1")
+        self.archive("47.0.0", arch="arm64")
+        self.assertEqual(shared.latest_cached_compatible_version("44.13.2"), "45.1.0")
+        self.assertEqual(shared.latest_cached_compatible_version("45.2.0"), "45.2.0")
 
     def test_does_not_use_new_binary_when_package_install_fails(self):
         self.archive("44.13.3")
@@ -121,13 +127,56 @@ class SharedCacheTests(unittest.TestCase):
         dist = peer / "node_modules/electron/dist"
         dist.mkdir()
         (dist / "version").write_text("44.13.3")
-        (dist / "electron.exe").touch()
+        for name in shared.electron_runtime_names():
+            (dist / name).write_bytes(b"fixture")
         self.assertTrue(shared.prepare_electron_binary(work, "PieCar", allow_download=False))
         self.assertTrue(shared.electron_binary_ready(work))
         self.down.assert_not_called()
 
 
 class MakeCodeDependenciesTests(unittest.TestCase):
+    def test_cached_setup_repairs_makecode_config_without_installing_modules(self):
+        spec = importlib.util.spec_from_file_location("robo_setup_fixture", ROBO / "_setup.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        product = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        work = product / ".tinybit"
+        modules = work / "node_modules"
+        modules.mkdir(parents=True)
+        config = modules / "pxtcli.json"
+        python = work / "venv/python"
+        python.parent.mkdir()
+        python.touch()
+        (work / "venv/pyvenv.cfg").touch()
+        (work / ".owner").write_text(module.識別子, encoding="utf-8")
+        with (patch.multiple(module, 製品=product, 環境=work, 所有印=work / ".owner",
+                             専用Python=python, モジュール=modules),
+              patch.object(module, "node_tools", return_value=("node", "npm")),
+              patch.object(module, "setup_reuse") as reuse,
+              patch.object(module, "prepare_tinybit_runtime") as install,
+              patch.object(module.launcher, "install") as register,
+              patch.object(module.subprocess, "run") as probe,
+              patch.object(module, "実行") as run):
+            probe.return_value.returncode = 0
+            cache = reuse.return_value
+            cache.ready.return_value = True
+            reuse.return_value = cache, "cache"
+            module.setup()
+            self.assertNotIn(config, reuse.call_args.kwargs["outputs"])
+            self.assertEqual(json.loads(config.read_text(encoding="utf-8")), {"targetdir": "pxt-microbit"})
+            config.write_text('{"targetdir":"other","keep":true}', encoding="utf-8")
+            module.setup()
+            self.assertEqual(json.loads(config.read_text(encoding="utf-8")), {"targetdir": "pxt-microbit", "keep": True})
+            stamp = config.stat().st_mtime_ns
+            module.setup()
+            self.assertEqual(stamp, config.stat().st_mtime_ns)
+            self.assertEqual(register.call_count, 3)
+            self.assertEqual(probe.call_count, 3)
+            self.assertTrue(all("edge_tts" in c.args[0][-1] for c in probe.call_args_list))
+            install.assert_not_called()
+            run.assert_not_called()
+            cache.begin.assert_not_called()
+
     def test_tinybit_writes_makecode_config_after_npm_prunes_unmanaged_files(self):
         spec = importlib.util.spec_from_file_location("robo_setup_fixture", ROBO / "_setup.py")
         module = importlib.util.module_from_spec(spec)
@@ -189,13 +238,13 @@ class MakeCodeDependenciesTests(unittest.TestCase):
 
 class DeclaredVersionTests(unittest.TestCase):
     def test_robo_baseline_matches_normal_distribution_locks(self):
-        version = robo._baseline_version()
+        version = robo.ELECTRON_BASELINE
         for folder in ("frontend_diag", "frontend_avatar", "frontend_aide/host", "frontend_aide/viewer", "frontend_channels/discord", "frontend_channels/slack", "frontend_robo/tinybit"):
             with self.subTest(folder=folder):
                 lock = json.loads((ROOT / folder / "package-lock.json").read_text(encoding="utf-8"))
                 self.assertEqual(lock["packages"]["node_modules/electron"]["version"], version)
                 manifest = json.loads((ROOT / folder / "package.json").read_text(encoding="utf-8"))
-                self.assertEqual(manifest["devDependencies"]["electron"], robo._electron_range())
+                self.assertEqual(manifest["devDependencies"]["electron"], f">={version}")
 
 
 if __name__ == "__main__":

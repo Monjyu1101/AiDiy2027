@@ -97,12 +97,21 @@ class InUseTest(unittest.TestCase):
             self.assertFalse(subject._locked_dependencies_ready(self.root))
 
     def test_missing_windows_dll_is_not_healthy(self):
-        with patch.object(subject.sys,'platform','win32'),patch.object(subject,'_runtime_in_use',return_value=True),patch.object(subject,'electron_binary_ready',return_value=True):
-            self.assertFalse(subject.frontend_dependency_guard(self.root,'AIDE',error=lambda _:None))
-            dist=self.root/'node_modules/electron/dist';dist.mkdir(parents=True)
-            for name in ('dxcompiler.dll','ffmpeg.dll','icudtl.dat','resources.pak'):
-                (dist/name).write_bytes(b'fixture')
-            self.assertTrue(subject.frontend_dependency_guard(self.root,'AIDE',warning=lambda _:None))
+        dist = self.root / 'node_modules/electron/dist'
+        dist.mkdir(parents=True)
+        (dist.parent / 'package.json').write_text('{"version":"44.7.0"}', encoding='utf-8')
+        (dist.parent / 'path.txt').write_text('electron.exe', encoding='utf-8')
+        (dist / 'version').write_text('44.7.0', encoding='utf-8')
+        for name in ('electron.exe', 'dxcompiler.dll', 'icudtl.dat', 'resources.pak'):
+            (dist / name).write_bytes(b'fixture')
+        with (patch.object(subject.sys, 'platform', 'win32'),
+              patch.object(subject, 'CACHE_DIR', self.root / 'cache'),
+              patch.object(subject, '_runtime_in_use', return_value=True)):
+            self.assertFalse(subject.frontend_dependency_guard(self.root, 'AIDE', error=lambda _: None))
+            (dist / 'ffmpeg.dll').touch()
+            self.assertFalse(subject.frontend_dependency_guard(self.root, 'AIDE', error=lambda _: None))
+            (dist / 'ffmpeg.dll').write_bytes(b'fixture')
+            self.assertTrue(subject.frontend_dependency_guard(self.root, 'AIDE', warning=lambda _: None))
 
     def test_active_broken_binary_never_replaced(self):
         with patch.object(subject,'get_electron_version',return_value='44.7.0'),patch.object(subject,'electron_binary_ready',return_value=False),patch.object(subject,'_runtime_in_use',return_value=True),patch.object(subject,'_place_dist') as place:

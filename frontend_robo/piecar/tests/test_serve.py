@@ -11,7 +11,9 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "raspi"))
+DIRECT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(DIRECT / "raspi"), str(DIRECT / "sd")]
+from prepare_card import find_openssl
 import serve
 from serve import LEASE, Session, handler, bound_address
 from piecar_control import Control, HOLD_SECONDS, MockMotor, Reading
@@ -322,18 +324,15 @@ class TestWire(unittest.IsolatedAsyncioTestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.tmp.cleanup)
         root = Path(cls.tmp.name)
         key, crt = root / "key", root / "cert"
-        subprocess.run(["openssl", "req", "-new", "-x509", "-newkey", "rsa:2048", "-nodes",
+        subprocess.run([find_openssl(), "req", "-new", "-x509", "-newkey", "rsa:2048", "-nodes",
                         "-days", "1", "-subj", "/CN=aidiy-piecar", "-addext", "subjectAltName=DNS:aidiy-piecar",
                         "-keyout", key, "-out", crt], check=True, capture_output=True)
         cls.server_tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         cls.server_tls.load_cert_chain(crt, key)
         cls.client_tls = ssl.create_default_context(cafile=str(crt))
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.tmp.cleanup()
 
     async def test_managed_controller_handoff_and_unauthenticated_timeout(self):
         # 同じローカル IP に見える二つの TLS クライアントでも認証と映像を混ぜない。
@@ -602,8 +601,8 @@ class TestWire(unittest.IsolatedAsyncioTestCase):
         source = BytesIO()
         Image.new("RGB", (640, 400), "#303030").save(source, "JPEG")
         jpeg = source.getvalue()
-        profile = Path(__file__).resolve().parents[2]
-        model = (profile / "esp32dsp/aidiy_esp32dsp/firmware/assets/facefinder.bin").read_bytes()
+        profile = Path(__file__).resolve().parents[1]
+        model = (profile / "assets/pico/facefinder.bin").read_bytes()
         self.assertEqual(piecar_camera.FaceFinder(model).find(jpeg), piecar_camera.FACE_EMPTY)
         with self.assertRaises(ValueError):
             piecar_camera.FaceFinder(model[:-1] + bytes([model[-1] ^ 1]))
@@ -613,7 +612,7 @@ class TestWire(unittest.IsolatedAsyncioTestCase):
                                          ssl=self.server_tls, limit=MAX_LINE)
         port = srv.sockets[0].getsockname()[1]
         cert = Path(self.tmp.name) / "cert"
-        js = profile / "piecar/aidiy_piecar/remote/transport.cjs"
+        js = profile / "aidiy_piecar/remote/transport.cjs"
         program = """
 const assert=require("node:assert/strict"), fs=require("node:fs");
 const {openTransport}=require(process.argv[1]);

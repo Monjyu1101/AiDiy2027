@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROBO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROBO))
@@ -230,6 +230,23 @@ class Targets(unittest.TestCase):
 
 
 class TinyBitBuild(unittest.TestCase):
+    def test_reused_hex_still_prepares_makecode_config(self):
+        product = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        work = product / ".tinybit"
+        modules = work / "node_modules"
+        (modules / "pxt").mkdir(parents=True)
+        (modules / "pxt/cli.js").touch()
+        tinybit_build._shared_setup()
+        with (patch.multiple(tinybit_build, 製品=product, 環境=work, モジュール=modules),
+              patch.object(tinybit_build, "専用か確認"),
+              patch("_build_reuse.BuildReuse") as reuse,
+              patch.object(tinybit_build, "実行") as run):
+            reuse.return_value.ready.return_value = True
+            tinybit_build.build()
+            self.assertIn("pxt-microbit", (modules / "pxtcli.json").read_text(encoding="utf-8"))
+            reuse.return_value.begin.assert_not_called()
+            run.assert_not_called()
+
     def test_test_output_and_distribution_gate(self):
         for apply, fail in ((False, False), (True, False), (True, True)):
             with self.subTest(apply=apply, fail=fail), tempfile.TemporaryDirectory() as tmp:
@@ -283,8 +300,10 @@ class PieCarWork(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name).resolve() / "piecar"
-        self.root.mkdir()
+        self.home = Path(self.temp.name).resolve()
+        self.enterContext(patch.object(Path, "home", return_value=self.home))
+        self.root = self.home / "frontend_robo/piecar"
+        self.root.mkdir(parents=True)
         self.work = self.root / ".piecar"
 
     def make_owned(self):
@@ -367,19 +386,37 @@ class PieCarWork(unittest.TestCase):
         self.assertTrue((self.work / ".owner").is_file())
         self.assertFalse((self.root / ".piecar.lock").exists())
 
+    def test_build_prepares_pc_even_if_dedicated_runtime_is_missing(self):
+        from piecar import pc_auth
+        with self.assertRaisesRegex(ValueError, "_setup.py"):
+            common.build_piecar(root=self.root)
+        self.assertTrue((self.home / ".aidiy/frontend_robo" / pc_auth.PENDING).is_file())
+        self.assertTrue((self.home / "_AIDIY/aidiy_piecar/piecar_wifi.json").is_file())
+        self.assertFalse(self.work.exists())
+
     def test_build_delegates_verification_without_second_full_read(self):
+        from piecar import pc_auth
         self.make_owned()
         exe = common._python(self.work, self.root)
         exe.parent.mkdir(parents=True)
         exe.touch()
         builder = self.root / "_build.py"
         builder.touch()
+        profile = self.home / "_AIDIY/aidiy_piecar/piecar_wifi.json"
+        pending = self.home / ".aidiy/frontend_robo" / pc_auth.PENDING
         for replace in (False, True):
-            cmd = [exe, "-B", "-X", "utf8", builder] + (["--replace"] if replace else [])
+            cmd = [exe, "-B", "-X", "utf8", builder, "--image-only"] + (["--replace"] if replace else [])
             result = subprocess.CompletedProcess(cmd, 0, stderr="")
             with patch.object(subprocess, "run", return_value=result) as run:
                 common.build_piecar(replace, self.root)
             run.assert_called_once_with(cmd, cwd=self.root, stderr=subprocess.PIPE, encoding="utf-8", errors="replace")
+            self.assertTrue(profile.is_file())
+            self.assertTrue(pending.is_file())
+            if not replace:
+                original = pending.read_bytes()
+                profile.unlink()
+            else:
+                self.assertTrue(pending.read_bytes() == original)
 
     def test_build_passes_child_stderr_to_caller(self):
         self.make_owned()
@@ -394,6 +431,71 @@ class PieCarWork(unittest.TestCase):
 
 
 class IndependentPieCar(unittest.TestCase):
+    def test_hand_tracking_imports_follow_requirements_platform_marker(self):
+        # 専用 Python に渡すコードを、実機やインストール済みパッケージに依存せず調べる。
+        for platform_id, machine, required in (("win32", "AMD64", True), ("win32", "ARM64", False),
+                                               ("linux", "x86_64", False), ("darwin", "arm64", False)):
+            with self.subTest(platform=platform_id, machine=machine):
+                loaded = []
+
+                def load(name, *args, **kwargs):
+                    loaded.append(name)
+                    if name.startswith("mediapipe"):
+                        raise ModuleNotFoundError(name)
+                    return Mock(platform=platform_id, machine=lambda: machine)
+
+                namespace = {"__builtins__": {"__import__": load}}
+                if required:
+                    with self.assertRaisesRegex(ModuleNotFoundError, "mediapipe"):
+                        exec(common.PIECAR_IMPORTS, namespace)
+                else:
+                    exec(common.PIECAR_IMPORTS, namespace)
+                self.assertEqual("numpy" in loaded, required)
+                self.assertIn("PIL", loaded)
+                self.assertIn("dbus_next", loaded)
+                self.assertTrue(any(name.startswith("cryptography") for name in loaded))
+
+    def test_python_repair_reuses_electron_and_checks_remote_before_changes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve() / "piecar"
+            work = root / ".piecar"
+            python = common._python(work, root)
+            python.parent.mkdir(parents=True)
+            python.touch()
+            requirements = root / "requirements-build.txt"
+            requirements.touch()
+            config = work / "venv/pyvenv.cfg"
+            config.touch()
+            def prepare():
+                common.prepare_python(work, python, requirements, "import edge_tts", label="PieCar", reused=True)
+
+            with (patch.object(common, "check_closed") as closed,
+                  patch.object(common.venv, "create") as create,
+                  patch.object(common.subprocess, "run") as run):
+                run.return_value.returncode = 1
+                closed.side_effect = ValueError("リモコンが起動中")
+                with self.assertRaisesRegex(ValueError, "起動中"):
+                    prepare()
+                create.assert_not_called()
+                self.assertEqual(run.call_count, 1)
+                self.assertIn("-c", run.call_args.args[0])
+
+                closed.side_effect = None
+                run.reset_mock()
+                prepare()
+                commands = [c.args[0] for c in run.call_args_list]
+                self.assertEqual(len(commands), 3)
+                self.assertEqual(commands[0], commands[-1])
+                self.assertIn("--require-virtualenv", commands[1])
+                self.assertIn(requirements, commands[1])
+                create.assert_not_called()
+
+                config.unlink()
+                run.reset_mock()
+                prepare()
+                create.assert_called_once_with(work / "venv", with_pip=True, symlinks=False)
+                self.assertEqual(run.call_count, 2)
+
     def test_cached_setup_prepares_pc_before_launch_and_cleanup_keeps_credentials(self):
         from piecar import pc_auth
         home = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
@@ -403,17 +505,21 @@ class IndependentPieCar(unittest.TestCase):
         python = common._python(work, root)
         python.parent.mkdir(parents=True)
         python.touch()
+        (work / "venv/pyvenv.cfg").touch()
         (root / "requirements-build.txt").touch()
         (work / ".owner").write_text(common.OWNER, encoding="utf-8")
         profile = project / "_AIDIY/aidiy_piecar/piecar_wifi.json"
         pending = home / ".aidiy/frontend_robo" / pc_auth.PENDING
         with (patch.object(Path, "home", return_value=home),
               patch.object(common, "setup_reuse") as reuse,
-              patch.object(common, "prepare_piecar_hands"),
+              patch.object(common, "prepare_piecar_hands") as hands,
+              patch.object(common, "prepare_piecar_photo") as photo,
+              patch.object(common, "install_piecar") as electron_install,
               patch.object(common.launcher, "install") as install,
               patch.object(common.launcher, "remove"),
               patch.object(common, "stop_for_cleanup"),
               patch.object(common.subprocess, "run") as run):
+            run.return_value.returncode = 0
             cache = reuse.return_value
             cache.ready.return_value = True
             reuse.return_value = cache, "cache"
@@ -422,8 +528,20 @@ class IndependentPieCar(unittest.TestCase):
             original = pending.read_bytes()
             profile.unlink()
             common.setup_piecar(root)
-            self.assertEqual(install.call_count, 2)
-            run.assert_not_called()
+            self.assertTrue(pending.read_bytes() == original)
+            pending.unlink()
+            common.setup_piecar(root)
+            self.assertTrue(pending.read_bytes() != original)
+            original = pending.read_bytes()
+            self.assertEqual(install.call_count, 3)
+            self.assertEqual(photo.call_count, 3)
+            self.assertEqual(hands.call_count, 3 if sys.platform == "win32" else 0)
+            electron_install.assert_not_called()
+            cache.begin.assert_not_called()
+            cache.save.assert_not_called()
+            self.assertEqual(run.call_count, 3)
+            self.assertTrue(all("-c" in c.args[0] and "pip" not in c.args[0] for c in run.call_args_list))
+            self.assertEqual(run.call_args.args[0][-1], common.PIECAR_IMPORTS)
             common.cleanup_piecar(root)
         self.assertFalse(work.exists())
         self.assertTrue(profile.is_file())

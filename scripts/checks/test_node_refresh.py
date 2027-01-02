@@ -117,6 +117,7 @@ class NodeRefreshTests(unittest.TestCase):
                 self.assertIn("b=build（Node.js系の再ビルド）", output.getvalue())
 
     def fixture(self, *, desktop=True):
+        self.config = self.enterContext(patch.object(setup, "setup_common_config", return_value=True))
         self.enterContext(patch.object(setup, "get_node_version", return_value="v24.0.0"))
         self.enterContext(patch.object(setup, "get_npm_version", return_value="11"))
         self.enterContext(patch.object(setup, "npm_command", return_value="npm"))
@@ -134,7 +135,7 @@ class NodeRefreshTests(unittest.TestCase):
             "command_pi": SimpleNamespace(setup=Mock(return_value=True)),
             "command_gemini": SimpleNamespace(setup=Mock(return_value=True)),
             "frontend_aide/host": SimpleNamespace(setup_assets=Mock(return_value=True), install_standalone_launcher=Mock(return_value=True)),
-            "frontend_aide/viewer": SimpleNamespace(install_launcher=Mock(return_value=None)),
+            "frontend_aide/viewer": SimpleNamespace(install_launcher=Mock(return_value=None), ensure_licenses=Mock(return_value=True)),
             "frontend_aide/aidiy_navi": SimpleNamespace(setup=Mock(return_value=True)),
             "frontend_aide/aidiy_hub": SimpleNamespace(setup=Mock(return_value=True)),
             "frontend_aide/aidiy_term": SimpleNamespace(setup=Mock(return_value=True)),
@@ -143,7 +144,7 @@ class NodeRefreshTests(unittest.TestCase):
             "frontend_aide/aidiy_browser": SimpleNamespace(setup=Mock(return_value=True)),
             "frontend_aide/aidiy_git": SimpleNamespace(setup=Mock(return_value=True)),
             "frontend_aide/aidiy_cpu": SimpleNamespace(setup=Mock(return_value=True)),
-            # setup()やconf_jsonは用意しない。設定補完経路へ入れば失敗する。
+            # 共通ファイルの初回準備はルートで 1 回。個別 setup による既存設定の更新は行わない。
             "frontend_channels/discord": SimpleNamespace(install_launcher=Mock(return_value=None)),
             "frontend_channels/slack": SimpleNamespace(install_launcher=Mock(return_value=None)),
         }
@@ -158,6 +159,22 @@ class NodeRefreshTests(unittest.TestCase):
                 self.assertEqual(setup.setup_node_refresh(), [])
                 self.assertIn('[WARN]', output.getvalue())
         self.assertGreater(run.call_count, 0)
+
+    def test_channel_source_styles_remain_inputs_for_manifest_updates(self):
+        groups, _, _ = setup.node_refresh_caches("npm", False, SimpleNamespace(find_vscode_cli=lambda: None))
+        panels = [cache for labels, cache in groups if labels[0] in ("Discord: 依存", "Slack: 依存")]
+        self.assertEqual(len(panels), 2)
+        for cache in panels:
+            self.assertIn(cache.root, cache.sources)
+            self.assertNotIn(cache.root / "panel/style.css", cache.excludes)
+            self.assertIn(cache.root / "panel/view.js", cache.outputs)
+
+    def test_refresh_only_initializes_missing_config_before_modules(self):
+        run, _, _ = self.fixture()
+        self.config.return_value = False
+        self.assertEqual(setup.setup_node_refresh(), ["共通: 設定ファイル"])
+        self.config.assert_called_once_with(missing_only=True)
+        run.assert_not_called()
 
     def test_refresh_without_receipts_builds_then_reinstalls_launchers(self):
         run, prepare, modules = self.fixture()
@@ -198,6 +215,23 @@ class NodeRefreshTests(unittest.TestCase):
         receipt.begin.assert_not_called()
         receipt.save.assert_not_called()
         modules["frontend_avatar"].install_standalone_launcher.assert_called_once()
+        self.config.assert_called_once_with(missing_only=True)
+
+    def test_cached_viewer_still_checks_distribution_files_before_launchers(self):
+        run, _, modules = self.fixture()
+        receipt = Mock()
+        receipt.ready.return_value = True
+        groups = [(("AIDE Viewer: 依存",), receipt)]
+        viewer = modules["frontend_aide/viewer"]
+        with patch.object(setup, "node_refresh_caches", return_value=(groups, None, [])):
+            viewer.ensure_licenses.return_value = False
+            self.assertEqual(setup.setup_node_refresh(), ["AIDE Viewer: 配布用ライセンス"])
+            viewer.install_launcher.assert_not_called()
+            viewer.ensure_licenses.return_value = True
+            self.assertEqual(setup.setup_node_refresh(), [])
+        self.assertEqual(viewer.ensure_licenses.call_count, 2)
+        viewer.install_launcher.assert_called_once()
+        self.assertFalse(any(call.kwargs["cwd"] == ROOT / "frontend_aide/viewer" for call in run.call_args_list))
 
     def test_refresh_registers_apps_in_canonical_order_after_assets(self):
         _, _, modules = self.fixture()

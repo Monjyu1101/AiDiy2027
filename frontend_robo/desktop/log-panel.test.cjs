@@ -2,6 +2,7 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
 const path=require("node:path");
+const {pathToFileURL}=require("node:url");
 const fs=require("node:fs/promises");
 const os=require("node:os");
 const vm=require("node:vm");
@@ -9,20 +10,28 @@ const logs=require("../protocol/robo_logs.js");
 const save=require("./save-logs.cjs");
 const entry=(event,level="INFO")=>({機器名:"車体",イベント:event,レベル:level,時刻:1.5,起動秒:1.5});
 
-test("3 機種のリモコン実ファイルにログの操作が一つずつあり、共通処理を先に読み込む",async()=>{
-  for(const name of ["tinybit","esp32dsp","piecar"]){
-    const dir=path.resolve(__dirname,"..",name,"aidiy_"+name,"remote");
-    const html=await fs.readFile(path.join(dir,"index.html"),"utf8");
-    assert.match(html,/<button [^>]*id="log-open"[^>]*\bdisabled\b[^>]*>[^<]*ログを取得<\/button>/);
-    assert.match(html,/<dialog id="log-panel" aria-labelledby="log-title">/);
+const remote = name => path.resolve(__dirname,"..",name,"aidiy_"+name,"remote");
+const products = ["tinybit", "esp32dsp", "piecar"];
+
+test("各機種が自分のログパネルと配布物だけを使い、通信処理を先に読み込む",async()=>{
+  for(const name of products) {
+    const dir = remote(name);
+    const {配布物確認} = await import(pathToFileURL(path.join(dir,"scripts/verify-panel.mjs")));
+    assert.equal(await 配布物確認(),true,name);
+    const manifest = JSON.parse(await fs.readFile(path.join(dir,"build-manifest.json"),"utf8"));
+    const vue = Object.keys(manifest).filter(file=>file.endsWith(".vue"));
+    assert.ok(vue.includes("components/ログ/ログパネル.vue"));
+    const templates = (await Promise.all(vue.map(file=>fs.readFile(path.join(dir,file),"utf8")))).join("\n");
+    assert.match(templates,/<button [^>]*id="log-open"[^>]*:disabled=[^>]*>[^<]*ログを取得<\/button>/);
+    assert.match(templates,/<dialog id="log-panel"[^>]*aria-labelledby="log-title"/);
     for(const id of ["open","panel","title","close","info","rows","debug","reload","save"])
-      assert.equal(html.split('id="log-'+id+'"').length,2,name+" "+id);
-    assert.ok(html.includes('href="../../../desktop/log-panel.css"'));
+      assert.equal(templates.split('id="log-'+id+'"').length,2,name+" "+id);
+    const html=await fs.readFile(path.join(dir,"index.html"),"utf8");
+    assert.ok(html.includes('href="view.css"'));
     const scripts=[...html.matchAll(/<script defer src="([^"]+)"/g)].map(m=>m[1]);
-    const panel=scripts.indexOf("../../../desktop/log-panel.js"),logs=scripts.indexOf("../../../protocol/robo_logs.js");
-    assert.ok(logs>=0 && panel>logs && scripts.indexOf(name==="piecar"?"page.js":"remote.js")>panel);
+    const logs=scripts.indexOf("../../../protocol/robo_logs.js");
+    assert.ok(logs>=0 && scripts.indexOf("view.js")>logs);
     const contents=await Promise.all(scripts.map(file=>fs.readFile(path.resolve(dir,file),"utf8")));
-    // ブラウザーの通常スクリプトは同じグローバル字句環境を共有する。
     new vm.Script(contents.join("\n;\n"),{filename:name});
   }
 });
@@ -57,41 +66,40 @@ test("3 機種の保存ダイアログと JSONL 項目順、未許可ウィン�
   }
 });
 
-test("取得中の切断、再接続、詳細の表示切替、遅れた前回の受信と保存対象を分離",async()=>{
-  const nodes=new Map(),pending=[],saved=[],busy=[];
-  function make(){
-    return Object.assign(new EventTarget(),{children:[],append(...items){this.children.push(...items)},
-      replaceChildren(...items){this.children=items},close(){this.open=false;this.dispatchEvent(new Event("close"))},
-      showModal(){this.open=true}});
-  }
-  const get=id=>{if(!nodes.has(id))nodes.set(id,make());return nodes.get(id)};
-  const context={RoboLogs:logs,document:{createElement:make}};
-  vm.runInNewContext(await fs.readFile(path.join(__dirname,"log-panel.js"),"utf8"),context);
-  const panel=context.setupRoboLogPanel({get,canRead:()=>true,request:()=>new Promise(ok=>pending.push(ok)),
-    save:async rows=>{saved.push(rows);return "saved"},busy:value=>busy.push(value),description:()=>"BT"});
-  const click=id=>get(id).onclick({isTrusted:true});
-  await get("log-open").onclick({isTrusted:false});
-  assert.equal(pending.length,0);
-  const first=click("log-open");
-  panel.disconnect();
-  await click("log-close");
-  const second=click("log-open");
-  pending[0]([entry("以前")]);await first;
-  assert.equal(get("log-rows").children.length,0);
-  const rows=[{...entry("警告","WARNING"),測定:{左:1.5},ライン:[0,1,null],距離:[12,35]},entry("詳細","DEBUG")];
-  pending[1](rows);await second;
-  assert.match(get("log-info").textContent,/2 件.*警告以上 1 件/);
-  assert.equal(get("log-rows").children.length,1);
-  assert.match(get("log-rows").children[0].children[3].children[0].textContent,/測定 {"左":1.5}　ライン 01-　距離 \[12,35\]/);
-  get("log-debug").checked=true;get("log-debug").onchange();
-  assert.equal(get("log-rows").children.length,2);
-  get("log-debug").checked=false;get("log-debug").onchange();
-  panel.disconnect();
-  assert.equal(get("log-reload").disabled,true);
-  await click("log-save");
-  assert.deepEqual(saved,[rows]);
-  assert.deepEqual(busy,[true,false,true,false]);
-});
+for (const name of products) {
+  test(name + " のログは切断後の応答を捨て、非表示の詳細も保存する", async () => {
+    const {ログを作成, 表示対象} = require(path.join(remote(name), "components/ログ/ログ状態.mjs"));
+    const pending = [], saved = [], busy = [], 表示 = {};
+    const dialog = {open:false, showModal() {this.open=true;}, close() {this.open=false;}};
+    const panel = ログを作成(表示, {
+      validate:logs.jsonl, canRead:()=>true, request:()=>new Promise(ok=>pending.push(ok)),
+      save:async rows=>{saved.push(rows);return "saved";}, busy:value=>busy.push(value), description:()=>"BT",
+    });
+    const event = {isTrusted:true};
+    await panel.開く({isTrusted:false}, dialog);
+    assert.equal(pending.length,0);
+    const first=panel.開く(event,dialog);
+    panel.切断();
+    dialog.close();
+    panel.閉じる();
+    const second=panel.開く(event,dialog);
+    pending[0]([entry("以前")]);await first;
+    assert.equal(表示.行.length,0);
+    const rows=[{...entry("警告","WARNING"),測定:{左:1.5},ライン:[0,1,null],距離:[12,35]},entry("詳細","DEBUG")];
+    pending[1](rows);await second;
+    assert.match(表示.案内,/2 件.*警告以上 1 件/);
+    assert.equal(表示対象(表示).length,1);
+    assert.match(表示対象(表示)[0].詳細,/測定 {"左":1.5}　ライン 01-　距離 \[12,35\]/);
+    表示.詳細=true;
+    assert.equal(表示対象(表示).length,2);
+    表示.詳細=false;
+    panel.切断();
+    assert.equal(表示.再取得不可,true);
+    await panel.保存(event);
+    assert.deepEqual(saved,[rows]);
+    assert.deepEqual(busy,[true,false,true,false]);
+  });
+}
 
 test("小型機の日付・時差、破損・余分なページと上限の検査",async()=>{
   assert.equal(logs.local(1798190100123,540),"2026-12-25T18:15:00.123+09:00");

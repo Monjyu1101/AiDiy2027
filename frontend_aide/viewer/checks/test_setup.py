@@ -31,7 +31,7 @@ class ViewerSetupTests(unittest.TestCase):
         self.enterContext(patch.object(viewer, "check_project_node_runtime", return_value=(True, "fixture Node")))
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
-        self.project = Path(temporary.name)
+        self.project = Path(temporary.name).resolve()
         self.target = self.project / 'frontend_aide/viewer'
         self.electron = self.target / 'node_modules/electron'
         self.electron.mkdir(parents=True)
@@ -46,6 +46,9 @@ class ViewerSetupTests(unittest.TestCase):
             asset.write_text('{}', encoding='utf-8')
         self.cache = self.project / '.aidiy_cache/electron'
         self.enterContext(patch.object(viewer, 'THIS_DIR', self.target))
+        for asset in viewer.license_outputs():
+            asset.parent.mkdir(parents=True, exist_ok=True)
+            asset.write_text('test license', encoding='utf-8')
         self.enterContext(patch.object(common, 'CACHE_DIR', self.cache))
         self.enterContext(patch.object(viewer.sys, 'platform', 'win32'))
         self.enterContext(patch.object(common.platform, 'machine', return_value='AMD64'))
@@ -59,6 +62,13 @@ class ViewerSetupTests(unittest.TestCase):
         self.download = self.enterContext(patch.object(common.urllib.request, 'urlopen', side_effect=OSError('network unavailable')))
         self.output = self.enterContext(contextlib.redirect_stdout(io.StringIO()))
 
+    def test_missing_or_empty_license_must_be_restored(self):
+        empty, missing, *_ = viewer.license_outputs()
+        empty.write_bytes(b'')
+        missing.unlink()
+        self.assertFalse(viewer.ensure_licenses('npm.cmd'))
+        self.run.assert_called_once_with(['npm.cmd', 'run', 'licenses'], cwd=self.target, check=True)
+
     def test_common_ui_uses_shared_prepare_before_build(self):
         with patch.object(os, 'environ', {'ELECTRON_SKIP_BINARY_DOWNLOAD': '1'}):
             for choices in ({}, {'continue_on_error': True}):
@@ -71,11 +81,16 @@ class ViewerSetupTests(unittest.TestCase):
                     commands = [c.args[0][1:] for c in self.run.call_args_list if c.kwargs.get('cwd') == self.target.parent]
                     self.assertEqual(commands, [['run', 'build']])
 
+    def make_runtime(self, dist, executable):
+        for name in common.electron_runtime_names():
+            (dist / name).write_bytes(executable if name == 'electron.exe' else b'fixture')
+
     def make_cached_zip(self, version='44.7.0', *, name=None, contents_version=None):
         self.cache.mkdir(parents=True, exist_ok=True)
         path = self.cache / (name or f'electron-v{version}-win32-x64.zip')
         with zipfile.ZipFile(path, 'w') as archive:
-            archive.writestr('electron.exe', version.encode())
+            for member in common.electron_runtime_names():
+                archive.writestr(member, version.encode() if member == 'electron.exe' else b'fixture')
             archive.writestr('version', contents_version or version)
         return path
 
@@ -116,7 +131,7 @@ class ViewerSetupTests(unittest.TestCase):
     def test_windows_reuses_host_binary_without_node_or_python_download(self):
         dist = self.project / 'frontend_aide/host/node_modules/electron/dist'
         dist.mkdir(parents=True)
-        (dist / 'electron.exe').write_bytes(b'binary')
+        self.make_runtime(dist, b'binary')
         (dist / 'version').write_text('44.7.0', encoding='utf-8')
         self.assert_installed()
         self.assertEqual((self.electron / 'dist/electron.exe').read_bytes(), b'binary')
@@ -124,9 +139,7 @@ class ViewerSetupTests(unittest.TestCase):
     def test_windows_reuses_cached_zip_without_network(self):
         self.cache.mkdir(parents=True)
         with patch.object(common.platform, 'machine', return_value='AMD64'):
-            with zipfile.ZipFile(self.cache / 'electron-v44.7.0-win32-x64.zip', 'w') as archive:
-                archive.writestr('electron.exe', b'binary')
-                archive.writestr('version', '44.7.0')
+            self.make_cached_zip()
             self.assert_installed()
 
     def test_binary_failure_stops_before_build_and_launcher(self):
@@ -139,9 +152,7 @@ class ViewerSetupTests(unittest.TestCase):
         self.cache.mkdir(parents=True)
         with patch.object(common.platform, 'machine', return_value='AMD64'):
             for version in ('44.7.0', '44.7.2'):
-                with zipfile.ZipFile(self.cache / f'electron-v{version}-win32-x64.zip', 'w') as archive:
-                    archive.writestr('electron.exe', version.encode())
-                    archive.writestr('version', version)
+                self.make_cached_zip(version)
             before = {path.name: path.read_bytes() for path in self.cache.iterdir()}
 
             def npm_run(command, **kwargs):
@@ -167,7 +178,7 @@ class ViewerSetupTests(unittest.TestCase):
         before = archive.read_bytes()
         dist = self.electron / 'dist'
         dist.mkdir()
-        (dist / 'electron.exe').write_bytes(b'previous binary')
+        self.make_runtime(dist, b'oldexe')
         (dist / 'version').write_text('44.7.0', encoding='utf-8')
         (self.electron / 'path.txt').write_text('electron.exe', encoding='utf-8')
         self.assertTrue(common.electron_binary_ready(self.target))
@@ -181,7 +192,7 @@ class ViewerSetupTests(unittest.TestCase):
     def test_update_failure_reuses_matching_peer_binary(self):
         dist = self.project / 'frontend_aide/host/node_modules/electron/dist'
         dist.mkdir(parents=True)
-        (dist / 'electron.exe').write_bytes(b'peer binary')
+        self.make_runtime(dist, b'peer binary')
         (dist / 'version').write_text('44.7.0', encoding='utf-8')
         self.fail_update_after_ci()
         self.assert_installed()
@@ -209,7 +220,7 @@ class ViewerSetupTests(unittest.TestCase):
             self.make_cached_zip(name=name)
         dist = self.project / 'frontend_aide/host/node_modules/electron/dist'
         dist.mkdir(parents=True)
-        (dist / 'electron.exe').write_bytes(b'wrong version')
+        self.make_runtime(dist, b'wrong version')
         (dist / 'version').write_text('44.7.2', encoding='utf-8')
         before = {path.name: path.read_bytes() for path in self.cache.iterdir()}
         self.fail_update_after_ci()
@@ -233,7 +244,7 @@ class ViewerSetupTests(unittest.TestCase):
         # Keep the ZIP directory/version readable but invalidate the executable CRC.
         corrupted = archive.read_bytes().replace(b'44.7.0', b'broken', 1)
         archive.write_bytes(corrupted)
-        self.assertTrue(common._archive_ready(archive, '44.7.0'))
+        self.assertFalse(common._archive_ready(archive, '44.7.0'))
         self.fail_update_after_ci()
         self.assert_recovery_failed()
         self.assertFalse((self.electron / 'dist').exists())
@@ -271,7 +282,8 @@ class ViewerSetupTests(unittest.TestCase):
                 executable = common.electron_executable_name()
                 archive = self.cache / f'electron-v44.7.0-{platform_name}-x64.zip'
                 with zipfile.ZipFile(archive, 'w') as zipped:
-                    zipped.writestr(executable, b'binary')
+                    for name in common.electron_runtime_names():
+                        zipped.writestr(name, b'binary')
                     zipped.writestr('version', '44.7.0')
                 before = archive.read_bytes()
                 self.assertTrue(common.prepare_electron_binary(target, 'test', allow_download=False))

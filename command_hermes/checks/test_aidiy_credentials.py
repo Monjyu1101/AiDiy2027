@@ -71,7 +71,7 @@ class CredentialsTest(unittest.TestCase):
         from hermes_cli.config import env_write_refusal
         from tools.mcp.transport import _build_safe_env, _interpolate_env_vars
 
-        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {
+        with tempfile.TemporaryDirectory() as tmp, patch.object(os, "environ", {**os.environ,
             "OPENAI_API_KEY": "ambient", "UPSTREAM_ACCESS_TOKEN": "ambient", "AIDIY_TEST_OPTION": "ok"
         }), patch.object(credentials, "read_config", return_value={"openai_key_id": "json-only"}):
             home = Path(tmp)

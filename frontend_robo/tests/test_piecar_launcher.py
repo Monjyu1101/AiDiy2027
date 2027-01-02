@@ -28,11 +28,12 @@ class Launcher(unittest.TestCase):
             shutil.copytree(ROBO / "protocol", robo / "protocol")
             shutil.copytree(ROBO / "desktop", robo / "desktop")
             shutil.copytree(ROBO / "piecar", root,
-                            ignore=shutil.ignore_patterns(".piecar", ".piecar.lock", "__pycache__"))
+                            ignore=shutil.ignore_patterns(".piecar", ".piecar.lock", "__pycache__", "node_modules"))
             work = root / ".piecar"
             exe = common._python(work, root)
             exe.parent.mkdir(parents=True)
             exe.touch()
+            (work / "venv/pyvenv.cfg").touch()
             (work / ".owner").write_text(common.OWNER, encoding="utf-8")
             helper = launcher._helper()
             helper.launcher_directory = lambda name: home / "_AIDIY" / name / "bin"
@@ -98,20 +99,26 @@ class Launcher(unittest.TestCase):
             helper.launcher_directory = Mock(side_effect=lambda name: home / "_AIDIY" / name / "bin")
             helper.ensure_launcher_path = Mock(return_value=True)
             helper.remove_launcher_path = Mock(return_value=True)
-            shutil.copytree(ROBO / "desktop", home / "desktop")
-            shutil.copytree(ROBO / "protocol", home / "protocol")
             with patch.object(Path, "home", return_value=home):
                 for program, product, env in (("aidiy_tinybit","tinybit",".tinybit"),
                                               ("aidiy_piecar","piecar",".piecar"),
                                               ("aidiy_esp32dsp","esp32dsp",".esp32dsp")):
-                    root = home / product
-                    shutil.copytree(ROBO / product / program / "remote", root / program / "remote")
+                    # 別機種のファイルや Vue の開発用依存がなくても起動できること。
+                    robo = home / program / "frontend_robo"
+                    root = robo / product
+                    shutil.copytree(ROBO / "desktop", robo / "desktop")
+                    shutil.copytree(ROBO / "protocol", robo / "protocol")
+                    shutil.copytree(ROBO / product / program / "remote", root / program / "remote",
+                                    ignore=shutil.ignore_patterns("node_modules", "__pycache__"))
+                    if program == "aidiy_tinybit":
+                        (root / "0_hardware").mkdir()
+                        shutil.copy(ROBO / product / "0_hardware/Tinybit_TinybitPlus_Yahboom.jpg", root / "0_hardware")
                     if program == "aidiy_piecar":
-                        shutil.copytree(ROBO / "piecar/assets", home / "piecar/assets")
-                        shutil.copytree(ROBO / "piecar/raspi", home / "piecar/raspi")
-                        shutil.copy(ROBO / "piecar/sd_image.py", home / "piecar")
+                        shutil.copytree(ROBO / "piecar/assets", root / "assets")
+                        shutil.copytree(ROBO / "piecar/raspi", root / "raspi")
+                        shutil.copy(ROBO / "piecar/sd_image.py", root)
                     if program == "aidiy_esp32dsp":
-                        shutil.copytree(ROBO / "fonts", home / "fonts")
+                        shutil.copytree(ROBO / "fonts", robo / "fonts")
                         for rel in ("usb_transfer.py", "guide.css", "_index.html",
                                     "aidiy_esp32dsp/firmware/fonts.json",
                                     "aidiy_esp32dsp/_index.html", "3_プログラムガイド/_index.html"):

@@ -10,6 +10,7 @@ import io
 import json
 import os
 import re
+import sys
 from contextlib import redirect_stdout, ExitStack
 from pathlib import Path
 import tempfile
@@ -18,11 +19,27 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT.parent))
+
 def load(name):
     spec=importlib.util.spec_from_file_location('diag_'+name,ROOT/(name+'.py'))
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module
 setup=load('_setup');cleanup=load('_cleanup')
 class UiDependencyTests(unittest.TestCase):
+    def setUp(self):
+        # 利用中の UI にあるセットアップ成功記録は参照・書き換えしない。
+        self.cache = self.enterContext(patch.object(setup, 'SetupReuse')).return_value
+        self.cache.ready.return_value = False
+        self.enterContext(patch.object(setup, "electron_files", return_value=()))
+
+    def test_ui_reuses_installed_dependencies_without_npm(self):
+        self.cache.ready.return_value = True
+        with patch.object(setup.subprocess, 'run') as run, patch('builtins.print'):
+            self.assertTrue(setup.setup_ui_dependencies('npm'))
+        run.assert_not_called()
+        self.cache.begin.assert_not_called()
+        self.cache.save.assert_not_called()
+
     def test_ui_dev_dependencies_are_installed_by_npm_ci_in_the_ui_folder(self):
         with patch.object(setup.subprocess,'run') as run,patch('builtins.print'):
             self.assertTrue(setup.setup_ui_dependencies('npm'))
@@ -80,7 +97,11 @@ class LauncherTests(unittest.TestCase):
 class RootIntegrationTests(unittest.TestCase):
     def root_module(self,name):
         spec=importlib.util.spec_from_file_location('root_diag_test_'+name,ROOT.parent/(name+'.py'))
-        module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module
+        module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+        if name == '_setup':
+            # 呼出順と選択条件だけを検証し、実プロジェクトの設定には触れない。
+            self.enterContext(patch.object(module, 'prepare_config'))
+        return module
     def test_setup_common_then_diag_in_manual_and_auto_modes(self):
         for auto in (False,True):
             with self.subTest(auto=auto):
@@ -315,6 +336,10 @@ class SetupOrderingTests(unittest.TestCase):
             try:module.main()
             except SystemExit as result:exit_code=result.code
             self.assertEqual(module.AUTO_MODE,auto)
+        if common:
+            module.prepare_config.assert_called_once_with(module.BASE_DIR, missing_only=False)
+        else:
+            module.prepare_config.assert_not_called()
         summary.assert_called_once()
         return events,summary.call_args.args[0],exit_code
 
@@ -458,6 +483,10 @@ class SetupDisplayTests(unittest.TestCase):
 
 class ElectronSetupTests(unittest.TestCase):
     def setUp(self):
+        # テスト用の npm で実際の Electron 成功記録を更新・削除しない。
+        self.cache = self.enterContext(patch.object(setup, "SetupReuse")).return_value
+        self.cache.ready.return_value = False
+        self.enterContext(patch.object(setup, "electron_files", return_value=()))
         self.enterContext(patch.object(setup, 'ensure_launcher_path', return_value=True))
 
     def test_browser_environment_skips_electron_installs(self):
@@ -472,6 +501,8 @@ class ElectronSetupTests(unittest.TestCase):
             self.assertTrue(setup.setup_desktop())
         self.assertEqual(load.call_args.args[1],ROOT.parent/'scripts'/'_setup_electron.py')
         self.assertEqual(calls[0][0],ROOT)
+        self.cache.begin.assert_called_once_with()
+        self.cache.save.assert_called_once_with()
     def test_missing_node_keeps_launcher_but_desktop_setup_fails(self):
         with tempfile.TemporaryDirectory() as directory,patch.object(Path,'home',return_value=Path(directory)),patch.object(os, 'environ', {'CODESPACES':'false','DISPLAY':':fixture'}),patch.object(setup.shutil,'which',return_value=None),patch.object(setup._path_helper,'launcher_directory',return_value=Path(directory)/'.local/bin'),patch('builtins.print'):
             self.assertFalse(setup.setup())
@@ -483,11 +514,14 @@ class ElectronSetupTests(unittest.TestCase):
         for source_name,target_name in [('frontend_diag','frontend_avatar'),('frontend_avatar','frontend_diag')]:
             with tempfile.TemporaryDirectory() as directory:
                 base=Path(directory);source=base/source_name/'node_modules/electron/dist';source.mkdir(parents=True)
-                exe=source/shared.electron_executable_name();exe.parent.mkdir(parents=True,exist_ok=True);exe.write_text('fixture')
+                for name in shared.electron_runtime_names():
+                    file=source/name
+                    file.parent.mkdir(parents=True,exist_ok=True)
+                    file.write_bytes(b'fixture')
                 (source/'version').write_text('44.7.0')
                 target=base/target_name;(target/'node_modules/electron').mkdir(parents=True)
                 (target/'node_modules/electron/package.json').write_text(json.dumps({'version':'44.7.0'}))
-                with patch.object(shared,'_download_archive') as download,patch('builtins.print'):
+                with patch.object(shared,'CACHE_DIR',base/'cache'),patch.object(shared,'_download_archive') as download,patch('builtins.print'):
                     self.assertTrue(shared.prepare_electron_binary(target,'fixture',allow_download=False,info=lambda *_:None))
                     download.assert_not_called()
                 self.assertTrue(shared.electron_binary_ready(target))

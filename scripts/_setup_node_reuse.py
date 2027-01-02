@@ -91,14 +91,16 @@ def electron_files(root, *, binary=True):
     result = [home / "package.json", home / "install.js"]
     if not binary:
         return result
-    result.extend((home / "path.txt", home / "dist/version"))
+    from _setup_electron import electron_runtime_names
+
+    dist = home / "dist"
+    result.extend((home / "path.txt", dist / "version"))
+    result.extend(dist / name for name in electron_runtime_names())
     if sys.platform == "win32":
-        names = ("electron.exe", "dxcompiler.dll", "ffmpeg.dll", "icudtl.dat", "resources.pak")
-    elif sys.platform == "darwin":
-        names = ("Electron.app/Contents/MacOS/Electron",)
-    else:
-        names = ("electron", "resources.pak", "icudtl.dat")
-    return result + [home / "dist" / name for name in names]
+        # リリースごとの DLL・スナップショット・言語データは、保存時と再確認時に列挙する。
+        # macOS の Framework は意図したリンクを含むため再帰走査しない。
+        result.append(dist)
+    return result
 
 
 class SetupReuse:
@@ -224,6 +226,10 @@ class SetupReuse:
                 return normal("ソースより古い成果物があります")
             if stored[1] != self.artifacts():
                 return normal("依存または成果物の状態が変わりました")
+            if self.root / "node_modules/electron/dist/version" in self.outputs:
+                from _setup_electron import electron_update_available
+                if electron_update_available(self.root):
+                    return normal("Electron の新しい安定版があります")
             return True
         except FileNotFoundError as exc:
             if exc.filename in (str(self.stamp), str(self.stamp.parent)):

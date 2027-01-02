@@ -1,0 +1,3 @@
+#devices{display:grid;gap:8px;margin:22px 0;max-height:220px;overflow:auto}
+#devices button{justify-content:space-between;color:var(--cyan)}
+#cancel{margin-left:auto}

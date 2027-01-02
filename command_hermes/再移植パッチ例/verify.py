@@ -26,7 +26,7 @@ BEFORE = "b2818da31ca14ec80ec321356f26cd709d7b44f6"
 AFTER = "7110a05368a40b1a785a2be213384aea2b8da0f8"
 # ファイルの抜け落ちとパッチ間の重複を検出する。各ファイルの差分は一つにまとめる。
 SAMPLES = {
-    "002-cli-and-models.patch": 11,
+    "002-cli-and-models.patch": 13,
     "003-shared-auth.patch": 10,
     "004-secrets-and-redaction.patch": 12,
     "005-session-and-tui.patch": 12,

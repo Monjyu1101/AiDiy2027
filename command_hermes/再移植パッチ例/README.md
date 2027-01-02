@@ -24,7 +24,7 @@ $hermesRef = (Resolve-Path -LiteralPath '../hermes-agent').Path
 python -B -X utf8 command_hermes/再移植パッチ例/verify.py --upstream "$hermesRef" --history
 ```
 
-- `--upstream` は本家の `v1.1.2` をコミットまで照合し、Git 原本から正適用 → 逆適用します。変更した174件と変更のない8,175件を合わせ、同梱対象8,349件の内容を確認します。対象ファイルと配置の定義は [検証スクリプト](../_verify.py) と共有します。本家の作業ファイルや現在ブランチに依存しません。
+- `--upstream` は本家の `v1.1.2` をコミットまで照合し、Git 原本から正適用 → 逆適用します。変更した176件と変更のない8,173件を合わせ、同梱対象8,349件の内容を確認します。対象ファイルと配置の定義は [検証スクリプト](../_verify.py) と共有します。本家の作業ファイルや現在ブランチに依存しません。
 - AiDiy の Git 作業ツリーで `--upstream` を使うと、独自実装・カタログ・文書・試験など125件を加えたファイル一覧も照合します。Git 管理ファイルに加え、除外されていない未追跡ファイルも対象です。未分類のファイルは旧版の残存か新たに必要な資材かを判断します。自動削除はしません。
 - `--history` は001を親コミットから再現します。履歴の浅いクローンでは省略できます。省略時の001は書式だけの確認です。
 - 終了コードは成功時に `0`、内容が異なる場合に `1` です。不一致のファイルを調べ、本家・AiDiy・サンプルのどれが変わったかを確認します。機能試験は[手引きの検証手順](../再移植の進め方.md#移植結果を検証する)で別に行います。
@@ -35,7 +35,7 @@ python -B -X utf8 command_hermes/再移植パッチ例/verify.py --upstream "$he
 
 | パッチ | 件数 | 確認する変更と回帰試験 |
 | --- | ---: | --- |
-| [002 CLI・モデル選択](002-cli-and-models.patch) | 11 | `cli.py` の起動、`/model`、モデル名・推論強度、API と外部 CLI の分岐、音声モデル。`test_aidiy_model_catalog.py`、`test_model_effort_wire.py`、`test_cli_passthrough.py` |
+| [002 CLI・モデル選択](002-cli-and-models.patch) | 13 | `cli.py` の起動、`/model`、モデル名・推論強度、Terra の日付付き候補とネイティブ圧縮、API と外部 CLI の分岐、音声モデル。`test_aidiy_model_catalog.py`、`test_model_effort_wire.py`、`test_cli_passthrough.py` |
 | [003 共有認証](003-shared-auth.patch) | 10 | Codex・Grok の共有ログイン、API の接続先と認証、資格情報の読み込み元。`test_shared_oauth.py`、`test_grok_oauth_rename.py` |
 | [004 設定・A保護](004-secrets-and-redaction.patch) | 12 | 共通 JSON の利用、環境変数へのフォールバック防止、主応答・補助モデルの送信前の伏せ字。`test_aidiy_credentials.py` |
 | [005 会話・TUI](005-session-and-tui.patch) | 12 | ローカルの会話保存、復元失敗時の元履歴保持、進捗・JSONL、端末入力、コンパクト版の見出し。`test_cli_offline.py`、`test_prompt_enter.py` |

@@ -2,7 +2,7 @@
 
 外部プログラムの導入状態を、ソースに記載された利用箇所と一緒に確認します。診断サーバー・インストール確認・キー設定・モデル確認は Node.js 18 以降の標準モジュールで動作します。診断の実行に Python は不要です。通常は Electron ウィンドウで表示し、--browser / Codespaces / GUI のない環境では Web で表示します。AIコア / DB の起動は不要です。
 
-画面は Vue 3 のビルド済み配布物です。診断本体の起動には Node.js が必要です。導入状況の「ベース」は Python、uv、Node.js、npm、npx、Git、Electron、Sumatra PDF の順です。Python はバックエンドで使用します。Python が無くても配置済みランチャー・直接 Node 起動は使えます。全体・個別の `_setup.py` / `_start.py` / `_cleanup.py` 管理入口は Python を使用します。Electron 44 の依存導入には Node.js 22.12 以降が宣言されており、診断本体の Node.js 18 以上とは用途が異なります。VS Code とグローバル Vue CLI は不要です。版数警告・cleanup の扱いは[共通の実行環境表](../_AIDIY/knowledge/共通,開発環境運用手順.md#モジュール別の実行環境)を参照してください。
+画面は Vue 3 のビルド済み配布物です。診断本体の起動には Node.js が必要です。導入状況の「ベース」は Python、uv、Node.js、npm、npx、Git、Electron、Sumatra PDF の順です。Windows では末尾に WSL が加わります。Python はバックエンドで使用します。Python が無くても配置済みランチャー・直接 Node 起動は使えます。全体・個別の `_setup.py` / `_start.py` / `_cleanup.py` 管理入口は Python を使用します。現行の Electron を導入するには Node.js 22.12 以降が必要で、診断本体の Node.js 18 以上とは用途が異なります。VS Code とグローバル Vue CLI は不要です。版数警告・cleanup の扱いは[共通の実行環境表](../_AIDIY/knowledge/共通,開発環境運用手順.md#モジュール別の実行環境)を参照してください。
 
 ## フォルダ構成
 
@@ -80,9 +80,11 @@ aidiy_diag --auto           # 画面を開き、保存済みの起動設定で�
 | Muse Code | Meta 公式サイトから「導入・更新」。削除は検出した導入先を確認して手動で行います。初回ログインは「アプリ起動」の Muse Code で行います。 |
 | Grok Build | Windows の公式 `https://x.ai/cli/install.ps1`（stable）。`~/.grok/bin` の grok.exe / agent.exe（配布がある版は grove 系も）の X.AI / X Corp. 署名を照合します。 |
 
+導入状況の「開発環境等」→「MakeCode（micro:bit）」では、Tiny:bit 専用の pxt と pxt-microbit のバージョン、CLI・コンパイラー本体、micro:bit のターゲット設定を確認します。ソースから .hex を作る場合だけ必要です。診断では導入やビルドは行いません。準備する場合はリポジトリのルートで `python frontend_robo/_setup.py --target tinybit` を実行します。
+
 導入状況の「Antigravity CLI」は Windows の標準インストール先 `%LOCALAPPDATA%/agy/bin` だけを管理します。PATH や VS Code 拡張に別コピーがあっても、そのファイルには触れず標準配置の導入・再導入が可能です。その直下の「agy.exe」は、PATH・標準配置・`%USERPROFILE%/.gemini/bin` の実行ファイルを起動せず調べ、検出したフォルダを詳細に一覧表示します。導入・再導入・削除ボタンは出しません。Antigravity CLI の導入・再導入・削除が終わると、agy.exe の一覧も自動で再確認します（成否の判定には使いません）。
 
-ベース（Python / uv / Node.js / npm / npx / Electron）と VS Code は手動導入とし、導入ボタンを出しません。一覧での表示・確認・バージョン表記はほかの項目と同じです。
+ベース（Python / uv / Node.js / npm / npx / Git / Electron / Windows の WSL）と VS Code は手動導入とし、導入ボタンを出しません。一覧での表示・確認・バージョン表記はほかの項目と同じです。
 
 FFmpeg は [Gyan の配布版](https://www.gyan.dev/ffmpeg/builds/) の ZIP を取得し、固定の SHA-256 と照合します。専用フォルダに手動追加したファイルがある場合や、配置記録とファイルの内容が一致しない場合は再導入・削除を行いません。
 
@@ -245,7 +247,7 @@ Playwright と Chromium が利用できる検証環境では `node frontend_diag
 
 ## カタログの調査範囲
 
-基準コミット `8adbdb484cafe31e145c4fe362897d2af1077eb1` の Git tree 全 4,950 ファイルから、対象ソース・設定・スクリプト・テンプレート・テスト・manifest/lockfile **3,333 件**を列挙し、全件の全文を静的走査しました。未取得・未読は 0 件。当初は 246 候補から 19 項目を採用し、その後の追加を含めて、現在は 31 項目の各詳細に参照パスと行番号を表示します。コードの実行・インストール試験を行ったという意味ではありません。
+基準コミット `8adbdb484cafe31e145c4fe362897d2af1077eb1` の Git tree 全 4,950 ファイルから、対象ソース・設定・スクリプト・テンプレート・テスト・manifest/lockfile **3,333 件**を列挙し、全件の全文を静的走査しました。未取得・未読は 0 件。当初は 246 候補から 19 項目を採用し、その後の追加を含めて、現在は最大 32 項目の各詳細に参照パスと行番号を表示します。コードの実行・インストール試験を行ったという意味ではありません。
 
 通常の Markdown ガイド・skill 本文（README/AGENTS を除く）、画像・音声・モデル・Office/PDF、LaTeX 文書資産、ライセンス・非実行テキスト等は対象外です。実行可能な skill スクリプトやコード例は含めます。省略のある Python 教材 3 件は AST 解析できませんでしたが、全文テキストを走査済みです。全リポジトリの全バイトを検証したという主張ではありません。
 
@@ -326,13 +328,15 @@ npm run check
 
 ## インストール確認の表示分類
 
-「導入状況」には次の 31 項目を表示します。
+「導入状況」には Windows で 32 項目、その他の OS で 31 項目を表示します。
 
-- ベース（8）: Python、uv、Node.js、npm、npx、Git、Electron、Sumatra PDF。
+- ベース（Windows 9、その他 8）に Python、uv、Node.js、npm、npx、Git、Electron、Sumatra PDF、WSL（Windows のみ）を表示します。
 - 開発環境等（4）: Chrome、VS Code、Rust、llvm-mingw。Chrome は VS Code のすぐ上に表示します。
 - CLI群（10）: Claude Code、OpenAI Codex CLI、GitHub Copilot CLI、Antigravity CLI、agy.exe、Grok Build、Muse Code、OpenCode、Ollama、AiDiy Codex。
 - アプリ（5）: GitHub Desktop、ChatGPT、Claude Desktop、Antigravity IDE、Grok。各行の「確認」で、アプリを起動せずに標準配置や OS のアプリ登録を調べます。
 - その他拡張（4）: ffmpeg、ffprobe、ffplay、OBS Studio。
+
+Windows での WSL 確認では、標準配置の `wsl.exe` に `--version` と `--list --verbose` を指定します。本体の版（例 3.0.5.0）と、登録済みの Linux 環境が使う実行方式（WSL 1 / 2）を分けて表示します。停止中も登録数に含め、環境名は保存しません。未導入は「未検出」、Linux 環境なしは「注意」、一覧取得の失敗は「ERR」です。Linux の起動やインストール・更新・削除は行いません。
 
 Sumatra PDF は「ベース」の Electron 直下に表示し、名前の横の「Web」で公式サイトを開けます。右側の詳細には Windows の文書印刷（F文書印刷の自動送信）に使うことを表示します。「導入」「再導入」「削除」でAiDiyのポータブル配置（`~/.aidiy/bin/sumatrapdf`）だけを管理します。別途導入した版・利用者設定は変更しません。Core / Appsの対話式セットアップでは `y` のときだけ導入し、自動セットアップではスキップします。ブラウザー印刷には不要です。
 
@@ -344,7 +348,7 @@ Python、uv を先頭に表示します。CLI や拡張は利用する機能に�
 
 ### 今回の確認対象からの除外
 
-旧静的調査の抽出結果をもとに、現在は 31 項目を診断します。ベースでは Electron の直前に Git を表示し、PATH 上の実行ファイルとバージョンを確認します。AiDiy 起動コマンド群、Hermes 本体・専用プラグイン・スキル・補助依存、macOS 音声再生（afplay）、GStreamer、Edge、Brave、OS 補助・シェル・開発・導入・配置用の補助ツール（pip 等）は診断カタログに含めません。任意項目を再表示するチェックもありません。
+旧静的調査の抽出結果をもとに、現在は最大 32 項目を診断します。ベースでは Electron の直前に Git を表示し、PATH 上の実行ファイルとバージョンを確認します。AiDiy 起動コマンド群、Hermes 本体・専用プラグイン・スキル・補助依存、macOS 音声再生（afplay）、GStreamer、Edge、Brave、OS 補助・シェル・開発・導入・配置用の補助ツール（pip 等）は診断カタログに含めません。任意項目を再表示するチェックもありません。
 実際のプログラムや機能を削除する変更ではありません。共通依存は非 Hermes の利用根拠で保持し、Hermes 専用の探索パスも除外します。
 対象ソース・設定 3,333 件の調査履歴・マニフェストは保持します。調査範囲と今回の診断対象は異なり、除外内容は `diag/診断/coverage.json` の catalogSelection に記録しています。
 モデル一覧と外部連携は上部の独立タブです。「設定モデル」と「AIモデル」は Tools 接続中だけ操作できます。
@@ -391,7 +395,7 @@ _AIDIY\aidiy_diag\bin\aidiy_diag.cmd
 
 cleanupの停止通知は同じDiagフォルダに排他的に作った一時ファイルから置換します。固定名 `.stop-request.tmp` が既に存在しても、そのファイルやsymlinkの参照先へ書き込みません。停止・終了確認に失敗した場合は依存削除へ進みません。POSIXの引用符を失った空白入りコマンドや、作業フォルダが分からない相対起動など、プロセス所属を安全に確認できない場合も中止します。その場合は対象Diagのウィンドウを閉じるか起動端末のCtrl+Cで終了し、再実行してください。パスの断片一致だけで別コピーを強制終了することはしません。`static/` の保持、ランチャーの所有マーカー、既存の削除範囲は維持します。
 
-Electron は既存 `scripts/_setup_electron.py` を使い、配置済み、他コンポーネントの同版 dist、利用者のホームの `~/.aidiy/cache/electron` にある共有 ZIP の順で再利用し、不足時だけ取得します。Diag は既存 frontend と同じ `^44.7.0` の Electron パッケージを使います。同版 Diag dist も後段 frontend から再利用でき、専用の別キャッシュは作りません。起動時の npm install / ダウンロードはしません。
+Electron は既存 `scripts/_setup_electron.py` を使い、配置済み、他コンポーネントの同版 dist、利用者のホームの `~/.aidiy/cache/electron` にある共有 ZIP の順で再利用し、不足時だけ取得します。Diag は他の画面と同じく、セットアップ時にメジャーバージョンをまたいで Electron の最新安定版を確認します。同版 Diag dist も後段 frontend から再利用でき、専用の別キャッシュは作りません。起動時の npm install / ダウンロードはしません。
 
 Electron の認証 URL は親子プロセス専用 IPC で渡し、引数・環境変数・ログへ出しません。Windows の Electron は標準入力が常に EOF になるため、標準入力は使いません。renderer は sandbox / contextIsolation を有効、nodeIntegration を無効にします。非永続 session を使い、権限要求・別ウィンドウ・外部 navigation を拒否します。ウィンドウを閉じると診断サーバーも停止します。
 

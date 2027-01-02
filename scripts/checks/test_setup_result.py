@@ -8,13 +8,17 @@
 import contextlib
 import importlib.util
 import io
+import json
 from pathlib import Path
+import shutil
+from tempfile import TemporaryDirectory
 import sys
 import unittest
 from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+from scripts._setup_config import prepare_config
 
 
 def load_setup():
@@ -22,6 +26,44 @@ def load_setup():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+class CommonConfigTests(unittest.TestCase):
+    def setUp(self):
+        # 本物の設定とログを使わず、補完処理だけを一時環境にコピーする。
+        self.project = Path(self.enterContext(TemporaryDirectory()))
+        conf = Path("backend_server/conf/conf_json.py")
+        (self.project / conf).parent.mkdir(parents=True)
+        shutil.copyfile(ROOT / conf, self.project / conf)
+        self.enterContext(patch.dict(sys.modules, {"log_config": Mock()}))
+        self.file = self.project / "_config/AiDiy_key.json"
+
+    def test_normal_setup_preserves_existing_values(self):
+        self.file.parent.mkdir()
+        self.file.write_text('{"fixture":"preserved"}', encoding="utf-8")
+        prepare_config(self.project)
+        saved = self.file.read_bytes()
+        data = json.loads(saved)
+        self.assertEqual(data["fixture"], "preserved")
+        self.assertGreater(len(data), 1)
+        prepare_config(self.project)
+        self.assertEqual(self.file.read_bytes(), saved)
+
+    def test_build_only_creates_missing_file(self):
+        prepare_config(self.project, missing_only=True)
+        self.assertTrue(json.loads(self.file.read_bytes()))
+        self.assertEqual(list(self.file.parent.iterdir()), [self.file])
+        for original in (b'{ "fixture": true }', b'not json', b''):
+            self.file.write_bytes(original)
+            prepare_config(self.project, missing_only=True)
+            self.assertEqual(self.file.read_bytes(), original)
+
+    def test_normal_setup_does_not_overwrite_invalid_json(self):
+        self.file.parent.mkdir()
+        self.file.write_bytes(b"not json")
+        with self.assertRaises(ValueError):
+            prepare_config(self.project)
+        self.assertEqual(self.file.read_bytes(), b"not json")
 
 
 class SetupResultTests(unittest.TestCase):
@@ -56,6 +98,7 @@ class SetupResultTests(unittest.TestCase):
                 stack.enter_context(patch.object(module.time, "sleep"))
                 stack.enter_context(patch.object(module, "_load_folder_module", side_effect=component))
                 stack.enter_context(patch.object(local_git_setup, "ensure_local_git", return_value=("skipped", "fixture")))
+                stack.enter_context(patch.object(module, "setup_common_config", return_value=True))
                 if not real_common:
                     stack.enter_context(patch.object(module, "setup_common_global_tools", return_value=[]))
                     stack.enter_context(patch.object(module, "wait_global_cli_tools_install", return_value=[]))
@@ -85,6 +128,25 @@ class SetupResultTests(unittest.TestCase):
             component("frontend_channels/discord").setup.assert_called_once()
             component("frontend_channels/slack").setup.assert_called_once()
             module.run_diag_headless.assert_called_once()
+
+    def test_common_settings_do_not_require_channels_or_tool_upgrades(self):
+        with self.execution() as (module, choices, component, _output, _git):
+            choices["channels"] = False
+            self.assertIsNone(module.main())
+            module.setup_common_config.assert_called_once_with()
+            component("frontend_channels/discord").setup.assert_not_called()
+            component("frontend_channels/slack").setup.assert_not_called()
+
+    def test_common_config_failure_stops_before_upgrades_unless_continue_selected(self):
+        for keep_going in (False, True):
+            with self.subTest(keep_going=keep_going), self.execution(continue_on_error=keep_going) as state:
+                module, _, _, output, _ = state
+                module.setup_common_config.return_value = False
+                with self.assertRaises(SystemExit) as stopped:
+                    module.main()
+                self.assertEqual(stopped.exception.code, 1)
+                self.assertIn("共通: 設定ファイル", output.getvalue())
+                self.assertEqual(module.setup_common_global_tools.called, keep_going)
 
     def test_continue_runs_later_stages_but_returns_failure(self):
         for failure in ("Web", "共通", "Git", "Diag: aidiy_diag --headless"):

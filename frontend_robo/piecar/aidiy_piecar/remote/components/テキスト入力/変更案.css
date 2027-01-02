@@ -1,0 +1,9 @@
+.piecar.direct #codex-dialog{width:min(1020px,92vw);max-height:90vh;color:inherit;background:#151f30;border:1px solid #435673;border-radius:14px;padding:22px}
+.piecar.direct #codex-dialog::backdrop{background:#060d19bc}
+.piecar.direct #codex-dialog p{color:var(--dim);font-size:14px}
+.piecar.direct .codex-diff{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.piecar.direct .codex-diff h3{margin:4px 0;font-size:14px}
+.piecar.direct .codex-diff pre{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;overflow:auto;max-height:43vh;background:#0a1322;padding:12px;border-radius:6px;font-size:13px;line-height:1.6}
+.piecar.direct #codex-after{color:#9ef1d0}
+.piecar.direct #codex-dialog .row{justify-content:flex-end;gap:10px}
+.piecar.direct #codex-dialog #codex-close{margin-right:auto}

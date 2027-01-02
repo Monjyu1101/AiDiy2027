@@ -10,7 +10,7 @@ OSOYOO Raspberry Pi Robot Car V4.0（Model X ＋ PWM HAT）に Raspberry Pi 4B �
 
 `frontend_robo` で `python _setup.py --target piecar` を実行し、新しいターミナルから `aidiy_piecar` を開きます。[aidiy_piecar.cmd](../aidiy_piecar.cmd) からも起動できます。`aidiy_piecar --check` は起動ファイル、`aidiy_piecar --diagnostics` は PC の環境を車体に接続せず調べます。
 
-セットアップは接続設定と Bluetooth・Wi-Fi Direct 共通の PC 用認証キーを準備します。新しい PC では、[新規 SD の初回設定](./準備と更新.html#sd) または [設定済み SD への 2 台目の PC 登録](./準備と更新.html#second-pc) でそのキーを車体に登録します。登録済みの PC では既存の認証情報を保持します。
+セットアップとビルドでは、モジュールやイメージを再利用するときも接続設定と Bluetooth・Wi-Fi Direct 共通の PC 用認証キーを確認します。未登録の PC でキーがなければ作成し、[新規 SD の初回設定](./準備と更新.html#sd) または [設定済み SD への 2 台目の PC 登録](./準備と更新.html#second-pc) でそのキーを車体に登録します。登録待ちのキーと登録済みの認証情報は再実行しても変わりません。
 
 | リモコンで選ぶ方式 | Windows の機器名 | 接続中の動き |
 | --- | --- | --- |
@@ -59,7 +59,7 @@ OS の組み込みには Linux の Python 3.11 以上、dpkg、e2fsprogs、mtool
 
 - 「初回設定済み」なら安全に取り外し、電源を切った車体へ戻します。初回設定の反映時は自動で 1 回再起動します。途中で電源を切らないでください。
 - 「初回設定は未確認」なら再消去せず、[カードの状態と手動設定](./準備と更新.html#manual) を確認します。Windows のフォーマット要求はキャンセルします。
-- セットアップ時に、このプロジェクトの `_AIDIY/aidiy_piecar/piecar_wifi.json` に接続先と証明書・トークンの参照先を記録します。相対パスの基準は操作 PC の `~/.aidiy/frontend_robo/` です。認証情報は表示・共有しません。更新の署名鍵は初回設定した PC A だけに保管します。クリーンアップ後も接続設定と認証情報は残ります。
+- セットアップとビルドで、このプロジェクトの `_AIDIY/aidiy_piecar/piecar_wifi.json` がなければ接続先と証明書・トークンの参照先を記録します。相対パスの基準は操作 PC の `~/.aidiy/frontend_robo/` です。認証情報は表示・共有しません。更新の署名鍵は初回設定した PC A だけに保管します。クリーンアップ後も接続設定と認証情報は残ります。
 - PC B を追加するときは [登録手順](./準備と更新.html#second-pc) に従い、PC B から `python sd/prepare_card.py --drive-letter E --add-pc` を使います。E は実際の `bootfs` に合わせます。交代時は接続中の PC で停止・切断します。
 
 ## 設定済みカードの更新

@@ -27,7 +27,7 @@ class SharedChangeCheck(unittest.TestCase):
         node = root / "node"
         node.write_text("fixture tool")
         self.enterContext(patch("shutil.which", return_value=str(node)))
-        self.enterContext(patch.dict(os.environ, {"AIDIY_FORCE_BUILD":"", "AIDIY_SETUP_FORCE_NODE":""}))
+        self.enterContext(patch.object(os, "environ", {**os.environ, "AIDIY_FORCE_BUILD":"", "AIDIY_SETUP_FORCE_NODE":""}))
         self.build = BuildReuse(self.record, sources=(self.source, self.lock), outputs=(self.obj,))
         self.setup = SetupReuse(root, sources=(self.source, self.lock), required_packages=False, outputs=(self.obj,))
         self.setup.stamp.parent.mkdir()
@@ -67,7 +67,7 @@ class SharedChangeCheck(unittest.TestCase):
         self.build.begin()
         self.assertFalse(self.build.ready())
         self.complete()
-        with patch.dict(os.environ, {"AIDIY_FORCE_BUILD":"1"}):
+        with patch.object(os, "environ", {**os.environ, "AIDIY_FORCE_BUILD":"1"}):
             self.assertFalse(self.build.ready())
         self.obj.unlink()
         self.assertFalse(self.setup.ready())

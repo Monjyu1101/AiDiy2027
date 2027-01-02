@@ -11,7 +11,7 @@
 """プロジェクト セットアップスクリプト（まとめ役）
 
 各フォルダの `_setup.py` を import し、プロジェクト全体の初期セットアップを
-対話的に一括実行します。共通（グローバル）のセットアップ（Python ツール更新・
+対話的に一括実行します。共通セットアップ（共通設定の準備・Python ツール更新・
 AI CLI ツール導入）のみこのスクリプトが直接担当し、フォルダ固有の処理は
 各フォルダの `_setup.py` に委譲します。
 
@@ -55,6 +55,7 @@ if sys.platform == "win32":
 # ============================================================
 BASE_DIR = Path(__file__).resolve().parent
 from scripts._runtime_requirements import project_node_requirement, version_satisfies
+from scripts._setup_config import prepare_config
 
 FRONTEND_COMMAND = "npm"
 DATABASE_TYPE = "sqlite"
@@ -671,6 +672,16 @@ def wait_global_cli_tools_install() -> list[str]:
     return []
 
 
+def setup_common_config(*, missing_only=False) -> bool:
+    try:
+        prepare_config(BASE_DIR, missing_only=missing_only)
+    except (OSError, ValueError, ImportError, RuntimeError):
+        print_error("共通設定を準備できません。_config/AiDiy_key.json の形式とアクセス権を確認してください。")
+        return False
+    print_success("共通設定ファイルの有無を確認しました。" if missing_only else "共通設定を確認しました。")
+    return True
+
+
 def setup_common_global_tools(choices: dict) -> list[str]:
     print_header("共通セットアップ")
     print_info("対象: pip / wheel / setuptools / uv / AI CLI ツール")
@@ -905,23 +916,26 @@ def node_refresh_caches(npm, desktop, host):
         outputs=electron_files(viewer, binary=desktop))
     for label in ("Discord", "Slack"):
         folder = BASE_DIR / "frontend_channels" / label.lower()
-        panel = tuple(folder / "panel" / name for name in ("view.js", "style.css", "build-manifest.json"))
+        # style.css はパネルの原本。生成物として除外すると同じサイズの編集を検出できない。
+        panel = tuple(folder / "panel" / name for name in ("view.js", "build-manifest.json"))
         add((f"{label}: 依存", f"{label}: ビルド"), folder, inputs=(folder, host_root / "src/arrival-effect.ts"),
             outputs=(*electron_files(folder, binary=desktop), *panel), dated=(panel[-1],))
     return groups, vs_cli, extensions
 
 
 def setup_node_refresh() -> list[str]:
-    """依存同期・既存ビルド・ランチャー再配置のみ。初期設定や診断は実行しない。"""
+    """Node 系の再ビルド。共通設定はファイルがない場合だけ作成する。"""
     print_header("Node.js系の再ビルド")
     print_info("対象: Diag / Web / Avatar / Pi / Gemini / AIDE / Term / Browser / Navi / Code / Live / HUB / TASK / TEAM / Git / CPU / Channels (Discord / Slack)")
     print_info("依存同期 / 再ビルド / 起動コマンド登録")
-    print_info("Python環境・モデル・共通設定・グローバルCLIは変更しません。")
+    print_info("共通設定ファイルがなければ作成します。既存設定・Python環境・モデル・グローバルCLIは変更しません。")
     node_version = get_node_version()
     if node_version is None or get_npm_version() is None:
         print_error("Node.js と npm が必要です。導入後に b（build）を再実行してください。")
         return ["Node.js / npm の確認"]
     check_refresh_node_runtime(node_version)
+    if not setup_common_config(missing_only=True):
+        return ["共通: 設定ファイル"]
 
     spec = importlib.util.spec_from_file_location("aidiy_refresh_electron", BASE_DIR / "scripts" / "_setup_electron.py")
     helper = importlib.util.module_from_spec(spec)
@@ -972,6 +986,7 @@ def setup_node_refresh() -> list[str]:
         # hostの既存compile/packageは共通Vueのビルドも行うため、二重ビルドしない。
         ("Code / Live / AIDE: ビルド・配置", lambda: host.setup_assets(npm, choices={"_defer_aide_launchers": True})),
         ("AIDE Viewer: 依存", lambda: dependencies("frontend_aide/viewer", electron=True)),
+        ("AIDE Viewer: 配布用ライセンス", lambda: _load_folder_module("frontend_aide/viewer").ensure_licenses(npm)),
         ("AIDE: aidiy_aide", lambda: _load_folder_module("frontend_aide/viewer").install_launcher(BASE_DIR / "frontend_aide/viewer")),
         ("Term: aidiy_term", lambda: _load_folder_module("frontend_aide/aidiy_term").setup()),
         ("Browser: aidiy_browser", lambda: _load_folder_module("frontend_aide/aidiy_browser").setup()),
@@ -1029,6 +1044,7 @@ def setup_launchers_only() -> list[str]:
         ('Hermes', lambda: _load_folder_module('command_hermes').install_standalone_launcher()),
         ('Pi', lambda: _load_folder_module('command_pi').install_standalone_launcher()),
         ('Gemini', lambda: _load_folder_module('command_gemini').install_standalone_launcher()),
+        ('Codex', lambda: setup_codex_launcher(settings=False)),
         ('AIDE', lambda: _load_folder_module('frontend_aide/viewer').install_launcher(BASE_DIR / 'frontend_aide/viewer')),
         ('Term', lambda: _load_folder_module('frontend_aide/aidiy_term').setup()),
         ('Browser', lambda: _load_folder_module('frontend_aide/aidiy_browser').setup()),
@@ -1053,12 +1069,18 @@ def setup_launchers_only() -> list[str]:
     return errors
 
 
-def setup_codex_launcher() -> bool:
-    """ビルドの選択にかかわらず、既存・将来の本体への導線を登録する。"""
+def setup_codex_launcher(*, settings: bool = True) -> bool:
+    """ビルドは任意。通常セットアップでは配置済み本体の設定も補う。"""
     try:
-        return _load_folder_module("command_codex", "_build.py").install_standalone_launcher()
+        codex = _load_folder_module("command_codex", "_build.py")
+        if not codex.install_standalone_launcher():
+            return False
+        if settings and codex.INSTALL_DIR.joinpath(f"{codex.OBJECT_NAME}{codex.EXE}").is_file():
+            # ビルド時と同じ補完処理を使用。未導入の PC で共有設定の参照先を先に固定しない。
+            codex.write_settings_file(codex.INSTALL_DIR, codex.PROJECT_ROOT)
+        return True
     except Exception as exc:
-        print_error(f"aidiy_codex: ランチャーを登録できません: {exc}")
+        print_error(f"aidiy_codex: 起動準備に失敗しました: {exc}")
         return False
 
 
@@ -1191,6 +1213,11 @@ def main():
             sys.exit(1)
 
     if choices["common"]:
+        if not setup_common_config():
+            error_locations.append("共通: 設定ファイル")
+            if not continue_on_error:
+                print_setup_summary(error_locations)
+                sys.exit(1)
         error_locations.extend(setup_common_global_tools(choices))
         if GLOBAL_CLI_INSTALL_PROCESSES:
             print()

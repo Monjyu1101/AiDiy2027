@@ -35,7 +35,7 @@ def run_build(entry, product, data_name, build_data, verify_data):
     parser = argparse.ArgumentParser(description=f"{product} の起動用SDイメージを作成します。"
                                      "ソースと生成物に変更がなければ再利用します。実機には書き込みません。")
     parser.add_argument("--aidiy", type=Path, default=Path.home() / ".aidiy", help="キャッシュと生成先の基準フォルダ")
-    # 共通ビルドの子プロセスと WSL は画像作成だけを担当し、PC の認証情報に触れない。
+    # 共通ビルドの子プロセスと WSL はイメージ作成だけを担当し、PC の認証情報に触れない。
     parser.add_argument("--image-only", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--fat32", action="store_true", help="OSなしの配布用FAT32だけを作成（起動不可）")
     parser.add_argument("--output", type=Path, help="--fat32 で生成する配布イメージの出力先")
@@ -46,6 +46,9 @@ def run_build(entry, product, data_name, build_data, verify_data):
     if args.output and not args.fat32:
         parser.error("--output は配布用の --fat32 と一緒に指定してください。")
     aidiy = args.aidiy.absolute()
+    output = args.output.absolute() if args.output else aidiy / "bin" / product / data_name
+    if args.fat32 and output.name.lower() in (name + ".img" for name in sd_image.PRODUCTS):
+        parser.error("起動用のファイル名には FAT32 配布データを出力できません。")
     replace = args.replace or (not args.check and os.environ.get("AIDIY_FORCE_BUILD") == "1")
     try:
         if args.fat32:
@@ -58,9 +61,6 @@ def run_build(entry, product, data_name, build_data, verify_data):
         if not args.fat32:
             sd_image.build(entry.resolve(), aidiy, product, check=args.check, replace=replace)
             return 0
-        output = args.output.absolute() if args.output else aidiy / "bin" / product / data_name
-        if output.name.lower() in (name + ".img" for name in sd_image.PRODUCTS):
-            parser.error("起動用のファイル名には FAT32 配布データを出力できません。")
         if args.check:
             verify_data(output)
         elif not args.output and not replace and output.is_file() and not output.is_symlink():

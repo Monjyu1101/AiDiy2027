@@ -171,7 +171,9 @@ test('Sumatra PDF は Electron 直下に公式 Web と Windows 文書印刷の�
   const entries = require('../../../../診断/catalog.json').filter(item => item.menuGroup === 'ベース');
   const html = await render('components/導入状況/導入状況パネル.vue', {項目:entries, 結果:[], 接続済み:true});
   const rows = [...html.matchAll(/data-install-check="([^"]+)"/g)].map(match => match[1]);
-  assert.deepEqual(rows.slice(-2), ['electron', 'sumatra-pdf']);
+  assert.deepEqual(rows.slice(-3), ['electron', 'sumatra-pdf', 'wsl']);
+  assert.ok(html.includes('https://learn.microsoft.com/ja-jp/windows/wsl/install'));
+  assert.ok(html.includes('aria-label="WSL の導入状況を確認"'));
   assert.match(html, /href="https:\/\/www\.sumatrapdfreader\.org\/free-pdf-reader"[^>]*aria-label="Sumatra PDF の公式サイトを開く"/);
   const {renderer,h,component,nextTick,make,descendants}=panelRuntime();
   const root=make('root');
@@ -189,4 +191,24 @@ test('Sumatra PDF は Electron 直下に公式 Web と Windows 文書印刷の�
     assert.equal(value.tag,'dd');
     assert.ok(descendants(value).some(node=>node.text==='Windows文書印刷'));
   }finally{app.unmount();}
+});
+
+test('開発環境等で MakeCode の個別確認と専用環境の版を表示する', async () => {
+  const entries = require('../../../../診断/catalog.json').filter(item => item.id === 'makecode');
+  const props = {項目:entries, 結果:[{id:'makecode',状態:'OK',バージョン:'pxt 0.5.1 / pxt-microbit 9.1.3'}], 接続済み:true};
+  const html = await render('components/導入状況/導入状況パネル.vue', props);
+  assert.match(html, /data-install-check="makecode"/);
+  assert.ok(html.includes('https://makecode.microbit.org/'));
+  const {renderer,h,component,nextTick,make,descendants}=panelRuntime();
+  const root=make('root');
+  const app=renderer.createApp({render:()=>h(component('components/導入状況/導入状況パネル.vue').default, props)});
+  try {
+    app.mount(root);
+    descendants(root).find(node => node.tag === 'button' && node.props.title === 'MakeCode（micro:bit）').props.onClick();
+    await nextTick();
+    const detail = descendants(root).find(node => node.props.id === 'detail');
+    assert.ok(descendants(detail).some(node => node.text.includes('pxt 0.5.1 / pxt-microbit 9.1.3')));
+    assert.ok(descendants(detail).some(node => node.text.includes('同梱の .hex の転送には不要')));
+    assert.ok(descendants(detail).some(node => node.text.includes('--target tinybit')));
+  } finally { app.unmount(); }
 });

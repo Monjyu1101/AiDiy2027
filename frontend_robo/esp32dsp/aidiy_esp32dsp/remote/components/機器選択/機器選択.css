@@ -1,0 +1,11 @@
+#devices{display:grid;gap:8px;margin:22px 0;max-height:220px;overflow:auto}
+#devices button{justify-content:space-between;color:var(--cyan)}
+#cancel{margin-left:auto}
+#select{width:min(430px,calc(100vw - 32px));padding:22px 24px}
+#select h2{font-size:18px;line-height:1.45}
+#select p{margin:6px 0 0;font-size:14px;line-height:1.6;color:var(--dim)}
+#devices{min-height:48px;margin:18px 0;align-items:center;color:var(--dim);font-size:14px}
+#devices button{height:auto;min-height:46px;text-align:left;font-size:16px;padding:10px 14px;background:#183b40;border-color:#379f9b}
+#devices button:hover{background:#215159}
+#select button:focus-visible{outline:2px solid var(--cyan);outline-offset:-3px}
+#cancel{display:flex;min-height:34px;font-size:14px}

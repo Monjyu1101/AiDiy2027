@@ -245,8 +245,8 @@ def setup(choices: dict | None = None) -> bool:
                                    for name in ("cli", "core", "test-utils")),
                                  GEMINI_DIR / "evals/logs", GEMINI_DIR / "temp_agents"))
     if not force and cache.ready():
-        print_reused()
-        return install_standalone_launcher()
+        print_reused("ソース変更なし。Gemini の既存バンドルを再利用し、起動コマンドを確認します。")
+        return verify_cli() and install_standalone_launcher()
     cache.begin()
     env = {**os.environ, "GIT_COMMIT": PIN}
     if not run_command([npm, "ci", "--ignore-scripts", "--no-fund", "--no-audit"], cwd=GEMINI_DIR, env=env):

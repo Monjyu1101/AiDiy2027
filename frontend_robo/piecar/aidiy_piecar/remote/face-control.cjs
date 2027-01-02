@@ -7,9 +7,9 @@ const {scanAngles,scanSonar,centerSonar,reading}=require("./sonar-scan.cjs");
 const {directions,singleStep,defaultSpeeds}=require("./wheels.js");
 const path=require("node:path");
 
-// ESP32DSP 収録の pico facefinder (MIT)。PC から送るのはオンにする時だけ。
+// pico facefinder (MIT, ../../assets/pico/LICENSE)。PC から送るのはオンにする時だけ。
 const FORMAT="pico-v2";
-const MODEL=path.resolve(__dirname,"../../../esp32dsp/aidiy_esp32dsp/firmware/assets/facefinder.bin");
+const MODEL=path.resolve(__dirname,"../../assets/pico/facefinder.bin");
 const SHA="d8014993e7298c7b1865d1f8b855d6dbf4ec5c808bf879e2091ab6837abf90cd";
 const STALE=650, TURN_CLEARANCE=25;
 const TOO_CLOSE="正面の距離が25 cm未満";

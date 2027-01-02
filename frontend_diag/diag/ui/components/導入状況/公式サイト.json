@@ -7,6 +7,7 @@
   "git": "https://git-scm.com/",
   "electron": "https://www.electronjs.org/",
   "sumatra-pdf": "https://www.sumatrapdfreader.org/free-pdf-reader",
+  "wsl": "https://learn.microsoft.com/ja-jp/windows/wsl/install",
   "claude": "https://code.claude.com/",
   "codex": "https://developers.openai.com/codex/cli/",
   "copilot": "https://github.com/features/copilot/cli",
@@ -29,6 +30,7 @@
   "code": "https://code.visualstudio.com/",
   "rust": "https://www.rust-lang.org/",
   "llvm-mingw": "https://github.com/mstorsjo/llvm-mingw",
+  "makecode": "https://makecode.microbit.org/",
   "huggingface": "https://huggingface.co/",
   "discord": "https://discord.com/",
   "slack": "https://slack.com/"

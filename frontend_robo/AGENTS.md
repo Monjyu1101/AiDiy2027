@@ -8,7 +8,7 @@
 
 `frontend_robo` は、micro:bit V2 搭載の Yahboom Tiny:bit / Tiny:bit Plus を試す**実験的機能**です。`aidiy_tinybit` の PC リモコン、MakeCode 複合ファームウェアと日本語ガイドを同梱します。AiDiy の標準セットアップ・一括起動・業務用サービスとは独立していて、Core / Apps や業務 DB を必要としません。[PieCar](./piecar/README.md) も独立した実験的機能です。[esp32dsp](./esp32dsp/AGENTS.md) はBLE表示専用の独立した実験的機能です。
 
-主な構成は Electron（リモコン）、Node.js（起動・検証）、Python（準備・USB 転送・音声・PieCar 車体側）、MakeCode TypeScript（Tiny:bit 車体側）です。Tiny:bit では手動操作は Bluetooth、車載映像は Wi-Fi、外部カメラ映像は PC で扱い、外部 AI には画像を送りません。PieCar は共有 OAuth で発話またはテキストと利用可能な車載画像 1 枚、センサー値を OpenAI に渡します。「AI自律(OpenAI)」で自律操縦中は単発の車体操作、調査・変更には必要時だけ PC で `aidiy_codex` を使います。送信条件と操作内容は [PieCar の説明](./piecar/README.md) を参照してください。
+主な構成は Electron と Vue 3（リモコン）、Node.js（起動・検証）、Python（準備・USB 転送・音声・PieCar 車体側）、MakeCode TypeScript（Tiny:bit 車体側）です。Tiny:bit では手動操作は Bluetooth、車載映像は Wi-Fi、外部カメラ映像は PC で扱い、外部 AI には画像を送りません。PieCar は共有 OAuth で発話またはテキストと利用可能な車載画像 1 枚、センサー値を OpenAI に渡します。「AI自律(OpenAI)」で自律操縦中は単発の車体操作、調査・変更には必要時だけ PC で `aidiy_codex` を使います。送信条件と操作内容は [PieCar の説明](./piecar/README.md) を参照してください。
 
 ## 機器に通じる言葉を選ぶ
 
@@ -22,8 +22,8 @@
 | `_robo_targets.py` / `piecar/.piecar/` | 対象振り分け・PieCar専用ビルド環境。配布ファイル、OSキャッシュと分離 |
 | `_robo_launcher.py` / `aidiy_tinybit` / `aidiy_piecar` / `aidiy_esp32dsp` | 共通のランチャー登録と各機種の起動入口。Windows のローカル起動は同名の `.cmd`。Windows のリモコンから Tiny:bit と esp32dsp に USB 転送可能。esp32dsp は変更された領域だけを書き込み、4領域を照合する。全体バックアップは独立した操作 |
 | [`piecar/`](./piecar/AGENTS.md) | Bluetooth と Wi-Fi Direct の共通リモコン、車体モジュール、SD ビルド、メーカー資料 |
-| `desktop/`, `_robo_electron.py` | 共通の Electron 起動・IPC・ウィンドウ操作・Bluetooth 選択・PieCar の SD 書き込み・Electron 配布 |
-| `tinybit/aidiy_tinybit/remote/`, `piecar/aidiy_piecar/remote/` | 機種別の起動入口は `launch.cjs`。車体・センサー・映像の処理は各リモコンに置く |
+| `desktop/`, `_robo_electron.py` | Electron の起動・IPC・ウィンドウ制御・Bluetooth 候補通知・PieCar の SD 書き込み処理・Electron 配布 |
+| `tinybit/aidiy_tinybit/remote/`, `piecar/aidiy_piecar/remote/`, `esp32dsp/aidiy_esp32dsp/remote/` | 機種ごとに `launch.cjs`、Vue の `App.vue`・`components/`・画面の生成と検証を置く |
 | `tinybit/aidiy_tinybit/firmware/` | 車体側 TypeScript と配布用 HEX、照合値。照合対象の HEX は Git の改行変換なしで保持する |
 | `tinybit/aidiy_tinybit/tinybit_plus.py` / `音声合成.py` | PC 側のファームウェア転送・音声処理 |
 | `tinybit/.tinybit/` | 専用の生成物。仮想環境、依存、Electron、ビルドの一時作業。ソース管理対象外 |
@@ -42,7 +42,9 @@
 
 `_setup.py` は `_robo_launcher.py` 経由で各機種の `remote/launch.cjs` を登録する。機器名・起動コマンド・設定の保存先は現行のものだけを使い、改名前のランチャーや設定を自動で参照・移行・削除しない。クリーンアップは同じ配置元の現行コマンドと専用環境だけを削除し、生成済みイメージは残す。
 
-PC リモコンは各機種とも Electron。共通の起動チェック、Bluetooth 診断、ウィンドウ、IPC、機器選択は `desktop/` を修正し、機種別に複製しない。Electron の宣言範囲は Diag 等と同じ `^44.7.0`、配布 lock の基準版も揃える。初回・ソース更新時・成果物不足時の setup では Electron npm パッケージを宣言範囲内の最新版へ更新してから、 `scripts/_setup_electron.py` の共通 ZIP キャッシュ（`~/.aidiy/cache/electron`）を参照し、同一 major の新しい正常な ZIP があれば npm パッケージもその版に揃えて再利用する。ソースに変更がなく成果物が揃う場合は起動リンクだけ再登録する。異なる OS・CPU・版のバイナリは混用せず、古い ZIP は削除しない。PieCar の作業領域は `piecar/.piecar`、Tiny:bit は `.tinybit`、esp32dsp は `.esp32dsp`。PC 診断と Pi 側の操縦・配布処理を分離する。Pi 側は `piecar/raspi/start-direct.py` が入口。実行期限と停止判定は Pi 側で保持する。
+PC リモコンの画面は機種ごとに独立させる。`remote/main.js` と `App.vue` を入口とし、各パネルの Vue ファイル、表示状態、専用 CSS を `components/機能名/` に置く。タイトルバー、機器選択、ログも各機種で管理し、他機種のファイルや共通の Vue 部品を参照しない。画面の変更時は対象の機種だけで [生成と照合](./README.md#リモコンの画面を変更する場合) を行う。
+
+OS 側の起動チェック、Bluetooth 診断、ウィンドウ制御、IPC は `desktop/` を修正する。Electron の宣言範囲は Diag 等と同じ `>=45.8.3`、配布 lock の基準版も揃える。初回・ソース更新時・成果物不足時・新しい安定版の公開時は Electron npm パッケージを最新安定版に更新してから、`scripts/_setup_electron.py` の共通 ZIP キャッシュ（`~/.aidiy/cache/electron`）を参照し、メジャーバージョンを問わず、より新しい正式版の正常な ZIP があれば npm パッケージもその版に揃えて再利用する。ソースと Electron の版に変更がなく成果物が揃う場合はモジュールを再利用し、起動リンクの再登録と機種ごとの設定・資材の確認を行う。PieCar の接続設定と PC 用認証キー、Tiny:bit の MakeCode 設定はビルド時も再利用判定の前に確認する。異なる OS・CPU・版のバイナリは混用せず、古い ZIP は削除しない。PieCar の作業領域は `piecar/.piecar`、Tiny:bit は `.tinybit`、esp32dsp は `.esp32dsp`。PC 診断と Pi 側の操縦・配布処理を分離する。Pi 側は `piecar/raspi/start-direct.py` が入口。実行期限と停止判定は Pi 側で保持する。
 
 共通3コマンドは引数なしの場合に実行確認を行い、`a` で全対象、`y` で製品別選択に進む。Enter の既定値はセットアップ・ビルドでは `a`、クリーンアップでは `n`。対話式セットアップは作業開始前にビルドの対象も選び、セットアップ成功後に通常ビルドを実行する。ビルド候補はセットアップ対象に限る。`--target` または `--auto` は確認を省略し、指定したコマンドだけを実行する。
 

@@ -721,7 +721,7 @@ test("one exposure, automatic page reads, CRC check, and release", async () => {
   assert.equal(releases, 3);
 });
 
-function liveRemote(onWrite, frameGapMs=40, {power=["25","28","31"], features=capabilities, camera=["CI#","CJ#"], cameraEnabled=true, logs, staleMs=80, pauseButton=true, record}={}) {
+function liveRemote(onWrite, frameGapMs=40, {power=["25","28","31"], features=capabilities, camera=["CI#","CJ#"], cameraEnabled=true, logs, staleMs=80, pauseButton=true, record, panel}={}) {
   const fields = Object.fromEntries(["connect","disconnect","status","lines","range","pause-video","camera-tab",
     "photo-image","photo-status","photo-placeholder","drive-hint","bt-colors","bt-mono","bt-color"].map(id=>[id,new Element()]));
   if(!pauseButton) delete fields["pause-video"];
@@ -761,7 +761,7 @@ function liveRemote(onWrite, frameGapMs=40, {power=["25","28","31"], features=ca
     return id.startsWith("6e400002") ? rx : tx;
   }})})};
   const page=setupPage(doc,{requestDevice:async()=>device},{events,staleMs,frameGapMs,retryMs:20,record,
-    dual:logs?{active:()=>true,camera:()=>cameraEnabled,released(){}}:undefined,
+    dual:logs?{panel,active:()=>true,camera:()=>cameraEnabled,released(){}}:undefined,
     readMotorPower:async()=>power});
   async function frame() {
     const key=await crypto.subtle.importKey("raw",request.slice(2),"AES-GCM",false,["encrypt"]);
@@ -775,6 +775,41 @@ function liveRemote(onWrite, frameGapMs=40, {power=["25","28","31"], features=ca
   }
   return {page,fields,forward,events,writes,frame,notify,acks,modes};
 }
+
+test("統合版 BT は Vue の速度とセンサー値を更新し、単独デモの表示には書き込まない",async()=>{
+  const {操作表示を作成}=require("../aidiy_piecar/remote/components/車体操作/操作表示.mjs");
+  const 接続={BT:true},機能={};
+  const {BT表示,接続解除}=操作表示を作成(接続,機能,require("../aidiy_piecar/remote/wheels.js"));
+  const {page,fields,notify,writes,events,forward}=liveRemote(undefined,40,{logs:{},panel:BT表示});
+  try {
+    await page.connect({speed:2});
+    await until(()=>writes.includes("start"));
+    assert.equal(接続.接続不可,true);
+    assert.equal(接続.速度,2);
+    assert.equal(接続.速度一覧[2].出力,"28%");
+    assert.equal(接続.方向不可,false);
+    assert.equal(機能.応答,"停止");
+    await notify("S,13.75,01000,---#");
+    assert.equal(機能.距離,"13.75 cm");
+    assert.equal(機能.ライン,"01000");
+    assert.ok(機能.ライン注意 && 機能.距離注意 && 接続.操縦注意);
+    assert.equal(fields.lines.textContent,undefined);
+    await forward.fire("pointerdown",{button:0,pointerId:7});
+    await until(()=>writes.some(code=>code.startsWith("F,")));
+    assert.equal(接続.方向,"前進");
+    assert.equal(機能.応答,"前進");
+    await events.fire("pointerup",{pointerId:7});
+    await until(()=>writes.includes("STOP#"));
+    assert.equal(機能.応答,"停止");
+  } finally { page.close(); }
+  assert.equal(接続.方向不可,true);
+  assert.equal(接続.接続不可,false);
+  assert.equal(機能.距離,"未取得");
+  assert.equal(機能.ライン,"-----");
+  接続解除();
+  assert.equal(接続.プログラム,"PieCar Control");
+  assert.ok(!機能.距離注意 && !機能.ライン注意);
+});
 
 test("BT の試聴は明示して一度だけ送り、開始と完了を区別する",async()=>{
   const {page,writes,notify}=liveRemote(null,40,{features:["LOG#",...capabilities],logs:{}});

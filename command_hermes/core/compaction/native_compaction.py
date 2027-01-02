@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 
 from agent.codex_headers import is_official_codex_base_url
 from agent.delegation_context import is_delegated_child_context
+from agent.reasoning_effort import is_gpt61_terra_model
 from agent.turn_surface_tools import request_tools
 from session_rules.checkpoints import has_compaction_checkpoint, is_compaction_item as _is_compaction_item, is_usable_checkpoint
 from session_rules.turns import is_compaction_summary_message, flatten_message_text
@@ -85,7 +86,7 @@ def is_native_compaction_model(
     if (provider or "").strip().lower() == "openai-codex":
         return is_official_codex_base_url(base_url or "")
     # Older direct API models can stall instead of rejecting context_management.
-    return "gpt-5.6" in model.lower()
+    return "gpt-5.6" in model.lower() or is_gpt61_terra_model(model)
 
 
 def resolve_native_compaction_capabilities(

@@ -1,3 +1,24 @@
+diff --git a/agent/compaction/native_compaction.py b/agent/compaction/native_compaction.py
+index 8ac226e1e917603d6939fd59f8505c6afd611c6f..84639f131bbb16bc710fca0d2b07b938286dab1a 100644
+--- a/agent/compaction/native_compaction.py
++++ b/agent/compaction/native_compaction.py
+@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
+ 
+ from agent.codex_headers import is_official_codex_base_url
+ from agent.delegation_context import is_delegated_child_context
++from agent.reasoning_effort import is_gpt61_terra_model
+ from agent.turn_surface_tools import request_tools
+ from session_rules.checkpoints import has_compaction_checkpoint, is_compaction_item as _is_compaction_item, is_usable_checkpoint
+ from session_rules.turns import is_compaction_summary_message, flatten_message_text
+@@ -85,7 +86,7 @@ def is_native_compaction_model(
+     if (provider or "").strip().lower() == "openai-codex":
+         return is_official_codex_base_url(base_url or "")
+     # Older direct API models can stall instead of rejecting context_management.
+-    return "gpt-5.6" in model.lower()
++    return "gpt-5.6" in model.lower() or is_gpt61_terra_model(model)
+ 
+ 
+ def resolve_native_compaction_capabilities(
 diff --git a/agent/gemini_model_family.py b/agent/gemini_model_family.py
 index 5409734945813d8fd21b1c6bd526afb81205fe6a..8d9f53b3bb91bb3096f5b21834dbaf7b18de66d7 100644
 --- a/agent/gemini_model_family.py
@@ -25,9 +46,21 @@ index 5409734945813d8fd21b1c6bd526afb81205fe6a..8d9f53b3bb91bb3096f5b21834dbaf7b
          if "pro" in normalized_model:
              thinking_config["thinkingLevel"] = "high" if effort in _HIGH_EFFORTS else "low"
 diff --git a/agent/model_metadata.py b/agent/model_metadata.py
-index 6faee39cc8e97d760b89d174a4e17d0c6d9eb1df..014a0793717b74b9e4369e50ddfa859321cad8d4 100644
+index 6faee39cc8e97d760b89d174a4e17d0c6d9eb1df..11d52fbf42d47d2d75a60defa2111e1b6ebddbd1 100644
 --- a/agent/model_metadata.py
 +++ b/agent/model_metadata.py
+@@ -1624,9 +1624,9 @@ _CODEX_OAUTH_STALE_ADVERTISED_FLOOR = 272_000  # lowest advertisement the offlin
+ CODEX_CONTEXT_VARIANT_SUFFIX = "-900k"  # picker-only opt-in suffix; never sent on the wire
+ # Offline allowlist: exact routable slugs, no family prefixing (it would synthesize dead ``-pro`` variants);
+ # dated snapshots of the 5.6 / gpt-6 tier bases also qualify. gpt-daybreak-blue-latest is a verified Sol alias.
+-_CODEX_900K_SNAPSHOT_BASES = ("gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-6-sol", "gpt-6-luna")
++_CODEX_900K_SNAPSHOT_BASES = ("gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-6-sol", "gpt-6-luna", "gpt-6.1-terra")
+ _CODEX_900K_ELIGIBLE_BASES = frozenset({*_CODEX_900K_SNAPSHOT_BASES, "gpt-5.4", "gpt-daybreak-blue-latest", "gpt-6-astra",
+-                                        "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.3-astra"})
++                                        "gpt-6.1-sol", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.3-astra"})
+ _CODEX_900K_SNAPSHOT_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+ 
+ 
 @@ -1853,6 +1853,10 @@ def _resolve_codex_oauth_context_length_with_source(model: str, access_token: st
          return (bumped or ctx), source
      # The catalog knows only the base slug: drop ``-900k`` and any ``vendor/`` namespace display/aux callers pass.
@@ -61,6 +94,32 @@ index 6faee39cc8e97d760b89d174a4e17d0c6d9eb1df..014a0793717b74b9e4369e50ddfa8593
      # Endpoint-scoped metadata goes AHEAD of the persistent cache so a value learned on a
      # multiplexed provider's other endpoint cannot override it.
      endpoint_context = _endpoint_scoped_context_length(model, base_url)
+diff --git a/agent/reasoning_effort.py b/agent/reasoning_effort.py
+index 5c84aff68f04b822b2d44e6035ba6f0f2e9a8b9e..0b895c5c114dff77248e6137d4bf684f000a970f 100644
+--- a/agent/reasoning_effort.py
++++ b/agent/reasoning_effort.py
+@@ -141,6 +141,12 @@ def is_astra_model(model: Optional[str]) -> bool:
+     return (model or "").strip().lower().rsplit("/", 1)[-1] in ASTRA_MODEL_IDS
+ 
+ 
++def is_gpt61_terra_model(model: Optional[str]) -> bool:
++    """Accept the AiDiy Terra slug, dated snapshots and their picker-only 900k aliases."""
++    bare = (model or "").strip().lower().rsplit("/", 1)[-1].removesuffix("-900k")
++    return re.fullmatch(r"gpt-6\.1-terra(?:-\d{4}-\d{2}-\d{2})?", bare) is not None
++
++
+ def is_gpt62_model(model: Optional[str]) -> bool:
+     """A GPT-6.2 wire slug or its Hermes-side ``-900k`` picker alias, with or without ``vendor/``.
+     Request-contract checks key off this; pricing keys off the wire slugs in ``GPT62_MODEL_IDS``."""
+@@ -200,7 +206,7 @@ def codex_supported_efforts(model: Optional[str]) -> tuple[str, ...]:
+         return CODEX_ASTRA_EFFORTS
+     return (
+         CODEX_GPT56_EFFORTS
+-        if "gpt-5.6" in bare or bare.startswith(GPT6_TIER_PREFIXES) or bare in DAYBREAK_MODEL_IDS
++        if "gpt-5.6" in bare or bare.startswith(GPT6_TIER_PREFIXES) or is_gpt61_terra_model(bare) or bare in DAYBREAK_MODEL_IDS
+         else CODEX_LEGACY_EFFORTS
+     )
+ 
 diff --git a/agent/transports/chat_completions.py b/agent/transports/chat_completions.py
 index 8ecac6ded764a83f03101dfb51e73a5a48c2770b..4bb6d3966b6734782d4a7fc5bfbce70bc973274b 100644
 --- a/agent/transports/chat_completions.py
@@ -2111,10 +2170,10 @@ index 30971d747b1def7f8c1079dde750a2ed1768b127..69599d9bbce5014fb20db1da472c4083
          if len(model_short) > 26:
              model_short = f"{model_short[:23]}..."
 diff --git a/hermes_cli/codex_models.py b/hermes_cli/codex_models.py
-index d81249cfa2d248667f7b2ee2fed19ca52020289d..a195f8418e9ec030d3f3a9a8d0738d7d88715411 100644
+index d81249cfa2d248667f7b2ee2fed19ca52020289d..77ff440ec00100311a89187836015ebdd6dfb9a3 100644
 --- a/hermes_cli/codex_models.py
 +++ b/hermes_cli/codex_models.py
-@@ -20,7 +20,8 @@ logger = logging.getLogger(__name__)
+@@ -20,16 +20,18 @@ logger = logging.getLogger(__name__)
  # using Codex with a ChatGPT account"), so listing them leaked dead picker choices (#52492). If
  # OpenAI re-enables any, live discovery (_fetch_models_from_api) picks them up automatically.
  DEFAULT_CODEX_MODELS: list[str] = [
@@ -2123,8 +2182,10 @@ index d81249cfa2d248667f7b2ee2fed19ca52020289d..a195f8418e9ec030d3f3a9a8d0738d7d
 +    "gpt-6-sol",
      "gpt-6-luna",
      "gpt-5.6-sol",
-     "gpt-5.6-terra",
-@@ -30,6 +31,8 @@ DEFAULT_CODEX_MODELS: list[str] = [
+-    "gpt-5.6-terra",
+     "gpt-5.6-luna"]
+ 
+ # Synthesize a newer slug when live discovery lists an older compatible one. No row may name a
  # retired slug, as target or template: synthesis also runs on live catalogs, so a retired template
  # would keep inventing rows and a retired target would resurrect a dead picker entry.
  _FORWARD_COMPAT_TEMPLATE_MODELS: list[tuple[str, tuple[str, ...]]] = [

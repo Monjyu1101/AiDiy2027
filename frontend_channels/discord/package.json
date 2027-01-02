@@ -33,7 +33,7 @@
   "devDependencies": {
     "@types/node": "^22.0.0",
     "@types/ws": "^8.18.1",
-    "electron": "^44.7.0",
+    "electron": ">=45.8.3",
     "typescript": "^5.9.0",
     "@vue/compiler-sfc": "3.5.43",
     "esbuild": "0.28.2",

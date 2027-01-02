@@ -1,0 +1,44 @@
+.controller{grid-template-rows:auto auto auto auto 1fr auto}
+.tinybit .controller{grid-template-rows:26px auto auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr)}
+.tinybit .controller .connection{display:grid;grid-template-rows:42px 46px;gap:7px;min-width:0}
+.tinybit .controller .connect-options{display:grid;grid-template-columns:minmax(0,1fr) clamp(64px,6.6vw,88px);gap:8px;align-items:center}
+.tinybit .controller .connect-options label{display:flex;align-items:center;gap:6px;font-weight:600;color:var(--cyan);padding-inline:10px}
+.tinybit .controller #connect-bt{appearance:none;flex:none;width:16px;height:16px;padding:0;margin:0;border:1.5px solid var(--cyan);border-radius:50%;background:radial-gradient(circle,var(--cyan) 0 44%,transparent 49%)}
+.tinybit .controller #connect{padding:0 4px;height:100%;font-size:15px;white-space:nowrap}
+.tinybit .controller .connection-detail{display:grid;grid-template:minmax(0,1fr) / minmax(0,1fr);min-width:0}
+.tinybit .controller .connection-detail>*{grid-area:1/1;min-width:0;min-height:0}
+.tinybit .controller #status{background:#101926;color:var(--dim);border:1px solid #2b3b51;border-radius:9px;display:flex;align-items:safe center;overflow:auto;font-size:13px;line-height:18px;padding:3px 10px;overflow-wrap:anywhere;user-select:text;scrollbar-width:thin}
+.tinybit .controller #status.error{color:#ff9298}
+.tinybit .controller #initialize{padding:0;height:100%}
+.speed{color:var(--dim);font-size:14px}
+.speed div{display:flex;padding:4px;border-radius:10px;background:#0f1927;width:calc(100% - 80px)}
+.steps{margin-top:-6px}
+.speed button{padding:7px 0;flex:1;background:transparent;border:0;border-radius:7px}
+.speed button[data-percent]{flex-direction:column;gap:1px;padding:2px 0;line-height:17px}
+.speed button[data-percent]::after{content:attr(data-percent);font:600 12px/13px Arial,sans-serif}
+.speed button[aria-pressed=true]{background:#28444c;color:#82f2e1}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:10px}
+.pad button{position:relative;flex-direction:column;padding:6px;gap:6px;border-radius:13px;font-size:14px}
+.pad svg{width:29px;height:29px}
+.pad small{position:absolute;top:6px;right:8px;color:var(--dim);font:12px Consolas,monospace}
+.pad button:is([data-dir="0"],[data-dir="停止"]){color:#ff9298;border-color:#944653;background:#482733}
+.pad button:is([data-dir="0"],[data-dir="停止"]) svg{fill:currentColor}
+.pad button:is([data-dir="0"],[data-dir="停止"]):hover:enabled{background:#862b40}
+.pad button.pressed:enabled{background:var(--cyan);color:#092429}
+.keys{text-align:center;color:var(--dim);font-size:13px}
+@media(max-width:960px),(max-height:710px){
+ .tinybit .controller{grid-template-rows:23px auto auto minmax(0,1fr) auto}
+ .tinybit .controller .connection{grid-template-rows:36px 42px;gap:5px}
+ .tinybit .controller #status{font-size:12px;line-height:16px;padding-inline:7px}
+ .pad{gap:7px}.pad button{gap:3px}.pad svg{width:23px;height:23px}
+  .speed button{padding:5px 0}.keys{font-size:12px}
+}
+.tinybit .controller{grid-area:1 / 2 / -1 / 3}
+.tinybit #status:focus-visible{outline:1px solid var(--cyan)}
+.tinybit .pad button:disabled{opacity:.7}
+.tinybit #drive-hint{display:block;line-height:1.45;margin-bottom:5px}
+.tinybit #drive-hint.warn{color:#ffc28f}
+@media(max-width:960px),(max-height:710px){
+  .tinybit .controller #connect-bt{width:14px;height:14px}
+  .tinybit #carState{font-size:12px}
+}

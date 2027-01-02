@@ -49,10 +49,10 @@ def workspace(root, create=False):
 
 def setup(root=ROOT):
     with workspace(root, create=True) as work:
-        cache, message = electron.setup_reuse(root, work)
+        cache, _ = electron.setup_reuse(root, work)
         reused = cache.ready()
         if reused:
-            warn(message)
+            warn("ソース変更なし。Electron を再利用し、USB 転送環境と起動コマンドを確認します。")
         else:
             electron.check_closed(work, "esp32dsp")
             cache.begin()

@@ -21,7 +21,11 @@ const idle=async()=>null,noLog=async()=>null;
 test('the AiDiy object is ~/.aidiy/bin/codex/aidiy_codex (outside the project, unaffected by clone or copy)',()=>{
   assert.deepEqual(codexBinaries('win32','C:\\Users\\fixture'),[path.join('C:\\Users\\fixture','.aidiy','bin','codex','aidiy_codex.exe')]);
   assert.deepEqual(codexBinaries('linux','/home/fixture'),[path.join('/home/fixture','.aidiy','bin','codex','aidiy_codex')]);
-  for(const file of codexBinaries())assert.ok(path.relative(CODEX_DIR,file).startsWith('..'),'プロジェクト内に置かない');
+  for(const file of codexBinaries()){
+    // Windows で別ドライブを指す場合、relative() は絶対パスを返す。
+    const relative=path.relative(CODEX_DIR,file);
+    assert.ok(path.isAbsolute(relative)||relative==='..'||relative.startsWith('..'+path.sep),'プロジェクト内に置かない');
+  }
 });
 
 test('status file: a dead compile process is shown as 中断, and the log tail is the last meaningful line',async()=>{

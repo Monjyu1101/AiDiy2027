@@ -31,7 +31,7 @@ class SetupReuseTest(unittest.TestCase):
         return path
 
     def setUp(self):
-        self.root = Path(self.enterContext(TemporaryDirectory()))
+        self.root = Path(self.enterContext(TemporaryDirectory())).resolve()
         self.put("package.json", "{}")
         self.put("package-lock.json", "{}")
         self.source = self.put("src/main.js")
@@ -40,7 +40,7 @@ class SetupReuseTest(unittest.TestCase):
         self.dep = self.put("node_modules/dep/package.json", '{"version":"1"}')
         node = self.put("temp/fake-node")
         self.enterContext(patch("shutil.which", return_value=str(node)))
-        self.enterContext(patch.dict(os.environ, {"AIDIY_SETUP_FORCE_NODE": ""}))
+        self.enterContext(patch.object(os, "environ", {**os.environ, "AIDIY_SETUP_FORCE_NODE": ""}))
         self.cache = SetupReuse(self.root, outputs=(self.output,), excludes=(self.root / "dist",))
 
     def complete(self):
@@ -48,9 +48,50 @@ class SetupReuseTest(unittest.TestCase):
         self.cache.save()
         self.assertTrue(self.cache.ready())
 
+    def put_electron(self, root):
+        for part in electron_files(root):
+            if not part.is_dir():
+                self.put(part.relative_to(self.root))
+
+    def test_new_electron_major_refreshes_an_unchanged_desktop_install(self):
+        self.put("package.json", json.dumps({"devDependencies": {"electron": ">=45.8.3"}}))
+        self.put_electron(self.root)
+        self.put("node_modules/electron/package.json", '{"version":"45.8.3"}')
+        self.cache = SetupReuse(self.root, outputs=electron_files(self.root))
+        with patch("_setup_electron.latest_stable", return_value="45.8.3") as latest:
+            self.complete()
+            latest.return_value = None
+            self.assertTrue(self.cache.ready())
+            latest.return_value = "46.0.0"
+            self.assertFalse(self.cache.ready())
+            self.assertIn("Electron", self.cache.reason)
+
+    def test_windows_receipt_tracks_files_created_during_setup(self):
+        with patch.object(sys, "platform", "win32"):
+            def receipt():
+                return SetupReuse(self.root, outputs=electron_files(self.root))
+
+            cache = receipt()
+            cache.begin()
+            self.put_electron(self.root)
+            folder = "node_modules/electron/dist/"
+            language = self.put(folder + "locales/ja.pak")
+            snapshot = self.put(folder + "v8_context_snapshot.bin")
+            cache.save()
+            self.assertTrue(receipt().ready())
+            language.unlink()
+            self.assertFalse(receipt().ready())
+            cache = receipt()
+            cache.begin()
+            self.put(folder + "locales/ja.pak")
+            cache.save()
+            self.assertTrue(receipt().ready())
+            snapshot.unlink()
+            self.assertFalse(receipt().ready())
+
     def test_reuse_message_uses_warning_color_and_label(self):
         plain = "[WARN] ソース変更無し、リンクだけ再接続します。\n"
-        with patch.dict(os.environ):
+        with patch.object(os, "environ", dict(os.environ)):
             os.environ.pop("NO_COLOR", None)
             for tty, expected in ((True, f"\033[93m{plain.rstrip()}\033[0m\n"),
                                   (False, plain)):
@@ -116,7 +157,7 @@ class SetupReuseTest(unittest.TestCase):
 
     def test_missing_output_missing_dependency_and_force(self):
         self.complete()
-        with patch.dict(os.environ, {"AIDIY_SETUP_FORCE_NODE": "1"}):
+        with patch.object(os, "environ", {**os.environ, "AIDIY_SETUP_FORCE_NODE": "1"}):
             self.assertFalse(self.cache.ready())
         self.output.unlink()
         self.assertFalse(self.cache.ready())
@@ -151,8 +192,7 @@ class SetupReuseTest(unittest.TestCase):
             setup = stack.enter_context(patch.object(module, "setup_dependencies", return_value=True))
             launcher = stack.enter_context(patch.object(module, "install_standalone_launcher", return_value=True))
             output = stack.enter_context(redirect_stdout(io.StringIO()))
-            for part in electron_files(self.root):
-                self.put(part.relative_to(self.root))
+            self.put_electron(self.root)
             self.assertTrue(module.setup())
             self.put("public/Thumbs.db")
             self.put("public/DESKTOP.INI")
@@ -193,7 +233,7 @@ class SetupReuseTest(unittest.TestCase):
             setup = stack.enter_context(patch.object(module.subprocess, "run", side_effect=npm))
             launcher = stack.enter_context(patch.object(module, "install_launcher", return_value=True))
             output = stack.enter_context(redirect_stdout(io.StringIO()))
-            stack.enter_context(patch.dict(os.environ, {"ELECTRON_SKIP_BINARY_DOWNLOAD": "1"}))
+            stack.enter_context(patch.object(os, "environ", {**os.environ, "ELECTRON_SKIP_BINARY_DOWNLOAD": "1"}))
 
             self.assertTrue(module.setup())
             self.assertTrue((viewer / "node_modules/.aidiy-setup-node.json").is_file())
@@ -201,30 +241,34 @@ class SetupReuseTest(unittest.TestCase):
             self.assertTrue(module.setup())
             self.assertEqual(setup.call_count, 3)
             self.assertEqual(launcher.call_count, 2)
-            self.assertIn(MESSAGE, output.getvalue())
+            self.assertIn("配布用ライセンスと起動コマンドを確認", output.getvalue())
             self.put("host/package-lock.json", "host setup lock output")
             self.assertTrue(module.setup())
             self.assertEqual(setup.call_count, 3)
 
-            # 使用中でも依存を触らず、欠けている配布用ライセンスは作り直す。
+            # 再利用時は欠けたライセンスだけを同期。依存・共通 UI の作り直しは行わない。
             (viewer / "web/licenses.html").unlink()
             guard.return_value = True
             self.assertTrue(module.setup())
-            self.assertEqual(setup.call_args_list[-2].args[0][1:], ["run", "licenses"])
+            self.assertEqual(setup.call_count, 4)
+            self.assertEqual(setup.call_args_list[-1].args[0][1:], ["run", "licenses"])
+            self.assertEqual(guard.call_count, 1)
             self.assertTrue((viewer / "web/licenses.html").is_file())
             self.assertTrue((viewer / "node_modules/.aidiy-setup-node.json").is_file())
+            self.assertTrue(module.setup())
+            self.assertEqual(setup.call_count, 4)
 
             # 元のライセンスは、引き続きソースの変更として検知する。
             self.put("LICENSE", "new canonical license source")
             self.assertTrue(module.setup())
-            self.assertEqual(setup.call_count, 7)
+            self.assertEqual(setup.call_count, 6)
             self.assertIn("前回成功時より新しいソース・設定", output.getvalue())
 
     def test_diag_ui_change_does_not_reinstall_electron(self):
         module = load("frontend_diag")
         with ExitStack() as stack:
             stack.enter_context(patch.object(module, "THIS_DIR", self.root))
-            stack.enter_context(patch.dict(os.environ, {"DISPLAY": ":9", "CODESPACES": ""}))
+            stack.enter_context(patch.object(os, "environ", {**os.environ, "DISPLAY": ":9", "CODESPACES": ""}))
             stack.enter_context(patch("_runtime_requirements.check_project_node_runtime", return_value=(True, "ok")))
             spec = stack.enter_context(patch.object(module.importlib.util, "spec_from_file_location"))
             stack.enter_context(patch.object(module.importlib.util, "module_from_spec", return_value=SimpleNamespace()))
@@ -240,8 +284,7 @@ class SetupReuseTest(unittest.TestCase):
             self.put("ui/node_modules/.package-lock.json",
                      json.dumps({"packages": {"node_modules/ui-dep": {"version": "1"}}}))
             self.put("ui/node_modules/ui-dep/package.json", "{}")
-            for part in electron_files(self.root):
-                self.put(part.relative_to(self.root))
+            self.put_electron(self.root)
             run = stack.enter_context(patch.object(module.subprocess, "run"))
             self.assertTrue(module.setup_desktop(continue_on_error=True))
             self.put("ui/package-lock.json", '{"step":2}')
@@ -253,7 +296,7 @@ class SetupReuseTest(unittest.TestCase):
             self.assertEqual(run.call_count, 1)
             self.assertIn(f"Diag UI: {MESSAGE}", output.getvalue())
 
-    def test_discord_and_slack_relink_without_rebuild(self):
+    def test_discord_and_slack_relink_and_supplement_config_without_rebuild(self):
         for name in ("discord", "slack"):
             with self.subTest(name=name), ExitStack() as stack:
                 module = load(f"frontend_channels/{name}")
@@ -271,8 +314,7 @@ class SetupReuseTest(unittest.TestCase):
                 launcher = stack.enter_context(patch.object(module, "install_launcher", return_value=True))
                 supplement = stack.enter_context(patch.object(module, "_supplement_config", return_value=True))
                 output = stack.enter_context(redirect_stdout(io.StringIO()))
-                for part in electron_files(folder):
-                    self.put(str(part.relative_to(self.root)))
+                self.put_electron(folder)
                 self.put(f"frontend_channels/{name}/panel/view.js")
                 self.put(f"frontend_channels/{name}/panel/build-manifest.json")
                 self.cache.stamp.unlink(missing_ok=True)
@@ -282,9 +324,9 @@ class SetupReuseTest(unittest.TestCase):
                 self.assertTrue(module.setup(report=False))
                 self.assertEqual(run.call_count, 4)
                 self.assertEqual(prepare.call_count, 1)
-                self.assertEqual(supplement.call_count, 1)
+                self.assertEqual(supplement.call_count, 2)
                 self.assertEqual(launcher.call_count, 2)
-                self.assertIn(MESSAGE, output.getvalue())
+                self.assertIn("起動コマンドと共通設定を確認", output.getvalue())
                 (folder / "panel/view.js").unlink()
                 running.return_value = False
                 self.assertTrue(module.setup(report=False))
@@ -301,7 +343,7 @@ class SetupReuseTest(unittest.TestCase):
             stack.enter_context(patch.object(module, "GEMINI_DIR", self.root))
             stack.enter_context(patch.object(module, "check_project_node_runtime", return_value=(True, "ok")))
             launcher = stack.enter_context(patch.object(module, "install_standalone_launcher", return_value=True))
-            stack.enter_context(patch.object(module, "verify_cli", return_value=True))
+            verify = stack.enter_context(patch.object(module, "verify_cli", return_value=True))
             stack.enter_context(redirect_stdout(io.StringIO()))
 
             def run(args, **kwargs):
@@ -315,6 +357,11 @@ class SetupReuseTest(unittest.TestCase):
             self.assertTrue(module.setup())
             self.assertEqual(mock.call_count, 2)
             self.assertEqual(launcher.call_count, 2)
+            self.assertEqual(verify.call_count, 2)
+            verify.return_value = False
+            self.assertFalse(module.setup())
+            self.assertEqual(mock.call_count, 2)
+            verify.return_value = True
             self.assertTrue(module.setup({"_force_node_setup": True}))
             self.assertEqual(mock.call_count, 4)
             self.put("bundle/asset.js")

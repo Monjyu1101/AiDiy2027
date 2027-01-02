@@ -51,6 +51,7 @@ APIキーは `_config/AiDiy_key.json` のみから取得し、環境変数・`.e
 CLI は Node.js 22.19.0 以上で動作する。`apps/roam` は別アプリで、26.15.1 未満の Node.js では npm が `EBADENGINE` を警告することがある。対象パッケージ名を確認し、CLI の導入結果は `npm ci` の終了コード、カタログ検証、`aidiy_pi --version` で判断する。
 
 - setup は `npm ci --ignore-scripts`（Pi の方針どおり lifecycle script を実行しない）→ 同梱固定カタログから `packages/ai/src/providers/data/` を生成・検証（外部カタログ通信なし）→ ランチャー作成 → `--version` で起動確認。
+- 依存の再利用時も `check-model-data.ts` で内部データの構造と内容を照合する。不足・不整合の場合だけ同梱カタログから再生成し、再度照合する。正常な `node_modules` は維持し、ランチャーの登録と `--version` による起動確認を行う。
 - cleanup はこの配置先が登録したランチャーと PATH 登録を解除し、確認のうえ全階層の `node_modules` と生成モデルデータを削除する。利用者の設定・認証・セッション（`~/.pi/agent`）は削除しない。
 - `command_pi` 配下の test フォルダはセルフテストのため削除済み。ルート cleanup の test フォルダ削除はそのまま適用する（保護しない）。
 
@@ -192,7 +193,7 @@ CLI は Node.js 22.19.0 以上で動作する。`apps/roam` は別アプリで�
 
 ## setup の内部モデルデータ（外部カタログ通信なし）
 
-`_setup.py` は最初から `aidiy/assets/model-catalog.json.gz` の公式Pi固定カタログで内部モデルデータを生成する。models.dev / pi.dev へのアクセス、外部カタログ取得の再試行、既存データへのフォールバックは行わない。新規cloneでも外部カタログ通信なしで準備できる。
+`_setup.py` は初回・ソース変更時や内部モデルデータの復旧時に、 `aidiy/assets/model-catalog.json.gz` の公式Pi固定カタログで内部モデルデータを生成する。models.dev / pi.dev へのアクセス、外部カタログ取得の再試行、既存データへのフォールバックは行わない。新規cloneでも外部カタログ通信なしで準備できる。
 
 AiDiyのモデル候補は従来どおり `_AIDIY/aidiy_diag/aidiy_pi_models_info.json`。この同梱データはPi本体が静的importする内部情報とコンテキスト長などの補完用で、AiDiy候補一覧を置き換えない。
 

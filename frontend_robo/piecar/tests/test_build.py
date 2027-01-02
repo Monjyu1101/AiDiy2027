@@ -30,7 +30,7 @@ class DirectDataImage(unittest.TestCase):
             image = root / "piecar-fat32.img"
             def run(*args):
                 return subprocess.run([sys.executable, "-B", "-X", "utf8", str(DIRECT / "_build.py"),
-                                       "--fat32", "--output", str(image), *args], capture_output=True, encoding="utf-8", check=True)
+                                       "--image-only", "--fat32", "--output", str(image), *args], capture_output=True, encoding="utf-8", check=True)
             run()
             digest = sha256(image.read_bytes()).hexdigest()
             run("--check")

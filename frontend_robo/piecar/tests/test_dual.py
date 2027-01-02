@@ -633,21 +633,16 @@ class Both(Fixture, unittest.IsolatedAsyncioTestCase):
     async def test_bluetooth_angles_use_shared_action_and_end_without_motion(self):
         rx, s = self.rx, self.s
         await connect(rx)
-        async def call(msg):
-            rx.input(msg, {})
-            await rx.pending
-            return rx.frames[-1]
+        call = self._send_after
         self.assertEqual(await call(b"J+15#"), b"OK#")
         self.assertEqual(await call(b"PING#"), b"S,--,00000,***#")
-        self.now += .46
-        self.assertEqual(await call(b"PING#"), b"S,17.15,00000,+15#")
+        self.assertEqual(await call(b"PING#", .46), b"S,17.15,00000,+15#")
         self.assertEqual(await call(b"F,60,60#"), b"XB#")
         self.assertEqual(await call(b"J+00#"), b"OK#")
         rx.input(b"STOP#", {})
         self.assertEqual(await call(b"PING#"), b"S,--,00000,???#")
         self.assertEqual(await call(b"J+00#"), b"OK#")
-        self.now += .46
-        self.assertEqual(await call(b"PING#"), b"S,17.15,00000,+00#")
+        self.assertEqual(await call(b"PING#", .46), b"S,17.15,00000,+00#")
         self.assertEqual(await call(b"J-30#"), b"OK#")
         rx.disconnect()
         self.assertFalse(s.control.sonar.moving)

@@ -35,6 +35,9 @@ def payload(platform_name):
             entry.external_attr = mode << 16
             archive.writestr(entry, content)
         add('version', VERSION)
+        if platform_name != 'darwin':
+            add('icudtl.dat', b'icu')
+            add('resources.pak', b'pack')
         if platform_name == 'darwin':
             add('Electron.app/Contents/MacOS/Electron', b'#!/bin/sh\nprintf main', stat.S_IFREG | 0o755)
             base = 'Electron.app/Contents/Frameworks/Electron Framework.framework/'
@@ -45,6 +48,8 @@ def payload(platform_name):
             add(base + 'Helpers', 'Versions/Current/Helpers', stat.S_IFLNK | 0o777)
         elif platform_name == 'win32':
             add('electron.exe', b'binary')
+            add('dxcompiler.dll', b'dx')
+            add('ffmpeg.dll', b'ffmpeg')
         else:
             add('electron', b'#!/bin/sh\nprintf main', stat.S_IFREG | 0o755)
             add('chrome_crashpad_handler', b'#!/bin/sh\nprintf helper', stat.S_IFREG | 0o755)
@@ -84,6 +89,77 @@ class ElectronPosixTests(unittest.TestCase):
         directory.mkdir(parents=True)
         (directory / 'package.json').write_text(json.dumps({'version': VERSION}), encoding='utf-8')
         return project
+
+    def windows_fixture(self):
+        self.enterContext(patch.object(setup.sys, 'platform', 'win32'))
+        self.enterContext(patch.object(setup.platform, 'machine', return_value='AMD64'))
+        self.enterContext(patch.object(setup, '_runtime_in_use', return_value=False))
+        self.download = self.enterContext(patch.object(setup, '_download_archive'))
+        self.target = self.project('frontend_diag')
+        self.archive = self.cache / f'electron-v{VERSION}-win32-x64.zip'
+        self.dist = self.target / 'node_modules/electron/dist'
+
+    def test_bad_crc_offline_keeps_zip_online_repairs_only_once(self):
+        self.windows_fixture()
+        valid = payload('win32')
+        damaged = valid.replace(b'ffmpegPK', b'BROKENPK')
+        self.assertNotEqual(valid, damaged)
+        self.archive.write_bytes(damaged)
+        self.assertFalse(setup.prepare_electron_binary(self.target, 'fixture', allow_download=False))
+        self.download.assert_not_called()
+        self.assertEqual(self.archive.read_bytes(), damaged)
+        self.download.side_effect = lambda file, *_: file.write_bytes(valid)
+        for _ in range(2):
+            self.assertTrue(setup.prepare_electron_binary(self.target, 'fixture'))
+        self.download.assert_called_once()
+        self.assertEqual((self.dist / 'ffmpeg.dll').read_bytes(), b'ffmpeg')
+
+    def test_missing_or_empty_required_file_is_not_a_valid_zip(self):
+        self.windows_fixture()
+        for bad in ('electron.exe', 'dxcompiler.dll', 'ffmpeg.dll', 'icudtl.dat', 'resources.pak'):
+            with self.subTest(name=bad), zipfile.ZipFile(io.BytesIO(payload('win32'))) as src:
+                with zipfile.ZipFile(self.archive, 'w') as z:
+                    for name in src.namelist():
+                        if name != bad:
+                            z.writestr(name, src.read(name))
+                        elif bad == 'electron.exe':
+                            z.writestr(name, b'')
+                self.assertFalse(setup.prepare_electron_binary(self.target, 'fixture', allow_download=False))
+                self.assertFalse(self.dist.exists())
+        self.download.assert_not_called()
+
+    def test_incomplete_peer_is_skipped_and_missing_runtime_files_are_restored(self):
+        self.windows_fixture()
+        peer = self.project('frontend_avatar') / 'node_modules/electron/dist'
+        peer.mkdir()
+        for name in ('version', 'electron.exe'):
+            (peer / name).write_text(VERSION, encoding='utf-8')
+        self.archive.write_bytes(payload('win32'))
+        with zipfile.ZipFile(self.archive, 'a') as z:
+            z.writestr('locales/ja.pak', b'japanese')
+            z.writestr('snapshot_blob.bin', b'snapshot')
+        self.assertTrue(setup.prepare_electron_binary(self.target, 'fixture', allow_download=False))
+        self.assertEqual((self.dist / 'electron.exe').read_bytes(), b'binary')
+        for name in ('electron.exe', 'ffmpeg.dll', 'locales/ja.pak', 'snapshot_blob.bin'):
+            with self.subTest(name=name):
+                file = self.dist / name
+                original = file.read_bytes()
+                file.write_bytes(b'')
+                self.assertFalse(setup.electron_binary_ready(self.target))
+                self.assertTrue(setup.prepare_electron_binary(self.target, 'fixture', allow_download=False))
+                self.assertEqual(file.read_bytes(), original)
+        self.download.assert_not_called()
+
+    def test_esp32dsp_is_available_as_an_offline_peer(self):
+        self.windows_fixture()
+        peer = self.project('frontend_robo/esp32dsp/.esp32dsp') / 'node_modules/electron/dist'
+        peer.mkdir()
+        for name in setup.electron_runtime_names():
+            (peer / name).write_bytes(b'fixture')
+        (peer / 'version').write_text(VERSION, encoding='utf-8')
+        self.assertTrue(setup.prepare_electron_binary(self.target, 'fixture', allow_download=False))
+        self.download.assert_not_called()
+        self.assertTrue(setup.electron_binary_ready(self.target))
 
     def test_all_component_paths_reuse_new_cache_on_windows_and_posix(self):
         for platform_name in ('win32', 'darwin', 'linux'):

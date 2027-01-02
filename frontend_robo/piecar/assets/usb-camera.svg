@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 168" fill="none">
+  <title>スタンドとケーブル、USB端子の付いた外付けカメラ</title>
+  <defs>
+    <linearGradient id="silver" x2=".22" y2="1">
+      <stop stop-color="#e4f3ff"/><stop offset=".18" stop-color="#b6cce0"/><stop offset=".68" stop-color="#829dbd"/><stop offset="1" stop-color="#455f80"/>
+    </linearGradient>
+    <linearGradient id="stand">
+      <stop stop-color="#5d799d"/><stop offset=".38" stop-color="#bacfe3"/><stop offset=".84" stop-color="#7b95b6"/><stop offset="1" stop-color="#344c6c"/>
+    </linearGradient>
+    <linearGradient id="body" x2=".45" y2="1">
+      <stop stop-color="#385578"/><stop offset=".52" stop-color="#162a43"/><stop offset="1" stop-color="#091422"/>
+    </linearGradient>
+    <radialGradient id="glass" cx=".36" cy=".28" r=".84">
+      <stop stop-color="#88faf2"/><stop offset=".19" stop-color="#327ea6"/><stop offset=".51" stop-color="#11294b"/><stop offset=".9" stop-color="#010a16"/><stop offset="1" stop-color="#42749f"/>
+    </radialGradient>
+    <path id="cable" d="M185 73c65 0 69 64 32 64h-12"/>
+    <path id="mic" d="M62 58h.2m6 0h.2m6 0h.2M62 64h.2m6 0h.2m6 0h.2M62 70h.2m6 0h.2m6 0h.2"/>
+  </defs>
+  <ellipse cx="123" cy="150" rx="101" ry="7" fill="#010813" opacity=".66"/>
+  <use href="#cable" stroke="#607b9d" stroke-width="8"/>
+  <use href="#cable" stroke="#263b56" stroke-width="5"/>
+  <path d="M88 89h61l5 40H81Z" fill="url(#stand)"/>
+  <path d="M89 96h60l1 11-63 7Z" fill="#273e57"/>
+  <path d="M81 121h73l23 17v7H53v-7Z" fill="url(#silver)"/>
+  <rect x="53" y="138" width="124" height="12" rx="5" fill="url(#stand)"/>
+  <path d="M55 139h119" stroke="#d1dfed" stroke-width="2"/>
+  <rect x="30" y="27" width="179" height="74" rx="30" fill="url(#silver)"/>
+  <rect x="34" y="30" width="171" height="65" rx="27" fill="url(#body)"/>
+  <path d="M44 46q7-11 20-11h108" stroke="#adc5df" stroke-opacity=".34" stroke-width="2" stroke-linecap="round"/>
+  <g stroke="#819dbb" stroke-width="2.8" stroke-linecap="round">
+    <use href="#mic"/><use href="#mic" x="100"/>
+  </g>
+  <circle cx="119" cy="63" r="49" fill="url(#silver)"/>
+  <circle cx="119" cy="63" r="45" fill="url(#body)"/>
+  <circle cx="119" cy="63" r="37" stroke="#56e5d2" stroke-width="3"/>
+  <circle cx="119" cy="63" r="31" fill="#06111f" stroke="#374b68" stroke-width="2"/>
+  <circle cx="119" cy="63" r="24" fill="url(#glass)"/>
+  <circle cx="119" cy="63" r="13" fill="#060f21" stroke="#345279"/>
+  <circle cx="111" cy="54" r="5" fill="#dbffff" opacity=".87"/>
+  <path d="M126 79q8-4 10-11" stroke="#4ab9cd" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="50" cy="64" r="3" fill="#5af2d8"/>
+  <path d="M150 130h22v15h-22Z" fill="url(#silver)" stroke="#cee1f1"/>
+  <path d="M157 134v1m0 5v1" stroke="#263954" stroke-width="4"/>
+  <path d="M201 133h11v8h-11Z" fill="#5c7997"/>
+  <rect x="170" y="125" width="34" height="24" rx="5" fill="url(#body)" stroke="#7996b6" stroke-width="1.5"/>
+  <path d="M178 137h17m-13 0 4-5h4m-4 5 4 5h3m-1-8 4 3-4 3" stroke="#9cb6d1" stroke-linecap="round" stroke-width="1.5"/>
+</svg>

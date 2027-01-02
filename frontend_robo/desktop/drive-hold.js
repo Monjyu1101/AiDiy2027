@@ -17,23 +17,34 @@ function createRoboHold({events, stop, start}) {
     stop();
   }
   function pointerEnd(event) { release("pointer:" + event.pointerId); }
-  events?.addEventListener("pointerup",pointerEnd,true);
-  events?.addEventListener("pointercancel",pointerEnd,true);
-  events?.addEventListener("pointermove",event=>{
+  function pointerDown(event,direction,button=event.currentTarget) {
+    if (event.button !== 0 || event.isPrimary === false || button.disabled) return;
+    if (press("pointer:" + event.pointerId,direction)) {
+      try { button.setPointerCapture?.(event.pointerId); } catch { pointerEnd(event); }
+    }
+  }
+  const listeners=[];
+  function listen(target,type,fn,capture=false) {
+    if (!target) return;
+    target.addEventListener(type,fn,capture);
+    listeners.push(()=>target.removeEventListener?.(type,fn,capture));
+  }
+  listen(events,"pointerup",pointerEnd,true);
+  listen(events,"pointercancel",pointerEnd,true);
+  listen(events,"pointermove",event=>{
     if (event.pointerType==="mouse" && (event.buttons & 1)===0) pointerEnd(event);
   },true);
-  events?.addEventListener("keyup",event=>release("key:" + event.code),true);
+  listen(events,"keyup",event=>release("key:" + event.code),true);
   return {
-    clear, press,
+    clear, press, pointerDown, pointerEnd,
     pointer(button,direction) {
-      button.addEventListener("pointerdown",event=>{
-        if (event.button !== 0 || event.isPrimary === false || button.disabled) return;
-        if (press("pointer:" + event.pointerId,direction)) {
-          try { button.setPointerCapture?.(event.pointerId); } catch { pointerEnd(event); }
-        }
-      });
-      button.addEventListener("lostpointercapture",pointerEnd);
-      button.addEventListener("contextmenu",event=>event.preventDefault());
+      listen(button,"pointerdown",event=>pointerDown(event,direction,button));
+      listen(button,"lostpointercapture",pointerEnd);
+      listen(button,"contextmenu",event=>event.preventDefault());
+    },
+    dispose() {
+      clear();
+      for (const remove of listeners.splice(0)) remove();
     },
   };
 }

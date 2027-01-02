@@ -175,6 +175,13 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
   const speedButtons = [...doc.querySelectorAll("[data-speed]")].filter(button => button.dataset?.speed);
   let speed = "1";
   const active = () => !dual || dual.active();
+  // 統合版の表示は Vue に渡す。単独デモはこのファイルだけで画面を更新する。
+  const panel = dual?.panel;
+  function sensors(range, lines) {
+    if (panel) return panel.sensors(range, lines);
+    show("range", range);
+    if (lines !== undefined) show("lines", lines);
+  }
   const directionOf = button => dual ? Object.keys(directionLabel).find(code=>directionLabel[code] === button.dataset.dir) ?? "0" : button.dataset.dir;
   const connect = get("connect"), disconnect = get("disconnect");
   const poweroff = get("poweroff"), powerDialog = get("poweroff-dialog"), powerConfirm = get("poweroff-confirm");
@@ -305,7 +312,8 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
   const pcReport = get("pcReport"), readLog = get("readLog"), pcCheck = get("pcCheck");
   const show = (id,text) => { const el=get(id); if (el && el.textContent!==text) el.textContent = text; };
   const status = (label, detail = label) => {
-    show("status",label);
+    if (panel) panel.status(label);
+    else show("status",label);
     if(dual && connection?.ready) dual.report?.(label);
     show("linkResult",detail);
   };
@@ -357,7 +365,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
     !driving() && !c.point && !c.pendingStop && !c.ending && !c.panning && !c.readingLog && !c.resetting && !c.resetFailed;
   sonarUI.bind(doc,()=>canPoint(connection) && manualAvailable() ? connection.sonar : null,async ({角度})=>{
     const c=connection, job=c.point={角度,at:Date.now()};
-    get("range").textContent="未取得";
+    sensors("未取得");
     redraw();
     // カメラの ATT 書き込み中のみ、短時間譲る。停止や切断をまたいで命令を残さない。
     while(c===connection && c.point===job && c.busy && Date.now()-job.at<220) await pause(10);
@@ -389,8 +397,10 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
   const held = holdFactory({events, start:command, stop});
   const driving = () => !!drive.active;
   function idle() {
-    if (get("activity")) get("activity").textContent = connection?.ready ? "停止中" : "待機中";
-    for (const button of buttons) button.classList?.toggle("pressed",false);
+    if (!panel) {
+      if (get("activity")) get("activity").textContent = connection?.ready ? "停止中" : "待機中";
+      for (const button of buttons) button.classList?.toggle("pressed",false);
+    }
     redraw();
   }
   const canPan = c => c === connection && !!c?.camera?.pan && cameraSelected() && !!photoUrl && !photoFrozen &&
@@ -403,8 +413,10 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
       dual.state?.({ready:!!connection?.ready, available:!!connection?.features,
         busy:!!(connection?.resetting || connection?.readingLog || connection?.point ||
           connection?.sonar?.角度変更中 || connection?.ending || driving()), failed:!!connection?.resetFailed});
-      show("motion", !connection?.ready ? "未接続" : directionLabel[drive.active] || "停止");
-      show("program", connection?.ready ? "BT · 車載プログラム" : "Bluetooth LE");
+      if (!panel) {
+        show("motion", !connection?.ready ? "未接続" : directionLabel[drive.active] || "停止");
+        show("program", connection?.ready ? "BT · 車載プログラム" : "Bluetooth LE");
+      }
     }
     if (colors) {
       colors.hidden = selected !== "camera";
@@ -423,7 +435,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
     const videoOff = videoStopped();
     if (pauseVideo) pauseVideo.hidden = !!noOnboardVideo();
     if (cameraSelected() && connection?.cameraHeld) photoStatus.textContent = "操作中";
-    show("drive-hint", !connection?.ready ? "接続後、映像とセンサーを確認してください" :
+    const hint = !connection?.ready ? "接続後、映像とセンサーを確認してください" :
       connection.wheelReply ? "車輪設定を確認中" : connection.wheels===false ? "車輪オフ・操縦指令のみ" :
       connection.sonar?.操縦連動 ? slow ? vehicleBT.crawlLabel : sonarUI.followHint(driving()) :
       turning ? "センサーの向きを変更中・操縦停止" :
@@ -432,11 +444,23 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
       cameraSelected() && connection.cameraHeld ? "" :
       photoUrl ? "車体と周囲を直接確認してください" :
       selected === "pc" && external?.stream && pcPlaceholder?.hidden ? "映像を見ながら操作できます" :
-      "映像がない間は車体と周囲を直接確認してください");
-    get("drive-hint")?.classList?.toggle("warn",!!slow || connection?.wheels===false);
-    if (get("drive-hint")) get("drive-hint").title=get("drive-hint").textContent;
-    get("lines")?.classList?.toggle("warn",lineWarning);
-    get("range")?.classList?.toggle("warn",!!connection?.close || !!connection?.missing);
+      "映像がない間は車体と周囲を直接確認してください";
+    const warn = !!slow || connection?.wheels === false;
+    const near = !!connection?.close || !!connection?.missing;
+    const movable = !!connection?.ready && driveReady(connection) &&
+      !connection.readingLog && !connection.resetting && !connection.resetFailed;
+    if (panel) {
+      panel.render({
+        connected: !!connection, ready: !!connection?.ready, movable, hint, warn, near, lineWarning,
+        direction: directionLabel[drive.active], speed: Number(speed), power: connection?.power,
+      });
+    } else {
+      show("drive-hint",hint);
+      get("drive-hint")?.classList?.toggle("warn",warn);
+      if (get("drive-hint")) get("drive-hint").title=hint;
+      get("lines")?.classList?.toggle("warn",lineWarning);
+      get("range")?.classList?.toggle("warn",near);
+    }
     if (sdHelp && connectionHelp) {
       const mode = connection?.ready && connection.sd;
       sdHelp.hidden = !mode;
@@ -451,6 +475,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
     }
     if (panPanel) panPanel.hidden = !(connection?.camera?.pan && cameraSelected() && photoUrl && !photoFrozen);
     for (const button of panButtons) button.disabled = !!connection?.panning || driving();
+    if (panel) return;
     connect.disabled = !!connection || !bluetooth || checking;
     const label = dual ? null : get("connect-label");
     if (label) label.textContent = checking ? "Bluetooth を確認中…" :
@@ -475,8 +500,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
       button.setAttribute("aria-pressed",String(selected));
     }
     for (const button of buttons)
-      button.disabled = !connection?.ready || (directionOf(button)!=="0" &&
-        (!driveReady(connection) || !!connection.readingLog || !!connection.resetting || !!connection.resetFailed));
+      button.disabled = !connection?.ready || (directionOf(button)!=="0" && !movable);
   };
 
   function lost(c,label) {
@@ -541,8 +565,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
       c.device?.removeEventListener("gattserverdisconnected", c.onDisconnect);
       c.device?.gatt.disconnect();
     }
-    get("range").textContent = "未取得";
-    get("lines").textContent = "-----";
+    sensors("未取得", "-----");
     clearPhoto();
     if (photoStatus) photoStatus.textContent = "Bluetooth未接続";
     if (dual) selectTab("camera");
@@ -990,8 +1013,7 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
             record("sensors",`cm=${frame.distance} lines=${frame.lines}`);
             redraw();
           } else if (angleChanged) redraw();
-          show("range", c.point || frame.distance === "--" ? "未取得" : `${frame.distance} cm`);
-          show("lines",frame.lines);
+          sensors(c.point || frame.distance === "--" ? "未取得" : `${frame.distance} cm`, frame.lines);
         } else if (frame?.type === "status") {
           // 車体は PC 登録の拒否と部品の起動失敗にも XE を返す。操縦前は命令エラーと区別する。
           if (dual && !c.ready && (frame.code==="XE" || frame.code==="XB")) {
@@ -1083,8 +1105,10 @@ function setupPage(doc, bluetooth, {dual, requestDevice = options => bluetooth.r
     const c = connection;
     if (!c?.ready || !driveReady(c) || !manualAvailable()) return false;
     if (!drive.start(dir)) return false;
-    if (get("activity")) get("activity").textContent=directionLabel[dir];
-    for (const b of buttons) b.classList?.toggle("pressed",directionOf(b)===dir);
+    if (!panel) {
+      if (get("activity")) get("activity").textContent=directionLabel[dir];
+      for (const b of buttons) b.classList?.toggle("pressed",directionOf(b)===dir);
+    }
     redraw();
     return true;
   }

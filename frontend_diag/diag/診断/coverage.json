@@ -127,7 +127,7 @@
     "Remote/container/WSL/Android executable availability is not established by host PATH checks."
   ],
   "scannedSourceFiles": 3333,
-  "catalogEntries": 31,
+  "catalogEntries": 33,
   "completedAt": "2026-10-15T05:01:04.421238+00:00",
   "treeTruncated": false,
   "sourceRefUrl": "https://github.com/monjyu1101/AiDiy2027/tree/8adbdb484cafe31e145c4fe362897d2af1077eb1",
@@ -148,7 +148,7 @@
   "executionReferenceCount": 10439,
   "literalCandidateCount": 321,
   "uniqueSelectedBlobs": 3283,
-  "catalogSha256": "67222a76824c820825ec7f8c52bf16f985eff218dc7c53d2912a5d58ae47fbfc",
+  "catalogSha256": "a51be08c486e874f28c902a5c0ff6ac66058f2c6b42d727829ed6cb584e93636",
   "shellAudit": {
     "shellBatchDockerfileFiles": 66,
     "makefiles": 1,
@@ -160,8 +160,8 @@
   "sourceTargetManifestHashMethod": "SHA256 of exact source-manifest.json file bytes",
   "catalogSelection": {
     "sourceInventoryEntries": 246,
-    "activeEntries": 30,
-    "excludedEntries": 226,
+    "activeEntries": 33,
+    "excludedEntries": 225,
     "excludedScope": "AiDiy launch commands and Hermes-only runtime, plugins, skills and helper dependencies; shared dependencies retained only with non-Hermes evidence. macOS audio playback (afplay) and GStreamer are also excluded from diagnostics by request. Edge and Brave are excluded by request. OS helpers, optional skills, development/setup/deployment utilities (including pip) are excluded by request.",
     "excludedIds": [
       "aidiy_hermes",
@@ -305,7 +305,6 @@
       "rm",
       "cut",
       "find",
-      "wsl",
       "libreoffice",
       "manim",
       "pdflatex",
@@ -393,10 +392,10 @@
     ]
   },
   "localCatalogVerification": {
-    "date": "2026-12-05",
-    "previousSha256": "eb5666d944016807c6f4646f60d63834eab5ab9ca261858f17ab2a8b3708341d",
-    "entries": 30,
-    "evidencePathsVerified": 89,
-    "note": "現行カタログのLF正規化後のハッシュを同期。参照89件の実在を確認。元コミットの全ソース走査記録は保持し、現行全ソースを再走査したとは扱わない。"
+    "date": "2027-01-02",
+    "previousSha256": "504086f3ea033fbed3b26dc1370b5cf28012b3bf3cec8347b61f86d3d55ae2f7",
+    "entries": 33,
+    "evidencePathsVerified": 98,
+    "note": "現行カタログのLF正規化後のハッシュを同期。参照98件の実在を確認。元コミットの全ソース走査記録は保持し、現行全ソースを再走査したとは扱わない。"
   }
 }

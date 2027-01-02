@@ -9,6 +9,7 @@
 
 """Diag / Avatar / AIDE / Discord / Slack 共通の Electron 事前セットアップと ZIP キャッシュ。"""
 
+import http.client
 import json
 import os
 import platform
@@ -31,6 +32,55 @@ from pathlib import Path, PurePosixPath
 # git clone やフォルダコピーで作った別の AiDiy 環境とも共有する。
 CACHE_DIR = Path.home() / ".aidiy" / "cache" / "electron"
 DOWNLOAD_TIMEOUT = 30
+
+
+def latest_stable(cache, *, refresh=False):
+    """npm の latest を短時間だけ共有する。照会失敗時には導入済みの版を使える。"""
+    record = cache / "npm-latest.txt"
+    try:
+        age = time.time() - record.stat().st_mtime
+        if not refresh and 0 <= age < 300 and record.resolve() == record:
+            version = record.read_text(encoding="ascii").strip()
+            if re.fullmatch(r"\d+\.\d+\.\d+", version):
+                return version
+    except (OSError, ValueError):
+        pass
+    try:
+        with urllib.request.urlopen("https://registry.npmjs.org/electron/latest", timeout=4) as response:
+            version = json.load(response)["version"]
+        if not isinstance(version, str) or not re.fullmatch(r"\d+\.\d+\.\d+", version):
+            return None
+    except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+        return None
+    try:
+        if cache.resolve() == cache and record.resolve() == record:
+            cache.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile("w", dir=cache, encoding="ascii", delete=False) as stream:
+                stream.write(version + "\n")
+            temporary = Path(stream.name)
+            try:
+                temporary.replace(record)
+            finally:
+                temporary.unlink(missing_ok=True)
+    except OSError:
+        pass
+    return version
+
+
+def electron_update_available(root: Path) -> bool:
+    """セットアップの成功記録があっても、新しい安定版がある場合は更新する。"""
+    manifest = json.loads((root / "package.json").read_text(encoding="utf-8-sig"))
+    requirement = manifest.get("devDependencies", {}).get("electron", "")
+    if not re.fullmatch(r">=\d+\.\d+\.\d+", requirement):
+        return False
+    current = get_electron_version(root)
+    if not re.fullmatch(r"\d+\.\d+\.\d+", current):
+        return True
+    installed = tuple(map(int, current.split(".")))
+    if installed < tuple(map(int, requirement[2:].split("."))):
+        return True
+    latest = latest_stable(CACHE_DIR)
+    return bool(latest and tuple(map(int, latest.split("."))) > installed)
 
 
 def _electron_platform_arch() -> tuple[str, str]:
@@ -65,13 +115,56 @@ def get_electron_version(frontend_dir: Path) -> str:
     return version
 
 
+def electron_runtime_names() -> tuple[str, ...]:
+    """配置済み・他画面・共有 ZIP・セットアップ記録で共通の必須ファイル。"""
+    executable = electron_executable_name()
+    if sys.platform == "win32":
+        return executable, "dxcompiler.dll", "ffmpeg.dll", "icudtl.dat", "resources.pak"
+    if sys.platform == "linux":
+        return executable, "resources.pak", "icudtl.dat"
+    return (executable,)
+
+
+_ARCHIVE_ERRORS = (OSError, KeyError, ValueError, zipfile.BadZipFile, RuntimeError, EOFError, zlib.error)
+
+
+def _archive_files(zipped: zipfile.ZipFile, version: str) -> dict[str, int]:
+    if zipped.read("version").decode("utf-8").strip().removeprefix("v") != version:
+        return {}
+    files = {}
+    for entry in zipped.infolist():
+        name = PurePosixPath(entry.filename)
+        if name.is_absolute() or ".." in name.parts or "\\" in entry.filename or ":" in entry.filename:
+            return {}
+        if not entry.is_dir() and not stat.S_ISLNK(entry.external_attr >> 16):
+            files[entry.filename] = entry.file_size
+    return files if all(files.get(name, 0) > 0 for name in electron_runtime_names()) else {}
+
+
+def _cached_sizes(version: str) -> dict[str, int]:
+    """通常の再利用時は ZIP 全体を展開せず、同一版のファイル一覧とサイズだけを読む。"""
+    try:
+        plat, arch = _electron_platform_arch()
+        with zipfile.ZipFile(CACHE_DIR / f"electron-v{version}-{plat}-{arch}.zip") as zipped:
+            return _archive_files(zipped, version)
+    except _ARCHIVE_ERRORS:
+        # ZIP がない環境でも、配置済みの正常なランタイムを利用できる。
+        return {}
+
+
 def _dist_ready(dist: Path, version: str) -> bool:
     try:
-        return (
-            (dist / electron_executable_name()).is_file()
-            and (dist / "version").read_text(encoding="utf-8").strip().removeprefix("v") == version
-        )
-    except OSError:
+        if (dist / "version").read_text(encoding="utf-8").strip().removeprefix("v") != version:
+            return False
+        sizes = _cached_sizes(version)
+        for name in sizes or electron_runtime_names():
+            info = (dist / name).stat()
+            if not stat.S_ISREG(info.st_mode) or not info.st_size:
+                return False
+            if sizes and info.st_size != sizes[name]:
+                return False
+        return True
+    except (OSError, ValueError):
         return False
 
 
@@ -89,16 +182,13 @@ def electron_binary_ready(frontend_dir: Path) -> bool:
 def _archive_ready(archive: Path, version: str) -> bool:
     try:
         with zipfile.ZipFile(archive) as zipped:
-            return (
-                electron_executable_name() in zipped.namelist()
-                and zipped.read("version").decode("utf-8").strip().removeprefix("v") == version
-            )
-    except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+            return bool(_archive_files(zipped, version)) and zipped.testzip() is None
+    except _ARCHIVE_ERRORS:
         return False
 
 
 def latest_cached_compatible_version(minimum: str) -> str:
-    """同じ major の正式版 ZIP のみ、数値順で最新を選ぶ。
+    """OS・CPU が一致する正式版 ZIP のうち、メジャーをまたいで最新を選ぶ。
 
     npm パッケージをその版へ揃えてから prepare_electron_binary を呼ぶこと。
     版違いのバイナリの流用や旧版 ZIP の削除はしない。
@@ -114,16 +204,11 @@ def latest_cached_compatible_version(minimum: str) -> str:
         if match:
             version = match.group(1)
             key = tuple(map(int, version.split(".")))
-            if key[0] == floor[0] and key > floor:
+            if key > floor:
                 candidates.append((key, version, archive))
     for _, version, archive in sorted(candidates, reverse=True):
         if _archive_ready(archive, version):
-            try:
-                with zipfile.ZipFile(archive) as zipped:
-                    if zipped.testzip() is None:
-                        return version
-            except (OSError, ValueError, zipfile.BadZipFile, RuntimeError, NotImplementedError, zlib.error):
-                continue
+            return version
     return minimum
 
 
@@ -166,7 +251,7 @@ def _download_archive(archive: Path, version: str, label: str, info) -> None:
                             "--output", str(partial), url], check=True, timeout=610,
                            **({"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}))
         if not _archive_ready(partial, version):
-            raise ValueError("Electron ZIP の実行ファイル・バージョンを確認できません。")
+            raise ValueError("Electron ZIP の必須ファイル・バージョン・CRC を確認できません。")
         partial.replace(archive)
     info(f"{label}: ダウンロード完了。ZIP を共有キャッシュに保存しました。")
 
@@ -265,7 +350,7 @@ def prepare_electron_binary(frontend_dir: Path, label: str, *, allow_download: b
             project_root = robo_root.parent
         for name in ("frontend_diag", "frontend_avatar", "frontend_aide/host", "frontend_aide/viewer",
                      "frontend_channels/discord", "frontend_channels/slack", "frontend_robo/tinybit/.tinybit",
-                     "frontend_robo/piecar/.piecar"):
+                     "frontend_robo/piecar/.piecar", "frontend_robo/esp32dsp/.esp32dsp"):
             peer = project_root / name
             if peer.resolve() == frontend_dir.resolve():
                 continue
@@ -293,12 +378,12 @@ def prepare_electron_binary(frontend_dir: Path, label: str, *, allow_download: b
             extracted.mkdir()
             _extract_archive(archive, extracted)
             if not _dist_ready(extracted, version):
-                raise ValueError("展開した Electron の実行ファイル・バージョンを確認できません。")
+                raise ValueError("展開した Electron の必須ファイル・バージョンを確認できません。")
             if not place(extracted, move=True):
                 return False
         info(f"{label}: Electron v{version} の配置が完了しました。")
         return electron_binary_ready(frontend_dir)
-    except (OSError, KeyError, ValueError, subprocess.SubprocessError, zipfile.BadZipFile) as exc:
+    except (*_ARCHIVE_ERRORS, subprocess.SubprocessError) as exc:
         error(f"{label}: Electron の準備に失敗しました: {exc}")
         return False
 
@@ -386,12 +471,6 @@ def frontend_dependency_guard(frontend_dir: Path, label: str, *, info=print, war
         if not _runtime_in_use(frontend_dir):
             return None
         binary_ready = not desktop or electron_binary_ready(frontend_dir)
-        if desktop and sys.platform == "win32":
-            # exe/versionだけ残る途中失敗を正常なruntimeと誤認しない。
-            dist = frontend_dir / "node_modules" / "electron" / "dist"
-            binary_ready = binary_ready and all((dist / name).is_file() for name in (
-                "dxcompiler.dll", "ffmpeg.dll", "icudtl.dat", "resources.pak",
-            ))
         if not _locked_dependencies_ready(frontend_dir) or not binary_ready:
             error(f"{label}: 使用中の Electron / 共有依存に欠損・版違いがあります。Code / AIDE を閉じてセットアップを再実行してください。依存更新は実施していません。")
             return False

@@ -259,9 +259,46 @@ def _prepare_piecar_pc(root):
     ok(prepare_project(root))
 
 
+def prepare_python(work, python, requirements, imports, *, label, reused):
+    """Electron の再利用中でも専用 Python を確認し、不足時は Python だけを補う。"""
+    folder = work / "venv"
+    config = folder / "pyvenv.cfg"
+    for path in (python, config, requirements):
+        _確認(path, root=work.parent)
+    present = python.is_file() and config.is_file()
+    verify = [python, "-I", "-B", "-X", "utf8", "-c", imports]
+    if reused:
+        if present and subprocess.run(verify, cwd=work, stderr=subprocess.DEVNULL).returncode == 0:
+            return
+        check_closed(work, label)
+        warn(f"{label} の専用 Python に不足があるため、Python 環境を再準備します。")
+    if not present:
+        venv.create(folder, with_pip=True, symlinks=False)
+    info(f"実行中: {python} -m pip install -r {requirements}")
+    subprocess.run([python, "-I", "-B", "-m", "pip", "install", "--disable-pip-version-check",
+                    "--require-virtualenv", "-q", "-r", requirements], cwd=work, check=True)
+    subprocess.run(verify, cwd=work, check=True)
+    ok(f"{label} の Python 環境を準備しました。")
+
+
+# requirements-build.txt の条件を専用 Python 側で評価する。
+PIECAR_IMPORTS = """\
+import platform, sys
+from pyfatfs.PyFatFS import PyFatFS
+import dbus_next, edge_tts, httpx, yaml, ruamel.yaml
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from PIL import Image
+if sys.platform == "win32" and platform.machine() == "AMD64":
+    import numpy
+    from mediapipe.tasks.python.vision import HandLandmarker
+"""
+
+
 def setup_piecar(root=PIECAR):
     label, program, owner = "PieCar", launcher.PIECAR, OWNER
     with _排他(root) as work:
+        # PC 登録は標準ライブラリだけで準備でき、専用環境や生成物の有無に依存しない。
+        _prepare_piecar_pc(root)
         requirements = root / "requirements-build.txt"
         _確認(requirements, root=root)
         if not requirements.is_file():
@@ -271,21 +308,15 @@ def setup_piecar(root=PIECAR):
             (work / ".owner").write_text(owner, encoding="utf-8")
         _環境確認(work, root, owner)
         python = _python(work, root)
-        _prepare_piecar_pc(root)
-        cache, _ = setup_reuse(root, work, outputs=(work / "venv/pyvenv.cfg",))
-        reused = python.is_file() and cache.ready()
+        cache, _ = setup_reuse(root, work)
+        reused = cache.ready()
         if reused:
-            warn("ソース変更なし。Python と Electron を再利用し、資材と起動コマンドを確認します。")
+            warn("ソース変更なし。Electron を再利用し、Python・資材・起動コマンドを確認します。")
         else:
             check_closed(work, label)
             cache.begin()
-            if not python.is_file():
-                venv.create(work / "venv", with_pip=True, symlinks=False)
-            info(f"実行中: {python} -m pip install -r {requirements}")
-            subprocess.run([python, "-B", "-m", "pip", "install",
-                            "--disable-pip-version-check", "-r", requirements], cwd=root, check=True)
-            subprocess.run([python, "-B", "-c", "from pyfatfs.PyFatFS import PyFatFS"], cwd=root, check=True)
-            ok(f"{label} の Python 環境を準備しました。")
+        prepare_python(work, python, requirements, PIECAR_IMPORTS, label=label, reused=reused)
+        if not reused:
             install_piecar(work)
         # 資材は個別に照合し、欠けたものだけを補う。依存モジュールの再作成は不要。
         if prepare_piecar_photo(work, root):
@@ -300,6 +331,7 @@ def setup_piecar(root=PIECAR):
 def build_piecar(replace=False, root=PIECAR):
     label, owner = "PieCar", OWNER
     with _排他(root) as work:
+        _prepare_piecar_pc(root)
         if not _exists(work):
             raise ValueError(f"先に {label} の _setup.py を実行してください。")
         _環境確認(work, root, owner)
@@ -308,7 +340,6 @@ def build_piecar(replace=False, root=PIECAR):
         _確認(builder, root=root)
         if not python.is_file() or not builder.is_file():
             raise ValueError("ビルド環境または _build.py がありません。")
-        _prepare_piecar_pc(root)
         args = [python, "-B", "-X", "utf8", builder, "--image-only"]
         if replace:
             args.append("--replace")

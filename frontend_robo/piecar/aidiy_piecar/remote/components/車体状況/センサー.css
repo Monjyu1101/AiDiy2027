@@ -1,0 +1,49 @@
+.sensors{display:grid;grid-template-columns:1.25fr 1fr 1fr 1.1fr;margin:0;padding:10px 0;border:1px solid var(--border);border-radius:10px;background:#101926;text-align:center}
+.sensors div+div{border-left:1px solid var(--border)}
+.sensors dt{font-size:13px;color:var(--dim)}
+.sensors dd{margin:4px 0 0;font-weight:650;font-size:18px;font-variant-numeric:tabular-nums;color:var(--cyan)}
+@media(max-width:960px),(max-height:710px){
+ .sensors{padding:6px 0}.sensors dd{font-size:15px}.sensors dt{font-size:12px}
+}
+.piecar.direct #speaker-label:has(.warn){color:#ffbe7a}
+#speaker-mode:empty{display:none}
+.piecar .sensors{grid-template-columns:minmax(166px,1.3fr) 1fr;align-items:center;padding:6px 0}
+.piecar .sensors dd{white-space:nowrap}
+.piecar.direct .sensors{grid-template-columns:minmax(201px,1.5fr) minmax(112px,1fr) minmax(82px,.79fr) minmax(122px,1.2fr)}
+.piecar.direct .sensors>div{min-width:0}
+.piecar.direct .audio-panel{padding-inline:clamp(7px,1vw,16px)}
+.piecar.direct .audio-panel dt{display:flex;align-items:center;justify-content:center}
+.piecar.direct .audio-panel dd{margin-top:4px}
+.piecar.direct #audio-graph{display:block;width:100%;height:32px;background:#0b1420;border-radius:3px}
+.piecar.direct .audio-panel:has(#speaker:disabled) #audio-graph{filter:grayscale(1);opacity:.65}
+.piecar .sonar :is(dt,dd){display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.piecar .sonar dd{margin-top:3px}
+.piecar .sonar button{background:#1b324a;border:1px solid #385871;border-radius:7px;color:#bcf6f1;padding:0;width:39px;height:29px;font-size:20px;line-height:1}
+.piecar .sonar #sonar-home{width:36px;height:23px;font-size:14px}
+.piecar .sonar #sonar-angle{display:inline-block;min-width:32px;font-variant-numeric:tabular-nums}
+.piecar .sonar #range{min-width:5.6em}
+.piecar .sonar button:hover:enabled{background:#235568;border-color:var(--cyan)}
+.piecar .sonar button:active:enabled{background:var(--cyan);color:#081220}
+.piecar .sonar button:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
+.piecar .sonar button:disabled{opacity:.52}
+@media(max-width:1000px),(max-height:710px){
+  .piecar.direct .sensors{grid-template-columns:minmax(169px,1.5fr) minmax(99px,1fr) minmax(64px,.79fr) minmax(99px,1.2fr)}
+  .piecar .sonar button{width:32px;height:26px;font-size:18px}
+  .piecar .sonar #sonar-home{height:21px;width:32px;font-size:13px}
+  .piecar .sonar :is(dt,dd){gap:3px}
+  .piecar .sensors{padding:4px 0}
+}
+@media(max-width:830px){
+  .piecar .sensors dt{font-size:11px}
+  .piecar .sensors dd{font-size:14px}
+  .piecar.direct .sensors{grid-template-columns:147px minmax(89px,1fr) minmax(51px,.67fr) minmax(74px,1.1fr)}
+  .piecar.direct .sonar button{width:25px}
+  .piecar.direct .audio-panel{padding-inline:4px}
+  .piecar.direct #audio-graph{height:28px}
+  .piecar.direct .audio-panel input{width:14px;height:14px}
+  .piecar.direct #speaker-mode{display:none}
+}
+.piecar.direct #lines{letter-spacing:.15em;padding-left:.15em}
+.piecar.direct .sonar #range{display:inline-block;width:5.9em;text-align:center;font-variant-numeric:tabular-nums}
+.piecar.direct .sonar #sonar-angle{width:3.25em}
+.piecar .sensors :is(#range,#lines).warn{color:#ff646b;font-weight:700}

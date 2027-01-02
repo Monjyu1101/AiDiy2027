@@ -208,7 +208,7 @@ td span{display:inline-block;margin-right:9px}input{max-width:100%;padding:10px;
 <h2>AiDiy の処理をたどる</h2>
 <p><code>aidiy_tinybit</code> の中に、基板に書くプログラムと PC で動くプログラムがあります。コードを見るときはエディターで開き、検索で次の名前を探してください。</p>
 <dl>
-<dt><a href="remote/remote.js">remote/remote.js</a></dt><dd>画面の入力を受け取ります。「絵を表示」は <code>sendDots</code> から処理をたどれます。</dd>
+<dt><a href="remote/components/光と音/光と音パネル.vue">remote/components/光と音/光と音パネル.vue</a></dt><dd>画面の入力を受け取ります。「絵を表示」は <code>sendDots</code> から処理をたどれます。</dd>
 <dt><a href="remote/ble.js">remote/ble.js</a></dt><dd><code>演出命令</code> が指定された絵を Bluetooth で送れる文字列に変えます。<code>受信</code> が車体からの応答を読み取ります。</dd>
 <dt><a href="firmware/main.ts">firmware/main.ts</a></dt><dd>車体側で <code>effectCommand</code> が命令を読み、<code>drawFace</code> が LED の点灯を決めます。点滅や音の間もモーターは別の処理で停止します。</dd>
 <dt><a href="remote/step.js">remote/step.js</a></dt><dd>画像判断の結果に応じて、1 枚につき低速で約 0.2 秒だけ動かす処理です。</dd>

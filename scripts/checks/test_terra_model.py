@@ -41,10 +41,21 @@ class TerraModelTests(unittest.TestCase):
     def test_context_alias_is_not_sent_on_wire(self):
         self.assertEqual(strip_codex_context_variant_suffix("gpt-6.1-terra-900k"), "gpt-6.1-terra")
 
+    def test_dated_picker_alias_and_route_restrictions(self):
+        model = "openai/gpt-6.1-terra-2026-10-27-900k"
+        self.assertEqual(strip_codex_context_variant_suffix(model), model.removesuffix("-900k"))
+        self.assertIn("max", codex_supported_efforts(model))
+        self.assertTrue(is_native_compaction_model(model))
+        self.assertFalse(is_native_compaction_model(
+            model, provider="openai-codex", base_url="https://example.invalid/v1"
+        ))
+
     def test_unsupported_context_variants_stay_excluded(self):
         for model in ("gpt-6.1-terra-pro", "gpt-6.1-terra-mini", "gpt-6.1-terra-foo"):
             with self.subTest(model=model):
                 self.assertFalse(is_codex_900k_base(model))
+                self.assertNotIn("max", codex_supported_efforts(model))
+                self.assertFalse(is_native_compaction_model(model))
 
 
 if __name__ == "__main__":

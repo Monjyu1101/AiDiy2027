@@ -11,6 +11,8 @@ import sys
 from _robo_messages import error, info
 
 ROBO = Path(__file__).resolve().parent
+# 配布 lock と揃える。準備時に他機種のソースや生成環境は必要としない。
+ELECTRON_BASELINE = "45.8.3"
 
 
 def node_tools():
@@ -109,29 +111,15 @@ def _shared_setup():
     return _setup_electron
 
 
-def _electron_range():
-    version = json.loads((ROBO / "tinybit/package.json").read_text(encoding="utf-8"))["devDependencies"]["electron"]
-    if not re.fullmatch(r"\^\d+\.\d+\.\d+", version):
-        raise ValueError("Robo 共通の Electron は他の画面と同じ ^ のバージョン範囲を指定してください。")
-    return version
-
-
-def _baseline_version():
-    # 配布時の既知の版。npm 更新で古いメタデータが返っても古い ZIP を取りに行かない。
-    lock = json.loads((ROBO / "tinybit/package-lock.json").read_text(encoding="utf-8"))
-    return lock["packages"]["node_modules/electron"]["version"]
-
-
 def prepare(work, label, npm):
-    """毎回 npm 更新後、同じ範囲の共有キャッシュも確認して本体を一度だけ配置する。"""
+    """毎回 npm 更新後、メジャーをまたいで共有キャッシュも確認して本体を一度だけ配置する。"""
     shared = _shared_setup()
-    baseline = _baseline_version()
+    baseline = ELECTRON_BASELINE
     floor = tuple(map(int, baseline.split(".")))
     def version_key(version):
         if not version or not re.fullmatch(r"\d+\.\d+\.\d+", version):
             return None
-        parts = tuple(map(int, version.split(".")))
-        return parts if parts[0] == floor[0] else None
+        return tuple(map(int, version.split(".")))
 
     def installed_version():
         try:
@@ -141,7 +129,7 @@ def prepare(work, label, npm):
 
     previous = installed_version()
     minimum = baseline
-    # 同じ系列の既存正常 runtime を旧版へ戻さない。
+    # 正常に動く導入済みの版を旧版へ戻さない。
     if version_key(previous) and version_key(previous) > floor and shared.electron_binary_ready(work):
         minimum = previous
 
@@ -152,7 +140,7 @@ def prepare(work, label, npm):
                "--prefer-online", "--no-audit", "--no-fund"]
     if not (package / "install.js").is_file():
         subprocess.run([npm, "install", *options], cwd=work, check=True)
-    print(f"[INFO] {label}: Electron npm パッケージを宣言範囲内の最新版へ更新します。")
+    print(f"[INFO] {label}: Electron npm パッケージを最新安定版へ更新します。")
     subprocess.run([npm, "update", "electron", *options], cwd=work, check=True)
     current = installed_version()
     key = version_key(current)
@@ -171,11 +159,11 @@ def prepare(work, label, npm):
 
 
 def install_runtime(work, label, package_name):
-    """独立リモコンに Tiny:bit と同じ Electron バージョン範囲を適用する。"""
+    """機種専用の実行環境に Electron のみを導入する。"""
     _, npm = node_tools()
     # 専用の生成環境。npm update electron が解決する依存を明示する。
     manifest = {"name": package_name, "private": True,
-                "devDependencies": {"electron": _electron_range()}}
+                "devDependencies": {"electron": f">={ELECTRON_BASELINE}"}}
     package = work / "package.json"
     if package.is_symlink():
         raise ValueError(f"{label} の専用 package.json がリンクです。")
@@ -194,7 +182,7 @@ def setup_reuse(root, work, *, outputs=()):
     _shared_setup()
     from _setup_node_reuse import MESSAGE, SetupReuse, electron_files
 
-    inputs = (root, ROBO / "desktop", *sorted(ROBO.glob("_*.py")), ROBO / "tinybit/package.json")
+    inputs = (root, ROBO / "desktop", *sorted(ROBO.glob("_*.py")))
     if root.name == "piecar":
         inputs += (ROBO / "protocol",)
     cache = SetupReuse(work, sources=inputs, required_packages=False,
